@@ -43,6 +43,11 @@ STAND_IN = r"""
     window.__calls.push({ server, tool, input });
     const code = window.__fail[tool + ':' + (input.session_id || input.trigger_id || '')] || window.__fail[tool];
     if (code) throw { code, message: code };
+    if (server === 'Google Drive' && tool === 'search_files') {          // a made-up folder: its files, as the connector answers
+      const id = (input.query.match(/parentId = '([^']+)'/) || [])[1];
+      if (input.pageToken) return { payload: JSON.stringify((window.__drive || {})[id + ':' + input.pageToken] || { files: [] }) };
+      return { payload: JSON.stringify((window.__drive || {})[id] || { files: [] }) };
+    }
     return { payload: { ok: true } };
   } };
   const assets = { upload: async (f) => ({ id: 'f'.repeat(32), url: '/_blob/' + 'f'.repeat(32), sizeBytes: f.size, contentType: f.type }) };
@@ -105,8 +110,8 @@ def test_a_new_dossier_starts_its_own_session(page):
     assert page.locator('#nf-country').input_value() == 'EG'                     # Egypt unless another country is chosen
     page.select_option('#nf-country', 'SA')
     page.click('#nf-go')
-    page.wait_for_function('window.__calls.length >= 1')
-    c = calls(page)
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    c = [x for x in calls(page) if x['server'] == 'Claude Code Remote']
     assert '\nالدولة: SA\n' in c[0]['input']['text']
     d = page.evaluate("[...window.__docs.entries()].find(([p]) => p.startsWith('dossiers/'))[1]")
     assert d['country'] == 'SA'
@@ -133,6 +138,30 @@ def _png():
     return buf.getvalue()
 
 
+def test_a_drive_folder_is_listed_here_with_his_own_drive(page):
+    # the work session has no Drive tools: the page lists the folder and its subfolders, and the session downloads each by its id
+    page.open()
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1', 'drive_read': True})
+    page.evaluate('''window.__drive = {
+      top1: { files: [{ id: 'fileA', title: 'Module 1.pdf', mimeType: 'application/pdf', fileSize: '1200' },
+                      { id: 'sub1', title: 'Module 3', mimeType: 'application/vnd.google-apps.folder' },
+                      { id: 'gdoc1', title: 'Notes', mimeType: 'application/vnd.google-apps.document' }], nextPageToken: 'p2' },
+      sub1: { files: [{ id: 'fileB', title: 'P.1.pdf', mimeType: 'application/pdf', fileSize: '3400' }] } }''')
+    page.click('nav.tabs button[data-tab="new"]')
+    page.fill('#nf-name', 'ملف للتجربة')
+    page.fill('#nf-drive', 'https://drive.google.com/drive/folders/top1?usp=sharing')
+    page.click('#nf-go')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    drive = [x for x in calls(page) if x['server'] == 'Google Drive']
+    assert {x['input']['query'] for x in drive} == {"parentId = 'top1'", "parentId = 'sub1'"}
+    assert any(x['input'].get('pageToken') == 'p2' for x in drive)                  # every page of a folder
+    d = page.evaluate("[...window.__docs.entries()].find(([p]) => p.startsWith('dossiers/'))[1]")
+    assert d['source']['drive_files'] == [{'id': 'fileA', 'name': 'Module 1.pdf', 'size': 1200, 'path': None},
+                                          {'id': 'fileB', 'name': 'P.1.pdf', 'size': 3400, 'path': 'Module 3'}]
+    text = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]['input']['text']
+    assert 'ملفات المجلد: 2 ملفًا' in text and 'مستندات Google لا تُنزَّل بالرابط: 1' in text
+
+
 def test_the_company_stamp_and_signature_with_the_owners_yes(page):
     page.open()
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
@@ -148,11 +177,11 @@ def test_the_company_stamp_and_signature_with_the_owners_yes(page):
     page.fill('#nf-signer-title', 'Regulatory Affairs Manager')
     page.click('#nf-go')
     assert 'وافق على استخدام الختم والتوقيع' in page.locator('#nf-msg').inner_text()   # never without his yes
-    assert calls(page) == []
+    assert [x for x in calls(page) if x['server'] == 'Claude Code Remote'] == []
     page.check('#nf-seal-ok')
     page.click('#nf-go')
-    page.wait_for_function('window.__calls.length >= 1')
-    text = calls(page)[0]['input']['text']
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    text = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]['input']['text']
     assert 'الختم والتوقيع: مرفوعان (' in text and 'باسم Example Signatory، Regulatory Affairs Manager' in text
     d = page.evaluate("[...window.__docs.entries()].find(([p]) => p.startsWith('dossiers/'))[1]")
     assert d['seal']['name'] == 'Example Signatory' and d['seal']['stamp']['asset'] and d['seal']['signature']['asset']

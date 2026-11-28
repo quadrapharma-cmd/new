@@ -89,14 +89,16 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
 2. **The inputs, into `$D/received`.**
    - Uploads in the page (`source.uploads`): Artifact `read` with the `url`, `path: <asset id>` and `out_dir: $D/received`;
      rename each file to its `name`.
-   - A Drive link (`source.drive`): only when `drive_read` is true and the Google Drive tools are in this session. The
+   - A Drive link (`source.drive`) whose files the page did not list (`source.drive_files` empty): only when `drive_read` is
+     true and the Google Drive tools are in this session. The
      folder's id is in the link (`…/folders/<id>`). List each folder's own files and subfolders with `search_files`
      (`query: "parentId = '<id>'"`, `excludeContentSnippets: true`, every page by `pageToken`), and keep the same folders
      under `$D/received`. `download_file_content` each file: a large result is saved to a tool-results file — decode its
      `content` (base64) into the file with a short Python script, without reading it into the conversation.
-   - Files in his Drive shared by link (`source.drive_files`), when `drive_read` is allowed: no Drive tool is needed, the
-     environment reaches drive.usercontent.google.com. For each:
-     `curl -sS -L --retry 3 -o "$D/received/<name>" "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`,
+   - Files in his Drive shared by link (`source.drive_files`; the desk page lists a folder's files itself, with his Drive
+     connector, when he gives a folder link), when `drive_read` is allowed: no Drive tool is needed, the environment reaches
+     drive.usercontent.google.com. For each (in its subfolder, `path`, when it has one):
+     `curl -sS -L --retry 3 -o "$D/received/<path>/<name>" "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`,
      then check the file's size is `size` (a page of HTML instead means the link is not shared: say so). A file of hundreds
      of MB: in the background. Check the free disk first (`df -h /`): a dossier of 600 MB needs about 4 GB.
    - The company's seal (`seal` in the dossier: its stamp and its signatory's signature as images, the signatory's `name` and
