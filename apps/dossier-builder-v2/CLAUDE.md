@@ -970,6 +970,18 @@ When a part is done or an open item is closed, update «What exists» and «Open
   `tests/test_desk_build.py` (made-up stamp and signature: two documents signed, one with a gap left a draft, refusals),
   `tests/test_desk_page.py` (the fields, the refusals, nothing sent before the yes).
 
+- **28/11/2026, step 10 of his list «أبدا خطوة خطوة و اديني تمام»: less disk per dossier** (commits 13fa657, 925f770). Measured on
+  a made-up dossier of 39 MB (the test fixture with a noise band on its picture pages, `measure_heavy.py` in the scratchpad): the
+  work folder took 472 MB (12.2 times the dossier), now 199 MB (5.1 times). What is no longer kept: the folder ctd.zip was zipped
+  from (`ctdzip.py`); for Egypt, eBOX's working copy of the three outputs (`ebox.run`: they are the eCTD stage's own; ebox.json
+  counts the missing items from the store's gate, `working_copy` false); eBOX's store after the review (`ebox.release`, called
+  by the eCTD stage after `assess`; another country's working copies and their report move to `ebox-out/`); the eCTD 4.0
+  files, the 3.2.2 sequence's byte for byte, are hard links to them (`common.share_bytes`, only where no step writes into the
+  files afterwards); the OCR's copy of each part before the OCR (`ocr.py`: parts.json gives `source` and `offset`, and the
+  page check of `assemble.py` reads the received file itself — the same 31 of 31 pages matched, worst look change 0). What stays:
+  the received files, the OCR'd parts, the CTD folder, the 3.2.2 sequence, ctd.zip, the delivery's three zips and the review.
+  WORKER.md says the disk a dossier needs (five times its size once worked, up to eight during the OCR).
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his

@@ -125,7 +125,8 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
      drive.usercontent.google.com. For each (in its subfolder, `path`, when it has one):
      `curl -sS -L --retry 3 -o "$D/received/<path>/<name>" "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`,
      then check the file's size is `size` (a page of HTML instead means the link is not shared: say so). A file of hundreds
-     of MB: in the background. Check the free disk first (`df -h /`): a dossier of 600 MB needs about 4 GB.
+     of MB: in the background. Check the free disk first (`df -h /`): a dossier keeps about five times its size once worked
+     (600 MB: about 3 GB), and needs up to eight times its size for a while during the OCR (600 MB: about 5 GB).
    - The company's seal (`seal` in the dossier: its stamp and its signatory's signature as images, the signatory's `name` and
      `title`, and the owner's yes in `said`): Artifact `read` each image's asset (`seal.stamp.asset`, `seal.signature.asset`)
      with `out_dir: $D/seal`, then from `$APP/engine`:
