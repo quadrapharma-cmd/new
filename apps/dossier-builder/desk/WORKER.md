@@ -76,7 +76,10 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
 - **«إيقاف»** → let the command running end (start no other), `$W status $D/work stopped 'توقّف العمل بطلب المالك.'`,
   send, and say so in the chat.
 - **«رسالة»** → answer it (§5). If it asks for something within the desk (a decision to change, a dossier to resume),
-  do it, and say what you did.
+  do it, and say what you did. The owner added the company's seal to a dossier already started (`seal` now in it): read the
+  two images and run `build seal …` (§4 step 2), then from `$APP/engine`
+  `python3 -m dossier_engine.combined.build $D/work sign-built`; if the eCTD stage was done, `$W stage $D/work ectd` and
+  `report` again, and send. Say in the chat how many were signed and which stayed drafts (a gap left in them).
 
 ## 4. A dossier, step by step
 1. **Take it.** Your session id: `echo session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}` (or `get_session` with no id, when

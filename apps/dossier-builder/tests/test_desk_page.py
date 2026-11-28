@@ -21,6 +21,7 @@ STAND_IN = r"""
   window.__seed = (path, data) => { docs.set(path, data); emit(); };
   const doc = (path) => ({
     set: async (data) => { docs.set(path, copy(data)); emit(); },
+    update: async (data) => { docs.set(path, Object.assign({}, docs.get(path) || {}, copy(data))); emit(); },
     get: async () => snap(path),
     onSnapshot(cb) { const l = () => cb(snap(path)); listeners.push(l); setTimeout(l, 0); return () => {}; },
   });
@@ -186,6 +187,29 @@ def test_the_company_stamp_and_signature_with_the_owners_yes(page):
     d = page.evaluate("[...window.__docs.entries()].find(([p]) => p.startsWith('dossiers/'))[1]")
     assert d['seal']['name'] == 'Example Signatory' and d['seal']['stamp']['asset'] and d['seal']['signature']['asset']
     assert d['seal']['said'].startswith('أوافق على أن يضع البرنامج هذا الختم وهذا التوقيع')
+
+
+def test_the_seal_added_to_a_dossier_already_started(page):
+    page.open()
+    seed(page, 'dossiers/d-1', dict(RUNNING))
+    page.locator('.card').first.click()
+    panel = page.locator('#seal-panel')
+    panel.wait_for()
+    png = _png()
+    page.set_input_files('#ds-stamp', files=[{'name': 'stamp.png', 'mimeType': 'image/png', 'buffer': png}])
+    page.set_input_files('#ds-sign', files=[{'name': 'sign.png', 'mimeType': 'image/png', 'buffer': png}])
+    page.fill('#ds-signer', 'Example Signatory')
+    page.click('#ds-seal-go')
+    assert page.locator('#ds-seal-msg').inner_text() == 'وافق على استخدام الختم والتوقيع في هذا الملف.'   # never without his yes
+    page.check('#ds-seal-ok')
+    page.click('#ds-seal-go')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    c = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]
+    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1'          # to the dossier's own session
+    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\nأضاف المالك ختم الشركة وتوقيع المفوَّض')
+    d = page.evaluate("window.__docs.get('dossiers/d-1')")
+    assert d['seal']['name'] == 'Example Signatory' and d['status'] == 'running'                       # merged, nothing else lost
+    page.wait_for_function("document.querySelector('#seal-panel').innerText.includes('مرفوعان باسم Example Signatory')")
 
 
 def test_a_dossiers_requests_go_to_its_session(page):

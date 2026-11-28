@@ -87,17 +87,18 @@ def built(tmp_path_factory):
                        bt(w.root, 'cannot', 'M1-15', 'not written'),                           # a reason not in Arabic
                        bt(w.root, 'brief', 'S-01'),                                            # it has its document: not an open item
                        bt(w.root, 'finish')]                                                   # items still to do
+    seen['generate'] = bt(w.root, 'generate', 'M1-31', '@' + str(root / 'composition.json'))      # before the seal: a draft
     stamp, sig = made_up_image(root / 'stamp.png', 'stamp'), made_up_image(root / 'signature.png', 'signature')
     yes = 'أوافق على أن يضع البرنامج هذا الختم وهذا التوقيع على مستندات الشركة التي يكتبها لهذا الملف.'
     seen['seal_refused'] = [bt(w.root, 'seal', root / 'countries.json', sig, 'A. Example', 'Manager', yes),     # not an image
                             bt(w.root, 'seal', stamp, sig, 'A. Example', 'Manager', 'yes')]                    # not his words
     seen['seal'] = bt(w.root, 'seal', stamp, sig, 'A. Example', 'Regulatory Affairs Manager', yes)
     seen['write'] = bt(w.root, 'write', 'M1-15', '@' + str(root / 'countries.json'))
-    seen['generate'] = bt(w.root, 'generate', 'M1-31', '@' + str(root / 'composition.json'))
     rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
     n = next(i for i, x in enumerate(rec['items'], 1) if x['req'] == 'S-15')
     seen['option'] = bt(w.root, 'write', f'#{n}', '@' + str(root / 'option.json'))          # at the head of 3.2.S, the substance's own
     seen['later'] = bt(w.root, 'later', 'P-13', 'يُجمع من صفحات المواصفات؛ يُكتب في تشغيل لاحق.')
+    seen['sign_built'] = bt(w.root, 'sign-built')                                                 # the seal on what was written before it
     rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
     for n, x in enumerate(rec['items'], 1):
         if x['state'] == 'to do':
@@ -143,7 +144,8 @@ def test_wrong_answers_are_refused_with_their_reason(built):
 def test_written_and_generated_then_placed_in_the_three_outputs(built):
     w, seen = built
     assert seen['write'][0] == 0 and 'to be signed by the company' in seen['write'][1] and 'gaps left in it (1)' in seen['write'][1]
-    assert seen['generate'][0] == 0 and 'M1-31-composition.pdf' in seen['generate'][1] and 'signed and stamped' in seen['generate'][1]
+    assert seen['generate'][0] == 0 and 'M1-31-composition.pdf' in seen['generate'][1] and 'to be signed by the company' in seen['generate'][1]
+    assert seen['sign_built'][0] == 0 and seen['sign_built'][1].startswith('signed and stamped: 1') and 'M1-15' in seen['sign_built'][1]
     assert seen['option'][0] == 0 and 'signed and stamped' in seen['option'][1] and seen['later'][0] == 0
     assert seen['finish'][0] == 0 and seen['finish'][1].startswith('built: 3 ')
     b = json.loads((w.root / 'built.json').read_text(encoding='utf-8'))

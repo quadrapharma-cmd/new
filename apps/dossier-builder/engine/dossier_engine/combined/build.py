@@ -26,6 +26,7 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
   python -m dossier_engine.combined.build <work> later <item> '<why, formal Arabic>'     the pages give it, this run does not write it
   python -m dossier_engine.combined.build <work> seal <stamp image> <signature image> '<name>' '<title>' '<the owner's words>'
                                                                        the company's stamp and its signatory's signature
+  python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
   python -m dossier_engine.combined.build <work> finish                built.json, for the eCTD stage
 
 The seal (optional, a dossier at a time): the company uploads its stamp and its authorised signatory's signature as images, with
@@ -430,6 +431,7 @@ def cmd_generate(w, item, data):
         dst = to_pdf(docx)
         signed = True
     _built(rec, it, dst, docx, 'generated', [], kind in SIGN_KINDS and not signed, signed=signed)
+    it['data'] = data                                     # kept: a seal given later signs this letter again (sign-built)
     w.save('build.json', rec)
     return f"generated: {dst.name}" + (' — to be signed by the company' if kind in SIGN_KINDS and not signed else '') + (' — signed and stamped' if signed else '')
 
@@ -454,6 +456,54 @@ def cmd_later(w, item, why):
     it.update(state='later', by='claude', note=why.strip(), pdf=None, docx=None)
     w.save('build.json', rec)
     return f'left for a later run: {it["req"]}'
+
+
+def cmd_sign_built(w):
+    """A seal given after the documents were written: every one still to be signed and written whole is signed and stamped now
+    (a template's Word file sealed; a generator's letter made again from its kept data and sealed); built.json follows."""
+    from ..generate.docx_kit import to_pdf
+    rec = _rec(w)
+    seal = seal_of(w)
+    if not seal:
+        raise Refused('no seal here: `seal <stamp> <signature> <name> <title> <the owner\'s words>` first.')
+    done, left = [], []
+    for it in rec['items']:
+        if it['state'] != 'built' or not it.get('sign'):
+            continue
+        if it.get('gaps'):
+            left.append(it['req'])
+            continue
+        docx = Path(it['docx']) if it.get('docx') else None
+        if it.get('generator') and it.get('data'):
+            from ..generate import letters
+            from ..app.api import GEN
+            from ..app.store import Store
+            fn = GEN[it['generator']][0]
+            if fn == 'm3':
+                left.append(it['req'])
+                continue
+            docx = Path(it['pdf']).with_suffix('.docx')
+            if it['generator'] == 'annex1':
+                letters.annex1(it['data'], dict(Store(Path(rec['store'])).dossier(rec['dossier']).get('profile') or {}), docx)
+            else:
+                getattr(letters, fn)(it['data'], docx)
+        if not docx or not docx.exists():
+            left.append(it['req'])
+            continue
+        apply_seal(docx, seal, company=(it.get('data') or {}).get('company') or '')
+        pdf = to_pdf(docx)
+        it.update(pdf=str(pdf), docx=str(docx), sign=False, signed=True)
+        done.append(it['req'])
+    w.save('build.json', rec)
+    if rec.get('finished'):
+        built = w.load('built.json', []) or []
+        by = {x['item']: x for x in rec['items']}
+        for b in built:
+            x = by.get(b['item']) or {}
+            b.update(pdf=x.get('pdf', b['pdf']), docx=x.get('docx', b.get('docx')), sign=x.get('sign', b.get('sign')),
+                     signed=x.get('signed', b.get('signed', False)))
+        w.save('built.json', built)
+    return f"signed and stamped: {len(done)}" + (f" · left drafts (a gap, or nothing to sign again from): {', '.join(left)}" if left else '')
 
 
 def cmd_finish(w):
@@ -518,6 +568,8 @@ def main(argv):
             out = cmd_later(w, args[0], args[1])
         elif cmd == 'seal' and len(args) == 5:
             out = cmd_seal(w, *args)
+        elif cmd == 'sign-built':
+            out = cmd_sign_built(w)
         elif cmd == 'finish':
             out = cmd_finish(w)
         else:
