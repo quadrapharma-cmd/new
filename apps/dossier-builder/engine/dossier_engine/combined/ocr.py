@@ -4,7 +4,8 @@ Each run of kept pages becomes a part (parts/u1.pdf, u2.pdf …: the pages copie
 page that has no text of its own (--mode skip: a page with text is left as it is); the pages that still have fewer than 30
 characters are read again with --mode redo (their pictures kept, a new text layer laid over them). The language is English,
 with Arabic added when the received text has Arabic on at least one page in a hundred. The pass-1 file is removed once the
-second pass is written.
+second pass is written, and the part's copy before the OCR once the part is read: its pages are the received file's own pages
+(`source`, from its page `offset`), where the assemble stage's check finds them.
 
 Writes parts.json and read/ocr.txt (the text of every page after the OCR, by the global page number; '' for pages left out)."""
 import os
@@ -87,7 +88,9 @@ def run(work, jobs=4, lang=None):
             clean_tmp(w)
         t2 = pdftext(p2)
         still = [a + i for i, t in enumerate(t2[:b - a + 1]) if len(t.strip()) < NO_TEXT]
-        parts.append({'name': name, 'from': a, 'to': b, 'raw': str(raw), 'pdf': str(p2), 'lang': lang, 'still_without_text': still})
+        parts.append({'name': name, 'from': a, 'to': b, 'raw': str(raw), 'pdf': str(p2), 'lang': lang, 'still_without_text': still,
+                      'source': f['path'], 'offset': f['from']})
+        raw.unlink(missing_ok=True)                  # a second copy of the pages: they are the received file's own (source, offset)
     text = [''] * total
     for part in parts:
         t = pdftext(part['pdf'])

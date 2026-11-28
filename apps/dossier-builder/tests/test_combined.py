@@ -62,6 +62,8 @@ def test_ocr_reads_the_pictures(work):
     parts = work.load('parts.json')
     assert [(p['from'], p['to']) for p in parts] == [(1, 29), (40, 47)]
     assert all(not p['still_without_text'] for p in parts)
+    # the copy before the OCR is not kept: its pages are the received file's own, where the page check finds them
+    assert all(not Path(p['raw']).exists() and Path(p['source']).name == 'Combined dossier.pdf' and p['offset'] == 1 for p in parts)
     text = work.pages_text('read/ocr.txt')
     assert 'Reactor R-101' in text[7] and 'Certificate 3' in text[21]
     assert text[33] == ''                                            # a page of the repeated block: never read

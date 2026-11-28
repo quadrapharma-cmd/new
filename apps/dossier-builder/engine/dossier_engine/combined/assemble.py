@@ -12,6 +12,7 @@ Writes ctd/<folder>/… and assembled.json."""
 import hashlib
 import shutil
 import subprocess
+from pathlib import Path
 
 import pikepdf
 from PIL import Image, ImageChops
@@ -22,20 +23,34 @@ PRODUCER = "pikepdf (pages copied unchanged from the company's combined file; te
 
 
 class Pages:
-    """The page of the combined file numbered n, from the part that holds it (after the OCR, or before it)."""
+    """The page of the combined file numbered n, from the part that holds it (after the OCR, or before it: the part's copy before
+    the OCR where it is kept, else the received file's own page)."""
 
     def __init__(self, parts, which='pdf'):
-        self.parts = [(p['from'], p['to'], pikepdf.open(p[which])) for p in parts]
+        self.parts = []
+        for p in parts:
+            f, skip = p[which], 0
+            if which == 'raw' and not Path(f).exists():
+                f, skip = p['source'], p['from'] - p['offset']
+            self.parts.append((p['from'], p['to'], pikepdf.open(f), skip))
 
     def __call__(self, n):
-        for a, b, pdf in self.parts:
+        for a, b, pdf, skip in self.parts:
             if a <= n <= b:
-                return pdf.pages[n - a]
+                return pdf.pages[n - a + skip]
         raise ValueError(f'الصفحة {n} في كتلة مكررة تُركت: لا تؤخذ')
 
     def close(self):
-        for _, _, pdf in self.parts:
+        for _, _, pdf, _ in self.parts:
             pdf.close()
+
+
+def before_ocr(part):
+    """The part's pages before the OCR, for pdftoppm: its copy where kept, else the received file and the part's page range."""
+    if Path(part['raw']).exists():
+        return str(part['raw']), []
+    first = part['from'] - part['offset'] + 1
+    return str(part['source']), ['-f', str(first), '-l', str(first + part['to'] - part['from'])]
 
 
 def write(path, pages, title, page_of):
@@ -72,8 +87,8 @@ def images(pg):
 def look(part, tmp):
     """The worst share of a page's pixels changed by the text layer (> 48 of 255), drawn at 20 dpi."""
     worst = 0.0
-    for tag, f in (('A', part['raw']), ('B', part['pdf'])):
-        subprocess.run([tool('pdftoppm'), '-r', '20', '-gray', '-png', str(f), str(tmp / (part['name'] + tag))], check=True)
+    for tag, (f, pages) in (('A', before_ocr(part)), ('B', (str(part['pdf']), []))):
+        subprocess.run([tool('pdftoppm'), '-r', '20', '-gray', '-png', *pages, f, str(tmp / (part['name'] + tag))], check=True)
     A = sorted(tmp.glob(part['name'] + 'A-*.png'))
     B = sorted(tmp.glob(part['name'] + 'B-*.png'))
     n = part['to'] - part['from'] + 1
