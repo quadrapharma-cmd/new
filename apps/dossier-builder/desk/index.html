@@ -375,6 +375,7 @@ textarea { min-height: 84px; resize: vertical; }
     v.append(head);
     v.append(sealPanel(d));
     if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
+    if ((d.status === 'finished' || d.status === 'needs' || d.status === 'stopped') && S.assets && S.canWrite && S.db) v.append(responsePanel(d));
     if (Array.isArray(d.needs) && d.needs.length) {
       v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-alert'), 'ما يحتاج إليك'),
         el('ul', { class: 'needs-list' }, d.needs.map((n) => el('li', { text: n })))));
@@ -428,6 +429,40 @@ textarea { min-height: 84px; resize: vertical; }
       } while (token && !seen.has(token) && calls < 80);                 // a token seen again: that folder is done
     }
     return { files, native };
+  }
+
+  // ------------------------------------------------------------------ the authority's letter answered: the next sequence
+  function responsePanel(d) {
+    const letter = el('input', { type: 'file', id: 'rp-letter', accept: 'application/pdf' });
+    const files = el('input', { type: 'file', id: 'rp-files', multiple: true, accept: 'application/pdf' });
+    const notes = el('textarea', { id: 'rp-notes', maxlength: '2000', placeholder: 'مثال: المواصفات المحدَّثة تحلّ محل 3.2.P.5.1.' });
+    const msg = el('span', { class: 'msg-line', id: 'rp-msg', role: 'status' });
+    const go = el('button', { class: 'btn primary', type: 'button', id: 'rp-go', onclick: async () => {
+      const l = letter.files[0], more = [...files.files].filter((f) => f.size > 0);
+      const why = !l ? 'اختر خطاب الجهة (PDF).' : [l, ...more].some((f) => f.type !== 'application/pdf') ? 'الخطاب والمستندات ملفات PDF.'
+        : [l, ...more].some((f) => f.size > 20 * 1048576) ? 'ملف أكبر من 20 ميجابايت: ضعه في مجلد Drive واذكره في الملاحظات.' : '';
+      msg.className = 'msg-line' + (why ? ' bad' : '');
+      if (why) { msg.textContent = why; return; }
+      go.disabled = true; msg.textContent = 'رفع الخطاب والمستندات…';
+      try {
+        const a = await S.assets.upload(l), up = [];
+        for (const f of more) { const r = await S.assets.upload(f); up.push({ asset: r.id, name: f.name }); }
+        const one = { letter: { asset: a.id, name: l.name }, files: up, notes: notes.value.trim() || null, at: new Date().toISOString() };
+        await S.db.doc('dossiers/' + d.id).update({ responses: (d.responses || []).concat([one]), updated: new Date().toISOString() });
+        const full = ['[مكتب eBOX] رد على الجهة', 'المعرّف: ' + d.id, 'الاسم: ' + (d.name || ''), 'خطاب الجهة: ' + l.name + ' (' + a.id + ')',
+          up.length ? 'المستندات: ' + up.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
+          one.notes ? 'ملاحظات: ' + one.notes : null].filter(Boolean).join('\n');
+        const sent = await tell(full, { session: d.session });
+        await addMessage('you', 'رد على خطاب الجهة: ' + (d.name || ''), sent, full, d.id);
+        msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
+        msg.textContent = sent ? 'أُرسل: يكتب Claude الرد ويبني التسلسل التالي، وتظهر النتيجة هنا.' : 'رُفع، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
+      } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; go.disabled = false; }
+    } }, icon('i-send'), 'ابنِ الرد');
+    return el('div', { class: 'panel pad stack', id: 'response-panel' }, el('h2', {}, icon('i-doc'), 'الرد على خطاب الجهة'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'ارفع خطاب الجهة والمستندات الجديدة أو المحدَّثة: يكتب Claude الرد على كل سؤال، '
+        + 'ويضع كل مستند محل ما يقابله في التسلسل السابق، ويبني التسلسل التالي (0001 فما بعده) ويتحقق منه.' }),
+      el('label', { class: 'f', for: 'rp-letter' }, 'خطاب الجهة (PDF)', letter), el('label', { class: 'f', for: 'rp-files' }, 'المستندات (PDF، اختياري)', files),
+      el('label', { class: 'f' }, 'ملاحظات لـ Claude (اختياري)', notes), el('div', { class: 'row' }, go, msg));
   }
 
   // ------------------------------------------------------------------ the hand-signed copies of the drafts the company was given

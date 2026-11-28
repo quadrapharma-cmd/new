@@ -80,6 +80,17 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
   when the dossier has `kept`, restore Claude's decisions first (§4 step 8).
 - **«إعادة»** → §4 from the start, in this new session, with the latest program; when the dossier has `kept`, restore
   Claude's decisions first (§4 step 8).
+- **«رد على الجهة»** → the authority's letter about this dossier (`responses` in it, the last one): answer it in the next
+  sequence. If `$D/work` is not here, §4 from the start first (Claude's decisions restored from `kept`): the first sequence
+  must be there. Read the letter's asset and its documents' assets into `$D/response`; then from `$APP/engine`,
+  `R="python3 -m dossier_engine.combined.respond $D/work"`: `$R start <the letter> '<what it answers, one line>'`,
+  `$R letter-text` (a scan: read the PDF itself), `$R leaves` (what the authority has). For each question: a document that
+  answers it in place of one the authority has → `$R replace <leaf id> <file> '<title>'`; one new to the dossier →
+  `$R add <heading> <file> '<title>' ['<substance>']`; what no document given answers → say it in the response, and in the
+  needs (`$W need`). Then `$R answer @<file>` (the response: one row a question — `$R answer` prints the form; the seal
+  signs it when the dossier has one) and `$R write` (the sequence, checked with the earlier ones, and its zip). Upload the
+  response PDF as an asset and `$W result $D/work 'الرد على خطاب الجهة — التسلسل <seq>' '<note>' --asset <id>`; the
+  sequence's zip as the eCTD zip (§4 step 7). Say in the chat what each question got, and what is still needed.
 - **«إيقاف»** → let the command running end (start no other), `$W status $D/work stopped 'توقّف العمل بطلب المالك.'`,
   send, and say so in the chat.
 - **«رسالة»** → answer it (§5). If it asks for something within the desk (a decision to change, a dossier to resume),

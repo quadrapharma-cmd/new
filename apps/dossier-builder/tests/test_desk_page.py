@@ -229,6 +229,25 @@ def test_the_hand_signed_copies_go_to_the_dossiers_session(page):
     assert [u['name'] for u in d['signed_uploads']] == ['signed-1.pdf', 'signed-2.pdf'] and d['status'] == 'running'
 
 
+def test_the_authoritys_letter_goes_to_the_dossiers_session(page):
+    page.open()
+    seed(page, 'dossiers/d-3', dict(RUNNING, status='finished'))
+    page.locator('.card').first.click()
+    page.locator('#response-panel').wait_for()
+    page.click('#rp-go')
+    assert page.locator('#rp-msg').inner_text() == 'اختر خطاب الجهة (PDF).'
+    page.set_input_files('#rp-letter', files=[{'name': 'letter.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 made up'}])
+    page.set_input_files('#rp-files', files=[{'name': 'spec.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 made up'}])
+    page.fill('#rp-notes', 'المواصفات المحدَّثة')
+    page.click('#rp-go')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    c = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]
+    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1'
+    assert c['input']['message'].startswith('[مكتب eBOX] رد على الجهة\nالمعرّف: d-3') and 'المستندات: spec.pdf' in c['input']['message']
+    d = page.evaluate("window.__docs.get('dossiers/d-3')")
+    assert d['responses'][0]['letter']['name'] == 'letter.pdf' and d['responses'][0]['notes'] == 'المواصفات المحدَّثة'
+
+
 def test_a_dossiers_requests_go_to_its_session(page):
     page.open()
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})

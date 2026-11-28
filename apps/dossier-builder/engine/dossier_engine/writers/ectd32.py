@@ -106,6 +106,8 @@ class Profile32:
         for r in csv.DictReader(open(self.root / 'folders.csv', encoding='utf-8')):
             if r['ctd_number'] and r['element']:
                 self.m1[r['ctd_number']] = r
+            elif r['element'] == 'm1-responses':    # «Responses to Questions» has no number in the provisional profile: «1.R» here
+                self.m1.setdefault('1.R', r)
         self.app4 = list(csv.DictReader(open(APP4, encoding='utf-8')))
 
     def ich_element(self, node):

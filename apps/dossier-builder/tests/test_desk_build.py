@@ -218,3 +218,53 @@ def test_the_global_check_and_what_the_page_says(built):
     assert any(k.startswith('built:M1-31') for k in files) and any(k.endswith('.docx') for k in files if k.startswith('built:M1-15'))
     rep = (w.root / 'report.json').read_text(encoding='utf-8')
     assert rep
+
+
+def rs(w, *args):
+    p = subprocess.run([sys.executable, '-m', 'dossier_engine.combined.respond', str(w), *map(str, args)], cwd=str(APP / 'engine'),
+                       capture_output=True, text=True, timeout=600)
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
+    # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
+    # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter
+    from fixtures_pdf import make_pdf_lines
+    w, _ = built
+    letter = make_pdf_lines(tmp_path / 'letter.pdf', ['Egyptian Drug Authority', 'Request for supplementary information',
+                                                     '1. Provide the updated finished product specification.'], 'Letter')
+    spec = make_pdf_lines(tmp_path / 'spec.pdf', ['Updated specification', 'Assay 95.0-105.0 per cent; dissolution Q = 80 % in 30 min.'], 'Spec')
+    extra = make_pdf_lines(tmp_path / 'extra.pdf', ['Supportive batch data', 'Three batches, all within the specification.'], 'Data')
+    assert rs(w.root, 'answer', '{}')[1].startswith('REFUSED: no response under way')
+    code, out = rs(w.root, 'start', letter, 'Response to the request for supplementary information')
+    assert code == 0 and 'sequence 0001 begun, after 0000' in out, out
+    assert 'supplementary information' in rs(w.root, 'letter-text')[1]
+    leaves = [l.split() for l in rs(w.root, 'leaves')[1].splitlines() if l.strip()]
+    target = next(l for l in leaves if l[1] == '0000' and l[2].startswith('3.2.P'))
+    assert rs(w.root, 'replace', 'no-such-leaf', spec)[1].startswith('REFUSED: no leaf')
+    assert rs(w.root, 'add', '3.2.S.4.4', extra, 'Batch analyses')[1].startswith('REFUSED: a drug substance')
+    assert rs(w.root, 'replace', target[0], spec, 'Specification (updated)')[0] == 0
+    assert rs(w.root, 'add', '3.2.P.5.4', extra, 'Batch analyses (supportive)')[0] == 0
+    assert rs(w.root, 'answer', '{"sections": {"answers": {"rows": []}}}')[1].startswith('REFUSED: the response is one JSON object')
+    answers = {'sections': {'addressee': 'Egyptian Drug Authority', 'subject': 'Response — Zentorix film-coated tablets',
+                            'reference': "The authority's request for supplementary information",
+                            'answers': {'rows': [['1', 'Provide the updated specification.', 'The updated specification is provided.',
+                                                  '3.2.P.5.1 Specification (updated)']]},
+                            'signature': {'signatory': 'A. Example', 'signatory_title': 'Regulatory Affairs Manager',
+                                          'applicant': 'Example Pharma Ltd.', 'date': '2026-11-28'}}, 'gaps': [], 'notes': ''}
+    (tmp_path / 'answers.json').write_text(json.dumps(answers), encoding='utf-8')
+    code, out = rs(w.root, 'answer', '@' + str(tmp_path / 'answers.json'))
+    assert code == 0 and 'signed and stamped' in out, out                          # the company's seal of this dossier signs it
+    code, out = rs(w.root, 'write')
+    assert code == 0, out
+    rec = json.loads((w.root / 'respond-0001.json').read_text(encoding='utf-8'))
+    seq = Path(rec['sequence'])
+    index = (seq / 'index.xml').read_text(encoding='utf-8')
+    regional = (seq / 'm1' / 'eg' / 'eg-regional.xml').read_text(encoding='utf-8')
+    assert 'operation="replace"' in index and f'modified-file="../0000/index.xml#{target[0]}"' in index
+    assert '<m1-responses>' in regional and (seq / 'm1' / 'eg' / 'responses' / 'responses.pdf').exists()
+    assert 'response' in regional and '0000' in regional                            # submission unit, related sequence
+    assert rec['validation']['failed'] == ['EG-PF-E06'], rec['validation']           # only the tracking number EDA gives
+    assert all(v['ok'] for k, v in rec['global_check'].items() if k.startswith('1 · ICH')), rec['global_check']
+    assert Path(rec['zip']).exists() and (w.root / 'lifecycle' / '0000' / 'index.xml').exists()
+    assert rs(w.root, 'leaves')[1].startswith('REFUSED: no response under way')       # written: the next letter starts 0002
