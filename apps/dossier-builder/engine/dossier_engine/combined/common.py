@@ -77,6 +77,37 @@ def sha256_file(path, chunk=1 << 20):
     return h.hexdigest()
 
 
+def share_bytes(copies, kept):
+    """Every file under `copies` that is byte for byte a file under `kept` becomes a hard link to it where the disk allows (a
+    second name, not a second copy of the bytes); a file the disk will not link stays a copy. Only for files no step writes into
+    afterwards: a later run removes the folder and writes it again. Returns the bytes no longer kept twice."""
+    by_size = {}
+    for p in Path(kept).rglob('*'):
+        if p.is_file() and not p.is_symlink():
+            by_size.setdefault(p.stat().st_size, []).append(p)
+    digest, saved = {}, 0
+    for q in sorted(Path(copies).rglob('*')):
+        if not q.is_file() or q.is_symlink() or q.stat().st_size not in by_size:
+            continue
+        st = q.stat()
+        dq = sha256_file(q)
+        for p in by_size[st.st_size]:
+            if p not in digest:
+                digest[p] = sha256_file(p)
+            if digest[p] != dq:
+                continue
+            if p.stat().st_ino != st.st_ino:
+                tmp = q.with_name(q.name + '.link')
+                try:
+                    os.link(p, tmp)
+                    os.replace(tmp, q)
+                    saved += st.st_size
+                except OSError:
+                    tmp.unlink(missing_ok=True)
+            break
+    return saved
+
+
 def md5_file(path, chunk=1 << 20):
     h = hashlib.md5()
     with open(path, 'rb') as f:

@@ -178,6 +178,20 @@ def test_written_and_generated_then_placed_in_the_three_outputs(built):
     assert eb['missing_required'] == 53 and not eb['unplaced']
 
 
+def test_no_second_copy_of_the_documents_is_kept(built):
+    """Once an output is written, the copies it was made from are not kept: ctd.zip without the folder it was zipped from; for
+    Egypt, no working copy from eBOX's full program (Egypt's three outputs are the eCTD stage's own) and, after the review,
+    no eBOX store (a copy of every document). The delivery and the review are whole."""
+    w, _ = built
+    assert [p.name for p in (w.root / 'ctdzip').iterdir()] == ['ctd.zip']
+    eb = json.loads((w.root / 'ebox.json').read_text(encoding='utf-8'))
+    assert eb['files'] == {} and eb['working_copy'] is False and eb['store'] is None and not (w.root / 'ebox').exists()
+    rep = json.loads((w.root / 'report.json').read_text(encoding='utf-8'))['deliver']
+    assert all(Path(rep[k]).exists() for k in ('zip', 'ectd40_zip', 'ctd_zip', 'review'))
+    rv = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    assert rv['desks'] and all(Path(f).exists() for d in rv['desks'] for f in d['files'].values())
+
+
 def test_the_company_seal_signs_what_is_written_whole(built):
     from docx import Document
     from dossier_engine.generate.docx_kit import DRAFT

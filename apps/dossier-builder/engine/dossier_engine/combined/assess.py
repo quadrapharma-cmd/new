@@ -6,7 +6,8 @@ On the dossier the hand-over made (ebox.py, `ebox/`), through the full program's
   letter (Word and PDF), marked as the applicant's own simulation, never the authority's;
 - the missing items by issuer (`GET …/missing`): every required item still open, under who issues its document (the company, the
   authority, each drug substance's manufacturer, the other parties), and one request letter for each party (`POST …/requests`).
-Everything is written to review/ and review.json; the desk's delivery carries the letters and reports."""
+Everything is written to review/ and review.json; the desk's delivery carries the letters and reports. The eCTD stage then removes
+eBOX's store (ebox.release): a review again is a run of the eCTD stage again."""
 import re
 import shutil
 from pathlib import Path
@@ -37,6 +38,8 @@ def run(work):
     eb = w.load('ebox.json')
     if not eb:
         raise SystemExit('لم يُسلَّم الملف لبرنامج eBOX الكامل بعد (ebox.json).')
+    if not eb.get('store') or not Path(eb['store']).exists():      # removed after the last review (ebox.release)
+        raise SystemExit('حُذفت نسخة برنامج eBOX الكامل بعد المراجعة السابقة؛ تُعاد بإعادة مرحلة eCTD.')
     did = eb['dossier']
     c = _client(eb['store'])
     out_dir = w.root / 'review'

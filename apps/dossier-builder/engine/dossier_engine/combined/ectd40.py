@@ -13,7 +13,7 @@ from pathlib import Path
 from ..writers import ectd32
 from ..writers import ectd40 as w40
 from ..validators import ectd40 as v40
-from .common import Work, say
+from .common import Work, say, share_bytes
 
 IG_ZIP = Path(__file__).resolve().parents[5] / 'docs' / 'ctd' / 'sources' / 'ectd' / 'ICH_eCTD_v4.0_IG_v1.7_with_XSD.zip'
 CODES = {'2.3.intro': '2.3.I'}                 # the 3.2.2 stage's own code → the heading's number (eCTD 4.0 ich_2.3.i)
@@ -100,6 +100,9 @@ def run(work, rec=None):
         say(f'مستندات لا يقبلها eCTD 4.0 في موضعها (تبقى في 3.2.2 وctd.zip): {len(left_out)} — '
             + '، '.join(sorted({x["node"] for x in left_out})))
     r = w40.write(out_root, e4, product, docs, profile=p40)
+    shared = share_bytes(r['path'], seq_dir)
+    if shared:
+        say(f'ملفات eCTD 4.0 هي ملفات 3.2.2 نفسها: رُبطت بها ({shared // 10**6} ميجابايت لم تُنسخ مرة ثانية)')
     say('التحقق من تسلسل eCTD 4.0')
     report = v40.validate(r['path'], p40, IG_ZIP, w.root / 'cache')
     rows = report['results']

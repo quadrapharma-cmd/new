@@ -102,6 +102,7 @@ def main(argv):
                 ebox.run(work)
                 from . import assess                         # 12: the assessor's review, and the missing items by party with their letters
                 assess.run(work)
+                ebox.release(work)                           # nothing after the review reads eBOX's store: its copy is not kept
             except Exception as ex:                          # Egypt's three outputs stand whatever happens here: said, not fatal
                 say(f'تعذّر تسليم الملف لبرنامج eBOX الكامل أو مراجعته: {ex}')
         elif s == 'report':

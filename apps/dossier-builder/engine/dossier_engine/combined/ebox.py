@@ -5,10 +5,12 @@ the missing items by party) knows every authority it has a pack for: Egypt, the 
 stage makes one of its dossiers from this work folder — the authority's pack chosen by the country (`dossier.json → ectd.country`,
 Egypt when none is said), the product's case as `ctdzip.profile_of` reads it, every document of the CTD folder (the corrected
 copy where a correction was made, and the product information this program wrote) placed in the item of that authority whose
-headings hold it — and then asks the full program for that authority's outputs as a working copy: the CTD folders and, where the
-authority takes one, its eCTD sequence with its validation, all marked «not for submission», never recorded (exporter
-`_working_copy`). A document that no item of that authority takes, or one its matrix does not ask for in this case, is named in
-ebox.json, never dropped silently. ebox.json is written; the full program's own folder is `ebox/`."""
+headings hold it — and then, for any country but Egypt, asks the full program for that authority's outputs as a working copy: the
+CTD folders and, where the authority takes one, its eCTD sequence with its validation, all marked «not for submission», never
+recorded (exporter `_working_copy`). Egypt's three outputs are the eCTD stage's own (ectd, ectd40, ctdzip): no second copy of them
+is made, and ebox.json counts what is still missing from the store's own gate. A document that no item of that authority takes,
+or one its matrix does not ask for in this case, is named in ebox.json, never dropped silently. ebox.json is written; the full
+program's own folder is `ebox/`, removed after the review (`release`: the outputs the delivery takes are kept in ebox-out/)."""
 import dataclasses
 import re
 import shutil
@@ -21,6 +23,8 @@ from ..writers.ectd40 import Profile40
 from .common import Work, say
 from .ctdzip import profile_of
 from .ectd40 import IG_ZIP
+
+KEPT = 'ebox-out'                                         # another country's outputs, kept after eBOX's store is removed
 
 
 def documents(w, built=True):
@@ -123,18 +127,49 @@ def make(w, country=None, root=None, built=True):
 
 def run(work, country=None):
     w = work if isinstance(work, Work) else Work(work)
+    if (w.root / KEPT).exists():                          # another country's outputs from an earlier run: never mixed with this one's
+        shutil.rmtree(w.root / KEPT)
     m = make(w, country)
     st, did, pk, meta, country, root = m['st'], m['did'], m['pk'], m['meta'], m['country'], m['root']
     placed, unplaced, not_asked = m['placed'], m['unplaced'], m['not_asked']
-    say('نسخة العمل بمخرجات الجهة كلها، مع التحقق')
-    res = exporter.export(st, did, list(pk.outputs_for(country)), True, {}, Profile40(), IG_ZIP, working=True)
-    base = Path(st.root) / 'exports' / did / res['id']
-    files = {k: str(base / Path(v).name) for k, v in res['downloads'].items()}
     out = {'country': country, 'pack': meta['id'], 'dossier': did, 'store': str(root), 'placed': len(placed), 'unplaced': unplaced,
-           'not_asked': not_asked, 'missing_required': res['missing_required'], 'files': files,
-           'validation': res.get('validation') or {}, 'report': str(base / 'validation-report.html') if res.get('report') else None,
-           'skipped': (res.get('ectd') or {}).get('skipped') or {}}
+           'not_asked': not_asked}
+    if country == 'EG':                                   # Egypt's three outputs are the eCTD stage's own: no second copy of them
+        out.update(missing_required=len(st.gate(did).get('missing_required') or []), files={}, validation={}, report=None,
+                   skipped={}, working_copy=False)
+    else:
+        say('نسخة العمل بمخرجات الجهة كلها، مع التحقق')
+        res = exporter.export(st, did, list(pk.outputs_for(country)), True, {}, Profile40(), IG_ZIP, working=True)
+        base = Path(st.root) / 'exports' / did / res['id']
+        out.update(missing_required=res['missing_required'], files={k: str(base / Path(v).name) for k, v in res['downloads'].items()},
+                   validation=res.get('validation') or {}, report=str(base / 'validation-report.html') if res.get('report') else None,
+                   skipped=(res.get('ectd') or {}).get('skipped') or {}, working_copy=True)
+    files = out['files']
     w.save('ebox.json', out)
     vs = ' · '.join(f"{k}: {'مطابق' if v['ok'] else 'غير مطابق'} ({v['counts'].get('fail', 0)} راسبة)" for k, v in out['validation'].items())
-    say(f"مخرجات {country}: {', '.join(files)}" + (f' · {vs}' if vs else '') + f" · بنود مطلوبة ناقصة: {out['missing_required']}")
+    say((f"مخرجات {country}: {', '.join(files)}" if files else 'مخرجات مصر الثلاث هي مخرجات مرحلة eCTD نفسها')
+        + (f' · {vs}' if vs else '') + f" · بنود مطلوبة ناقصة: {out['missing_required']}")
     return out
+
+
+def release(work):
+    """After the review nothing reads eBOX's store (a copy of every document and, for another country, its working copy's
+    folders): the outputs the delivery takes (another country's working copies and their validation report) are moved to
+    ebox-out/, and the store is removed. ebox.json says so (`store` none). Returns ebox.json."""
+    w = work if isinstance(work, Work) else Work(work)
+    eb = w.load('ebox.json')
+    if not eb or not eb.get('store') or not Path(eb['store']).exists():
+        return eb
+    keep = w.root / KEPT
+    if keep.exists():
+        shutil.rmtree(keep)
+    moved = {}
+    for k, f in list((eb.get('files') or {}).items()) + [('report', eb.get('report'))]:
+        if f and Path(f).exists():
+            keep.mkdir(parents=True, exist_ok=True)
+            moved[k] = str(shutil.move(f, keep / Path(f).name))
+    shutil.rmtree(eb['store'], ignore_errors=True)
+    eb.update(files={k: v for k, v in moved.items() if k != 'report'}, report=moved.get('report'), store=None)
+    w.save('ebox.json', eb)
+    say('حُذفت نسخة برنامج eBOX الكامل من الملف بعد المراجعة' + (f"؛ بقيت مخرجات {eb['country']} في {KEPT}/" if moved else ''))
+    return eb

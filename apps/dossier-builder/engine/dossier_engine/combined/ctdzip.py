@@ -6,7 +6,8 @@ item of EDA's matrix whose eCTD headings hold it (`resolver.resolve` on the EDA 
 dossier: the registration type gives local or imported, each drug substance and its manufacturer gives the per-substance
 items of 3.2.S). A document whose heading the matrix marks «not required» or «not applicable» for this case is still put in
 (the company gave it): the item is opened as optional, and the checklist says why. A document no item takes is named in
-ctdzip.json and the report, never dropped silently. ctdzip.json is written."""
+ctdzip.json and the report, never dropped silently. ctdzip.json is written; only the zip is kept (ctdzip/ctd.zip), not the folder
+it was made from."""
 import re
 import shutil
 import zipfile
@@ -84,8 +85,9 @@ def run(work, rec=None):
         for p in sorted(root.rglob('*')):
             if p.is_file():
                 z.write(p, p.relative_to(root.parent).as_posix())
+    shutil.rmtree(root)                                          # the zip is the output: the folder it was made from is a second copy
     req = [s for s in slots if s.level == 'R']
-    out = {'folder': str(root), 'zip': str(zpath), 'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
+    out = {'zip': str(zpath), 'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
            'required': len(req), 'required_missing': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']}
                                                       for s in req if s.slot_id in r['missing']],
            'files': len(r['files'])}

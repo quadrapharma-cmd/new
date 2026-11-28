@@ -208,10 +208,14 @@ def test_another_country_through_the_full_program(work, country, outputs, check)
     assert r['placed'] >= 18
     if check:
         assert r['validation'][check]['ok'], r['validation'][check]
+    kept = ebox.release(work)                                  # after the review: the working copies kept, eBOX's store removed
+    assert set(kept['files']) == outputs and all(Path(f).exists() and Path(f).parent.name == 'ebox-out' for f in kept['files'].values())
+    assert kept['store'] is None and not Path(r['store']).exists() and (kept['report'] is None) == (check is None)
 
 
 def test_the_assessors_review_and_one_request_per_party(work):
-    ebox.run(work, 'EG')
+    eg = ebox.run(work, 'EG')                                    # Egypt: its outputs are the eCTD stage's own, no working copy
+    assert eg['files'] == {} and eg['working_copy'] is False and eg['missing_required'] > 0 and not (work.root / 'ebox-out').exists()
     r = assess.run(work)
     assert r['verdict'] in ('ready', 'ready_with_risks', 'not_ready') and r['counts']['total'] > 50
     screening = next(d for d in r['desks'] if d['dept'] == 'screening')
