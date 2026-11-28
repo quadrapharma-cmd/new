@@ -27,6 +27,7 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
   python -m dossier_engine.combined.build <work> seal <stamp image> <signature image> '<name>' '<title>' '<the owner's words>'
                                                                        the company's stamp and its signatory's signature
   python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
+  python -m dossier_engine.combined.build <work> signed <item> <pdf>   the company's hand-signed copy in place of its draft
   python -m dossier_engine.combined.build <work> finish                built.json, for the eCTD stage
 
 The seal (optional, a dossier at a time): the company uploads its stamp and its authorised signatory's signature as images, with
@@ -506,6 +507,29 @@ def cmd_sign_built(w):
     return f"signed and stamped: {len(done)}" + (f" · left drafts (a gap, or nothing to sign again from): {', '.join(left)}" if left else '')
 
 
+def cmd_signed(w, item, pdf):
+    """The company's hand-signed copy of a draft it was given to sign: it takes the draft's place (built.json follows); the eCTD
+    stage and the reports then run again. Only a PDF, only an item written here and waiting for its signature."""
+    rec = _rec(w)
+    it = _item(rec, item)
+    src = Path(pdf)
+    if it['state'] != 'built' or not it.get('sign'):
+        raise Refused(f'«{it["req"]}» is not a draft waiting for the company\'s signature.')
+    if not src.is_file() or src.read_bytes()[:5] != b'%PDF-':
+        raise Refused(f'{src.name}: the signed copy is a PDF (a scan of the printed, signed and stamped draft).')
+    dst = w.root / 'built' / f"{Path(it['pdf']).stem}-signed.pdf"
+    shutil.copyfile(src, dst)
+    it.update(pdf=str(dst), sign=False, signed=True, signed_by='hand', draft_pdf=it.get('pdf'), gaps=[])   # the company's own final copy
+    w.save('build.json', rec)
+    if rec.get('finished'):
+        built = w.load('built.json', []) or []
+        for b in built:
+            if b['item'] == it['item']:
+                b.update(pdf=str(dst), sign=False, signed=True, gaps=[])
+        w.save('built.json', built)
+    return f"the signed copy replaces the draft of {it['req']}: {dst.name}"
+
+
 def cmd_finish(w):
     rec = _rec(w)
     todo = [x['item'] for x in rec['items'] if x['state'] == 'to do']
@@ -570,6 +594,8 @@ def main(argv):
             out = cmd_seal(w, *args)
         elif cmd == 'sign-built':
             out = cmd_sign_built(w)
+        elif cmd == 'signed' and len(args) == 2:
+            out = cmd_signed(w, args[0], args[1])
         elif cmd == 'finish':
             out = cmd_finish(w)
         else:

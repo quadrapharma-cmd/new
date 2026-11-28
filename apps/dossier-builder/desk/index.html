@@ -372,6 +372,7 @@ textarea { min-height: 84px; resize: vertical; }
           ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة من حيث توقّف') : null));
     v.append(head);
     v.append(sealPanel(d));
+    if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
     if (Array.isArray(d.needs) && d.needs.length) {
       v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-alert'), 'ما يحتاج إليك'),
         el('ul', { class: 'needs-list' }, d.needs.map((n) => el('li', { text: n })))));
@@ -425,6 +426,35 @@ textarea { min-height: 84px; resize: vertical; }
       } while (token && !seen.has(token) && calls < 80);                 // a token seen again: that folder is done
     }
     return { files, native };
+  }
+
+  // ------------------------------------------------------------------ the hand-signed copies of the drafts the company was given
+  function signedPanel(d) {
+    const files = el('input', { type: 'file', id: 'sg-files', multiple: true, accept: 'application/pdf' });
+    const msg = el('span', { class: 'msg-line', id: 'sg-msg', role: 'status' });
+    const go = el('button', { class: 'btn primary', type: 'button', id: 'sg-go', onclick: async () => {
+      const picked = [...files.files].filter((f) => f.size > 0);
+      const why = !picked.length ? 'اختر النسخ الموقّعة (PDF).' : picked.some((f) => f.type !== 'application/pdf') ? 'النسخة الموقّعة ملف PDF.'
+        : picked.some((f) => f.size > 20 * 1048576) ? 'ملف أكبر من 20 ميجابايت.' : '';
+      msg.className = 'msg-line' + (why ? ' bad' : '');
+      if (why) { msg.textContent = why; return; }
+      go.disabled = true; msg.textContent = 'رفع النسخ الموقّعة…';
+      try {
+        const up = [];
+        for (const f of picked) { const r = await S.assets.upload(f); up.push({ asset: r.id, name: f.name, at: new Date().toISOString() }); }
+        await S.db.doc('dossiers/' + d.id).update({ signed_uploads: (d.signed_uploads || []).concat(up), updated: new Date().toISOString() });
+        const full = '[مكتب eBOX] رسالة\nالمعرّف: ' + d.id + '\nرفع المالك نسخًا موقّعة من مسودات الشركة (signed_uploads في سجل الملف): '
+          + 'تُوضع كلٌّ منها مكان مسودتها، ثم تُعاد مرحلتا تسلسل eCTD والتقريرين.\nالملفات: ' + up.map((u) => u.name).join('، ');
+        const sent = await tell(full, { session: d.session });
+        await addMessage('you', 'رفعت ' + arNum(up.length) + ' نسخة موقّعة: ' + (d.name || ''), sent, full, d.id);
+        msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
+        msg.textContent = sent ? 'رُفعت، وأُرسل الطلب إلى جلسة عمل الملف.' : 'رُفعت، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
+      } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; go.disabled = false; }
+    } }, icon('i-up'), 'ارفع النسخ الموقّعة');
+    return el('div', { class: 'panel pad stack', id: 'signed-panel' }, el('h2', {}, icon('i-doc'), 'المسودات الموقّعة'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'مسودات تنتظر توقيع الشركة: ' + arNum(d.summary.built_to_sign)
+        + '. اطبعها ووقّعها واختمها ثم ارفع نسخها الممسوحة هنا، فتحلّ كلٌّ منها محل مسودتها في المخرجات.' }),
+      el('label', { class: 'f', for: 'sg-files' }, 'النسخ الموقّعة (PDF)', files), el('div', { class: 'row' }, go, msg));
   }
 
   // ------------------------------------------------------------------ the company's seal for a dossier already started

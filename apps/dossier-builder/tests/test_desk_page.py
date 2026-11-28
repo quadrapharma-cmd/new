@@ -212,6 +212,23 @@ def test_the_seal_added_to_a_dossier_already_started(page):
     page.wait_for_function("document.querySelector('#seal-panel').innerText.includes('مرفوعان باسم Example Signatory')")
 
 
+def test_the_hand_signed_copies_go_to_the_dossiers_session(page):
+    page.open()
+    seed(page, 'dossiers/d-2', dict(RUNNING, summary={'built': 3, 'built_to_sign': 2}))
+    page.locator('.card').first.click()
+    page.locator('#signed-panel').wait_for()
+    assert 'مسودات تنتظر توقيع الشركة: ٢' in page.locator('#signed-panel').inner_text()
+    page.set_input_files('#sg-files', files=[{'name': 'signed-1.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 made up'},
+                                             {'name': 'signed-2.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4 made up'}])
+    page.click('#sg-go')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    c = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]
+    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1'
+    assert 'رفع المالك نسخًا موقّعة' in c['input']['message'] and 'signed-1.pdf، signed-2.pdf' in c['input']['message']
+    d = page.evaluate("window.__docs.get('dossiers/d-2')")
+    assert [u['name'] for u in d['signed_uploads']] == ['signed-1.pdf', 'signed-2.pdf'] and d['status'] == 'running'
+
+
 def test_a_dossiers_requests_go_to_its_session(page):
     page.open()
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})

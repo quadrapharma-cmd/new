@@ -105,6 +105,12 @@ def built(tmp_path_factory):
             code, out = bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')
             assert code == 0, out
     seen['finish'] = bt(w.root, 'finish')
+    draft = json.loads((w.root / 'built.json').read_text(encoding='utf-8'))
+    scan = root / 'scan-of-the-signed-draft.pdf'                                   # made up: the draft's own pages stand for the scan
+    scan.write_bytes(Path(next(x['pdf'] for x in draft if x['req'] == 'M1-15')).read_bytes())
+    seen['signed_refused'] = [bt(w.root, 'signed', 'M1-15', root / 'countries.json'),               # not a PDF
+                              bt(w.root, 'signed', 'M1-31', scan)]                                  # signed already, with the seal
+    seen['signed'] = bt(w.root, 'signed', 'M1-15', scan)
     for s in ('ectd', 'report'):
         code, out = wk('stage', w.root, s)
         assert code == 0, out
@@ -150,7 +156,11 @@ def test_written_and_generated_then_placed_in_the_three_outputs(built):
     assert seen['finish'][0] == 0 and seen['finish'][1].startswith('built: 3 ')
     b = json.loads((w.root / 'built.json').read_text(encoding='utf-8'))
     assert all(Path(x['pdf']).exists() for x in b)
-    assert {x['req']: (x['sign'], x['signed']) for x in b} == {'M1-15': (True, False), 'M1-31': (False, True), 'S-15': (False, True)}
+    assert {x['req']: (x['sign'], x['signed']) for x in b} == {'M1-15': (False, True), 'M1-31': (False, True), 'S-15': (False, True)}
+    not_pdf, not_a_draft = seen['signed_refused']
+    assert not_pdf[0] == 2 and 'the signed copy is a PDF' in not_pdf[1]
+    assert not_a_draft[0] == 2 and 'not a draft waiting' in not_a_draft[1]
+    assert seen['signed'][0] == 0 and next(x for x in b if x['req'] == 'M1-15')['pdf'].endswith('-signed.pdf')
     index = (w.root / 'ectd' / 'out' / '0000' / 'index.xml').read_text(encoding='utf-8')
     assert 'statement-of-s-part-option' in index and index.count('<m3-2-s-drug-substance ') == index.count('<m3-2-s-drug-substance')
     assert not (w.root / 'build' / 'store').exists()                                # eBOX's copy is made again at the eCTD stage
@@ -196,13 +206,13 @@ def test_the_global_check_and_what_the_page_says(built):
     assert g['region'] == 'eg' and list(g['layers'])[0].startswith('1 · ICH') and g['layers'][list(g['layers'])[0]]['fail'] == 0
     assert (w.root / 'global.json').exists() and g['note']['ar']
     s = seen['patch']['summary']
-    assert s['built'] == 3 and s['built_to_sign'] == 1 and s['built_signed'] == 2 and s['left_to_company'] >= 25 and s['global_failed_rules'] == 1
+    assert s['built'] == 3 and s['built_to_sign'] == 0 and s['built_signed'] == 3 and s['left_to_company'] >= 25 and s['global_failed_rules'] == 1
     assert s['ctd_required_missing'] == 53
     found = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8'))['needs_found']      # all of them; the page shows the first
     assert any('لم يُكتب في هذا التشغيل' in n and 'P-13' in n for n in found)
     needs = seen['patch']['needs']
-    assert any('توقيع الشركة وختمها على' in n and 'M1-15' in n for n in needs)           # the draft; the signed ones need nothing
-    assert not any('توقيع الشركة وختمها على' in n and 'M1-31' in n for n in needs)
+    assert not any('توقيع الشركة وختمها على' in n for n in needs)                         # signed: by the seal, or by hand
+    assert not any('بيانات ناقصة في' in n and 'M1-15' in n for n in needs)               # the company's signed copy is its final one
     assert all(v == 'done' for v in seen['patch']['stages'].values())
     files = seen['handed']['outputs']
     assert any(k.startswith('built:M1-31') for k in files) and any(k.endswith('.docx') for k in files if k.startswith('built:M1-15'))
