@@ -252,9 +252,9 @@ def test_a_dossiers_requests_go_to_its_session(page):
     assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\n')
 
 
-def test_resume_always_starts_a_new_session(page):
-    # «متابعة» goes to a new work session (the latest program): the dossier's old session may hold an older copy of it and,
-    # rightly, refuse to update itself on another session's word (28/11)
+def test_resume_goes_on_in_its_session_and_restart_starts_a_new_one(page):
+    # «متابعة»: the dossier's own session, whose work folder holds what is done (it brings its program up to date itself,
+    # WORKER.md §3) — no reading or OCR again; «إعادة»: a new session with the latest program, from the start
     page.open()
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
@@ -263,9 +263,26 @@ def test_resume_always_starts_a_new_session(page):
     page.wait_for_function('window.__calls.length >= 1')
     page.wait_for_timeout(300)
     c = calls(page)
-    assert [x['tool'] for x in c] == ['fire_trigger']
-    assert c[0]['input']['trigger_id'] == 'trig_0DeskTest1'
-    assert c[0]['input']['text'].startswith('[مكتب eBOX] متابعة\nالمعرّف: d-1')
+    assert [x['tool'] for x in c] == ['send_message'] and c[0]['input']['session_id'] == 'session_0WorkerTest1'
+    assert c[0]['input']['message'].startswith('[مكتب eBOX] متابعة\nالمعرّف: d-1')
+    page.click('nav.tabs button[data-tab="files"]')                                   # a phone: the request opened the chat
+    page.locator('button.card').first.click()
+    page.locator('button.btn', has_text='ابدأ من جديد بأحدث برنامج').click()
+    page.wait_for_function('window.__calls.length >= 2')
+    c = calls(page)
+    assert c[1]['tool'] == 'fire_trigger' and c[1]['input']['trigger_id'] == 'trig_0DeskTest1'
+    assert c[1]['input']['text'].startswith('[مكتب eBOX] إعادة\nالمعرّف: d-1')
+
+
+def test_resume_with_its_session_gone_starts_a_new_one(page):
+    page.open()
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
+    seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
+    page.evaluate("window.__fail['send_message:session_0WorkerTest1'] = 'not_found'")
+    page.locator('button.card').first.click()
+    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'fire_trigger')")
+    assert [x['tool'] for x in calls(page)] == ['send_message', 'fire_trigger']
 
 
 def test_a_session_gone_hands_the_request_to_a_new_one(page):

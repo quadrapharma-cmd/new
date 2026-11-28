@@ -369,7 +369,9 @@ textarea { min-height: 84px; resize: vertical; }
         (d.status === 'running' || d.status === 'queued') && S.canWrite
           ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إيقاف', 'أوقف إعداد هذا الملف.') }, icon('i-stop'), 'إيقاف') : null,
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs') && S.canWrite
-          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة من حيث توقّف') : null));
+          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة من حيث توقّف') : null,
+        (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
+          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'ابدأ من جديد بأحدث برنامج') : null));
     v.append(head);
     v.append(sealPanel(d));
     if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
@@ -611,8 +613,10 @@ textarea { min-height: 84px; resize: vertical; }
   }
   async function request(d, kind, text) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
-    // «متابعة» starts a new work session (the latest program); an old one may run an older copy and refuse to update it
-    const sent = await tell(full, kind === 'متابعة' ? {} : { session: d.session, now: kind === 'إيقاف' });
+    // «متابعة» goes on in the dossier's own session, whose work folder holds what is done (no reading or OCR again; it brings
+    // its program up to date first, WORKER.md §3); «إعادة» starts a new session with the latest program, from the start.
+    // A session that cannot be reached hands the request to a new one (tell).
+    const sent = await tell(full, kind === 'إعادة' ? {} : { session: d.session, now: kind === 'إيقاف' });
     await addMessage('you', kind + ': ' + (d.name || ''), sent, full, d.id);
     if (!wide()) setTab('chat');
   }

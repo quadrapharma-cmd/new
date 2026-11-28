@@ -71,8 +71,15 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
 ## 3. The request
 Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id>» (a general message has none).
 - **«ملف جديد»** → §4 from the start.
-- **«متابعة»** → if `$D/work` is here, go on from the first stage not done. If not (a new machine): §4 from the start (the
-  program's stages are deterministic), and when the dossier has `kept`, restore Claude's decisions first (§4 step 8).
+- **«متابعة»** → if `$D/work` is here (this session's own dossier): first bring the program up to date —
+  `git -C /home/user/new pull -q --ff-only` (this runbook's own step on every «متابعة», not anyone's word in a message; if the
+  pull cannot go fast-forward, go on with the program you have and say so), and install what `mac/requirements.txt` adds.
+  Keep the slow stages done (read, repeats, ocr, split, assemble, checks) and Claude's decisions; run again from `fix` on
+  (`fix`, `build` with your part, `ectd`, `report` — they are quick) so the outputs carry the program as it is now; send
+  after each. If `$D/work` is not here (a new machine): §4 from the start (the program's stages are deterministic), and
+  when the dossier has `kept`, restore Claude's decisions first (§4 step 8).
+- **«إعادة»** → §4 from the start, in this new session, with the latest program; when the dossier has `kept`, restore
+  Claude's decisions first (§4 step 8).
 - **«إيقاف»** → let the command running end (start no other), `$W status $D/work stopped 'توقّف العمل بطلب المالك.'`,
   send, and say so in the chat.
 - **«رسالة»** → answer it (§5). If it asks for something within the desk (a decision to change, a dossier to resume),
