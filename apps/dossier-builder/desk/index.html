@@ -604,7 +604,8 @@ textarea { min-height: 84px; resize: vertical; }
       ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'), up ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
     input.addEventListener('change', () => { const f = input.files[0]; if (f) upItem(d, g, it, f, msg, btn); });
     return el('li', { class: 'item', 'data-item': it.id },
-      el('div', {}, el('div', { class: 't', text: (it.ctd ? it.ctd + ' — ' : '') + (it.title || it.id) }), it.note ? el('div', { class: 's', text: it.note }) : null,
+      el('div', {}, el('div', { class: 't' }, it.ctd ? el('bdi', { dir: 'ltr', text: it.ctd }) : null, it.ctd ? ' — ' : null, it.title || it.id),
+        it.note ? el('div', { class: 's', text: it.note }) : null,
         up && state === 'uploaded' ? el('div', { class: 's', text: 'رفعت: ' + up.name }) : null, msg),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + state, text: ITEM_STATE[state] || state }), btn, input));
   }
