@@ -621,7 +621,7 @@ class Store:
             pass
         elif renewal:
             pass
-        elif not meta.get('generated') and not meta.get('signed_for') and not meta.get('amended_from'):      # the kind rule: is this file the document the item expects? (PDF, image or Word)
+        elif not meta.get('generated') and not meta.get('signed_for') and not meta.get('amended_from') and not meta.get('built'):   # the kind rule: is this file the document the item expects? (PDF, image or Word) — never on one the desk's build stage wrote for this very item
             try:
                 kc = _extract.kind_check(s.req_id, filename, data, known_kind=kind or meta.get('kind'), pack=self.pack(self.dossier(did)['pack']))
             except Exception:
@@ -700,7 +700,7 @@ class Store:
         d = self.document(doc_id)
         m = d['meta']
         if (d['dossier_id'] != did or d['state'] != 'current' or not d.get('slot_id') or not d.get('sha256')
-                or any(m.get(k) for k in ('external', 'generated', 'signed_for', 'amended_from', 'fixed_from', 'renewal_request', 'kind_confirmed'))
+                or any(m.get(k) for k in ('external', 'generated', 'built', 'signed_for', 'amended_from', 'fixed_from', 'renewal_request', 'kind_confirmed'))
                 or any(f.get('rule') == 'DOC-KIND' for f in d['findings'])):
             return d
         slots = {x.slot_id: x for x in self.slots(did)}

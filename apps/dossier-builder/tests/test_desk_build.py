@@ -365,6 +365,43 @@ def test_the_application_form_is_briefed_and_generated_in_the_build_stage(built,
     assert it['state'] == 'built' and Path(it['pdf']).is_file() and it['ctx']['apis'][0]['studies'].startswith('Stability')
 
 
+def test_what_the_program_writes_is_not_judged_by_the_kind_rule_and_has_a_title(built, tmp_path):
+    """His dossier of 29/11: the substance sections written from the BP monographs were each «deficient — Critical» in the
+    assessor's technical file — the kind rule read «monograph» in them as a method of analysis and sent them to another item, and
+    their PDFs had no title. A document the build stage wrote for an item is that item's (the kind rule does not judge it), and its
+    PDF carries its title. Made-up dossier, on a copy of the test dossier."""
+    import shutil
+    import pikepdf
+    from dossier_engine.combined import ebox
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    if not any(x['req'] == 'S-02' for x in rec['items']):
+        assert bt(w.root, 'redo', 'S-02', 'الصيغة البنائية غير مرسومة في الجزء الوارد.')[0] == 0
+    answers = tmp_path / 's02.json'
+    answers.write_text(json.dumps({'sections': {'structure': {
+        'formula': 'C10H12N2O, as given in the BP 2022 monograph', 'mw': '176.2 (monograph)', 'stereo': 'none: the monograph names no centre'}},
+        'gaps': [], 'sources': {'structure': 'BP 2022 monograph, page 3'}}), encoding='utf-8')
+    code, out = bt(w.root, 'write', 'S-02', '@' + str(answers))
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    for n, x in enumerate(rec['items'], 1):
+        if x['state'] == 'to do':
+            assert bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')[0] == 0
+    code, out = bt(w.root, 'finish')
+    assert code == 0, out
+    s02 = next(x for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')) if x['req'] == 'S-02')
+    with pikepdf.open(s02['pdf']) as pdf:
+        assert str(pdf.docinfo.get('/Title', '')).startswith('Structure')                       # its title, in its properties
+    m = ebox.make(w)
+    docs = [d for d in m['st'].documents(m['did']) if (d.get('meta') or {}).get('built') and d['slot_id'].startswith('S-02')]
+    assert docs and not [f for d in docs for f in d['findings'] if f.get('rule') == 'DOC-KIND'], [d['findings'] for d in docs]
+    assert not [f for d in docs for f in d['findings'] if f.get('rule') == 'PDF-INFO']
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter

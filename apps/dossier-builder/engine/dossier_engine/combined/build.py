@@ -377,8 +377,24 @@ def letter_entry(it):
 
 
 def _built(rec, it, pdf, docx, how, gaps=None, sign=False, notes=None, signed=False):
+    _titled(pdf, it)
     it.update(state='built', pdf=str(pdf), docx=str(docx) if docx else None, how=how, gaps=gaps or [], sign=sign, note='',
               reviewer_notes=notes or '', signed=signed)
+
+
+def _titled(pdf, it):
+    """A document the program wrote has its title in its properties (PDF-INFO: the authority's checks ask for one; Word's own
+    conversion leaves it empty)."""
+    import pikepdf
+    title = ' — '.join(x for x in ((it.get('title') or {}).get('en') or it.get('req'), it.get('substance')) if x)
+    try:
+        with pikepdf.open(pdf, allow_overwriting_input=True) as doc:
+            doc.docinfo['/Title'] = title
+            with doc.open_metadata(set_pikepdf_as_editor=False) as meta:
+                meta['dc:title'] = title
+            doc.save(pdf)
+    except Exception:                                     # noqa: BLE001 — the document stands without it; the check says so
+        pass
 
 
 def page_png(w, page, dpi=100, longest=1600, out=None):
