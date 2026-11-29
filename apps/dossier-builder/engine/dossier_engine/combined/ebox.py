@@ -46,7 +46,8 @@ def documents(w, built=True):
                     'meta': {'pi_type': p.get('type'), 'lang': p.get('lang')}, 'path': p['pdf']})
     for b in (w.load('built.json', []) or []) if built else []:
         out.append({'node': b['node'], 'file': Path(b['pdf']), 'title': b['title'], 'substance': b.get('substance'),
-                    'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign'))}, 'path': b['pdf'], 'req': b['req']})
+                    'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign')), 'redo': b.get('redo')},
+                    'path': b['pdf'], 'req': b['req']})
     for x in [x for x in w.load('supplied.json', []) or [] if x.get('state', 'ready') == 'ready']:   # the owner's, through the steps
         out.append({'node': x['node'], 'file': Path(x['pdf']), 'title': x['title'], 'substance': x.get('substance'),
                     'meta': {'supplied': x.get('name')}, 'path': x['pdf'], 'slot': x['slot']})
@@ -108,10 +109,16 @@ def make(w, country=None, root=None, built=True):
         pdict = dataclasses.asdict(type(prof)(apis=prof.apis))
         did = st.create_dossier(name, pdict, product, envelope, pack=meta['id'])
     slots = st.slots(did)
-    placed, unplaced, not_asked = [], [], []
-    for doc in documents(w, built=built):
+    placed, unplaced, not_asked, replaced = [], [], [], []
+    docs = documents(w, built=built)
+    # a company document written again (build redo: the received one is not valid as it is) takes the received one's place
+    redone = {s.slot_id for s in (slot_of_req(slots, d) for d in docs if d['meta'].get('redo')) if s}
+    for doc in docs:
         s = (next((x for x in slots if x.slot_id == doc['slot']), None) if doc.get('slot')
              else slot_of_req(slots, doc) if doc.get('req') else slot_for(slots, doc))
+        if s and s.slot_id in redone and not doc.get('req'):
+            replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id})
+            continue
         if not s:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path']})
             continue
@@ -124,9 +131,10 @@ def make(w, country=None, root=None, built=True):
             placed.append({'node': doc['node'], 'item': s.slot_id})
         except StoreError as ex:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path'], 'refused': ex.args[0] if ex.args else str(ex)})
-    say(f'المستندات في بنود الجهة: {len(placed)} · بلا بند: {len(unplaced)} · لا يطلبها جدول الجهة لهذه الحالة: {len(not_asked)}')
+    say(f'المستندات في بنود الجهة: {len(placed)} · بلا بند: {len(unplaced)} · لا يطلبها جدول الجهة لهذه الحالة: {len(not_asked)}'
+        + (f' · حلّ محلها ما كُتب من جديد: {len(replaced)}' if replaced else ''))
     return {'st': st, 'did': did, 'pk': pk, 'meta': meta, 'country': country, 'root': root, 'placed': placed, 'unplaced': unplaced,
-            'not_asked': not_asked}
+            'not_asked': not_asked, 'replaced': replaced}
 
 
 def run(work, country=None):
@@ -137,7 +145,7 @@ def run(work, country=None):
     st, did, pk, meta, country, root = m['st'], m['did'], m['pk'], m['meta'], m['country'], m['root']
     placed, unplaced, not_asked = m['placed'], m['unplaced'], m['not_asked']
     out = {'country': country, 'pack': meta['id'], 'dossier': did, 'store': str(root), 'placed': len(placed), 'unplaced': unplaced,
-           'not_asked': not_asked}
+           'not_asked': not_asked, 'replaced': m.get('replaced') or []}
     if country == 'EG':                                   # Egypt's three outputs are the eCTD stage's own: no second copy of them
         out.update(missing_required=len(st.gate(did).get('missing_required') or []), files={}, validation={}, report=None,
                    skipped={}, working_copy=False)

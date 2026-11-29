@@ -241,6 +241,50 @@ def rs(w, *args):
     return p.returncode, p.stdout + p.stderr
 
 
+def test_a_company_document_not_valid_as_it_is_is_written_again(built, tmp_path):
+    """His dossier of 29/11: the registration form was there but not valid as it is (the old composition, without the stamp EDA
+    asked for), and nothing wrote it again — the build listed only what had no document. `build redo` puts such a company
+    document on the list; written, it takes the received one's place in eBOX's copy and in the eCTD. Another party's document is
+    refused (only its issuer gives a valid one). Made-up documents, on a copy of the test dossier."""
+    import shutil
+    from dossier_engine.generate import draft
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    why = 'الوصف والتركيب لا يطابقان التركيب المعتمد.'
+    assert bt(w.root, 'redo', 'P-01', 'not valid')[0] == 2                          # the reason in formal Arabic
+    assert bt(w.root, 'redo', 'X-99', why)[0] == 2                                  # no such item
+    code, out = bt(w.root, 'redo', 'M1-04', why)
+    assert code == 2 and 'only its issuer' in out                                   # the authority's document: never written here
+    code, out = bt(w.root, 'redo', 'P-01', why)
+    assert code == 0 and 'to write again: P-01' in out
+    assert bt(w.root, 'redo', 'P-01', why)[0] == 2                                  # on the list already
+    ids = [x['id'] for x in draft.template('P-01')['sections']]
+    answers = tmp_path / 'p01.json'
+    answers.write_text(json.dumps({'sections': {i: 'نص مصطنع للاختبار من صفحات الملف.' for i in ids}, 'gaps': [], 'sources': []},
+                                  ensure_ascii=False), encoding='utf-8')
+    code, out = bt(w.root, 'write', 'P-01', '@' + str(answers))
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    for n, x in enumerate(rec['items'], 1):
+        if x['state'] == 'to do':
+            assert bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')[0] == 0
+    code, out = bt(w.root, 'finish')
+    assert code == 0, out
+    p01 = next(x for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')) if x['req'] == 'P-01')
+    assert p01['redo'] == why
+    code, out = wk('stage', w.root, 'ectd')
+    assert code == 0, out
+    e = json.loads((w.root / 'ectd.json').read_text(encoding='utf-8'))
+    leaves = [l for l in e['leaves'] if l['code'] == '3.2.P.1']
+    assert len(leaves) == 1 and leaves[0]['source'] == p01['pdf']                   # the new one, alone at its heading
+    assert [why_ for why_ in e['left_out'].values() if why_.startswith('written again by the program')]
+    eb = json.loads((w.root / 'ebox.json').read_text(encoding='utf-8'))
+    assert [x for x in eb['replaced'] if x['item'] == 'P-01']                     # and in eBOX's copy, so in the review
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter

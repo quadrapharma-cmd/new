@@ -351,6 +351,12 @@ class Builder:
                 self.left_out[d['path']] = why
         for path, why in (self.E.get('left_out') or {}).items():
             self.left_out[path] = why
+        # a company document written again (build redo) takes the received one's place at its heading (Module 1: eg_received)
+        for b in (x for x in self.built if x.get('redo') and not str(x.get('node', '')).startswith('1.')):
+            mine = f"Module 3/3.2.S {b['substance']}/" if b.get('substance') else ''
+            for d in self.docs:
+                if d['ctd'] == b['node'] and d['path'] not in self.left_out and (not mine or d['path'].startswith(mine)):
+                    self.left_out[d['path']] = 'written again by the program: the received one is not valid as it is'
 
     def build_leaves(self):
         E = self.E

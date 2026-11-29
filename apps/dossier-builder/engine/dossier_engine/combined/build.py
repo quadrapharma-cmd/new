@@ -24,6 +24,8 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
   python -m dossier_engine.combined.build <work> generate <item> @<data.json>       a generator's data
   python -m dossier_engine.combined.build <work> cannot <item> '<why, formal Arabic>'    the pages do not give it: the company's
   python -m dossier_engine.combined.build <work> later <item> '<why, formal Arabic>'     the pages give it, this run does not write it
+  python -m dossier_engine.combined.build <work> redo <item> '<why, formal Arabic>'      a company document the dossier has, not valid
+                                                                       as it is: on the list to be written again, in its place
   python -m dossier_engine.combined.build <work> seal <stamp image> <signature image> '<name>' '<title>' '<the owner's words>'
                                                                        the company's stamp and its signatory's signature
   python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
@@ -588,6 +590,42 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None):
     return f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done}) — run the eCTD stage and the reports again"
 
 
+def cmd_redo(w, item, why):
+    """A company document the dossier HAS, but that is not valid as it is (his dossier of 29/11: the registration form still giving
+    the old composition and without the company's stamp EDA asked for — it was neither written again nor counted as missing). It
+    joins the list as an item to write like a missing one; the document written takes the received one's place in eBOX's copy and
+    in the three outputs. Another party's document (the authority's, a certificate) is never written: only its issuer gives one."""
+    from ..generate import draft
+    rec = _rec(w)
+    if rec.get('finished'):
+        raise Refused('the build is finished: redo an item while the build is open (after the build stage, before finish).')
+    if not why or not re.search(r'[\u0600-\u06FF]', why):
+        raise Refused('say why, in formal Arabic: what in the received document is not valid as it is.')
+    st, slots = _open(rec)
+    cands = [s for s in slots.values() if item in (s.slot_id, s.req_id)]
+    if not cands:
+        raise Refused(f'no item «{item}» among this dossier\'s requirements.')
+    if len(cands) > 1:
+        raise Refused(f'«{item}» is {len(cands)} items (one a substance): name one: {", ".join(s.slot_id for s in cands)}.')
+    s = cands[0]
+    if any(x['item'] == s.slot_id for x in rec['items']):
+        raise Refused(f'«{s.slot_id}» is on the list already (`list`): write it there.')
+    if s.doc_class in ('eda_document', 'third_party_certificate'):
+        raise Refused(f'«{s.slot_id}» is issued by another party (the authority, or the holder of a certificate): only its issuer '
+                      'gives a valid one — it stays in that party\'s request.')
+    entry = draft.template(s.req_id) or {}
+    kind = _gen_kind(s.req_id)
+    if entry.get('draft') == 'none' or not entry or (entry.get('draft') == 'generator' and not kind):
+        raise Refused(f'«{s.slot_id}» has no template or generator here: the company gives a new one (say it in the needs).')
+    rec['items'].append({'item': s.slot_id, 'req': s.req_id, 'ctd': s.ctd, 'node': (list(s.ectd or []) or [s.ctd or ''])[0],
+                         'title': _title(s.title), 'substance': (s.item or {}).get('name') if isinstance(s.item, dict) else None,
+                         'why_open': [], 'how_ar': None, 'template': entry.get('draft'), 'kind': entry.get('kind'),
+                         'generator': kind if entry.get('draft') == 'generator' else None, 'state': 'to do', 'note': '',
+                         'redo': why.strip()})
+    w.save('build.json', rec)
+    return f'to write again: {s.slot_id} — {why.strip()}'
+
+
 def cmd_finish(w):
     rec = _rec(w)
     todo = [x['item'] for x in rec['items'] if x['state'] == 'to do']
@@ -595,7 +633,8 @@ def cmd_finish(w):
         raise Refused(f'still to do: {", ".join(todo)} — write, generate, cannot or later each.')
     built = [{'item': x['item'], 'req': x['req'], 'node': x['node'], 'ctd': x['ctd'], 'title': x['title'].get('en') or x['req'],
               'title_ar': x['title'].get('ar'), 'substance': x.get('substance'), 'pdf': x['pdf'], 'docx': x.get('docx'),
-              'how': x.get('how'), 'sign': x.get('sign'), 'signed': x.get('signed', False), 'gaps': x.get('gaps') or []}
+              'how': x.get('how'), 'sign': x.get('sign'), 'signed': x.get('signed', False), 'gaps': x.get('gaps') or [],
+              'redo': x.get('redo')}
              for x in rec['items'] if x['state'] == 'built']
     w.save('built.json', built)
     rec['finished'] = True
@@ -648,6 +687,8 @@ def main(argv):
             out = cmd_cannot(w, args[0], args[1])
         elif cmd == 'later' and len(args) == 2:
             out = cmd_later(w, args[0], args[1])
+        elif cmd == 'redo' and len(args) == 2:
+            out = cmd_redo(w, args[0], args[1])
         elif cmd == 'seal' and len(args) == 5:
             out = cmd_seal(w, *args)
         elif cmd == 'sign-built':

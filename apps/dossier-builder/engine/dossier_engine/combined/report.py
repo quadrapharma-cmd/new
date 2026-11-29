@@ -157,6 +157,7 @@ REASONS = [   # why a page or a document was left out, as the stages write it (E
     (r'^page without a heading at the start of its (?:block|module)$', 'صفحة بلا عنوان في بداية جزئها'),
     (r'^page before the first annexure.*$', 'صفحة قبل أول ملحق'),
     (r'^empty \(«----»\)$', 'فارغ («----»)'),
+    (r'^written again by the program.*$', 'كتبه البرنامج من جديد: المستند الوارد غير صالح بحالته'),
     (r'^a heading only$', 'عنوان فقط'),
     (r'^«(.+)» only$', r'لا يقول إلا «\1»'),
 ]
