@@ -1019,6 +1019,29 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the CTD report's «المستحضر الحيوي». Tests: `tests/test_bio_pack.py` (8, the eBOX stage on a made-up vaccine included). Not yet: the review's desks for biologicals (the
   review pack is the human one's), the lot release (after registration), the biological variations guideline (step 8).
 
+- **29/11/2026, his Dramrin run on the desk (907 pages, 41 minutes) and «ليه البرنامج مصمت …»
+  then «أبدا».** The run: the assessor's review and the request letters were not made — two documents converted from Word
+  carried \x02 (a Word footnote mark) that python-docx refuses. Fixed: `dossier_engine/xmltext.py` (`xml_safe`) where the review
+  reads a document's text (evidence.pages_of / _docx_pages) and where text is written (docx_kit.para, the CTD report's runs, the
+  product information's blocks, the eCTD leaf titles); tests/test_xml_safe.py fails with the fix off. The page was a status board
+  (13 needs as text: 7 questions answerable only in the chat, the missing items as a number and «63 others in the report», a
+  program fault among his needs). Made his workspace (desk page version 13 on its own link, read back identical to the file):
+  «سير العمل» (stage n of 11, each stage's time, the time left at the dossier's own pace — worker.WEIGHT, from his run),
+  «أسئلة تحتاج قرارك» (add_to_confirm now takes `options` {value, where}; one tap or a value of his own → `answers` in the
+  dossier and «[مكتب eBOX] رد» to its session with priority next → `$W answer/applied`), «المطلوب لاستكمال الملف» (the review's
+  list by party, «جاهز X من Y», each party's letter via `$W letter`, drafts to sign, «ارفع» on each line → `item_uploads` and
+  «[مكتب eBOX] مستند» → `build supply <item> <file>`: supplied.json, placed by ebox.documents at the item's slot and by the eCTD
+  stage at its node, kept across runs), «أعطال في البرنامج» (outputs-failed.json incl. «review», and `$W error`), the form's «عن
+  الملف» (`intake` → intake.json → «WHAT THE OWNER SAID» in the decide product task), the Drive link taken out of pasted text.
+  Found on the way: the review's list (and its letters) counted 15 of 70 items that HAVE their document (open in eBOX's copy
+  only as «not_prepared», which the desk never runs) — now only items without a document (the gate's and ctd.zip's count, 55 of
+  71 on the made-up dossier), and the needs no longer repeat a question or an item of the list. Library: the biological pack's
+  96 items as records (set eg-eda-bio; all 192 citations located by tools/verify-sources.mjs); an equal search match ranks by the
+  set's order (EDA's CTD first); packs.LIBRARY names the bio pack. Tests: test_desk_workspace.py (8), test_desk_worker.py (12),
+  test_xml_safe.py (3), the knowledge tests (eg-eda-bio 96). Open: the work session found that Word files coming with PDFs are left
+  aside by the read stage (it converted them by hand) — to fix in the program; the scheduled task still has no Google Drive
+  connector (the zips stay in the session) — he recreates it with Drive in claude.ai's scheduled tasks.
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his
