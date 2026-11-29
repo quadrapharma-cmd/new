@@ -36,21 +36,21 @@ atypical_api:
         للإدارة المركزية للمستحضرات الصيدلية ← قائمة المواد الفعالة غير النمطية). وما أُضيف إليها، أو ما قبلت الهيئة معاملته مادةً فعالة غير
         نمطية، يُعلَّم في الملف مع سنده.
     substances:                      # each with the names it is filed under; a name matches when its words, without grade, hydrate
-    - [Sodium Chloride]              # or pharmacopoeia words, are one of these
-    - [Magnesium Chloride]
-    - [Calcium Chloride]
+    - [Sodium Chloride, NaCl]        # or pharmacopoeia words, are one of these
+    - [Magnesium Chloride, MgCl2]
+    - [Calcium Chloride, CaCl2]
     - [Carboxymethyl Cellulose Sodium, Sodium Carboxymethyl Cellulose, Carboxymethylcellulose Sodium, Carmellose Sodium]
     - [Methylcellulose, Methyl Cellulose]          # «Cellulose (as Methylcellulose) and Derivatives»: other derivatives are confirmed on the list
     - [Citric Acid]
-    - [Sodium Sulfate, Sodium Sulphate]
-    - [Magnesium Carbonate]
-    - [Magnesium Oxide]
+    - [Sodium Sulfate, Sodium Sulphate, Na2SO4]
+    - [Magnesium Carbonate, MgCO3]
+    - [Magnesium Oxide, MgO]            # heavy and light: the pharmacopoeias' two grades, both magnesium oxide
     - [Sodium Acetate]
-    - [Sodium Bicarbonate, Sodium Hydrogen Carbonate]
-    - [Sodium Hydroxide]
-    - [Zinc Oxide]
-    - [Potassium Chloride]
-    - [Ammonium Chloride]
+    - [Sodium Bicarbonate, Sodium Hydrogen Carbonate, NaHCO3]
+    - [Sodium Hydroxide, NaOH]
+    - [Zinc Oxide, ZnO]
+    - [Potassium Chloride, KCl]
+    - [Ammonium Chloride, NH4Cl]
     - [Glucose, Dextrose]
     - [Glycerol, Glycerin, Glycerine]
     - [Sorbitol]
@@ -59,7 +59,7 @@ atypical_api:
     - [Propylene Glycol]
     - [Silicone]                     # «Silicone»: a named silicone (dimethicone, simeticone) is confirmed on the list
     - [Sodium Citrate, Trisodium Citrate]
-    - [Potassium Bicarbonate, Potassium Hydrogen Carbonate]
+    - [Potassium Bicarbonate, Potassium Hydrogen Carbonate, KHCO3]
     to_confirm:                      # the list names a family: a member is a candidate, confirmed on the current list
     - [cellulose, Cellulose (as Methylcellulose) and Derivatives]
     - [silicone, Silicone]

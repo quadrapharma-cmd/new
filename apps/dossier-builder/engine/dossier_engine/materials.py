@@ -21,7 +21,8 @@ _CACHE = {}
 STRIP = {'bp', 'usp', 'nf', 'ep', 'jp', 'ph', 'eur', 'egy', 'int', 'anhydrous', 'monohydrate', 'dihydrate', 'trihydrate',
          'tetrahydrate', 'pentahydrate', 'hexahydrate', 'heptahydrate', 'hydrate', 'hydrous', 'micronized', 'micronised', 'powder',
          'powdered', 'granular', 'granules', 'fine', 'grade', 'pharmaceutical', 'pharma', 'pure', 'purified', 'extra', 'for',
-         'injection', 'injections', 'oral', 'use', 'l', 'd', 'dl', 'crystalline', 'crystals', 'solution', 'and'}
+         'injection', 'injections', 'oral', 'use', 'l', 'd', 'dl', 'crystalline', 'crystals', 'solution', 'and',
+         'heavy', 'light', 'precipitated', 'dried', 'exsiccated'}      # the pharmacopoeias' grades of one substance (Magnesium Oxide, Heavy)
 ORIGIN_NOT_ANIMAL = {'vegetable', 'plant', 'synthetic', 'mineral', 'microbial', 'fermentation', 'non-animal'}
 
 

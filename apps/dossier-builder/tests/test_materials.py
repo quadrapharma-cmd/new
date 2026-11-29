@@ -37,7 +37,10 @@ def test_an_api_on_edas_list_takes_the_shortened_dmf():
 
 def test_names_are_matched_without_grades_and_by_their_synonyms():
     for name, listed in (('Dextrose Monohydrate USP', 'Glucose'), ('Glycerin', 'Glycerol'), ('Sodium hydrogen carbonate', 'Sodium Bicarbonate'),
-                         ('Macrogol 4000', 'Polyethylene Glycol'), ('Sodium sulphate anhydrous', 'Sodium Sulfate')):
+                         ('Macrogol 4000', 'Polyethylene Glycol'), ('Sodium sulphate anhydrous', 'Sodium Sulfate'),
+                         ('Citric acid monohydrate BP', 'Citric Acid'), ('Anhydrous citric acid (Ph. Eur.)', 'Citric Acid'),
+                         ('Heavy Magnesium Oxide BP', 'Magnesium Oxide'), ('Magnesium oxide, light (Ph. Eur.)', 'Magnesium Oxide'),
+                         ('MgO', 'Magnesium Oxide'), ('Magnesium citrate', None), ('Magnesium hydroxide', None)):
         c = materials.classify_api(Api(name, 'X'), EG)
         assert (c['listed_as'] if c['class'] == 'atypical' else None) == listed, name
     short = Api('NaCl', 'X', substance='sodium chloride')            # the desk's short name: matched by its substance
