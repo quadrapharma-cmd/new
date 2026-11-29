@@ -1103,6 +1103,19 @@ When a part is done or an open item is closed, update «What exists» and «Open
   as a method of analysis: 15 «deficient — Critical» in the technical file) and their PDFs had no title — a `built` document is
   not judged, each built PDF carries its title (171cb21). The session's judgment kept: the received registration form is CADC's
   QF CADC.002.01.02, not Annex I, so it is the company's to correct; the S-part option per maker is the company's choice.
+- **29/11/2026, «انت ليه عامل وقت ما بين الجلسات» → «المكتب محتاج مراجعة منطق في علاقة البرنامج مع اليوزر» → «عايز اليوزر يبقي
+  ليه علاقة مفتوحة مع البرنامج و واجهة ديناميكية تعرض كل ما يحدث».** The gaps found on his day (no «what runs now», requests
+  lost unseen, three places to talk, a choice counted as a missing document, numbers he cannot act on, program fixes needing a
+  manual «متابعة», the big outputs not in the page, no word when a run ends) and the order agreed: first the live relationship
+  (7c7a63d, desk version 16, read back identical): worker.py records `events` (every program line with its own time — `pulse`
+  reads a background stage's `<stage>.live` while it runs, nothing twice —, each stage's start and end, Claude's own work
+  `say`, his requests `took`/`done` kept in `requests`) and `now`; the page opens each dossier with «الآن» (what runs, its
+  clock, the last thing said, what waits for him, «no word for six minutes» said) and «كل ما يحدث» (every event, his requests
+  with their state — sent, arrived, at work, done — and Claude's replies, newest first) with a message box always open (priority
+  next, joining the running work; typing kept while the view is drawn again); every request carries «الطلب: <id>»; one that
+  did not arrive is sent again by the page once, a minute later. Next, when he says: decisions as one-tap questions and the
+  missing list in three parts (decisions, his company's documents, other parties'), results with the submission package first,
+  a program update reaching open dossiers by itself, a phone notification at a run's end.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
