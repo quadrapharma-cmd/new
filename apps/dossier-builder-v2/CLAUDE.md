@@ -1075,6 +1075,25 @@ When a part is done or an open item is closed, update «What exists» and «Open
   registration form, the licence, the fee receipt, the pricing certificate…) is kept «for reference», outside the eCTD and so
   outside ctd.zip (ctd.zip counts more required items missing than the list); the report's section 7 says which are valid as
   they are.
+- **29/11/2026, round 3: «صلح كل حاجة و انتهي من البرنامج للتشغيل و ايه أصلا اي مستند يكون مش صالح ؟ انت مش بتعيد الملفات و
+  تصلحها يبقي ليه موجود اي شيء ناقص»** (his yes for (a) and (b) above, and: nothing left missing that the dossier's own pages
+  can make). Done, each tested against the code before it (the new test fails there): (1) each drug substance's own maker —
+  `set_product` refuses a substance without `manufacturer`; the eCTD's 2.3.S/3.2.S attributes, ctd.zip, eBOX's copy and the
+  missing list's parties take it (8617a8b); (2) a Module 1 received in Egypt's own layout goes into the eCTD at each EDA item's
+  EG element, so into ctd.zip (`ectd.py eg_received`, the eCTD report's «Module 1 الواردة بترتيب الهيئة», e2651ed); (3) «not
+  valid» means a company document that is there but cannot be submitted as it is (an old form, the old composition, a stamp
+  the authority asked for and it lacks, a superseded edition): `build redo <item> '<why>'` writes it again from the pages and
+  the new one takes its place in the three outputs and eBOX's copy; another party's document is refused (d291f0e); (4) the
+  read stage reads a Word file the received PDFs do not hold (under half of its five-word runs) and a photo (upright by EXIF)
+  as pages in their place — it used to set every Word file aside when PDFs came with it (be1b865); (5) `build view <page>`, and
+  a template field given as {page, box} is cropped from the page into the document (3.2.S.1.2's structure drawing from the
+  substance's monograph, 38bbf08); (6) WORKER.md: `redo` per section 7, a substance's 3.2.S.1.1–1.3, 3.2.S.3.2 and 3.2.S.4.5
+  from the pharmacopoeia monograph in the dossier (his dossier: three substances, each with its BP monograph, and all twelve
+  sections listed as missing), and an old dossier's product decision brought up to date on «متابعة». Not possible from here:
+  the desk's scheduled task takes no connector («the connectors parameter is not available for this organization», again on
+  29/11), so files over 20 MiB (the three eCTD outputs) stay in the work session until he makes the task again in claude.ai's
+  scheduled tasks with Google Drive; the page's asset store takes no zip (images, video, PDF, fonts, text, CSS/JS only), and
+  no other type is to be passed off as one of those.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
