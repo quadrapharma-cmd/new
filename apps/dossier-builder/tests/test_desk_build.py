@@ -437,7 +437,7 @@ def test_a_choice_of_his_is_asked_with_one_tap_and_written_with_his_answer(built
     asked = next(x for x in p['questions'] if x['id'] == qid)
     assert asked['item'] == q and [o['value'] for o in asked['options']] == ['DMF', 'CEP', 'كاملة في 3.2.S'] and asked['state'] == 'open'
     row = next(i for g in p['todo']['parties'] for i in g['items'] if i['id'] == it['item'])
-    assert row['state'] == 'decide' and q in row['note']
+    assert row['state'] == 'decide' and q in row['note'] and row['q'] == qid                     # «اختر» opens its question
     assert wk('answer', w.root, qid, 'CEP')[0] == 0
     p = patch(w.root)
     row = next(i for g in p['todo']['parties'] for i in g['items'] if i['id'] == it['item'])

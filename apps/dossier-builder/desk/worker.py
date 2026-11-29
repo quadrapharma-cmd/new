@@ -288,7 +288,8 @@ def todo_of(work, st):
             return None
         v = (answers.get(qid('build:' + i['slot'])) or {}).get('value')
         return {'state': 'missing', 'note': f'اخترت: «{v}» — يكتبه Claude.'} if v else \
-            {'state': 'decide', 'note': 'قرار منك لا مستند: ' + q.get('question', '') + ' — اختر في الأسئلة أعلاه.'}
+            {'state': 'decide', 'note': 'قرار منك لا مستند: ' + q.get('question', '') + ' — اختر في الأسئلة أعلاه.',
+             'q': qid('build:' + i['slot'])}                 # its question: «اختر» on the line opens it
     parties = []
     for p in rv['parties']:
         key = p.get('key') or p.get('kind') or 'other'

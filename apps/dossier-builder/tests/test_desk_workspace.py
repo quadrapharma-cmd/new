@@ -140,16 +140,29 @@ def test_a_choice_of_his_is_a_question_not_a_document_and_the_list_in_its_parts(
     # his words of 29/11 on the desk's logic: a choice that is his (the S-part option of a maker) is asked with one tap, not
     # counted as a document to bring; the missing list says first what his company gives, then each other party's, with its letter
     d = workspace()
+    d['questions'].append({'id': 'qfeedbeef', 'item': 'ما طريقة تقديم بيانات المادة الفعالة لهذا المصنّع؟', 'value': '',
+                           'why': 'يكتب Claude «بيان طريقة تقديم المادة الفعالة» (3.2.S (front)) باختيارك.',
+                           'options': [{'value': 'Option 2: CEP', 'where': ''}, {'value': 'Option 3: APIMF / DMF', 'where': ''}],
+                           'state': 'open', 'answer': None, 'note': None})
     d['todo']['parties'][0]['items'].append({'id': 'S-15@exampline', 'ctd': '3.2.S (front)', 'title': 'بيان طريقة تقديم المادة الفعالة',
-                                             'state': 'decide', 'note': 'قرار منك لا مستند: ما طريقة تقديم بيانات المادة الفعالة لهذا المصنّع؟'})
-    opened(page, d).locator('.card').first.click()
+                                             'state': 'decide', 'q': 'qfeedbeef',
+                                             'note': 'قرار منك لا مستند: ما طريقة تقديم بيانات المادة الفعالة لهذا المصنّع؟'})
+    card = opened(page, d).locator('.card').first
+    assert 'بنود ناقصة: ٦١' in card.inner_text() and 'أسئلة لك: ٢' in card.inner_text()           # a decision is no missing document
+    card.click()
     row = page.locator('[data-item="S-15@exampline"]')
     row.wait_for()
     assert row.locator('.chip.decide').inner_text() == 'قرار منك'
     assert row.locator('button', has_text='اختر').count() == 1 and row.locator('button', has_text='ارفع').count() == 0
+    chips = page.locator('[data-party="company"] summary .chip').all_inner_texts()
+    assert chips == ['قرار منك ١', 'ناقص ٢'], chips
     heads = page.locator('#todo .part-h').all_inner_texts()
     assert heads == ['من شركتك', 'من جهات أخرى — لكل جهة خطاب طلب واحد تُرسله إليها']
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    row.locator('button', has_text='اختر').click()                                   # one tap: his own question, under his finger
+    page.wait_for_function('''() => { const q = document.querySelector('[data-q="qfeedbeef"]'), r = q.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && q.contains(document.activeElement); }''')
+    assert page.evaluate('document.activeElement.innerText') == 'Option 2: CEP'
 
 
 def test_a_fault_of_the_program_is_apart_from_his_needs(page):

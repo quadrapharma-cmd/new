@@ -722,7 +722,10 @@ textarea { min-height: 84px; resize: vertical; }
   // ------------------------------------------------------------------ the questions only he can answer, with their choices
   // (questions: [{id, item, value, why, options: [{value, where}], state, answer, note}]; his choice in dossiers/<id>.answers)
   const openQuestions = (d) => (Array.isArray(d.questions) ? d.questions : []).filter((q) => q.state !== 'applied' && !((d.answers || {})[q.id]));
-  const missingCount = (d) => (d.todo && d.todo.points && typeof d.todo.points.open === 'number' ? d.todo.points.open : 0);
+  // a choice of his is not a document to bring: the open items less those that wait on his decision («قرار منك»)
+  const decideCount = (d) => (d.todo && Array.isArray(d.todo.parties) ? d.todo.parties : [])
+    .reduce((n, g) => n + (g.items || []).filter((x) => x.state === 'decide').length, 0);
+  const missingCount = (d) => (d.todo && d.todo.points && typeof d.todo.points.open === 'number' ? Math.max(0, d.todo.points.open - decideCount(d)) : 0);
   function cardCounts(d) {
     const q = openQuestions(d).length, m = missingCount(d);
     if (!q && !m) return null;
@@ -789,10 +792,12 @@ textarea { min-height: 84px; resize: vertical; }
     t.parties.forEach((g, i) => {
       const p = g.kind === 'company' ? 'own' : 'others';    // his company's documents first, then each other party's with its letter
       if (p !== part) { part = p; box.append(el('h3', { class: 'part-h', text: p === 'own' ? 'من شركتك' : 'من جهات أخرى — لكل جهة خطاب طلب واحد تُرسله إليها' })); }
-      const left = g.items.filter((x) => x.state !== 'arrived').length;
+      const asks = g.items.filter((x) => x.state === 'decide').length, left = g.items.filter((x) => x.state !== 'arrived' && x.state !== 'decide').length;
       const key = d.id + ':party:' + g.key;
       const det = el('details', { class: 'party', 'data-party': g.key },
-        el('summary', {}, el('span', { class: 'grow', text: g.name }), el('span', { class: 'chip ' + (left ? 'missing' : 'arrived'), text: left ? 'ناقص ' + arNum(left) : 'اكتمل' })),
+        el('summary', {}, el('span', { class: 'grow', text: g.name }),
+          asks ? el('span', { class: 'chip decide', text: 'قرار منك ' + arNum(asks) }) : null,
+          left || !asks ? el('span', { class: 'chip ' + (left ? 'missing' : 'arrived'), text: left ? 'ناقص ' + arNum(left) : 'اكتمل' }) : null),
         g.letter ? el('div', { class: 'row', style: 'padding:0 12px 8px' }, el('a', { class: 'btn sm', href: '/_blob/' + g.letter, target: '_blank', rel: 'noopener' },
           icon('i-open'), 'خطاب الطلب لهذه الجهة')) : null,
         el('ul', { class: 'items' }, g.items.map((it) => itemRow(d, g, it))));
@@ -809,7 +814,7 @@ textarea { min-height: 84px; resize: vertical; }
     const msg = el('span', { class: 'msg-line', role: 'status' });
     const input = el('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg', hidden: true, 'aria-label': 'مستند ' + (it.title || it.id) });
     const btn = state === 'decide'                         // a choice of his, not a document: its question, one tap
-      ? el('button', { class: 'btn sm', type: 'button', onclick: () => { const q = document.querySelector('#questions'); if (q) q.scrollIntoView({ behavior: 'smooth' }); } }, 'اختر')
+      ? el('button', { class: 'btn sm', type: 'button', onclick: () => toQuestion(it.q) }, 'اختر')
       : S.assets && S.db && S.canWrite && state !== 'arrived'
       ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'),
           up || it.state === 'refused' ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
@@ -820,6 +825,13 @@ textarea { min-height: 84px; resize: vertical; }
         Array.isArray(it.done) && it.done.length ? el('ul', { class: 'done-list' }, it.done.map((x) => el('li', { text: x }))) : null,
         up && state === 'uploaded' ? el('div', { class: 's', text: 'رفعت: ' + up.name }) : null, msg),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + state, text: ITEM_STATE[state] || state }), btn, input));
+  }
+  function toQuestion(id) {                               // the item's own question, its first choice under his finger
+    const q = (id && document.querySelector('[data-q="' + CSS.escape(id) + '"]')) || document.querySelector('#questions');
+    if (!q) return;
+    q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const b = q.querySelector('.opt:not([disabled])');
+    if (b) b.focus({ preventScroll: true });
   }
   // several documents at once, or a Drive file or folder: Claude sorts each to its item and takes it through the steps
   function bulkBox(d) {
