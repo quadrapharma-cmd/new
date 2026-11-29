@@ -182,11 +182,15 @@ def for_country(code, packs_dir=PACKS_DIR, biological=False):
     return rest
 
 
-def authorities(packs_dir=PACKS_DIR):
+def authorities(packs_dir=PACKS_DIR, biological=False):
     """What the page offers when a dossier is started: each authority with its countries, its own questions, the sources its Module 1
-    was written from and whether it is the authority's own text (`verified`) or a general layout."""
+    was written from and whether it is the authority's own text (`verified`) or a general layout. An authority's biological products
+    pack (EDA's EDREX.GL.Bioinn.004) only when asked (biological): the page has no choice for it yet, the desk takes it by the
+    product's class (`for_country(..., biological=True)`)."""
     out = []
     for m in available(packs_dir):
+        if m.get('biological') and not biological:
+            continue
         au = m.get('authority') or EGYPT
         pk = load(m['id'], packs_dir)
         by_module = {}
