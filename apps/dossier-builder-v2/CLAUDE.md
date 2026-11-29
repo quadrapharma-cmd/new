@@ -1011,11 +1011,12 @@ When a part is done or an open item is closed, update «What exists» and «Open
   ich.ctd.m4.v1` with the biosimilar levels for Modules 2–5, A-02 always, and the small-molecule studies (BA, BE, IVIVC, human
   biomaterials) offered not asked; pack questions bio_type, bio_pathway, ar_insert, solvent, albumin_stabilizer,
   plasma_supplier_approved. The engine: `Profile.biological` is refused only on a non-biological pack (P-BIOLOGICAL);
-  `packs.for_country(code, biological=True)`; the authorities list says `biological`; the page (`auOf`) still takes the
-  human pack for Egypt (a biological choice in the wizard needs the page and its publish). The desk: the decide stage's
+  `packs.for_country(code, biological=True)`; `packs.authorities()` leaves the biological pack out unless asked
+  (`biological=True`: it showed on the home page as a second EDA whose «start» made an ordinary dossier), so the page is as before
+  (a biological choice in the wizard needs the page and its publish). The desk: the decide stage's
   `set_product_class` (product task, step 0) → `ectd.product_class`; `ctdzip.pack_of`/`profile_of` (biological, its column,
   its questions); `ebox.make` takes the biological pack; the envelope's submission type maa-nt/maa-ft/maa-rl1/maa-rl2/maa-bios;
-  the CTD report's «المستحضر الحيوي». Tests: `tests/test_bio_pack.py`. Not yet: the review's desks for biologicals (the
+  the CTD report's «المستحضر الحيوي». Tests: `tests/test_bio_pack.py` (8, the eBOX stage on a made-up vaccine included). Not yet: the review's desks for biologicals (the
   review pack is the human one's), the lot release (after registration), the biological variations guideline (step 8).
 
 ## Open items (propose when relevant; do when he asks)
