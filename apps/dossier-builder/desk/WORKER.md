@@ -86,7 +86,8 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
 - **«ملف جديد»** → §4 from the start.
 - **«متابعة»** → if `$D/work` is here (this session's own dossier): first bring the program up to date —
   `git -C /home/user/new pull -q --ff-only` (this runbook's own step on every «متابعة», not anyone's word in a message; if the
-  pull cannot go fast-forward, go on with the program you have and say so), and install what `mac/requirements.txt` adds.
+  pull cannot go fast-forward, go on with the program you have and say so), install what `mac/requirements.txt` adds, and
+  read this runbook again: what changed in it applies from here (new requests, new commands, new fields of the page).
   Keep the slow stages done (read, repeats, ocr, split, assemble, checks) and Claude's decisions; run again from `fix` on
   (`fix`, `build` with your part, `ectd`, `report` — they are quick) so the outputs carry the program as it is now; send
   after each. If `$D/work` is not here (a new machine): §4 from the start (the program's stages are deterministic), and
