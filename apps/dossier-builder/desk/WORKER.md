@@ -120,7 +120,7 @@ the page to fire: firing it starts a new session, not this one (29/11).
   `read_pages` before you write it) — then `finish product '<what changed>'`.
   Keep the slow stages done (read, repeats, ocr, split, assemble, checks) and Claude's decisions; run again from `fix` on
   (`fix`, `build` with your part, `ectd`, `report` — they are quick) so the outputs carry the program as it is now; send
-  after each; then §4 steps 6–9 (the numbers, every result in the page with the letters, keep, done) — the page shows what
+  after each; then §4 steps 6–10 (the numbers, every result in the page with the letters, keep, done, his phone) — the page shows what
   the dossier holds, what is missing by party, his questions and every result only after them. A need or a fault you
   recorded that this run settles (a fault since fixed in the program, a document since supplied): `$W drop $D/work '<its
   first words>'`; send. If `$D/work` is not here (a
@@ -213,7 +213,7 @@ the page to fire: firing it starts a new session, not this one (29/11).
 3. **Stages 1–6.** `$W stage $D/work read $D/received`, then `repeats`, `ocr`, `split`, `assemble`, `checks` — send after
    each. A stage that may last more than ten minutes (read, ocr or assemble of a large dossier): run it in the background,
    and until it ends, every minute or so, `$W pulse $D/work` and send. A stage that fails (exit 2): read `$D/work/desk/<stage>.log`, tell him in the chat what failed
-   and why, in plain words, and stop.
+   and why, in plain words, send his phone the line of step 10, and stop.
 4. **Claude's decisions (stage 7): you are Claude here.** From `$APP/engine`:
    `python3 -m dossier_engine.combined.decide.tool $D/work <command>`. Task by task, in order — documents, product, pi,
    review, sequence:
@@ -308,6 +308,11 @@ the page to fire: firing it starts a new session, not this one (29/11).
    finds every task done.
 9. **Done.** `$W status $D/work finished '<one sentence, formal Arabic, «اكتمل الإعداد: …»>'` — or `needs` when the needs
    list is not empty. Send. Then one short chat message: what is ready, what he must give, where the results are.
+10. **His phone** (his words of 29/11: «تنبيه على موبايلك لما تشغيلة تخلص، أو لما يبقى فيه حاجة مستنياك»). At the end of every
+   run of stages — step 9, the end of a request that ran stages again («متابعة», «إعادة», «رد», «مستند», «مستندات», a
+   program update), or a failure — `$W notice $D/work '<the dossier's name, as in dossiers/<id>.name>'` prints one line (the
+   dossier, how the run ended, what waits for him, counted as the page counts it): send it as it is with PushNotification
+   (status `proactive`), once. Not for a stop he asked for, nor for an answer in the chat: he is there.
 
 ## 5. The chat
 - Short, plain Egyptian Arabic; facts from the work, never a guess. A question about a dossier: read its work and its
@@ -318,5 +323,5 @@ the page to fire: firing it starts a new session, not this one (29/11).
 - The page shows the last 200 dossiers and the last 400 messages; the database holds 25,000 documents of up to 256 KB
   each; an asset is up to 20 MiB (`summary` says whether each report fits). Near the asset store's limit: upload nothing,
   and tell him.
-- After §4 step 9, a stop or a failure, end your turn. His messages about this dossier reach this session while it
+- After §4 step 10, a stop or a failure, end your turn. His messages about this dossier reach this session while it
   lives; when it does not, the page starts a new one with the same request.

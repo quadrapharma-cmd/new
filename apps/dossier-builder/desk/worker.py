@@ -25,6 +25,7 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py pulse   <work>                            while a stage runs in the background: what it has said so far
   python3 desk/worker.py took    <work> <request id> '<kind>'      his request (the page's «الطلب: <id>») reached the session
   python3 desk/worker.py done    <work> <request id> '<outcome>'   that request carried out, with what came of it
+  python3 desk/worker.py notice  <work> ['<dossier name>']          the line for his phone at a run's end (PushNotification)
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -905,12 +906,51 @@ def done(work, rid, outcome):
     return 0
 
 
+AR_DIGITS = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
+ENDED = {'finished': 'اكتمل الإعداد', 'needs': 'انتهى التشغيل', 'failed': 'تعذّر التشغيل', 'stopped': 'توقّف التشغيل',
+         'running': 'يعمل الآن', 'queued': 'في الانتظار', 'requested': 'أُرسل الطلب'}
+
+
+def waiting_of(work, st):
+    """What waits for him, counted as the page counts it: the questions still open (his decisions among them), the drafts his
+    company signs, his company's documents (a decision is not a document), the other parties' documents."""
+    out = {'questions': sum(1 for q in questions(work, st) if q.get('state') == 'open'), 'drafts': 0, 'own': 0, 'others': 0}
+    for g in (todo_of(work, st) or {}).get('parties') or []:
+        for i in g.get('items') or []:
+            s = i.get('state')
+            if s in ('arrived', 'decide'):
+                continue
+            out['drafts' if s == 'draft' else 'own' if g.get('kind') == 'company' else 'others'] += 1
+    return out
+
+
+def notice(work, name=None):
+    """His words of 29/11: «تنبيه على موبايلك لما تشغيلة تخلص، أو لما يبقى فيه حاجة مستنياك». The one line the session sends
+    to his phone at a run's end (PushNotification, WORKER.md §4 step 9): the dossier, how the run ended, what waits for him —
+    formal Arabic, one line, no markdown, under 200 characters."""
+    st = load(work)
+    name = re.sub(r'\s+', ' ', (name or '').strip()) or 'ملفك'
+    name = name if len(name) <= 40 else name[:39] + '…'
+    head = f"{name}: {ENDED.get(st.get('status'), 'انتهى التشغيل')}"
+    bad = next((k for k in STAGES if (st.get('stages') or {}).get(k) == 'failed'), None)
+    if st.get('status') == 'failed' and bad:
+        head += f' في «{NAMES[bad]}»'
+    w = waiting_of(work, st)
+    bits = [f'{t}: {w[k]}' for k, t in (('questions', 'أسئلة لك'), ('drafts', 'مسودات للتوقيع'), ('own', 'مستندات من شركتك'),
+                                          ('others', 'من جهات أخرى')) if w[k]]
+    line = head + '. ' + (' — '.join(bits) + '.' if bits else 'لا شيء ينتظرك.')
+    tail = ' التفاصيل في مكتب eBOX.'
+    line = (line + tail if len(line + tail) < 200 else line[:199]).translate(AR_DIGITS)
+    print(line)
+    return 0
+
+
 def main(argv):
     cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2), 'drop': (drop, 2, 2),
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
-            'done': (done, 3, 3)}
+            'done': (done, 3, 3), 'notice': (notice, 1, 2)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

@@ -6,6 +6,7 @@ under its party with one count and each party's letter, the program's faults apa
 for an item, in its place in the outputs and counted there."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -491,3 +492,30 @@ def test_a_document_he_supplies_takes_its_item(run, tmp_path):
     r = B('supply', third['slot'], pages, '--seen', 'الصفحة الأولى فقط', '--pages', '2')
     assert r.returncode == 0, r.stdout + r.stderr
     assert json.loads((w.root / 'supplied.json').read_text(encoding='utf-8'))[-1]['pages'] == 1
+
+
+def test_a_line_for_his_phone_at_a_runs_end(run, tmp_path):
+    """His words of 29/11: «تنبيه على موبايلك لما تشغيلة تخلص، أو لما يبقى فيه حاجة مستنياك». `notice` gives the one line the
+    session sends to his phone (PushNotification): the dossier, how the run ended and what waits for him, counted as the page
+    counts it — formal Arabic, one line, no markdown, under 200 characters."""
+    _, w, _, _ = run
+    work = tmp_path / 'w'
+    shutil.copytree(w.root, work)
+    ar = lambda n: str(n).translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))           # noqa: E731
+    assert wk('status', work, 'needs')[0] == 0
+    code, out = wk('notice', work, 'ملف التجربة 29/11')
+    assert code == 0, out
+    line = out.strip()
+    p = patch(work)
+    asks = sum(1 for q in p['questions'] if q['state'] == 'open')
+    own = sum(1 for g in p['todo']['parties'] if g['kind'] == 'company' for i in g['items'] if i['state'] not in ('arrived', 'decide', 'draft'))
+    others = sum(1 for g in p['todo']['parties'] if g['kind'] != 'company' for i in g['items'] if i['state'] != 'arrived')
+    assert asks and own and others
+    assert '\n' not in line and len(line) < 200 and not re.search(r'[*_#`\[\]<>]', line), line
+    assert line == (f'ملف التجربة ٢٩/١١: انتهى التشغيل. أسئلة لك: {ar(asks)} — مستندات من شركتك: {ar(own)} — '
+                    f'من جهات أخرى: {ar(others)}. التفاصيل في مكتب eBOX.'), line
+    assert wk('mark', work, 'ectd', 'failed', 'تعذّر إعداد التسلسل.')[0] == 0 and wk('status', work, 'failed')[0] == 0
+    line = wk('notice', work, 'x' * 90)[1].strip()
+    assert line.startswith('x' * 39 + '…: تعذّر التشغيل في «تسلسل eCTD والتحقق منه». ') and len(line) < 200, line
+    assert wk('notice', work)[1].startswith('ملفك: ')
+
