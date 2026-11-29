@@ -1092,8 +1092,17 @@ When a part is done or an open item is closed, update «What exists» and «Open
   sections listed as missing), and an old dossier's product decision brought up to date on «متابعة». Not possible from here:
   the desk's scheduled task takes no connector («the connectors parameter is not available for this organization», again on
   29/11), so files over 20 MiB (the three eCTD outputs) stay in the work session until he makes the task again in claude.ai's
-  scheduled tasks with Google Drive; the page's asset store takes no zip (images, video, PDF, fonts, text, CSS/JS only), and
-  no other type is to be passed off as one of those.
+  scheduled tasks with Google Drive (made from here, a task stores no connector: the tool says «create it from a session
+  that holds them, or ask the user to create it from the claude.ai routines UI»); the page's asset store takes 20 MiB a file
+  (Word files went in, so its types are wider than the documented list; a zip was never tried), and no type is to be passed off
+  as another. His dossier through it (16:31 → 16:41, the session's own scripts): 27 documents written (12 before), the 15
+  substance sections from the BP monographs, three API parties each its own maker (one before, named after the product's),
+  Module 1 33 leaves (10), ctd.zip 73 documents and 66 required missing (47 and 77), the company's list 28 (43). Found on it and
+  fixed, each with a test that fails before: `build brief M1-01` crashed (Annex I's fields are in templates/annex1.yaml, not
+  in SCHEMAS — `letters.annex1_schema()`, ee55661); the kind rule judged the program's own written documents («monograph» reads
+  as a method of analysis: 15 «deficient — Critical» in the technical file) and their PDFs had no title — a `built` document is
+  not judged, each built PDF carries its title (171cb21). The session's judgment kept: the received registration form is CADC's
+  QF CADC.002.01.02, not Annex I, so it is the company's to correct; the S-part option per maker is the company's choice.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
