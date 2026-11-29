@@ -238,6 +238,22 @@ def todo_of(work, st):
     return {'points': rv['points'], 'parties': parties}
 
 
+def m1_node(element):
+    """Egypt's Module 1 element as its number: «m1-2-3-4-reglic» is 1.2.3.4, «m1-0-cover» 1.0 (the regional profile's own names)."""
+    m = re.match(r'm1-(\d+(?:-\d+)*)', str(element or ''))
+    return '1.' + m.group(1).replace('-', '.') if m else ''
+
+
+def pages_in(path):
+    """A PDF's page count, or None when it cannot be read here."""
+    try:
+        import pikepdf
+        with pikepdf.open(str(path)) as pdf:
+            return len(pdf.pages)
+    except Exception:                                    # noqa: BLE001 — a count the page can go without
+        return None
+
+
 def contents_of(work):
     """What the dossier holds, module by module, as the eCTD stage placed it: each document's CTD number, its title, how many of its
     pages, and where it came from — the received file (corrected or not), written by the program, made by the eCTD stage (the
@@ -259,12 +275,14 @@ def contents_of(work):
             return 'made'
         return 'received'
     mods = {}
-    for x in e.get('m1') or []:
-        mods.setdefault('1', []).append({'node': '', 'title': str(x[3])[:160], 'origin': origin(x[6] if len(x) > 6 else '')})
+    for x in e.get('m1') or []:                       # (element, attributes, href, title, md5, id, source, pages kept)
+        src, keep = (x[6] if len(x) > 6 else ''), (x[7] if len(x) > 7 else None)
+        mods.setdefault('1', []).append({'node': m1_node(x[0]), 'title': str(x[3])[:160], 'pages': len(keep) if keep else pages_in(src),
+                                         'origin': origin(src)})
     for l in e['leaves']:
         note = str(l.get('note') or '')
         mods.setdefault(str(l.get('code') or '?')[:1], []).append(
-            {'node': l.get('code'), 'title': str(l.get('title') or '')[:160], 'pages': len(l.get('pages') or []) or None,
+            {'node': l.get('code'), 'title': str(l.get('title') or '')[:160], 'pages': len(l.get('pages') or []) or pages_in(l.get('source')),
              'origin': origin(l.get('source'), note), 'corrected': note[len('corrected: '):][:200] if note.startswith('corrected') else None})
     return {'count': sum(len(v) for v in mods.values()), 'modules': [{'module': m, 'docs': mods[m]} for m in sorted(mods)]}
 
@@ -575,10 +593,11 @@ def to_upload(w, files, outs, bd, rv):
         if x.get('state') != 'built':
             continue
         name = (x.get('title') or {}).get('ar') or (x.get('title') or {}).get('en') or x['req']
+        of = f" — {x['substance']}" if x.get('substance') else ''          # one a drug substance: each its own line
         how = 'جاهز للتوقيع' if x.get('sign') else 'موقّع ومختوم' if x.get('signed') else 'كتبه البرنامج'
         for k, kind in (('pdf', 'PDF'), ('docx', 'Word')):
             if x.get(k) and Path(x[k]).exists():
-                out.append({'group': 'written', 'title': f'{name} ({x["req"]}) — {kind}', 'note': how, 'file': x[k]})
+                out.append({'group': 'written', 'title': f'{name}{of} ({x["req"]}) — {kind}', 'note': how, 'file': x[k]})
     for p in (w.load('fixed.json', {}) or {}).get('pi') or []:
         for k, kind in (('pdf', 'PDF'), ('docx', 'Word')):
             if p.get(k) and Path(p[k]).exists():
@@ -592,7 +611,11 @@ def to_upload(w, files, outs, bd, rv):
             if kind in ('report', 'letter'):
                 out.append({'group': 'review', 'title': ('تقرير المقيّم' if kind == 'report' else 'خطاب ملاحظات المقيّم') + f' — {dept.get(d) or d}',
                             'note': 'كما يراجع مقيّم الهيئة الملف', 'file': o['file']})
+    seen = {}                       # a title is the page's key for a result: two files never share one (the later hid the earlier)
     for x in out:
+        n = seen[x['title']] = seen.get(x['title'], 0) + 1
+        if n > 1:
+            x['title'] = f"{x['title']} ({n})"
         x['bytes'] = Path(x['file']).stat().st_size
         x['fits'] = x['bytes'] <= ASSET_MOST
     return out

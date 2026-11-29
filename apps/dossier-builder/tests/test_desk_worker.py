@@ -191,6 +191,36 @@ def test_a_settled_need_or_fault_taken_off(tmp_path):
     assert p['needs'] == ['رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.'] and not p['errors']
 
 
+def test_every_written_document_its_own_result(tmp_path):
+    """His run of 29/11: the build stage wrote 3.2.S.2.1 for each of three drug substances under one title, and a result takes
+    the place of another with its title — two of the twelve documents never reached the page. Each now says its substance,
+    and two files never share a title."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('desk_worker', WORKER)
+    worker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(worker)
+    files = {}
+    for n in ('a', 'b', 'c', 'd', 'e'):
+        files[n] = tmp_path / f'{n}.pdf'
+        files[n].write_bytes(b'%PDF-1.4 made-up')
+    item = lambda f, sub=None: {'state': 'built', 'req': 'S-04', 'title': {'ar': 'المصنّعون', 'en': 'Manufacturers'},  # noqa: E731
+                                'substance': sub, 'pdf': str(f)}
+    bd = {'items': [item(files['a'], 'Examplol (Maker One)'), item(files['b'], 'Examplate (Maker Two)'),
+                    item(files['c'], 'Examcid (Maker Three)'), item(files['d']), item(files['e'])]}
+    w = Work(tmp_path / 'w')
+    out = worker.to_upload(w, [], {}, bd, None)
+    titles = [x['title'] for x in out]
+    assert len(out) == 5 and len(set(titles)) == 5
+    assert titles[:3] == ['المصنّعون — Examplol (Maker One) (S-04) — PDF', 'المصنّعون — Examplate (Maker Two) (S-04) — PDF',
+                          'المصنّعون — Examcid (Maker Three) (S-04) — PDF']
+    assert titles[3:] == ['المصنّعون (S-04) — PDF', 'المصنّعون (S-04) — PDF (2)']           # the same twice: kept apart all the same
+    listed = tmp_path / 'results.json'
+    listed.write_text(json.dumps([{'title': x['title'], 'note': x['note'], 'asset': f'{i:032x}', 'group': x['group']}
+                                  for i, x in enumerate(out)], ensure_ascii=False), encoding='utf-8')
+    assert wk('start', w.root, 'session_x')[0] == 0 and wk('results', w.root, listed)[0] == 0
+    assert len(patch(w.root)['results']) == 5
+
+
 def test_a_failed_stage_said_plainly(tmp_path):
     w = tmp_path / 'w'
     assert wk('start', w, 'session_x')[0] == 0
@@ -381,6 +411,9 @@ def test_a_document_he_supplies_takes_its_item(run, tmp_path):
     assert line['note'].startswith('تحقق Claude: شهادة تحليل') and any('التعرف الضوئي' in x for x in line['done'])
     c = patch(w.root)['contents']                                                 # what the dossier holds, where each came from
     assert c['count'] == sum(len(m['docs']) for m in c['modules']) and {'received', 'made', 'supplied'} <= {x['origin'] for m in c['modules'] for x in m['docs']}
+    m1 = next(m['docs'] for m in c['modules'] if m['module'] == '1')            # his run of 29/11: Module 1 had no numbers
+    assert m1 and all(x['node'].startswith('1.') for x in m1) and any(x['node'] == '1.0' for x in m1)
+    assert all(isinstance(x['pages'], int) and x['pages'] >= 1 for m in c['modules'] for x in m['docs'])
     assert any(x['origin'] == 'supplied' and x['node'] == other['node'] for m in c['modules'] for x in m['docs'])
     # a document something still stops is not placed: an encrypted file of another party (only its issuer may lift that)
     import pikepdf
