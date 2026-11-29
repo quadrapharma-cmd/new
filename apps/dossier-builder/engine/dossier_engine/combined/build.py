@@ -236,7 +236,7 @@ def cmd_brief(w, item):
                 if seal else '- The signatory: who signs is named in the pages, or the lines are left blank (____) to be signed; never a made-up name.\n'))
     if it.get('generator'):
         kind = it['generator']
-        schema = letters.SCHEMAS.get(kind) or {}
+        schema = letters.SCHEMAS.get(kind) or (letters.annex1_schema() if kind == 'annex1' else {})
         pre = _client(Path(rec['store'])).get(f"/api/dossiers/{rec['dossier']}/generate/{kind}/prefill", params={'slot_id': it['item']}).json()
         return (head + f"\nGENERATOR «{kind}»: the program writes the document from the data you give.\n"
                 f"FIELDS (JSON schema of the data): {json.dumps(schema.get('fields') or [], ensure_ascii=False)}\n"
@@ -489,8 +489,10 @@ def cmd_generate(w, item, data):
         raise Refused(f'«{item}» has no generator: `write {item} @<answers.json>` (its brief says the form).')
     if not isinstance(data, dict) or not data:
         raise Refused('the data is one JSON object of the generator\'s fields.')
+    data = dict(data)
+    ctx = {k: data.pop(k) for k in ('apis', 'variations') if kind == 'annex1' and k in data}   # Annex I's boxes go with the form
     c = _client(Path(rec['store']))
-    r = c.post(f"/api/dossiers/{rec['dossier']}/generate/{kind}", json={'data': data, 'slot_id': it['item'], 'ctx': {}})
+    r = c.post(f"/api/dossiers/{rec['dossier']}/generate/{kind}", json={'data': data, 'slot_id': it['item'], 'ctx': ctx})
     if r.status_code != 201:
         try:
             det = r.json().get('detail') or {}
@@ -517,7 +519,7 @@ def cmd_generate(w, item, data):
         from ..generate.docx_kit import to_pdf
         docx = w.root / 'built' / f'{name}.docx'
         if kind == 'annex1':
-            letters.annex1(data, dict(st.dossier(rec['dossier']).get('profile') or {}), docx)
+            letters.annex1(data, {**(st.dossier(rec['dossier']).get('profile') or {}), **ctx}, docx)
         else:
             getattr(letters, GEN[kind][0])(data, docx)
         apply_seal(docx, seal, company=data.get('company') or data.get('applicant') or '')
@@ -526,6 +528,8 @@ def cmd_generate(w, item, data):
         signed = True
     _built(rec, it, dst, docx, 'generated', [], kind in SIGN_KINDS and not signed, signed=signed)
     it['data'] = data                                     # kept: a seal given later signs this letter again (sign-built)
+    if ctx:
+        it['ctx'] = ctx
     w.save('build.json', rec)
     return f"generated: {dst.name}" + (' — to be signed by the company' if kind in SIGN_KINDS and not signed else '') + (' — signed and stamped' if signed else '')
 
@@ -578,7 +582,8 @@ def cmd_sign_built(w):
                 continue
             docx = Path(it['pdf']).with_suffix('.docx')
             if it['generator'] == 'annex1':
-                letters.annex1(it['data'], dict(Store(Path(rec['store'])).dossier(rec['dossier']).get('profile') or {}), docx)
+                letters.annex1(it['data'], {**(Store(Path(rec['store'])).dossier(rec['dossier']).get('profile') or {}), **(it.get('ctx') or {})},
+                               docx)
             else:
                 getattr(letters, fn)(it['data'], docx)
         if not docx or not docx.exists():

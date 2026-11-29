@@ -328,6 +328,43 @@ def test_the_structure_drawing_is_cropped_from_a_page_of_the_dossier(built, tmp_
     assert any('As drawn on page 1' in c.text for t in doc.tables for r in t.rows for c in r.cells)
 
 
+def test_the_application_form_is_briefed_and_generated_in_the_build_stage(built, tmp_path):
+    """His dossier of 29/11: the registration form written again (build redo M1-01) stopped at its brief — «KeyError annex1» in the
+    prefill, Annex I's fields being in its own template, not in the generators' table — so the session could not write it. Its brief
+    now gives Annex I's fields (and one box per drug substance), and generate takes the boxes with the form. Made-up values, on a
+    copy of the test dossier."""
+    import shutil
+    from dossier_engine.generate import letters
+    from dossier_engine.yamlfast import load as yload
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    if not any(x['req'] == 'M1-01' for x in rec['items']):
+        code, out = bt(w.root, 'redo', 'M1-01', 'النموذج الوارد يذكر التركيب القديم وليس عليه ختم الشركة.')
+        assert code == 0, out
+    code, out = bt(w.root, 'brief', 'M1-01')
+    assert code == 0 and 'GENERATOR «annex1»' in out and '"portal_username"' in out and '"apis"' in out, out[:600]
+    t = yload(open(letters.TPL / 'annex1.yaml', encoding='utf-8').read())
+    data = {f['key']: 'Made-up value' for sec in t['sections'] for f in sec['fields']}
+    data.update({f['key']: 'Made-up contact' for f in t['contact']}, signatory='A. Example', signatory_title='Regulatory Affairs Manager',
+                company='Example Pharm Co.', distributors='Example Distribution Co.')
+    part = tmp_path / 'part.json'
+    part.write_text(json.dumps({k: v for k, v in data.items() if k != 'portal_username'}), encoding='utf-8')
+    code, out = bt(w.root, 'generate', 'M1-01', '@' + str(part))
+    assert code == 2 and 'portal_username' in out, out                              # what is missing, said
+    data['apis'] = [{'option': 'Full details in the PD', 'name_form_specs': 'Zentorine, powder, BP', 'manufacturer_gmp_address':
+                     'Example Actives Ltd., Example Town', 'studies': 'Stability 25 °C/60 % RH, 3 batches'}]
+    full = tmp_path / 'full.json'
+    full.write_text(json.dumps(data), encoding='utf-8')
+    code, out = bt(w.root, 'generate', 'M1-01', '@' + str(full))
+    assert code == 0 and 'generated:' in out, out
+    it = next(x for x in json.loads((w.root / 'build.json').read_text(encoding='utf-8'))['items'] if x['req'] == 'M1-01')
+    assert it['state'] == 'built' and Path(it['pdf']).is_file() and it['ctx']['apis'][0]['studies'].startswith('Stability')
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter

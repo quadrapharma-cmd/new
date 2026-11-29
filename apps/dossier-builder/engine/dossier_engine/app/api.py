@@ -1352,7 +1352,8 @@ def create_app(workspace, auth_enabled=None):
             if s:
                 base.update(section=s.ctd, item=s.title['en'])
         out = {k: v for k, v in {**base, **last}.items() if v not in (None, '', [])}
-        keys = {f['key'] for f in letters.SCHEMAS[kind]['fields']}
+        schema = letters.SCHEMAS.get(kind) or (letters.annex1_schema() if kind == 'annex1' else {'fields': []})
+        keys = {f['key'] for f in schema['fields']}
         return {k: v for k, v in out.items() if k in keys}
 
     def salt_rows(apis, data):

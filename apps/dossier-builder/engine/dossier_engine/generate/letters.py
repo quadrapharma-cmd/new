@@ -270,6 +270,21 @@ def _f(key, en, ar, kind='text', **kw):
     return {'key': key, 'en': en, 'ar': ar, 'type': kind, **kw}
 
 
+def annex1_schema():
+    """Annex I's fields in the shape of SCHEMAS (it is drawn from its own template, templates/annex1.yaml, not from SCHEMAS): the
+    form's fields and its contact, who signs, the distributors, and one box per drug substance (`apis`, passed with the form)."""
+    t = yload(open(TPL / 'annex1.yaml', encoding='utf-8'))
+    fields = [_f(f['key'], f['label'], f['label'], required=bool(f.get('required'))) for sec in t['sections'] for f in sec['fields']]
+    fields += [_f(f['key'], f['label'], f['label'], required=bool(f.get('required'))) for f in t['contact']]
+    fields += [_f('signatory', 'Signatory', 'الموقِّع'), _f('signatory_title', 'Signatory title', 'صفة الموقِّع'),
+               _f('company', 'Company', 'الشركة'), _f('distributors', 'Distributors', 'الموزعون')]
+    box = [(_f(f['key'], f['label'], f['label'], 'choice', choices=f['choices']) if f.get('choices') else
+            _f(f['key'], f['label'], f['label'], required=f.get('required') is not False)) for f in t['api_box']]
+    fields += [_f('apis', 'One box per drug substance', 'خانة لكل مادة فعالة', 'list', item=box),
+               _f('variations', 'Variations (type, from, to, status)', 'التغييرات', 'list', required=False)]
+    return {'req': 'M1-01', 'title': {'en': 'Application form (Annex I)', 'ar': 'نموذج الطلب (الملحق الأول)'}, 'fields': fields}
+
+
 SCHEMAS = {
     'cover': {'req': 'M1-43', 'title': {'en': 'Cover letter', 'ar': 'خطاب التغطية'}, 'fields': [
         _f('trade_name', 'Trade name', 'الاسم التجاري'), _f('sequence', 'Sequence', 'التسلسل'),
