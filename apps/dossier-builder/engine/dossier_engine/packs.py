@@ -33,7 +33,8 @@ def number(r):
 # which took these packs over with their ids: the record of an item is «<authority>/<id>» — the authority's own item, or the item of
 # the common CTD the pack stands on (`extends`).
 LIBRARY = {'eda.ctd.nta065.v5': 'EG-EDA', 'ich.ctd.m4.v1': 'ICH', 'eu.ctd.m1.v1': 'EU', 'gcc.ctd.m1.v1': 'GCC',
-           'us.ctd.m1.v1': 'US-FDA', 'intl.ctd.m1.v1': 'OTHER'}
+           'us.ctd.m1.v1': 'US-FDA', 'intl.ctd.m1.v1': 'OTHER',
+           'eda.bio.gl004.v5': 'EG-EDA'}                  # EDA's biological products (B1-…: requirements/eg-eda-bio.yaml in the library)
 
 
 class Pack:

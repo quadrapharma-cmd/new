@@ -198,3 +198,29 @@
   count: 21
   cite:
     - src: eda-np-capp-065-v5
+- id: eg-eda-bio
+  short:
+    en: EDA — GL.Bioinn.004 v5
+    ar: هيئة الدواء — المستحضرات الحيوية
+  kind: requirements
+  authority: EG-EDA
+  title:
+    en: EDA biological products dossier — EDREX.GL.Bioinn.004 v5.0 (Module 1) on the ICH CTD
+    ar: ملف المستحضرات الحيوية لهيئة الدواء المصرية — EDREX.GL.Bioinn.004 الإصدار 5.0 (Module 1) على الملف الفني المشترك
+  status: in-force
+  file: requirements/eg-eda-bio.yaml
+  columns:
+    I:
+      en: Original biological product (including vaccines and plasma-derived products)
+      ar: مستحضر حيوي أصلي (ومنه اللقاحات ومشتقات البلازما)
+    G_IMP:
+      en: Biosimilar — imported
+      ar: مثيل حيوي — مستورد
+    G_LOC:
+      en: Biosimilar — local
+      ar: مثيل حيوي — محلي
+  valid_from: '2026-05-25'
+  count: 96
+  cite:
+    - src: eda-gl-bioinn-004-v5
+    - src: eda-eg-m1-ectd-spec-draft-v1

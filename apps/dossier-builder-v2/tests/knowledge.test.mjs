@@ -22,6 +22,7 @@ test('every copy of a source kept in the repository is there and matches its rec
 test('nothing was lost from the old program: every set holds what the old packs held', () => {
   const count = id => K.records({ set: id }).length;
   assert.equal(count('eg-eda-ctd'), 101);
+  assert.equal(count('eg-eda-bio'), 96);                    // EDA's biological products, GL.Bioinn.004 v5 (step 7)
   assert.equal(count('ich-m4-ctd'), 57);
   assert.equal(count('eu-m1'), 30);
   assert.equal(count('gcc-m1'), 31);
@@ -81,7 +82,8 @@ test('a source knows which records cite it, and a record its sources', () => {
 
 test('search reads Arabic and English, whatever the hamza, the ta marbuta or the digits', () => {
   assert.equal(fold('أداةٌ ٣٫٢'), 'اداه ٣٫٢'.replace('٣', '3').replace('٢', '2'));
-  assert.equal(K.search('نموذج الطلب')[0].id, 'EG-EDA/M1-01');
+  assert.equal(K.search('نموذج الطلب')[0].id, 'EG-EDA/M1-01');                // EDA's own first; the biologicals' (B1-02) after it
+  assert.ok(K.search('نموذج الطلب').some(h => h.id === 'EG-EDA/B1-02'));
   assert.equal(K.search('application form annex')[0].id, 'EG-EDA/M1-01');
   assert.ok(K.search('GL.CAPP.024').some(h => h.id === 'eda-gl-capp-024-v4'));
   assert.ok(K.search('bioequivalence', { kind: 'rule' }).length > 0);

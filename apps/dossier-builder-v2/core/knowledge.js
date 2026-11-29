@@ -27,10 +27,12 @@ export function createKnowledge(data) {
     users.get(c.src).add(r.id);
   }
 
-  // One search entry per record and per source: the title weighs most, then the codes, then the body.
+  // One search entry per record and per source: the title weighs most, then the codes, then the body. On an equal match a record of
+  // a set listed earlier (sets.yaml: EDA's CTD first, a product class's own set such as the biologicals' after) comes first.
+  const setRank = new Map(data.sets.map((s, i) => [s.id, i]));
   const entries = [
     ...records.map(r => ({
-      type: 'record', id: r.id, kind: r.kind, authority: r.authority,
+      type: 'record', id: r.id, kind: r.kind, authority: r.authority, rank: setRank.get(r.set) ?? data.sets.length,
       head: fold([textOf(r.title), r.code, r.name].join(' ')).replace(/\s+/g, ' '),
       codes: fold([r.id, r.ctd, textOf(r.numbers), (r.ectd || []).join(' '), r.pac, r.type].join(' ')),
       body: fold([r.acceptance, textOf(r.note), textOf(r.question), textOf(r.deficiency), textOf(r.conditions), textOf(r.requirements),
@@ -39,7 +41,7 @@ export function createKnowledge(data) {
                   [...(r.cite || []), ...(r.ectd_cite || []), ...(r.anchor_cite || [])].map(c => [c.at, c.quote, c.gist, c.note].join(' ')).join(' ')].join(' ')).replace(/\s+/g, ' '),
     })),
     ...data.sources.map(s => ({
-      type: 'source', id: s.id, kind: 'source', authority: s.authority,
+      type: 'source', id: s.id, kind: 'source', authority: s.authority, rank: data.sets.length,
       head: fold(textOf(s.title)).replace(/\s+/g, ' '), codes: fold([s.id, s.code, s.version, (s.aliases || []).join(' ')].join(' ')),
       body: fold([s.note, s.supersedes, s.confirm, textOf(s.latest)].join(' ')).replace(/\s+/g, ' '),
     })),
@@ -79,7 +81,7 @@ export function createKnowledge(data) {
         }
         if (found === groups.length) hits.push({ ...e, score, item: e.type === 'source' ? sources.get(e.id) : byId.get(e.id) });
       }
-      return hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, limit)
+      return hits.sort((a, b) => b.score - a.score || a.rank - b.rank || a.id.localeCompare(b.id)).slice(0, limit)
         .map(({ type, id, kind: k, score, item }) => ({ type, id, kind: k, score, item }));
     },
   };
