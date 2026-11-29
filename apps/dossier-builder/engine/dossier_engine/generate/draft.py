@@ -466,7 +466,16 @@ def render(entry, answers, ctx, out, lang=None, title=None):
                 table(d, s['columns'], [[GAP] * len(s['columns'])], ar=False)
         elif s['kind'] == 'fields':
             vals = val if isinstance(val, dict) else {}
-            table(d, ['Field' if not ar else 'البند', 'Value' if not ar else 'القيمة'], [[f['label']['ar' if ar else 'en'], _s(vals.get(f['key'])) or GAP] for f in s.get('fields') or []], ar=ar)
+            fl = s.get('fields') or []
+            # a picture in a field (the structure drawing, drawn from a page of the dossier): {'picture': <png>, 'caption': …}
+            pics = {i: v for i, f in enumerate(fl) for v in [vals.get(f['key'])]
+                    if isinstance(v, dict) and v.get('picture') and Path(v['picture']).is_file()}
+            rows = [[f['label']['ar' if ar else 'en'], _s(pics[i].get('caption')) if i in pics else (_s(vals.get(f['key'])) or GAP)]
+                    for i, f in enumerate(fl)]
+            t = table(d, ['Field' if not ar else 'البند', 'Value' if not ar else 'القيمة'], rows, ar=ar)
+            for i, v in pics.items():
+                from docx.shared import Cm
+                t.rows[i + 1].cells[1].add_paragraph().add_run().add_picture(v['picture'], width=Cm(min(9.0, float(v.get('width_cm') or 7.0))))
         elif s['kind'] == 'list':
             items = val if isinstance(val, list) else [val] if isinstance(val, str) and val else []
             if isinstance(val, dict):

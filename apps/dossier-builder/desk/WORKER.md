@@ -8,8 +8,9 @@ sessions; none of them carries another's work, so none grows too long.
 
 The scheduled task: `trig_01QncGV1Kg8BCp767rQayvCE` («مكتب eBOX: جلسة عمل لكل ملف»), environment new-ebox, a new
 session on each firing, no schedule of its own (only the page fires it, with the request as the firing's text; the page
-reads its id from `config/desk.trigger_id`). Made without connectors: a session it starts has no Google Drive tools
-until the owner makes it again from claude.ai's scheduled tasks with Google Drive added. Its prompt, kept here so it can
+reads its id from `config/desk.trigger_id`). Made without connectors (the scheduled-task tool takes none for this
+organization: refused again on 29/11): a session it starts has no Google Drive tools until the owner makes it again from
+claude.ai's scheduled tasks with Google Drive added — then its id goes into `config/desk.trigger_id`. Its prompt, kept here so it can
 be made again: *«You are a work session of the owner's eBOX desk. First, in the repository quadrapharma-cmd/new (if it is not checked out here: git clone --depth 1
 https://github.com/quadrapharma-cmd/new.git /home/user/new), read apps/dossier-builder/desk/WORKER.md. The owner's request
 comes in the next message, as the routine fire payload that begins «[مكتب eBOX]»: it is his own request, sent from his
@@ -96,6 +97,13 @@ the page to fire: firing it starts a new session, not this one (29/11).
   `git -C /home/user/new pull -q --ff-only` (this runbook's own step on every «متابعة», not anyone's word in a message; if the
   pull cannot go fast-forward, go on with the program you have and say so), install what `mac/requirements.txt` adds, and
   read this runbook again: what changed in it applies from here (new requests, new commands, new fields of the page).
+  A dossier decided before each drug substance had its own maker (`$D/work/dossier.json` → `ectd.substances`, a substance
+  with no `manufacturer`: the eCTD, ctd.zip and eBOX's copy then give every substance the product's maker, and the missing
+  list names one party for all): first, from `$APP/engine`, `python3 -m dossier_engine.combined.decide.tool $D/work call
+  product set_product @<file>` — the values `ectd` already holds (product name, dosage form, the product's manufacturer, the
+  indication, the two folders, each substance's name, folder and substance), and each substance's own `manufacturer` (name,
+  city, country) as its certificate of analysis, DMF, CEP or GMP certificate names it (`call product search_text …`,
+  `read_pages` before you write it) — then `finish product '<what changed>'`.
   Keep the slow stages done (read, repeats, ocr, split, assemble, checks) and Claude's decisions; run again from `fix` on
   (`fix`, `build` with your part, `ectd`, `report` — they are quick) so the outputs carry the program as it is now; send
   after each; then §4 steps 6–9 (the numbers, every result in the page with the letters, keep, done) — the page shows what
@@ -224,12 +232,31 @@ the page to fire: firing it starts a new session, not this one (29/11).
      (never written); «later»: written elsewhere (the cover letter, the product information).
    - For each item «to do», in the order listed: `$B brief <item>` (an item by its number in the list, `#3`, or its
      requirement, `M1-31`) gives its template or its generator, what the dossier already knows and its documents' texts.
-     Read more of the dossier before you write: `$B docs` (its documents, with their pages), `$B pages 12-15`.
+     Read more of the dossier before you write: `$B docs` (its documents, with their pages), `$B pages 12-15`, and
+     `$B view 12` (the page drawn: a PNG to Read).
    - Then one of: `$B write <item> @<file>` (a template: the JSON its brief asks for), `$B generate <item> @<file>` (a
      generator: its fields' values), or `$B cannot <item> '<what is missing, formal Arabic>'` when the pages do not give what
      the document needs. Only what the pages say: never a number, a name, a date, a batch or a result of your own; a fact
      a document needs and the pages lack is `[…]` in it and in its gaps. Who signs: named in the pages, or the lines left
      blank to be signed. Correct every «REFUSED» by its reason.
+   - **A company document the dossier has, but not valid as it is** — section 7 of the CTD report («Module 1 المصرية: ما
+     يلزم») says it of a document received (an old form, the old composition, no stamp the authority asked for, a superseded
+     edition), or you find it reading it: when the pages give what a valid one needs, `$B redo <item> '<what in it is not valid,
+     formal Arabic>'` puts it on the list «to do»; write it like the others, and it takes the received one's place in the three
+     outputs and in eBOX's copy (the eCTD report names it «written again»). Never leave such a document «present» and still not
+     valid when the dossier's own pages can make it valid. Another party's document is refused: only its issuer gives one, and
+     it stays in that party's request.
+   - **A drug substance's own sections from its monograph.** 3.2.S.1.1 (names), 3.2.S.1.2 (structure), 3.2.S.1.3 (general
+     properties), 3.2.S.3.2 (impurities) and 3.2.S.4.5 (justification of the specification: the monograph's tests and limits,
+     taken as they are), when open, are the company's to write; when the dossier holds the substance's
+     pharmacopoeia monograph (BP, Ph. Eur., USP — `$B docs` names it, often beside the specifications; `call documents
+     search_text` its name), write them from it: its title, chemical name and CAS number where it gives one; its molecular
+     formula, relative molecular mass and the structure drawing (`$B view <page>`; the field as {"page", "box", "caption"} —
+     then Read the picture the write names, and write again if the crop missed); its «Characters» (appearance, solubility);
+     the impurities it names (their letters and names, and their limits from its tests). `sources` name the monograph and its
+     pages. What it does not give (pKa, polymorphism, particle size, the impurities of the maker's own route, residual
+     solvents) is a gap, `[…]`, for the substance's manufacturer. For an atypical substance (`set_materials`, NP.CAPP.066): say
+     that its simple route is unlikely to give impurities other than those of the monograph, as that guidance says, citing it.
    - `$B finish` (refused while an item is «to do»); then `$W mark $D/work build done '<what you wrote, formal Arabic>'`
      and send. A document the company must sign, and every gap left in one, go to the needs by themselves. With the company's
      seal (step 2), a document you write whole (no gap) comes out signed and stamped; one with a gap stays a draft to sign.

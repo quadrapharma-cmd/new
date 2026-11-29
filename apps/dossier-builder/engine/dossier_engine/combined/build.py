@@ -20,6 +20,10 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
   python -m dossier_engine.combined.build <work> docs                  the dossier's documents: CTD heading, title, pages
   python -m dossier_engine.combined.build <work> brief <item>          the item's template or generator, its data, the documents' texts
   python -m dossier_engine.combined.build <work> pages <ranges>        the dossier's pages as read (e.g. 12-15,40)
+  python -m dossier_engine.combined.build <work> view <page>           one page drawn as a picture (a PNG to look at): a field of a
+                                                                       template that takes a picture (a substance's structure
+                                                                       drawing) is given as {"page": <n>, "box": [left, top, right,
+                                                                       bottom]}, fractions of that page, and drawn from it
   python -m dossier_engine.combined.build <work> write <item> @<answers.json>       a template's sections (the brief says the form)
   python -m dossier_engine.combined.build <work> generate <item> @<data.json>       a generator's data
   python -m dossier_engine.combined.build <work> cannot <item> '<why, formal Arabic>'    the pages do not give it: the company's
@@ -53,6 +57,7 @@ import datetime
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -245,6 +250,13 @@ def cmd_brief(w, item):
                 f"\"<document>\"}}, \"notes\": \"…\"}}.")
     entry = draft.template(it['req'])
     ctx = draft.context(st, rec['dossier'], slot, with_texts=True)
+    pic = [f"{sec['id']}.{f['key']}" for sec in entry.get('sections') or [] if sec.get('kind') == 'fields'
+           for f in sec.get('fields') or [] if f['key'] == 'image']
+    if pic:
+        rules += (f"- {', '.join(pic)} takes a picture (the structure drawing): find it on a page of the dossier (the substance's "
+                  f"monograph, its certificate or its manufacturer's pages), `view <page>` draws the page, and give the field as "
+                  f'{{"page": <n>, "box": [left, top, right, bottom], "caption": "<where it is from>"}} (fractions of the page, 0–1); '
+                  f"the program crops it from the page. No drawing in the pages: leave it a gap.\n")
     return head + rules + f"- Answer: `write {it['item']} @<file>` with the JSON object the prompt below asks for.\n\n" + draft.prompt(entry, ctx)
 
 
@@ -369,6 +381,65 @@ def _built(rec, it, pdf, docx, how, gaps=None, sign=False, notes=None, signed=Fa
               reviewer_notes=notes or '', signed=signed)
 
 
+def page_png(w, page, dpi=100, longest=1600, out=None):
+    """A page of the dossier (its number across the received files, as `pages` reads it) drawn as a PNG: the path, and its size."""
+    from PIL import Image
+    from .common import tool
+    pages = w.load('read/pages.json', []) or []
+    files = w.load('read/files.json', []) or []
+    if not isinstance(page, int) or not 1 <= page <= len(pages):
+        raise Refused(f'page {page}: the dossier has pages 1–{len(pages)}.')
+    info = pages[page - 1]
+    f = files[info['file']]
+    src = f.get('pdf') or f['path']
+    out = Path(out or w.root / 'build' / 'view' / f'p{page:05d}.png')
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stem = out.with_suffix('')
+    subprocess.run([tool('pdftoppm'), '-r', str(dpi), '-png', '-f', str(info['index']), '-l', str(info['index']), '-singlefile',
+                    str(src), str(stem)], check=True, capture_output=True)
+    im = Image.open(out)
+    if longest and max(im.size) > longest:
+        im.thumbnail((longest, longest))
+        im.save(out, 'PNG', optimize=True)
+    return out, im.size
+
+
+def cmd_view(w, page):
+    if not str(page).isdigit():
+        raise Refused(f'view: «{page}» is not a page number.')
+    out, (x, y) = page_png(w, int(page))
+    return (f'{out} — {x}×{y} px. Look at it (Read the PNG). A region of it, for a field that takes a picture: '
+            f'{{"page": {int(page)}, "box": [left, top, right, bottom]}} — fractions of the page from its top-left corner (0–1).')
+
+
+def _pictures(w, it, entry, answers):
+    """A field of a template given as a page region ({"page": n, "box": [l, t, r, b]}: a substance's structure drawing from the
+    monograph in the dossier) is drawn from that page and cropped: the value becomes the picture (generate/draft.render puts it
+    in the field). Only a template's fields sections; a region that is not on the page is refused."""
+    from PIL import Image
+    secs = answers.get('sections') or {}
+    for s in entry.get('sections') or []:
+        if s.get('kind') != 'fields' or not isinstance(secs.get(s['id']), dict):
+            continue
+        for k, v in list(secs[s['id']].items()):
+            if not (isinstance(v, dict) and 'page' in v):
+                continue
+            page, box = v.get('page'), v.get('box') or [0, 0, 1, 1]
+            if not isinstance(page, int):
+                raise Refused(f'{s["id"]}.{k}: "page" is the dossier\'s page number (an integer).')
+            if (not isinstance(box, list) or len(box) != 4 or not all(isinstance(b, (int, float)) and 0 <= b <= 1 for b in box)
+                    or box[2] - box[0] < 0.03 or box[3] - box[1] < 0.03):
+                raise Refused(f'{s["id"]}.{k}: "box" is [left, top, right, bottom], fractions of the page (0–1), left < right and '
+                              f'top < bottom ({box}).')
+            name = re.sub(r'[^A-Za-z0-9]+', '-', f"{it['item']}-{k}-p{page}").strip('-')
+            png, _ = page_png(w, page, dpi=200, longest=None, out=w.root / 'built' / 'pictures' / f'{name}.png')
+            im = Image.open(png).convert('RGB')
+            x, y = im.size
+            im.crop((round(box[0] * x), round(box[1] * y), round(box[2] * x), round(box[3] * y))).save(png, 'PNG', optimize=True)
+            secs[s['id']][k] = {'picture': str(png), 'caption': str(v.get('caption') or '')[:200], 'page': page, 'box': box}
+    return answers
+
+
 def cmd_write(w, item, answers):
     from ..generate import draft
     from ..generate.docx_kit import to_pdf
@@ -383,6 +454,7 @@ def cmd_write(w, item, answers):
     unknown = [k for k in answers['sections'] if k not in ids]
     if unknown:
         raise Refused(f'sections not in the template: {", ".join(unknown)} (the template\'s: {", ".join(sorted(ids))}).')
+    answers = _pictures(w, it, entry, answers)
     st, slots = _open(rec)
     slot = slots[it['item']]
     if it.get('generator'):
@@ -402,7 +474,10 @@ def cmd_write(w, item, answers):
     pdf = to_pdf(out)
     _built(rec, it, pdf, out, 'written', gaps, sign, filled.get('notes'), signed)
     w.save('build.json', rec)
+    pics = [v['picture'] for sec in (filled.get('sections') or {}).values() if isinstance(sec, dict)
+            for v in sec.values() if isinstance(v, dict) and v.get('picture')]
     return (f"written: {pdf.name}" + (' — to be signed by the company' if sign else '') + (' — signed and stamped' if signed else '') +
+            (f" — picture(s) drawn from the pages, look at each: {', '.join(pics)}" if pics else '') +
             (f" — gaps left in it ({len(gaps)}): " + '; '.join(str(g.get('what') if isinstance(g, dict) else g) for g in gaps[:8]) if gaps else ''))
 
 
@@ -677,6 +752,8 @@ def main(argv):
             out = cmd_docs(w)
         elif cmd == 'pages' and args:
             out = cmd_pages(w, args[0])
+        elif cmd == 'view' and args:
+            out = cmd_view(w, args[0])
         elif cmd == 'brief' and args:
             out = cmd_brief(w, args[0])
         elif cmd == 'write' and len(args) == 2:

@@ -285,6 +285,49 @@ def test_a_company_document_not_valid_as_it_is_is_written_again(built, tmp_path)
     assert [x for x in eb['replaced'] if x['item'] == 'P-01']                     # and in eBOX's copy, so in the review
 
 
+def test_the_structure_drawing_is_cropped_from_a_page_of_the_dossier(built, tmp_path):
+    """3.2.S.1.2 asks for the structural formula; the template's «image» field was text only, so a section written from the
+    substance's monograph in the dossier had a gap where the drawing goes. `build view <page>` draws a page, and the field given as
+    {"page", "box"} is cropped from it into the document. Made-up dossier, on a copy of the test dossier."""
+    import shutil
+    from docx import Document
+    from PIL import Image
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    if not any(x['req'] == 'S-02' for x in rec['items']):
+        code, out = bt(w.root, 'redo', 'S-02', 'الصيغة البنائية غير مرسومة في الجزء الوارد.')
+        assert code == 0, out
+    code, out = bt(w.root, 'brief', 'S-02')
+    assert code == 0 and 'structure.image takes a picture' in out and '"box"' in out
+    code, out = bt(w.root, 'view', '1')
+    png = Path(out.split(' — ')[0])
+    assert code == 0 and png.is_file() and Image.open(png).size[0] > 100
+    assert bt(w.root, 'view', '99999')[0] == 2                                      # no such page
+    fields = {'formula': 'C10H12N2O', 'mw': '176.2', 'stereo': 'none'}
+    bad = tmp_path / 'bad.json'
+    bad.write_text(json.dumps({'sections': {'structure': {**fields, 'image': {'page': 1, 'box': [0.6, 0.1, 0.2, 0.5]}}}}), encoding='utf-8')
+    code, out = bt(w.root, 'write', 'S-02', '@' + str(bad))
+    assert code == 2 and 'left < right' in out                                    # a region that is not one
+    good = tmp_path / 'good.json'
+    good.write_text(json.dumps({'sections': {'structure': {**fields, 'image': {'page': 1, 'box': [0.1, 0.1, 0.6, 0.5],
+                                                                             'caption': 'As drawn on page 1 of the dossier'}}},
+                                'gaps': [], 'sources': {'structure': 'page 1'}}), encoding='utf-8')
+    code, out = bt(w.root, 'write', 'S-02', '@' + str(good))
+    assert code == 0 and 'picture(s) drawn from the pages' in out, out
+    it = next(x for x in json.loads((w.root / 'build.json').read_text(encoding='utf-8'))['items'] if x['req'] == 'S-02')
+    doc = Document(it['docx'])
+    assert len(doc.inline_shapes) == 1                                              # the drawing, in the document
+    pic = Path(out.split('look at each: ')[1].split(',')[0].strip())
+    full = Image.open(w.root / 'built' / 'pictures' / pic.name)
+    page = Image.open(png)
+    assert abs(full.size[0] / full.size[1] - (0.5 * page.size[0]) / (0.4 * page.size[1])) < 0.05    # the region asked, not the page
+    assert any('As drawn on page 1' in c.text for t in doc.tables for r in t.rows for c in r.cells)
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter
