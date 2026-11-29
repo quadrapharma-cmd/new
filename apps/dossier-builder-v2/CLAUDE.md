@@ -1130,6 +1130,24 @@ When a part is done or an open item is closed, update «What exists» and «Open
   company's list 25 documents and 3 decisions; the 27 written documents written again from the session's kept scripts, the review
   unchanged (37 critical, 48 major), 86 results and 5 letters in the page. The session ended the run with a phone notification on
   its own (its routine-fired session has the tool): the «notification at a run's end» item can be made the runbook's rule.
+- **29/11/2026, «انت خلصت حزمة التعديلات اللي اتفقنا عليها» — no: his «اوك» covered the whole list, and I had stopped after its
+  first item to ask again (my misreading; said to him).** The rest, each tested before and after: (1) his phone (3e203a8):
+  `worker.py notice` gives one formal-Arabic line under 200 characters (the dossier, how the run ended, what waits for him as the
+  page counts it), runbook §4 step 10 sends it with PushNotification at a run's end or a failure (the routine-fired work session
+  has the tool: «Mobile push requested.» seen on his dossier). (2) the submission package first (948f5e4, desk version 19 with
+  the `downloads` capability): the three output zips (about 47 MB each on his dossier) were left in the work session — over the
+  20 MiB asset limit, and zip is not a type the store takes; `worker.py package` cuts each into parts, each a valid PDF carrying
+  its part as an attachment at a recorded offset (checked on the desk's own store: stored and served byte for byte),
+  `packaged` records them as `package` with the review's verdict; the page's «حزمة التقديم» comes before the questions and the
+  missing list, «تنزيل» fetches the parts, checks each SHA-256 and saves the zip whole; «الآن» says «الجاهزية للتقديم»; the
+  results: reports open, the rest folded. The worker session has no send_message: it never replies to this session — read its
+  events instead. (3) a program update reaches dossiers by itself (3101b3b, a57aa41, desk version 20): `desk/program.json`
+  {n, from: a stage | results | none, note}; a dossier records the number it ran with (`program`: at `start`, and after
+  «تحديث»/«متابعة»/«إعادة» through `worker.py updated`); the page reads `config/desk.program` and sends «تحديث» once to each
+  dossier at rest (needs, finished, failed) with an older number — to its own live session only: an ended session gets «حدّث
+  الملف» for his tap (never a whole run by itself), a stopped one stays stopped. **Releasing a change that reaches dossiers:**
+  raise `n` in desk/program.json with `from` and `note`, commit, push, publish the page if it changed, then write the same into
+  `config/desk.program` (ArtifactData update) — the page does the rest.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
