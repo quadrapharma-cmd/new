@@ -127,6 +127,9 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto;
 .now.running .live-dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
 .now.needs .live-dot { background: var(--warn); } .now.finished .live-dot { background: var(--ok); } .now.failed .live-dot { background: var(--bad); }
 .now .stale { color: var(--bad); font-size: 13px; font-weight: 600; }
+.now .ready { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
+.now .ready.not_ready b { color: var(--bad); } .now .ready.ready b { color: var(--ok); } .now .ready.ready_with_risks b { color: var(--warn); }
+.now .ready a { color: var(--accent); font-weight: 600; }
 .waits { display: flex; gap: 6px; flex-wrap: wrap; }
 .waits a { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 14%, var(--card));
   color: var(--ink); text-decoration: none; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); }
@@ -249,6 +252,7 @@ textarea { min-height: 84px; resize: vertical; }
   <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 12 16-8-6 16-2-6z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
@@ -431,7 +435,7 @@ textarea { min-height: 84px; resize: vertical; }
   const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
 
   // ------------------------------------------------------------------ state
-  const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, canWrite: true,
+  const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, downloads: null, canWrite: true,
               loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {}, drafts: {}, folds: {} };
   const STAGE_NAME = Object.fromEntries(STAGES.map(([k, n]) => [k, n]));
   const ITEM_STATE = { missing: 'ناقص', decide: 'قرار منك', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يجهّزه Claude',
@@ -523,6 +527,8 @@ textarea { min-height: 84px; resize: vertical; }
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
     v.append(progressPanel(d));
+    const pack = packagePanel(d);
+    if (pack) v.append(pack);
     const asks = questionsPanel(d), todo = todoPanel(d);
     if (asks) v.append(asks);
     if (todo) v.append(todo);
@@ -538,7 +544,8 @@ textarea { min-height: 84px; resize: vertical; }
     const nums = NUMS.filter(([k]) => d.summary && d.summary[k] != null);
     if (nums.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-check'), 'الملف بالأرقام'),
       el('div', { class: 'nums' }, nums.map(([k, t]) => el('div', { class: 'num' }, el('b', { text: arNum(d.summary[k]) }), el('span', { text: t }))))));
-    if (Array.isArray(d.results) && d.results.length) v.append(resultsPanel(d));
+    const res = Array.isArray(d.results) && d.results.length ? resultsPanel(d) : null;
+    if (res) v.append(res);
     const inside = contentsPanel(d);
     if (inside) v.append(inside);
     if (!(Array.isArray(d.events) && d.events.length) && Array.isArray(d.log) && d.log.length)
@@ -598,8 +605,13 @@ textarea { min-height: 84px; resize: vertical; }
     if (q) waits.push(['#questions', arNum(q) + (q === 1 ? ' سؤال ينتظر اختيارك' : ' أسئلة تنتظر اختيارك')]);
     if (miss) waits.push(['#todo', arNum(miss) + ' بندًا ناقصًا']);
     if (sign) waits.push(['#signed', arNum(sign) + ' مسودة تنتظر توقيعك']);
+    const go = (h) => (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); };
     if (waits.length) box.append(el('div', { class: 'waits' }, el('span', { class: 'small muted', text: 'ينتظرك:' }),
-      waits.map(([h, t]) => el('a', { href: h, onclick: (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); } }, t))));
+      waits.map(([h, t]) => el('a', { href: h, onclick: go(h) }, t))));
+    const verdict = (d.package && d.package.verdict) || (d.summary && d.summary.review_verdict);
+    if (verdict) box.append(el('div', { class: 'ready ' + verdict, id: 'readiness' }, el('b', { text: 'الجاهزية للتقديم: ' + (VERDICT_AR[verdict] || verdict) }),
+      d.package && Array.isArray(d.package.outputs) && d.package.outputs.length
+        ? el('a', { href: '#package', onclick: go('#package') }, 'حزمة التقديم') : null));
     return box;
   }
   const KIND_AR = { you: 'أنت', reply: 'Claude' };
@@ -896,6 +908,67 @@ textarea { min-height: 84px; resize: vertical; }
     }
   }
 
+  // ------------------------------------------------------------------ «حزمة التقديم» (his words of 29/11: «حزمة التقديم الأول»): the
+  // three outputs, what the authority receives today first. Each zip comes in parts (dossiers/<id>.package — desk/worker.py
+  // `package`), each part a PDF in the asset store carrying it as an attachment at a known place; the page fetches the parts,
+  // checks each one's SHA-256, puts them together and offers the zip to save (the downloads capability).
+  const VERDICT_AR = { ready: 'جاهز', ready_with_risks: 'جاهز مع مخاطر (جولة استيفاء متوقعة)', not_ready: 'غير جاهز' };
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  function packagePanel(d) {
+    const pk = d.package;
+    if (!pk || !Array.isArray(pk.outputs) || !pk.outputs.length) return null;
+    const box = el('div', { class: 'panel pad stack', id: 'package' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-box'), 'حزمة التقديم'),
+        pk.verdict ? el('span', { class: 'chip ' + (pk.verdict === 'ready' ? 'arrived' : pk.verdict === 'not_ready' ? 'missing' : 'draft'),
+          text: VERDICT_AR[pk.verdict] || pk.verdict }) : null),
+      el('p', { class: 'small muted', style: 'margin:0', text: pk.verdict === 'ready'
+        ? 'الملف جاهز للتقديم. نزّل ما تقدّمه منها.'
+        : 'نسخة عمل من آخر تشغيل، تُجدَّد مع كل تشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }));
+    box.append(el('ul', { class: 'results' }, pk.outputs.map((o) => {
+      const msg = el('span', { class: 'msg-line', role: 'status' });
+      const btn = el('button', { class: 'btn', type: 'button', onclick: () => savePackage(o, btn, msg) }, icon('i-down'), 'تنزيل');
+      return el('li', { 'data-output': o.key }, icon('i-box'),
+        el('div', { class: 'grow' }, el('div', { style: 'font-weight:600', text: o.title }),
+          el('div', { class: 'small muted', text: (o.note ? o.note + ' — ' : '') + mb(o.bytes || 0) }), msg),
+        S.downloads ? btn : null);
+    })));
+    if (!S.downloads) box.append(el('p', { class: 'small muted', style: 'margin:0', text: 'التنزيل لا يتاح في هذا العرض: افتح المكتب من حسابك على claude.ai في المتصفح.' }));
+    if (Array.isArray(pk.out_of_room) && pk.out_of_room.length) box.append(el('p', { class: 'small muted', style: 'margin:0',
+      text: 'لم تتسع مساحة الصفحة لـ: ' + pk.out_of_room.join('، ') + '؛ وهي في جلسة العمل.' }));
+    return box;
+  }
+  async function savePackage(o, btn, msg) {
+    if (!S.downloads) return;
+    btn.disabled = true; msg.className = 'msg-line';
+    try {
+      const parts = o.parts || [];
+      const bytes = [];
+      for (let i = 0; i < parts.length; i++) {
+        msg.textContent = 'يُجمع الملف: الجزء ' + arNum(i + 1) + ' من ' + arNum(parts.length) + '…';
+        const p = parts[i];
+        if (!/^[0-9a-f]{32}$/.test(p.asset || '')) throw { code: 'missing_part' };
+        const res = await fetch('/_blob/' + p.asset);
+        if (!res.ok) throw { code: 'missing_part' };
+        const buf = await res.arrayBuffer();
+        if (p.offset + p.length > buf.byteLength) throw { code: 'bad_part' };
+        const part = new Uint8Array(buf, p.offset, p.length);
+        if (p.sha256 && hex(await crypto.subtle.digest('SHA-256', part)) !== p.sha256) throw { code: 'bad_part' };
+        bytes.push(part);
+      }
+      msg.textContent = 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.';
+      await S.downloads.save({ filename: o.filename || (o.key + '.zip'), data: new Blob(bytes, { type: 'application/zip' }) });
+      msg.className = 'msg-line ok'; msg.textContent = 'حُفظ «' + (o.filename || o.key + '.zip') + '».';
+    } catch (err) {
+      const code = err && err.code;
+      msg.className = 'msg-line' + (code === 'declined' ? '' : ' bad');
+      msg.textContent = code === 'declined' ? 'لم يُحفظ.'
+        : code === 'missing_part' || code === 'bad_part' ? 'جزء من الملف لم يصل سليمًا: اطلب «متابعة» ليُرفع من جديد.'
+        : code === 'rate_limited' ? 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.'
+        : code === 'rejected_extension' || code === 'extension_not_enabled' ? 'لا يُحفظ ملف zip في هذا العرض: افتح المكتب من claude.ai في المتصفح.'
+        : 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
+    } finally { btn.disabled = false; }
+  }
+
   // ------------------------------------------------------------------ every result, in its section; what the dossier holds
   const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
                          ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];
@@ -907,11 +980,21 @@ textarea { min-height: 84px; resize: vertical; }
   }
   function resultsPanel(d) {
     const known = new Set(RESULT_GROUPS.map(([g]) => g));
-    const box = el('div', { class: 'panel pad stack', id: 'results' }, el('h2', {}, icon('i-doc'), 'النتائج (' + arNum(d.results.length) + ')'));
+    // the outputs are in «حزمة التقديم» once it is there; the reports open, the rest folded (his words: «والباقي مطوي»)
+    const shown = d.results.filter((r) => !(r.group === 'outputs' && d.package && Array.isArray(d.package.outputs) && d.package.outputs.length));
+    if (!shown.length) return null;
+    const box = el('div', { class: 'panel pad stack', id: 'results' }, el('h2', {}, icon('i-doc'), 'النتائج (' + arNum(shown.length) + ')'));
     for (const [g, name] of RESULT_GROUPS) {
-      const rs = d.results.filter((r) => (known.has(r.group || '') ? (r.group || '') : '') === g);
-      if (rs.length) box.append(el('div', { class: 'res-group stack', 'data-group': g || 'other' },
-        el('h3', { text: name + ' (' + arNum(rs.length) + ')' }), el('ul', { class: 'results' }, rs.map(resultRow))));
+      const rs = shown.filter((r) => (known.has(r.group || '') ? (r.group || '') : '') === g);
+      if (!rs.length) continue;
+      const list = el('ul', { class: 'results' }, rs.map(resultRow));
+      if (g === 'reports' || g === 'outputs') { box.append(el('div', { class: 'res-group stack', 'data-group': g }, el('h3', { text: name + ' (' + arNum(rs.length) + ')' }), list)); continue; }
+      const key = d.id + ':res:' + (g || 'other');
+      const det = el('details', { class: 'res-group mod', 'data-group': g || 'other' },
+        el('summary', {}, el('span', { text: name }), el('span', { class: 'chip', text: arNum(rs.length) })), list);
+      det.open = !!S.folds[key];
+      det.addEventListener('toggle', () => { S.folds[key] = det.open; });
+      box.append(det);
     }
     return box;
   }
@@ -1318,8 +1401,8 @@ textarea { min-height: 84px; resize: vertical; }
   setTab('files'); render();
   (async () => {
     const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null)).catch(() => null);
-    const [db, mcp, assets, user] = await Promise.all(['db', 'mcp', 'assets', 'user'].map(use));
-    S.db = db; S.mcp = mcp; S.assets = assets;
+    const [db, mcp, assets, user, downloads] = await Promise.all(['db', 'mcp', 'assets', 'user', 'downloads'].map(use));
+    S.db = db; S.mcp = mcp; S.assets = assets; S.downloads = downloads;
     if (!assets) { for (const id of ['#nf-files-box', '#nf-seal-box']) { const box = $(id); if (box) box.hidden = true; } }
     if (user) { try { const w = await user.can('data.write'); if (w === false) S.canWrite = false; } catch (e) {} }
     if (!S.canWrite) { const f = $('#new-form'); if (f) f.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = true; }); }

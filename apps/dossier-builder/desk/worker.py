@@ -26,6 +26,8 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py took    <work> <request id> '<kind>'      his request (the page's «الطلب: <id>») reached the session
   python3 desk/worker.py done    <work> <request id> '<outcome>'   that request carried out, with what came of it
   python3 desk/worker.py notice  <work> ['<dossier name>']          the line for his phone at a run's end (PushNotification)
+  python3 desk/worker.py package <work> [<free bytes>]              the submission package cut into parts the page carries
+  python3 desk/worker.py packaged <work> <ids.json>                 the parts uploaded: the page's «حزمة التقديم»
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -60,7 +62,7 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package')
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -77,6 +79,14 @@ NEEDS_MOST = 12
 TIME = re.compile(r'^\d\d:\d\d:\d\d ')
 RULE_NEEDS = {'EG-PF-E06': 'رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.'}
 ASSET_MOST = 20 * 1048576                                                   # the page's asset store takes files up to 20 MiB
+# The submission package, in the order he submits it (his words of 29/11: «حزمة التقديم الأول»): what the authority receives today
+# first. Each zip is over the asset store's 20 MiB and a zip is not a type it takes, so each goes to the page in parts, each part a
+# PDF that carries it as an attachment (the store keeps a PDF byte for byte); the page puts them together and saves the zip.
+PACKAGE = (('ctd_zip', 'ملف CTD للتقديم (ctd.zip)', 'CTD One Submission كما تستلمه الهيئة اليوم'),
+           ('zip', 'تسلسل eCTD 3.2.2', 'كما تستلمه الهيئة بصيغة eCTD 3.2.2، بعد التحقق منه'),
+           ('ectd40_zip', 'تسلسل eCTD 4.0', 'الصيغة 4.0 من التسلسل نفسه'))
+PART_MOST = int(os.environ.get('EBOX_PART_MOST') or 19 * 1048576)          # a part's own bytes; its PDF stays under 20 MiB
+ROOM_KEEP = 64 * 1048576                                                    # left free in the asset store after a package
 
 
 def now():
@@ -121,7 +131,7 @@ def save(work, st):
     out = {k: st[k] for k in FIELDS if k in st}
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
-        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None,
+        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None,
                     'contents': None, 'events': st['events_plain'],
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
@@ -648,6 +658,8 @@ def summary(work):
         s['outputs_failed'] = sorted(w.load('outputs-failed.json') or {})
     rv = w.load('review.json', {}) or {}
     if rv:
+        s['review_verdict'] = rv.get('verdict')                              # ready, ready_with_risks, not_ready: «الآن» says it
+        s['review_why'] = ((rv.get('why') or {}).get('ar') or '')[:300]
         s['review_critical'] = rv['counts'].get('critical', 0)
         s['review_major'] = rv['counts'].get('major', 0)
         s['parties_asked'] = sum(1 for p in rv.get('parties') or [] if p.get('letter'))
@@ -685,13 +697,8 @@ def to_upload(w, files, outs, bd, rv):
     """Every result the page shows, in its section: {group, title, note, file, bytes, fits} — `fits`: within the page's asset store
     (20 MiB a file); a file that does not fit is said where it is (Google Drive when the scheduled task has it, else this session)."""
     out = [{'group': 'reports', 'title': f['title'], 'note': f['note'], 'file': f['file']} for f in files]
-    names = {'zip': 'تسلسل eCTD 3.2.2', 'ectd40_zip': 'تسلسل eCTD 4.0', 'ctd_zip': 'ملف CTD للتقديم (ctd.zip)'}
-    notes = {'zip': 'كما تستلمه الهيئة بصيغة eCTD 3.2.2، بعد التحقق منه', 'ectd40_zip': 'الصيغة 4.0 من التسلسل نفسه',
-             'ctd_zip': 'CTD One Submission كما تستلمه الهيئة اليوم'}
-    for k, o in outs.items():
-        if k in names:
-            out.append({'group': 'outputs', 'title': names[k], 'note': notes[k], 'file': o['file']})
-        elif k.startswith('country:'):
+    for k, o in outs.items():                          # the three outputs: the submission package (`package`), not results
+        if k.startswith('country:'):
             out.append({'group': 'country', 'title': k.split(':', 1)[1], 'note': 'مخرجات الدولة الأخرى (نسخة عمل)', 'file': o['file']})
     for x in bd.get('items') or [] if bd else []:
         if x.get('state') != 'built':
@@ -945,12 +952,111 @@ def notice(work, name=None):
     return 0
 
 
+def pdf_part(raw, part_name, label):
+    """A part of a large file inside a valid PDF: one page that says what it is, and the part as the PDF's attachment (an embedded
+    file stream, stored as it is). Returns the PDF's bytes and where the part's own bytes begin in it."""
+    nm = part_name.encode('ascii', 'replace')
+    text = f'BT /F1 11 Tf 40 800 Td ({label}) Tj ET'.encode('latin-1', 'replace')
+    objs = [b'<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(' + nm + b') 5 0 R] >> >> /PageMode /UseAttachments >>',
+            b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 6 0 R >> >> >>',
+            b'<< /Length ' + str(len(text)).encode() + b' >>\nstream\n' + text + b'\nendstream',
+            b'<< /Type /Filespec /F (' + nm + b') /UF (' + nm + b') /EF << /F 7 0 R >> >>',
+            b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+    out, offsets = bytearray(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'), []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f'{i} 0 obj\n'.encode() + body + b'\nendobj\n'
+    offsets.append(len(out))
+    out += (b'7 0 obj\n<< /Type /EmbeddedFile /Subtype /application#2Foctet-stream /Length ' + str(len(raw)).encode()
+            + b' /Params << /Size ' + str(len(raw)).encode() + b' >> >>\nstream\n')
+    at = len(out)
+    out += raw + b'\nendstream\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 8\n0000000000 65535 f \n' + b''.join(f'{o:010d} 00000 n \n'.encode() for o in offsets)
+    out += f'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'.encode()
+    return bytes(out), at
+
+
+def package(work, room=None):
+    """The submission package for the page: each output zip cut into parts of PART_MOST bytes, each part a PDF (`pdf_part`) in
+    desk/package/, with the zip's and each part's SHA-256 and where each part's bytes are in its PDF (package.json). `room`: the
+    asset store's free bytes — an output that would leave less than ROOM_KEEP is left out, and said. Prints the parts to upload,
+    in order, and the previous package's assets (deleted once the new one is recorded)."""
+    w = Path(work)
+    dl = (read(w / 'report.json') or {}).get('deliver') or {}
+    d = w / 'desk' / 'package'
+    for f in d.glob('*.pdf') if d.exists() else []:
+        f.unlink()
+    d.mkdir(parents=True, exist_ok=True)
+    left = int(room) - ROOM_KEEP if room not in (None, '') else None
+    plan, out_of_room = [], []
+    for key, title, note in PACKAGE:
+        f = Path(dl[key]) if dl.get(key) else None
+        if not f or not f.exists():
+            continue
+        size = f.stat().st_size
+        if left is not None and size > left:
+            out_of_room.append(title)
+            continue
+        left = None if left is None else left - size
+        n, h, parts = max(1, -(-size // PART_MOST)), hashlib.sha256(), []
+        with open(f, 'rb') as fh:
+            for i in range(n):
+                raw = fh.read(PART_MOST)
+                h.update(raw)
+                name = f'{key}-{i + 1:02d}.pdf'
+                pdf, at = pdf_part(raw, f'{f.name}.part{i + 1:02d}', f'eBOX - {f.name} - part {i + 1} of {n}')
+                (d / name).write_bytes(pdf)
+                parts.append({'file': name, 'offset': at, 'length': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
+        plan.append({'key': key, 'title': title, 'note': note, 'filename': f.name, 'bytes': size, 'sha256': h.hexdigest(), 'parts': parts})
+    write(d / 'package.json', {'outputs': plan, 'out_of_room': out_of_room})
+    old = [x['asset'] for o in (load(work).get('package') or {}).get('outputs') or [] for x in o.get('parts') or [] if x.get('asset')]
+    print(json.dumps({'upload': [str(d / x['file']) for o in plan for x in o['parts']], 'bytes': sum(o['bytes'] for o in plan),
+                      'out_of_room': out_of_room, 'replaces': old}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def packaged(work, file):
+    """The parts uploaded — `file`: a JSON object, each part's file name (as `package` printed it) → its asset id — recorded as the
+    page's «حزمة التقديم», with the review's readiness. The part files are removed (the store has them); prints the previous
+    package's assets that nothing points at any more, to delete."""
+    w = Path(work)
+    d = w / 'desk' / 'package'
+    plan = read(d / 'package.json')
+    if not plan or not plan.get('outputs'):
+        print('No package here: `package` first.')
+        return 1
+    ids = read(Path(file)) or {}
+    lost = [x['file'] for o in plan['outputs'] for x in o['parts'] if not re.fullmatch(r'[0-9a-f]{32}', str(ids.get(x['file']) or ''))]
+    if lost:
+        print('Not uploaded (no asset id): ' + ', '.join(lost))
+        return 1
+    st = load(work)
+    old = {x['asset'] for o in (st.get('package') or {}).get('outputs') or [] for x in o.get('parts') or [] if x.get('asset')}
+    rv = read(w / 'review.json') or {}
+    st['package'] = {'at': now(), 'verdict': rv.get('verdict'), 'why': ((rv.get('why') or {}).get('ar') or '')[:300],
+                     'out_of_room': plan.get('out_of_room') or [],
+                     'outputs': [{**{k: o[k] for k in ('key', 'title', 'note', 'filename', 'bytes', 'sha256')},
+                                  'parts': [{'asset': ids[x['file']], 'offset': x['offset'], 'length': x['length'], 'sha256': x['sha256']}
+                                            for x in o['parts']]} for o in plan['outputs']]}
+    event(st, 'result', 'حزمة التقديم في الصفحة: ' + '، '.join(o['title'] for o in plan['outputs']) + '.',
+          plain_text='حزمة التقديم في الصفحة.')
+    save(work, st)
+    for o in plan['outputs']:
+        for x in o['parts']:
+            (d / x['file']).unlink(missing_ok=True)
+    new = {x['asset'] for o in st['package']['outputs'] for x in o['parts']}
+    print(json.dumps({'delete': sorted(old - new)}, indent=1))
+    return 0
+
+
 def main(argv):
     cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2), 'drop': (drop, 2, 2),
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
-            'done': (done, 3, 3), 'notice': (notice, 1, 2)}
+            'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

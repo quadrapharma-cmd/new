@@ -292,3 +292,60 @@ def test_every_result_in_its_section_and_what_the_dossier_holds(page):
     c.locator('[data-module="3"] summary').click()
     m3 = c.locator('[data-module="3"]').inner_text()
     assert '3.2.P.1 — Description and composition' in m3 and 'صحّحه البرنامج: 1.25 mcg -> 1.25 mg' in m3 and 'رفعته' in m3 and 'من ملفك' in m3
+
+
+def test_the_submission_package_first_and_saved_whole(page):
+    """His words of 29/11: «حزمة التقديم الأول، بعدها اللي ناقص، والباقي مطوي». The package comes before the questions and the
+    missing list; «الآن» says whether the dossier is ready to submit; «تنزيل» fetches the parts (PDFs carrying them — desk/worker.py
+    `pdf_part`), checks each part's SHA-256 and saves the zip whole; a part that is not what was recorded is said and nothing is
+    saved. The results: the reports open, the rest folded. Made-up bytes."""
+    import base64
+    import hashlib
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location('desk_worker', Path(__file__).resolve().parents[1] / 'desk' / 'worker.py')
+    wmod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wmod)
+    raw = bytes((i * 7 + 3) % 256 for i in range(50000))
+    blobs, parts = {}, []
+    for n, (a, b) in enumerate(((0, 30000), (30000, 50000))):
+        pdf, at = wmod.pdf_part(raw[a:b], f'ctd.zip.part{n + 1:02d}', f'eBOX - ctd.zip - part {n + 1} of 2')
+        aid = 'a' * 31 + str(n)
+        blobs[aid] = base64.b64encode(pdf).decode()
+        parts.append({'asset': aid, 'offset': at, 'length': b - a, 'sha256': hashlib.sha256(raw[a:b]).hexdigest()})
+    pdf, at = wmod.pdf_part(b'tampered' * 100, 'zip.part01', 'eBOX - 0000.zip - part 1 of 1')
+    blobs['b' * 32] = base64.b64encode(pdf).decode()
+    d = workspace()
+    d['status'] = 'needs'
+    d['summary'] = {'review_verdict': 'not_ready', 'review_critical': 3}
+    d['package'] = {'verdict': 'not_ready', 'why': 'ملاحظات حرجة مفتوحة عند المقيّم.', 'out_of_room': ['تسلسل eCTD 4.0'], 'outputs': [
+        {'key': 'ctd_zip', 'title': 'ملف CTD للتقديم (ctd.zip)', 'note': 'CTD One Submission كما تستلمه الهيئة اليوم', 'filename': 'ctd.zip',
+         'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'parts': parts},
+        {'key': 'zip', 'title': 'تسلسل eCTD 3.2.2', 'note': '', 'filename': '0000.zip', 'bytes': 800, 'sha256': '0' * 64,
+         'parts': [{'asset': 'b' * 32, 'offset': at, 'length': 800, 'sha256': hashlib.sha256(b'x' * 800).hexdigest()}]}]}
+    d['results'] = [{'group': 'reports', 'title': 'تقرير الملف (CTD)', 'note': 'PDF', 'asset': 'd' * 32},
+                    {'group': 'outputs', 'title': 'تسلسل eCTD 3.2.2', 'note': 'أكبر من أن يُرفع في الصفحة'},
+                    {'group': 'written', 'title': 'شهادة التركيب (M1-31) — PDF', 'note': 'كتبه البرنامج', 'asset': 'e' * 32}]
+    opened(page, d).locator('.card').first.click()
+    page.locator('#package').wait_for()
+    page.evaluate('(b) => Object.assign(window.__blobs, b)', blobs)
+    order = page.evaluate("""() => ['#package', '#questions', '#todo', '#results'].map((s) => document.querySelector(s))
+      .every((x, i, a) => !i || (a[i - 1].compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING))""")
+    assert order                                                                     # the package, then what is missing, then the rest
+    r = page.locator('#readiness')
+    assert 'الجاهزية للتقديم: غير جاهز' in r.inner_text() and r.locator('a', has_text='حزمة التقديم').count() == 1
+    pk = page.locator('#package')
+    assert 'غير جاهز' in pk.inner_text() and 'ملاحظات حرجة مفتوحة عند المقيّم.' in pk.inner_text() and 'تسلسل eCTD 4.0' in pk.inner_text()
+    assert page.locator('#results [data-group="outputs"]').count() == 0                # in the package, not again among the results
+    assert page.evaluate("document.querySelector('#results details[data-group=\"written\"]').open") is False
+    assert page.locator('#results [data-group="reports"] li').count() == 1
+    page.locator('[data-output="ctd_zip"] button', has_text='تنزيل').click()
+    page.wait_for_function('window.__saved.length === 1')
+    saved = page.evaluate('window.__saved[0]')
+    assert saved == {'filename': 'ctd.zip', 'size': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    assert 'حُفظ «ctd.zip»' in page.locator('[data-output="ctd_zip"] .msg-line').inner_text()
+    page.locator('[data-output="zip"] button', has_text='تنزيل').click()
+    page.wait_for_function("document.querySelector('[data-output=\"zip\"] .msg-line').innerText.includes('لم يصل سليمًا')")
+    assert page.evaluate('window.__saved.length') == 1                               # a part not as recorded: nothing saved
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+

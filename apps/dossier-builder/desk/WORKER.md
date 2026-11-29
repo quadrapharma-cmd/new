@@ -294,7 +294,16 @@ the page to fire: firing it starts a new session, not this one (29/11).
      of up to 25 (Artifact publish, `url`, `asset: true`, `file_paths`), then write one JSON list [{title, note, asset, group}]
      and `$W results $D/work <that file>`; send. He opens each in the page, section by section — nothing he must look for in
      this session.
-   - A file that does not fit (a large zip): if `drive_write` is true and the Google Drive tools are in this session, put it in
+   - **The submission package** (his words of 29/11: «حزمة التقديم الأول»): the three output zips are not among `upload`; they
+     go to the page in parts. `$W package $D/work <the store's free bytes>` (the asset listing's «X of Y bytes used»: Y − X)
+     cuts each zip into parts, each a PDF carrying its part as an attachment, and prints `upload` (the part files, in order),
+     `out_of_room` (an output the store has no room for) and `replaces` (the previous package's assets). Upload the parts in
+     calls of up to 25 (Artifact publish, `url`, `asset: true`, `file_paths`), write one JSON object {<part file name>: <its
+     asset id>} and `$W packaged $D/work <that file>`; send. It prints `delete`: the previous package's assets, which nothing
+     points at any more — delete each (Artifact `delete`, `url`, `path` = the id). The page shows «حزمة التقديم» first, with the
+     review's readiness; «تنزيل» puts the parts together, checks each and saves the zip. An output `out_of_room`: the page says
+     so; tell him in the chat, and send it here with SendUserFile.
+   - Another file that does not fit (over 20 MiB): if `drive_write` is true and the Google Drive tools are in this session, put it in
      his Drive (`create_file` a folder «eBOX — <name>», the folder mime type, then the file in it: `contentMimeType`,
      `disableConversionToGoogleType: true`, and as `base64Content` the reference `sha256:<its sha256sum>:<its absolute path>`,
      never its base64) and record it with `--url <its link>`; otherwise record it with the note «أكبر من 20 ميجابايت: في جلسة

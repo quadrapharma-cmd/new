@@ -4,6 +4,7 @@ patch the session sends; a failed stage said plainly; Claude's decisions kept an
 workspace — each stage's time and the time left, the questions with their choices and his answers, every item still missing
 under its party with one count and each party's letter, the program's faults apart from his needs — and a document he supplies
 for an item, in its place in the outputs and counted there."""
+import hashlib
 import json
 import os
 import re
@@ -102,7 +103,8 @@ def test_the_numbers_and_what_is_needed(run):
     last = seen['summary']
     assert last['summary'] == {'pages': 47, 'documents': 21, 'left_out': 6, 'findings': 5, 'leaves': 23, 'failed_rules': 1,
                                'ectd40_failed_rules': 0, 'ectd40_left_out': 0, 'outputs_failed': [], 'ctd_required_missing': 56, 'ctd_unplaced': 0,
-                               'review_critical': 26, 'review_major': 67, 'parties_asked': 3,
+                               'review_critical': 26, 'review_major': 67, 'parties_asked': 3, 'review_verdict': 'not_ready',
+                               'review_why': 'لن يجتاز الملف الفحص الأولي: ملاحظة حرجة في Module 1 توقف الملف قبل أن تراه الإدارات الفنية.',
                                'built': 0, 'built_to_sign': 0, 'built_signed': 0, 'left_to_company': 7, 'global_failed_rules': 1}
     # the value to confirm is a question now, and 1.1.1 and the study reports are items of the list by party (todo)
     assert last['needs'] == ['رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.',
@@ -518,4 +520,66 @@ def test_a_line_for_his_phone_at_a_runs_end(run, tmp_path):
     line = wk('notice', work, 'x' * 90)[1].strip()
     assert line.startswith('x' * 39 + '…: تعذّر التشغيل في «تسلسل eCTD والتحقق منه». ') and len(line) < 200, line
     assert wk('notice', work)[1].startswith('ملفك: ')
+
+
+def test_the_submission_package_in_parts(run, tmp_path):
+    """His words of 29/11: «حزمة التقديم الأول». The three output zips — over the page's 20 MiB, and a zip is not a type its store
+    takes — go to the page in parts, each a PDF that carries its part as an attachment; put together they are the zip byte for
+    byte. Recorded, they are the page's «حزمة التقديم» in the order he submits (what the authority receives today first) with the
+    review's readiness; a package that replaces another says the earlier one's assets to delete; one that does not fit the store's
+    room is left out and said. The outputs are no longer among the results. Made-up dossier."""
+    from pypdf import PdfReader
+    _, w, _, _ = run
+    work = tmp_path / 'w'
+    shutil.copytree(w.root, work)
+    env = dict(os.environ, EBOX_PART_MOST='7000')
+
+    def pack(*more):
+        p = subprocess.run([sys.executable, str(WORKER), 'package', str(work), *map(str, more)], capture_output=True, text=True,
+                           timeout=900, env=env)
+        assert p.returncode == 0, p.stdout + p.stderr
+        return json.loads(p.stdout)
+
+    out = pack()
+    plan = json.loads((work / 'desk' / 'package' / 'package.json').read_text(encoding='utf-8'))['outputs']
+    dl = json.loads((work / 'report.json').read_text(encoding='utf-8'))['deliver']
+    assert [o['key'] for o in plan] == [k for k in ('ctd_zip', 'zip', 'ectd40_zip') if dl.get(k)] and plan[0]['key'] == 'ctd_zip'
+    assert len(plan) == 3 and any(len(o['parts']) > 1 for o in plan)
+    for o in plan:
+        whole = b''
+        assert len(o['parts']) == -(-o['bytes'] // 7000)
+        for x in o['parts']:
+            f = work / 'desk' / 'package' / x['file']
+            raw = f.read_bytes()[x['offset']:x['offset'] + x['length']]
+            assert hashlib.sha256(raw).hexdigest() == x['sha256']
+            assert list(PdfReader(str(f)).attachments.values())[0][0] == raw          # a PDF whose attachment is the part
+            whole += raw
+        assert whole == Path(dl[o['key']]).read_bytes() and hashlib.sha256(whole).hexdigest() == o['sha256']
+    assert out['upload'] == [str(work / 'desk' / 'package' / x['file']) for o in plan for x in o['parts']] and out['replaces'] == []
+    ids = {x['file']: hashlib.md5(x['file'].encode()).hexdigest() for o in plan for x in o['parts']}
+    (tmp_path / 'ids.json').write_text(json.dumps(dict(list(ids.items())[:-1])), encoding='utf-8')
+    code, msg = wk('packaged', work, tmp_path / 'ids.json')
+    assert code == 1 and 'Not uploaded' in msg                                     # every part, or nothing recorded
+    (tmp_path / 'ids.json').write_text(json.dumps(ids), encoding='utf-8')
+    code, msg = wk('packaged', work, tmp_path / 'ids.json')
+    assert code == 0, msg
+    assert json.loads(msg[msg.index('{'):])['delete'] == []
+    pk = patch(work)['package']
+    rv = json.loads((work / 'review.json').read_text(encoding='utf-8'))
+    assert pk['verdict'] == rv['verdict'] and pk['why'] == rv['why']['ar'] and [o['key'] for o in pk['outputs']] == [o['key'] for o in plan]
+    assert all(x['asset'] == ids[y['file']] and (x['offset'], x['length'], x['sha256']) == (y['offset'], y['length'], y['sha256'])
+               for o, q in zip(pk['outputs'], plan) for x, y in zip(o['parts'], q['parts']))
+    assert not list((work / 'desk' / 'package').glob('*.pdf'))                     # the store has them now
+    again = pack()                                                                  # the dossier run again: a new package
+    assert sorted(again['replaces']) == sorted(ids.values())
+    (tmp_path / 'ids2.json').write_text(json.dumps({Path(f).name: hashlib.md5(('2' + f).encode()).hexdigest() for f in again['upload']}),
+                                        encoding='utf-8')
+    code, msg = wk('packaged', work, tmp_path / 'ids2.json')
+    assert code == 0 and sorted(json.loads(msg[msg.index('{'):])['delete']) == sorted(ids.values())
+    tight = pack(64 * 1048576 + plan[0]['bytes'] + 10)                              # room for the first only
+    assert tight['out_of_room'] == ['تسلسل eCTD 3.2.2', 'تسلسل eCTD 4.0'] and len(tight['upload']) == len(plan[0]['parts'])
+    code, out = wk('summary', work)
+    handed = json.loads(out[out.index('{'):])
+    assert not [x for x in handed['upload'] if x['group'] == 'outputs']             # in the package, not among the results
+    assert handed['summary']['review_verdict'] == rv['verdict'] and handed['summary']['review_why'] == rv['why']['ar'][:300]
 

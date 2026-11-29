@@ -53,7 +53,24 @@ STAND_IN = r"""
   } };
   const assets = { upload: async (f) => ({ id: 'f'.repeat(32), url: '/_blob/' + 'f'.repeat(32), sizeBytes: f.size, contentType: f.type }) };
   const user = { can: async () => true };
-  window.claude = { use: async (n) => ({ db, mcp, assets, user })[n] || null };
+  // the asset store's files as the page fetches them (/_blob/<id>: made-up bytes, base64 in window.__blobs), and what it saves
+  window.__blobs = {}; window.__saved = [];
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (url, opts) => {
+    const m = String(url).match(/\/_blob\/([0-9a-f]{32})$/);
+    if (!m) return realFetch(url, opts);
+    if (window.__blobs[m[1]] == null) return new Response('', { status: 404 });
+    const bin = atob(window.__blobs[m[1]]), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+  };
+  const downloads = { save: async ({ filename, data }) => {
+    const b = new Uint8Array(await data.arrayBuffer());
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    window.__saved.push({ filename, size: b.length, sha256: h });
+    return { status: 'saved' };
+  } };
+  window.claude = { use: async (n) => ({ db, mcp, assets, user, downloads })[n] || null };
 })();
 """
 
