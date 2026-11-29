@@ -356,6 +356,49 @@ def test_nothing_reachable_is_said_and_kept_to_copy(page):
     assert page.locator('#conn-t').inner_text() == 'Claude عبر المحادثة'
 
 
+def test_a_request_that_did_not_arrive_is_said_on_the_dossier_and_sent_again(page):
+    # his run of 29/11: his «متابعة» (02:49) and the seal (01:00) never reached the dossier's session, and the page said so only in
+    # the chat. One tool refused is not the connector refused: every way is tried, why each failed is kept with the request, the
+    # dossier itself says it, and «أعد الإرسال» sends it again
+    page.open()
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
+    seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
+    page.evaluate("window.__fail['fire_trigger'] = 'blocked_by_policy'; window.__fail['send_message'] = 'blocked_by_policy'")
+    page.locator('button.card').first.click()
+    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
+    assert [x['tool'] for x in calls(page)] == ['send_message', 'fire_trigger', 'send_message']
+    m = messages(page)[0]
+    assert m['delivered'] is False and m['why'].count('blocked_by_policy') == 3 and m['why'].startswith('send_message: ')
+    page.click('nav.tabs button[data-tab="files"]')
+    page.locator('button.card').first.click()
+    box = page.locator('#stuck')
+    box.wait_for()
+    assert 'طلبات لم تصل إلى Claude (١)' in box.inner_text() and 'سياسة الحساب تمنع هذه الطريقة' in box.inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    page.evaluate('window.__fail = {}')
+    n = len(calls(page))
+    box.locator('button', has_text='أعد الإرسال').click()
+    page.wait_for_function(f'window.__calls.length > {n}')
+    c = calls(page)[n]
+    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1' and c['input']['message'] == m['carried']
+    page.wait_for_function("!document.querySelector('#stuck')")                   # it arrived: the dossier no longer says it
+    m = messages(page)[0]
+    assert m['delivered'] is True and m['carried'] is None
+
+
+def test_his_no_to_a_send_is_not_asked_again_in_a_row(page):
+    page.open()
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
+    seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
+    page.evaluate("window.__fail['send_message'] = 'approval_required'")
+    page.locator('button.card').first.click()
+    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
+    assert [x['tool'] for x in calls(page)] == ['send_message']                   # his «no»: no second prompt in a row
+    assert messages(page)[0]['why'] == 'send_message: approval_required'
+
+
 def test_no_sideways_scroll_on_a_phone(page):
     page.open()
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})

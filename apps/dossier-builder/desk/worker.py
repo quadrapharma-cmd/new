@@ -23,7 +23,7 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py error   <work> '<what failed>' [<stage>]   a fault of the program: shown apart, never as his need
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
-summary, needs, results, session, kept, updated, progress, questions, todo, errors), whole; the session sends it with ArtifactData (action update, file_path,
+summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
 if_version). The texts it writes are the program's, in formal Arabic. Nothing here reaches the network or the page.
 Private (until the owner says yes to a real dossier's numbers and reports in the page): the patch carries the stages and
 their states, the worker's own lines and the session's own needs, without the program's notes, log lines and numbers.

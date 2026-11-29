@@ -353,8 +353,15 @@ textarea { min-height: 84px; resize: vertical; }
   const SESSION = 'session_01LcrRaPNd7k7FvK6ziA9n4b';           // the Claude session where the program and its tools run
   const LINK = 'Claude Code Remote';                               // the claude.ai connector that carries a message to it
   const DRIVE = 'Google Drive';                                    // his own Drive connector: the page lists a folder's files with it
-  // The connector itself unreachable from this view: no other route will do better.
-  const NO_LINK = new Set(['server_not_connected', 'blocked_by_policy', 'not_granted', 'capability_disabled']);
+  // The connector itself unreachable from this view, or the viewer's own «no» to it: no other route is tried (his next click asks
+  // again). A refusal of one tool only (blocked_by_policy, a tool error) goes on to the next route.
+  const NO_LINK = new Set(['server_not_connected', 'not_granted', 'capability_disabled', 'not_in_manifest', 'approval_required']);
+  const WHY = { no_mcp: 'هذا العرض لا يصل إلى Claude (افتح المكتب من claude.ai في المتصفح)', blocked_by_policy: 'سياسة الحساب تمنع هذه الطريقة',
+                approval_required: 'لم تُعطَ الموافقة على الإرسال', not_in_manifest: 'الربط بـ Claude مُطفأ لهذه الصفحة',
+                server_not_connected: 'رابط Claude Code غير مضاف في حسابك', not_granted: 'هذا العرض لا يتيح الإرسال',
+                capability_disabled: 'هذا العرض لا يتيح الإرسال', tool_error: 'رفضت الجلسة الطلب', server_unavailable: 'تعذّر الاتصال الآن',
+                upstream_error: 'تعذّر الاتصال الآن' };
+  const whyAr = (why) => { const code = String(why || '').split(' · ').pop().split(': ').pop(); return WHY[code] || (why ? 'تعذّر الإرسال' : ''); };
   const STAGES = [
     ['read', 'قراءة الملفات الواردة صفحةً صفحة', 'i-read'], ['repeats', 'الكتل المكررة', 'i-copy'],
     ['ocr', 'التعرف الضوئي على الصفحات الممسوحة', 'i-scan'], ['split', 'تقسيم الملف إلى مستندات CTD', 'i-cut'],
@@ -469,6 +476,8 @@ textarea { min-height: 84px; resize: vertical; }
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
           ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'ابدأ من جديد بأحدث برنامج') : null));
     v.append(head);
+    const stuck = stuckPanel(d);
+    if (stuck) v.append(stuck);
     v.append(progressPanel(d));
     const asks = questionsPanel(d), todo = todoPanel(d);
     if (asks) v.append(asks);
@@ -490,6 +499,34 @@ textarea { min-height: 84px; resize: vertical; }
     if (inside) v.append(inside);
     if (Array.isArray(d.log) && d.log.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'),
       el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
+  }
+
+  // ------------------------------------------------------------------ a request that did not reach Claude: said on the dossier itself,
+  // with its reason and «أعد الإرسال» (his click: the shell may ask him to allow the send)
+  function stuckPanel(d) {
+    const stuck = S.messages.filter((m) => m.dossier === d.id && m.from !== 'claude' && m.delivered === false && m.carried);
+    if (!stuck.length || !S.canWrite) return null;
+    return el('div', { class: 'panel pad stack', id: 'stuck' },
+      el('h2', {}, icon('i-alert'), 'طلبات لم تصل إلى Claude (' + arNum(stuck.length) + ')'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'لم يُعمل بها بعد. أعد إرسالها، أو انسخها والصقها في محادثة Claude.' }),
+      el('ul', { class: 'needs-list' }, stuck.map((m) => {
+        const msg = el('span', { class: 'msg-line', role: 'status' });
+        const go = el('button', { class: 'btn sm', type: 'button', onclick: async () => {
+          go.disabled = true; msg.className = 'msg-line'; msg.textContent = 'جارٍ الإرسال…';
+          if (await tell(m.carried, { session: d.session })) {
+            try { await S.db.doc('messages/' + m.id).update({ delivered: true, carried: null, why: null, resent: new Date().toISOString() }); } catch (e) {}
+            msg.className = 'msg-line ok'; msg.textContent = 'وصل إلى Claude.';
+          } else {
+            go.disabled = false; msg.className = 'msg-line bad';
+            msg.textContent = 'لم يصل: ' + whyAr(S.lastWhy.join(' · ')) + '. انسخه والصقه في محادثة Claude.';
+          }
+        } }, icon('i-send'), 'أعد الإرسال');
+        const copy = el('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
+          try { await navigator.clipboard.writeText(m.carried); e.currentTarget.lastChild.textContent = 'نُسخ: الصقه في المحادثة'; }
+          catch (x) { msg.className = 'msg-line'; msg.textContent = m.carried; } } }, icon('i-copy'), el('span', { text: 'انسخه' }));
+        return el('li', { 'data-m': m.id }, el('div', { class: 't', text: m.text }),
+          el('div', { class: 'small muted', text: when(m.at) + (m.why ? ' · ' + whyAr(m.why) : '') }), el('div', { class: 'row' }, go, copy), msg);
+      })));
   }
 
   // ------------------------------------------------------------------ the work as it goes: where it is, how long, what is left
@@ -998,7 +1035,10 @@ textarea { min-height: 84px; resize: vertical; }
   // A request goes to the dossier's own work session when it has one; else the desk's scheduled task starts a new session
   // for it (config/desk.trigger_id); the session this desk was made in is the last resort.
   async function tell(text, to = {}) {
-    if (!S.mcp) { S.linkState = 'none'; paintConn(); return false; }
+    S.lastWhy = [];
+    if (!S.mcp) { S.linkState = 'none'; S.lastWhy = ['no_mcp']; paintConn(); return false; }
+    // The dossier's own session (its work folder holds what is done), then the desk's scheduled task (a new session, which starts
+    // the dossier again from its files with Claude's kept decisions), then the desk's own session.
     const routes = [];
     if (/^session_[A-Za-z0-9]+$/.test(to.session || '')) {
       routes.push(['send_message', Object.assign({ session_id: to.session, message: text },
@@ -1008,10 +1048,10 @@ textarea { min-height: 84px; resize: vertical; }
     routes.push(['send_message', { session_id: SESSION, message: text }]);
     let last = null;
     for (const [tool, input] of routes) {
-      try { await S.mcp.callTool(LINK, tool, input, { cache: false }); S.linkState = 'ok'; paintConn(); return true; }
-      catch (err) { last = err; if (err && NO_LINK.has(err.code)) break; }
+      try { await S.mcp.callTool(LINK, tool, input, { cache: false }); S.linkState = 'ok'; S.lastWhy = []; paintConn(); return true; }
+      catch (err) { last = err; S.lastWhy.push(tool + ': ' + ((err && err.code) || 'error')); if (err && NO_LINK.has(err.code)) break; }
     }
-    S.linkState = last && (NO_LINK.has(last.code) || last.code === 'not_in_manifest') ? 'none' : 'unknown';
+    S.linkState = last && NO_LINK.has(last.code) ? 'none' : 'unknown';
     paintConn(); return false;
   }
   function paintDrive() {
@@ -1022,7 +1062,7 @@ textarea { min-height: 84px; resize: vertical; }
   async function addMessage(from, text, delivered, carried, dossier) {
     if (!S.db) return;
     await S.db.collection('messages').doc(uid('m')).set({ from, text, at: new Date().toISOString(), delivered: !!delivered,
-      carried: delivered ? null : (carried || text), dossier: dossier || null });
+      carried: delivered ? null : (carried || text), dossier: dossier || null, why: delivered ? null : (S.lastWhy || []).join(' · ') || null });
   }
   async function request(d, kind, text) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
@@ -1096,8 +1136,11 @@ textarea { min-height: 84px; resize: vertical; }
       if (!snap.metadata.fromCache) clearTimeout(timer);
       S.loading = false; S.dossiers = snap.docs.map((x) => ({ id: x.id, ...x.data() })); renderFiles();
     }, () => { clearTimeout(timer); S.loading = false; renderFiles(); });
+    let stuckKey = '';
     db.collection('messages').orderBy('at', 'asc').limit(400).onSnapshot((snap) => {
       S.messages = snap.docs.map((x) => ({ id: x.id, ...x.data() })); if (S.tab === 'chat' || wide()) markSeen(); renderChat();
+      const key = S.messages.filter((m) => m.dossier && m.from !== 'claude' && m.delivered === false).map((m) => m.id).join();
+      if (key !== stuckKey) { stuckKey = key; if (S.open) renderFiles(); }          // the dossier's «لم تصل إلى Claude» follows them
     }, () => {});
   })();
 })();

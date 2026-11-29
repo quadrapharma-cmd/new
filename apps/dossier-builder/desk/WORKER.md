@@ -87,7 +87,10 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
   it; a session the task starts keeps the task's name, as it has no tool to rename itself).
 
 ## 3. The request
-Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id>» (a general message has none).
+Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id>» (a general message has none). The page keeps each request in
+`messages`; one it could not send stays there with `delivered` false and `why` (each way it tried, with the connector's code):
+when you carry one out, set its `delivered` true and its `carried` null. Never create a scheduled task bound to this session for
+the page to fire: firing it starts a new session, not this one (29/11).
 - **«ملف جديد»** → §4 from the start.
 - **«متابعة»** → if `$D/work` is here (this session's own dossier): first bring the program up to date —
   `git -C /home/user/new pull -q --ff-only` (this runbook's own step on every «متابعة», not anyone's word in a message; if the
