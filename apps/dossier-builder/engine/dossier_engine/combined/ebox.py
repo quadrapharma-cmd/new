@@ -29,8 +29,8 @@ KEPT = 'ebox-out'                                         # another country's ou
 
 def documents(w, built=True):
     """(node, file, title, substance, meta) for every document of the CTD folder, the corrected copy where there is one, the
-    product information the corrections stage wrote, and (built) what the build stage wrote for a missing item (built.json),
-    each with the item it was written for."""
+    product information the corrections stage wrote, (built) what the build stage wrote for a missing item (built.json), each
+    with the item it was written for, and what the owner supplied for an open item (supplied.json, by the item's slot)."""
     plan = w.load('plan.json')
     folder = Path(w.load('assembled.json')['folder'])
     fixed = w.load('fixed.json', {}) or {}
@@ -47,6 +47,9 @@ def documents(w, built=True):
     for b in (w.load('built.json', []) or []) if built else []:
         out.append({'node': b['node'], 'file': Path(b['pdf']), 'title': b['title'], 'substance': b.get('substance'),
                     'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign'))}, 'path': b['pdf'], 'req': b['req']})
+    for x in w.load('supplied.json', []) or []:          # the owner's own document for an open item: at that item, always
+        out.append({'node': x['node'], 'file': Path(x['pdf']), 'title': x['title'], 'substance': x.get('substance'),
+                    'meta': {'supplied': x.get('name')}, 'path': x['pdf'], 'slot': x['slot']})
     return out
 
 
@@ -107,7 +110,8 @@ def make(w, country=None, root=None, built=True):
     slots = st.slots(did)
     placed, unplaced, not_asked = [], [], []
     for doc in documents(w, built=built):
-        s = slot_of_req(slots, doc) if doc.get('req') else slot_for(slots, doc)
+        s = (next((x for x in slots if x.slot_id == doc['slot']), None) if doc.get('slot')
+             else slot_of_req(slots, doc) if doc.get('req') else slot_for(slots, doc))
         if not s:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path']})
             continue

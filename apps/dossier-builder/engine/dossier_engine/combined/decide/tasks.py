@@ -99,7 +99,9 @@ applies to this product and registration type: [the item (its EDA number and Ara
 authority of the country of origin)]. Items the program builds (the cover letter, the product information, the tracking table) \
 are built by the program.
 6. add_to_confirm for each value the owner must confirm (the applicant, the submission, registration and marketing types, the \
-name, the presentations …) and add_company_gap for each document or data the company must still provide.
+name, the presentations …) — only where the dossier does not settle it, never what the owner already said (WHAT THE OWNER SAID) — \
+with its options: each value the dossier gives for it and where (document and pages), the one you recorded first; the desk \
+page shows them to the owner as choices. add_company_gap for each document or data the company must still provide.
 7. set_titles: the two reports' titles and subtitles in Arabic: «ملف تسجيل <the product> (<its manufacturer, in Arabic>)» and «بناه البرنامج eBOX من الملف الوارد، <today>»; «ملف eCTD لـ<the product> (<its manufacturer>)» and «التسلسل 0000، بناه البرنامج eBOX، <today>» (today's date is in the case file).
 8. set_materials, when the dossier gives the composition (3.2.P.1) or its excipients (3.2.P.4): each drug substance {name as in \
 set_product, atypical: «eda» when the dossier holds EDA's letter accepting it as an atypical active pharmaceutical ingredient \
@@ -244,7 +246,10 @@ TOOLS = {
     ],
 }
 GAP_TOOLS = [
-    T('add_to_confirm', 'A value the owner must confirm: [item, the value recorded, why] (Arabic).', {'item': S, 'value': S, 'why': S},
+    T('add_to_confirm', 'A value the owner must confirm: [item, the value recorded, why] (Arabic), and its options: each value the '
+      'dossier gives for it, with where (document and pages) — the owner chooses among them in the desk page.',
+      {'item': S, 'value': S, 'why': S, 'options': {'type': 'array', 'items': {'type': 'object', 'properties': {'value': S, 'where': S},
+                                                                               'required': ['value']}}},
       ['item', 'value', 'why']),
     T('add_company_gap', 'What the company must still provide: [what, where it is needed, who provides it] (Arabic).',
       {'item': S, 'where': S, 'who': S}, ['item', 'where', 'who']),
@@ -319,8 +324,11 @@ def first_message(task, w, case):
         import datetime
         today = (dec.get('ectd') or {}).get('today') or datetime.date.today().isoformat()
         head += f"TODAY: {datetime.date.fromisoformat(today).strftime('%d/%m/%Y')}\n"
+        said = w.load('intake.json', {}) or {}             # what the owner said when he started it (the desk page): his word
         return (head + f"\nTHE DOCUMENTS ({len(plan.get('docs', []))})\n{docs}\n\nTHE NAMES GIVEN\n"
-                f"{json.dumps(dec.get('names', {}), ensure_ascii=False)}\n\nEDA'S MODULE 1 ITEMS (NTA 065 v5)\n{eda_m1()}\n\n"
+                f"{json.dumps(dec.get('names', {}), ensure_ascii=False)}\n\n"
+                f"WHAT THE OWNER SAID (his word: record it, do not ask it again)\n{json.dumps(said, ensure_ascii=False) if said else '(nothing)'}\n\n"
+                f"EDA'S MODULE 1 ITEMS (NTA 065 v5)\n{eda_m1()}\n\n"
                 'Record the product and Egypt\'s Module 1 (task 2).')
     if task == 'pi':
         return (head + f"\nTHE DOCUMENTS ({len(plan.get('docs', []))})\n{docs}\n\nTHE RULES' FINDINGS\n{findings_text(w)}\n\n"

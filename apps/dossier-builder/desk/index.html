@@ -115,6 +115,40 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto;
 .results li .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .log { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; max-height: 220px; overflow: auto;
   font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the workspace: where the work is, the questions, what is missing */
+.prog-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bar { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+details.stages-box > summary, details.party > summary { cursor: pointer; }
+details.stages-box > summary { color: var(--accent); font-weight: 600; padding: 2px 0; }
+.q { border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--card));
+  border-radius: 12px; padding: 12px; display: grid; gap: 8px; min-width: 0; }
+.q.done { border-color: var(--line); background: var(--bg); }
+.q h3 { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; }
+.q .why { font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: start;
+  display: grid; gap: 2px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; color: var(--ink); }
+.opt small { font-weight: 400; color: var(--soft); font-size: 12px; }
+.opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.opt:disabled { cursor: default; }
+.opt:focus-visible, details > summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+details.party { border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+details.party > summary { list-style: none; padding: 10px 12px; display: flex; gap: 10px; align-items: center; font-weight: 700; }
+details.party > summary::-webkit-details-marker { display: none; }
+details.party > summary .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.items { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 6px; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.item .t { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.item .s { font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
+@media (max-width: 520px) { .item { grid-template-columns: minmax(0, 1fr); } }
+.chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
+.chip.missing { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.chip.draft, .chip.asking { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.chip.uploaded, .chip.asked { color: var(--run); background: color-mix(in srgb, var(--run) 14%, transparent); }
+.chip.arrived { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.btn.sm { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
+.err-list li { background: color-mix(in srgb, var(--bad) 8%, var(--card)); border-color: color-mix(in srgb, var(--bad) 28%, var(--line)); }
 /* form */
 label.f { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 label.f .hint, .seal .hint { font-weight: 400; font-size: 12.5px; color: var(--soft); }
@@ -171,6 +205,7 @@ textarea { min-height: 84px; resize: vertical; }
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5"/></symbol>
 </svg>
 
 <div class="app" dir="rtl" lang="ar">
@@ -229,6 +264,38 @@ textarea { min-height: 84px; resize: vertical; }
           <input type="file" id="nf-files" multiple accept="application/pdf,image/png,image/jpeg">
           <div class="files-in" id="nf-list"></div>
         </div>
+        <fieldset class="f stack seal" id="nf-case">
+          <legend>عن الملف (اختياري)</legend>
+          <span class="hint">ما تعرفه منها يغني Claude عن استنتاجه من الملف ثم سؤالك عنه. اترك «يستنتجه Claude» إن لم تكن متأكدًا.</span>
+          <label class="f">نوع التقديم
+            <select id="nf-sub">
+              <option value="" selected>يستنتجه Claude من الملف</option>
+              <option value="new">تسجيل جديد</option>
+              <option value="renewal">إعادة تسجيل</option>
+              <option value="sample">ملف عينة أو استيفاء لملاحظات معامل الهيئة</option>
+            </select>
+          </label>
+          <label class="f">نوع المستحضر
+            <select id="nf-class">
+              <option value="" selected>يستنتجه Claude من الملف</option>
+              <option value="human">مستحضر بشري غير حيوي</option>
+              <option value="biological">مستحضر حيوي</option>
+              <option value="vaccine">لقاح</option>
+            </select>
+          </label>
+          <label class="f">نوع التسجيل
+            <select id="nf-reg">
+              <option value="" selected>يستنتجه Claude من الملف</option>
+              <option value="local">تصنيع محلي</option>
+              <option value="imported">مستورد</option>
+              <option value="toll">تصنيع لدى الغير (Toll)</option>
+            </select>
+          </label>
+          <label class="f">المصنّع الحالي
+            <span class="hint">كما في آخر موافقة، إذا تغيّر المصنّع.</span>
+            <input type="text" id="nf-maker" maxlength="160" autocomplete="off">
+          </label>
+        </fieldset>
         <fieldset class="f stack seal" id="nf-seal-box">
           <legend>ختم الشركة وتوقيع المفوَّض (اختياري)</legend>
           <span class="hint">صورتان بصيغة PNG أو JPEG. يضعهما البرنامج على مستندات الشركة التي يكتبها كاملةً لهذا الملف فلا تحتاج إلى طباعة وتوقيع ومسح، ولا يضعهما على مستندات الجهات الأخرى، ويبقى المستند الذي تنقصه بيانات مسودةً للتوقيع.</span>
@@ -302,7 +369,13 @@ textarea { min-height: 84px; resize: vertical; }
 
   // ------------------------------------------------------------------ state
   const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, canWrite: true,
-              loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {} };
+              loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {}, drafts: {}, folds: {} };
+  const STAGE_NAME = Object.fromEntries(STAGES.map(([k, n]) => [k, n]));
+  const ITEM_STATE = { missing: 'ناقص', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يضعه Claude', arrived: 'وُضع في الملف' };
+  const INTAKE = { submission: ['نوع التقديم', { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء لملاحظات معامل الهيئة' }],
+                   product_class: ['نوع المستحضر', { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' }],
+                   registration: ['نوع التسجيل', { local: 'تصنيع محلي', imported: 'مستورد', toll: 'تصنيع لدى الغير (Toll)' }],
+                   manufacturer: ['المصنّع الحالي', null] };
   try { S.seen = Number(localStorage.getItem('ebox-desk-seen') || 0); } catch (e) {}
 
   // ------------------------------------------------------------------ tabs
@@ -349,6 +422,7 @@ textarea { min-height: 84px; resize: vertical; }
         el('div', { class: 'row' }, el('h3', { class: 'grow', text: d.name || 'ملف بلا اسم' }), pill(d)),
         d.example ? el('span', { class: 'example', text: 'مثال من ملف مصطنع للتجربة، لا من ملفاتك' }) : null,
         rail(d),
+        cardCounts(d),
         el('div', { class: 'row small muted' }, el('span', { class: 'grow', text: cur ? cur[1] : (d.headline || '') }), el('span', { text: when(d.updated || d.created) }))));
     }
     v.append(cards);
@@ -373,23 +447,22 @@ textarea { min-height: 84px; resize: vertical; }
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
           ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'ابدأ من جديد بأحدث برنامج') : null));
     v.append(head);
+    v.append(progressPanel(d));
+    const asks = questionsPanel(d), todo = todoPanel(d);
+    if (asks) v.append(asks);
+    if (todo) v.append(todo);
     v.append(sealPanel(d));
     if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
     if ((d.status === 'finished' || d.status === 'needs' || d.status === 'stopped') && S.assets && S.canWrite && S.db) v.append(responsePanel(d));
     if (Array.isArray(d.needs) && d.needs.length) {
-      v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-alert'), 'ما يحتاج إليك'),
+      v.append(el('div', { class: 'panel pad stack', id: 'needs' }, el('h2', {}, icon('i-alert'), asks || todo ? 'ملاحظات أخرى تحتاج إليك' : 'ما يحتاج إليك'),
         el('ul', { class: 'needs-list' }, d.needs.map((n) => el('li', { text: n })))));
     }
+    const faults = errorsPanel(d);
+    if (faults) v.append(faults);
     const nums = NUMS.filter(([k]) => d.summary && d.summary[k] != null);
     if (nums.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-check'), 'الملف بالأرقام'),
       el('div', { class: 'nums' }, nums.map(([k, t]) => el('div', { class: 'num' }, el('b', { text: arNum(d.summary[k]) }), el('span', { text: t }))))));
-    v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-layers'), 'المراحل'),
-      el('ol', { class: 'stages' }, STAGES.map(([k, name, ic]) => {
-        const st = stageState(d, k), note = d.notes && d.notes[k];
-        return el('li', { class: 'stage ' + st }, el('span', { class: 'ic' }, icon(ic)),
-          el('div', {}, el('div', { class: 'nm', text: name }), note ? el('div', { class: 'note', text: note }) : null),
-          el('span', { class: 'st', text: STAGE_STATE[st] || st }));
-      }))));
     if (Array.isArray(d.results) && d.results.length) {
       v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-doc'), 'النتائج'),
         el('ul', { class: 'results' }, d.results.map((r) => el('li', {}, icon(r.asset ? 'i-doc' : 'i-box'),
@@ -399,6 +472,175 @@ textarea { min-height: 84px; resize: vertical; }
     }
     if (Array.isArray(d.log) && d.log.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'),
       el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
+  }
+
+  // ------------------------------------------------------------------ the work as it goes: where it is, how long, what is left
+  // (progress: {since, times: {stage: {start, end}}, eta_min, total_min}, written by desk/worker.py)
+  const mins = (n) => {
+    n = Math.max(1, Math.round(n));
+    const m = (x) => x === 1 ? 'دقيقة واحدة' : x === 2 ? 'دقيقتين' : x <= 10 ? arNum(x) + ' دقائق' : arNum(x) + ' دقيقة';
+    const h = (x) => x === 1 ? 'ساعة' : x === 2 ? 'ساعتين' : x <= 10 ? arNum(x) + ' ساعات' : arNum(x) + ' ساعة';
+    return n < 60 ? m(n) : h(Math.floor(n / 60)) + (n % 60 ? ' و' + m(n % 60) : '');
+  };
+  const ago = (iso) => { const n = (Date.now() - Date.parse(iso)) / 60000; return !(n >= 1) ? 'الآن' : 'منذ ' + mins(n); };
+  function progressPanel(d) {
+    const p = d.progress || {}, times = p.times || {}, st = (k) => stageState(d, k);
+    const done = STAGES.filter(([k]) => st(k) === 'done' || st(k) === 'skipped').length;
+    const at = STAGES.findIndex(([k]) => st(k) === 'running'), stopped = STAGES.findIndex(([k]) => st(k) === 'failed');
+    const pct = Math.round(100 * done / STAGES.length);
+    let line;
+    if (done === STAGES.length) line = 'تمّت المراحل كلها' + (p.total_min ? ' في ' + mins(p.total_min) : '') + '.';
+    else if (stopped >= 0) line = 'توقّف العمل عند المرحلة ' + arNum(stopped + 1) + ': «' + STAGES[stopped][1] + '».';
+    else if (at >= 0 && (d.status === 'running' || d.status === 'needs')) line = 'المرحلة ' + arNum(at + 1) + ' من ' + arNum(STAGES.length) + ': ' + STAGES[at][1]
+      + ((times[STAGES[at][0]] || {}).start ? '، بدأت ' + ago(times[STAGES[at][0]].start) : '') + '.';
+    else if (d.status === 'requested' || d.status === 'queued') line = 'لم يبدأ العمل بعد: تبدأ جلسة عمل الملف خلال دقائق.';
+    else line = 'تمّت ' + arNum(done) + ' من ' + arNum(STAGES.length) + ' مراحل.';
+    const eta = d.status === 'running' && typeof p.eta_min === 'number' && done < STAGES.length
+      ? 'الباقي تقديرًا نحو ' + mins(p.eta_min) + '، محسوبًا من سرعة هذا الملف حتى الآن.' : '';
+    const list = el('ol', { class: 'stages' }, STAGES.map(([k, name, ic]) => {
+      const s = st(k), note = d.notes && d.notes[k], t = times[k] || {};
+      const took = t.start && t.end ? 'استغرقت ' + mins((Date.parse(t.end) - Date.parse(t.start)) / 60000)
+        : s === 'running' && t.start ? 'جارية ' + ago(t.start) : '';
+      return el('li', { class: 'stage ' + s }, el('span', { class: 'ic' }, icon(ic)),
+        el('div', {}, el('div', { class: 'nm', text: name }), note ? el('div', { class: 'note', text: note }) : null,
+          took ? el('div', { class: 'note', text: took }) : null),
+        el('span', { class: 'st', text: STAGE_STATE[s] || s }));
+    }));
+    const key = d.id + ':stages', box = el('details', { class: 'stages-box' }, el('summary', { text: 'المراحل وما جرى في كلٍّ منها' }), list);
+    box.open = key in S.folds ? S.folds[key] : d.status !== 'finished';
+    box.addEventListener('toggle', () => { S.folds[key] = box.open; });
+    return el('div', { class: 'panel pad stack', id: 'progress' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-layers'), 'سير العمل'), el('b', { class: 'small', text: arNum(pct) + '٪' })),
+      el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'المراحل التي تمّت', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+        el('i', { style: 'width:' + pct + '%' })),
+      el('p', { style: 'margin:0', text: line }), eta ? el('p', { class: 'small muted', style: 'margin:0', text: eta }) : null, box);
+  }
+
+  // ------------------------------------------------------------------ the questions only he can answer, with their choices
+  // (questions: [{id, item, value, why, options: [{value, where}], state, answer, note}]; his choice in dossiers/<id>.answers)
+  const openQuestions = (d) => (Array.isArray(d.questions) ? d.questions : []).filter((q) => q.state !== 'applied' && !((d.answers || {})[q.id]));
+  const missingCount = (d) => (d.todo && d.todo.points && typeof d.todo.points.open === 'number' ? d.todo.points.open : 0);
+  function cardCounts(d) {
+    const q = openQuestions(d).length, m = missingCount(d);
+    if (!q && !m) return null;
+    return el('div', { class: 'row small' }, q ? el('span', { class: 'chip asking', text: 'أسئلة لك: ' + arNum(q) }) : null,
+      m ? el('span', { class: 'chip missing', text: 'بنود ناقصة: ' + arNum(m) }) : null);
+  }
+  function questionsPanel(d) {
+    const qs = Array.isArray(d.questions) ? d.questions : [];
+    if (!qs.length) return null;
+    const open = openQuestions(d).length;
+    return el('div', { class: 'panel pad stack', id: 'questions' },
+      el('h2', {}, icon('i-help'), open ? 'أسئلة تحتاج قرارك (' + arNum(open) + ')' : 'أسئلتك وقراراتك'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'اختر الصحيح في كلٍّ منها. يصل اختيارك إلى جلسة عمل الملف، فتُعدَّل المستندات التي يمسّها وحدها، ويمضي باقي العمل دون انتظار.' }),
+      qs.map((q) => questionCard(d, q, (d.answers || {})[q.id])));
+  }
+  function questionCard(d, q, a) {
+    const applied = q.state === 'applied', chosen = applied ? q.answer : a ? a.value : null;
+    const opts = Array.isArray(q.options) && q.options.length ? q.options : [{ value: q.value }];
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const can = S.canWrite && !applied;
+    const pick = (value) => answer(d, q, value, msg);
+    const buttons = el('div', { class: 'opts' }, opts.map((o) => el('button', { class: 'opt', type: 'button', 'aria-pressed': String(chosen === o.value),
+      disabled: !can, onclick: () => pick(o.value) }, el('span', { text: o.value }), o.where ? el('small', { text: o.where }) : null,
+      o.value === q.value ? el('small', { text: 'ما أخذه البرنامج' }) : null)));
+    const dk = d.id + ':' + q.id, other = el('input', { type: 'text', maxlength: '300', 'aria-label': 'قيمة أخرى لـ ' + q.item, placeholder: 'قيمة أخرى…' });
+    other.value = S.drafts[dk] || '';
+    other.addEventListener('input', () => { S.drafts[dk] = other.value; });
+    const send = el('button', { class: 'btn sm', type: 'button', disabled: !can, onclick: () => { const v = other.value.trim(); if (v) { delete S.drafts[dk]; pick(v); } } }, 'أرسل');
+    const state = applied ? 'طُبِّق: «' + q.answer + '»' + (q.note ? ' — ' + q.note : '') : a ? 'اخترت: «' + a.value + '» — يطبّقه Claude.' : '';
+    return el('div', { class: 'q' + (chosen != null ? ' done' : ''), 'data-q': q.id }, el('h3', { text: q.item }),
+      q.why ? el('div', { class: 'why', text: q.why }) : null, buttons,
+      can ? el('div', { class: 'row' }, el('div', { class: 'grow' }, other), send) : null,
+      state ? el('div', { class: 'small', text: state }) : null, msg);
+  }
+  async function answer(d, q, value, msg) {
+    if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ اختيارك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ answers: Object.assign({}, d.answers || {}, { [q.id]: { value, at } }), updated: at });
+      const text = '[مكتب eBOX] رد\nالمعرّف: ' + d.id + '\nالسؤال: ' + q.id + ' — ' + q.item + '\nما أخذه البرنامج: ' + (q.value || '') + '\nاختيار المالك: ' + value;
+      const sent = await tell(text, { session: d.session, priority: 'next' });
+      await addMessage('you', 'اخترت لـ«' + q.item + '»: ' + value, sent, text, d.id);
+      if (!sent) { const m = document.querySelector('[data-q="' + q.id + '"] .msg-line') || msg; m.className = 'msg-line bad';
+        m.textContent = 'حُفظ اختيارك، لكنه لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.'; }
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
+
+  // ------------------------------------------------------------------ what is still missing, under who issues it, with its upload
+  // (todo: {points: {required, closed, open}, parties: [{key, kind, name, letter, items: [{id, ctd, title, state, note}]}]};
+  //  his uploads in dossiers/<id>.item_uploads)
+  function todoPanel(d) {
+    const t = d.todo;
+    if (!t || !Array.isArray(t.parties)) return null;
+    const pts = t.points || {}, req = pts.required || 0, closed = pts.closed || 0, pct = req ? Math.round(100 * closed / req) : 0;
+    const box = el('div', { class: 'panel pad stack', id: 'todo' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-check'), 'المطلوب لاستكمال الملف'),
+        req ? el('b', { class: 'small', text: 'جاهز ' + arNum(closed) + ' من ' + arNum(req) + ' بندًا مطلوبًا' }) : null),
+      req ? el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'البنود المطلوبة الجاهزة', 'aria-valuemin': '0', 'aria-valuemax': String(req),
+        'aria-valuenow': String(closed) }, el('i', { style: 'width:' + pct + '%' })) : null,
+      el('p', { class: 'small muted', style: 'margin:0', text: 'كل بند مطلوب لم يكتمل، تحت الجهة التي تُصدره. ارفع مستند البند في سطره (PDF أو صورة) فيضعه Claude في مكانه ويعيد بناء المخرجات؛ ولكل جهة خطاب طلب واحد تُرسله إليها.' }));
+    if (!t.parties.length) box.append(el('p', { style: 'margin:0', text: 'اكتملت البنود المطلوبة كلها.' }));
+    t.parties.forEach((g, i) => {
+      const left = g.items.filter((x) => x.state !== 'arrived').length;
+      const key = d.id + ':party:' + g.key;
+      const det = el('details', { class: 'party', 'data-party': g.key },
+        el('summary', {}, el('span', { class: 'grow', text: g.name }), el('span', { class: 'chip ' + (left ? 'missing' : 'arrived'), text: left ? 'ناقص ' + arNum(left) : 'اكتمل' })),
+        g.letter ? el('div', { class: 'row', style: 'padding:0 12px 8px' }, el('a', { class: 'btn sm', href: '/_blob/' + g.letter, target: '_blank', rel: 'noopener' },
+          icon('i-open'), 'خطاب الطلب لهذه الجهة')) : null,
+        el('ul', { class: 'items' }, g.items.map((it) => itemRow(d, g, it))));
+      det.open = key in S.folds ? S.folds[key] : (i < 2 || t.parties.length <= 3);
+      det.addEventListener('toggle', () => { S.folds[key] = det.open; });
+      box.append(det);
+    });
+    return box;
+  }
+  function itemRow(d, g, it) {
+    const up = (d.item_uploads || []).filter((u) => u.item === it.id).pop();
+    const state = it.state === 'arrived' ? 'arrived' : up ? 'uploaded' : (it.state || 'missing');
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const input = el('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg', hidden: true, 'aria-label': 'مستند ' + (it.title || it.id) });
+    const btn = S.assets && S.db && S.canWrite && state !== 'arrived'
+      ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'), up ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
+    input.addEventListener('change', () => { const f = input.files[0]; if (f) upItem(d, g, it, f, msg, btn); });
+    return el('li', { class: 'item', 'data-item': it.id },
+      el('div', {}, el('div', { class: 't', text: (it.ctd ? it.ctd + ' — ' : '') + (it.title || it.id) }), it.note ? el('div', { class: 's', text: it.note }) : null,
+        up && state === 'uploaded' ? el('div', { class: 's', text: 'رفعت: ' + up.name }) : null, msg),
+      el('div', { class: 'row' }, el('span', { class: 'chip ' + state, text: ITEM_STATE[state] || state }), btn, input));
+  }
+  async function upItem(d, g, it, f, msg, btn) {
+    const why = !/^(application\/pdf|image\/(png|jpeg))$/.test(f.type || '') && !/\.pdf$/i.test(f.name) ? 'ارفع PDF أو صورة PNG أو JPEG؛ ملف Word يوضع في مجلد Drive وتكتب اسمه لـ Claude.'
+      : f.size > 20 * 1048576 ? 'الملف أكبر من 20 ميجابايت: ضعه في مجلد Drive وتكتب اسمه لـ Claude.' : '';
+    if (why) { msg.className = 'msg-line bad'; msg.textContent = why; return; }
+    if (btn) btn.disabled = true;
+    msg.className = 'msg-line'; msg.textContent = 'رفع ' + f.name + '…';
+    try {
+      const r = await S.assets.upload(f, f.type ? undefined : { type: 'application/pdf' });
+      const at = new Date().toISOString();
+      await S.db.doc('dossiers/' + d.id).update({ item_uploads: (d.item_uploads || []).concat([{ asset: r.id, name: f.name, size: f.size, item: it.id,
+        ctd: it.ctd || null, title: it.title || null, party: g.key, at }]), updated: at });
+      const text = '[مكتب eBOX] مستند\nالمعرّف: ' + d.id + '\nالبند: ' + it.id + (it.ctd ? ' — ' + it.ctd : '') + ' — ' + (it.title || '') + '\nالجهة: ' + g.name
+        + '\nالملف: ' + f.name + ' (' + r.id + ')' + (it.state === 'draft' ? '\nنسخة موقّعة من مسودة كتبها البرنامج.' : '');
+      const sent = await tell(text, { session: d.session, priority: 'next' });
+      await addMessage('you', 'رفعت مستند «' + (it.title || it.id) + '»: ' + f.name, sent, text, d.id);
+      const m = document.querySelector('[data-item="' + it.id + '"] .msg-line') || msg;
+      m.className = 'msg-line ' + (sent ? 'ok' : 'bad');
+      m.textContent = sent ? 'رُفع، ويضعه Claude في مكانه.' : 'رُفع، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
+    } catch (err) {
+      msg.className = 'msg-line bad';
+      msg.textContent = err && err.code === 'too_large' ? 'الملف أكبر مما يُرفع هنا: ضعه في مجلد Drive.'
+        : err && err.code === 'unsupported_type' ? 'نوع ملف لا يُرفع هنا: ارفع PDF أو صورة.' : 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.';
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // ------------------------------------------------------------------ a fault of the program, apart from what he must do
+  function errorsPanel(d) {
+    const es = Array.isArray(d.errors) ? d.errors : [];
+    if (!es.length) return null;
+    return el('div', { class: 'panel pad stack', id: 'errors' }, el('h2', {}, icon('i-wrench'), 'أعطال في البرنامج'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'خلل في البرنامج نفسه لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم تُكمل «متابعة» ما توقّف.' }),
+      el('ul', { class: 'needs-list err-list' }, es.map((x) => el('li', { text: (x.stage && STAGE_NAME[x.stage] ? '«' + STAGE_NAME[x.stage] + '»: ' : '') + x.text }))));
   }
 
   // ------------------------------------------------------------------ a Drive folder's files, listed here with his own Drive connector
@@ -549,12 +791,18 @@ textarea { min-height: 84px; resize: vertical; }
   $('#new-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#nf-msg'), go = $('#nf-go');
-    const name = $('#nf-name').value.trim(), drive = $('#nf-drive').value.trim(), notes = $('#nf-notes').value.trim();
+    const name = $('#nf-name').value.trim(), pasted = $('#nf-drive').value.trim(), notes = $('#nf-notes').value.trim();
+    const drive = ((pasted.match(/https:\/\/(?:drive|docs)\.google\.com\/\S+/) || [''])[0]).replace(/[)\]»"'.,،]+$/, '');
+    const intake = {};
+    for (const [k, id] of [['submission', '#nf-sub'], ['product_class', '#nf-class'], ['registration', '#nf-reg'], ['manufacturer', '#nf-maker']]) {
+      const x = $(id) && $(id).value.trim(); if (x) intake[k] = x;
+    }
+    const said = Object.keys(intake).length ? intake : null;
     const country = ($('#nf-country') && $('#nf-country').value) || 'EG';
     const small = S.picked.filter((f) => f.size <= 20 * 1048576);
     msg.className = 'msg-line';
+    if (pasted && !drive) { msg.className = 'msg-line bad'; msg.textContent = 'هذا ليس رابطًا من Google Drive. انسخ الرابط من «مشاركة» في Drive.'; return; }
     if (!drive && !small.length) { msg.className = 'msg-line bad'; msg.textContent = 'ضع رابط مجلد Drive، أو اختر ملفًا واحدًا على الأقل.'; return; }
-    if (drive && !/^https:\/\/(drive|docs)\.google\.com\//.test(drive)) { msg.className = 'msg-line bad'; msg.textContent = 'هذا ليس رابطًا من Google Drive. انسخ الرابط من «مشاركة» في Drive.'; return; }
     if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ الملف في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
     const stamp = $('#nf-stamp').files[0], sign = $('#nf-sign').files[0];
     const signer = $('#nf-signer').value.trim(), signerTitle = $('#nf-signer-title').value.trim(), sealOk = $('#nf-seal-ok').checked;
@@ -593,12 +841,14 @@ textarea { min-height: 84px; resize: vertical; }
       }
       const now = new Date().toISOString();
       const d = { name: name || 'ملف ' + new Date().toLocaleDateString('ar-EG'), status: 'requested', created: now, updated: now,
-                  source: { drive: drive || null, uploads, drive_files: listed ? listed.files : [] }, request_notes: notes || null, stages: {}, country, seal };
+                  source: { drive: drive || null, uploads, drive_files: listed ? listed.files : [] }, request_notes: notes || null, stages: {}, country, seal,
+                  intake: said };
       await S.db.doc('dossiers/' + id).set(d);
       const text = ['[مكتب eBOX] ملف جديد', 'المعرّف: ' + id, 'الاسم: ' + d.name, 'الدولة: ' + country, drive ? 'مجلد Drive: ' + drive : null,
         listed ? 'ملفات المجلد: ' + listed.files.length + ' ملفًا، قرأ المكتب قائمتها (source.drive_files)' + (listed.native.length ? '؛ ومستندات Google لا تُنزَّل بالرابط: ' + listed.native.length : '') : null,
         uploads.length ? 'ملفات مرفوعة إلى المكتب: ' + uploads.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
         seal ? 'الختم والتوقيع: مرفوعان (' + seal.stamp.asset + '، ' + seal.signature.asset + ') باسم ' + seal.name + (seal.title ? '، ' + seal.title : '') + '؛ وافق المالك على استخدامهما في هذا الملف.' : null,
+        said ? 'قال المالك عن الملف (intake في سجل الملف): ' + Object.entries(said).map(([k, x]) => INTAKE[k][0] + ': ' + ((INTAKE[k][1] || {})[x] || x)).join('، ') : null,
         notes ? 'ملاحظات: ' + notes : null].filter(Boolean).join('\n');
       const sent = await tell(text);
       await addMessage('you', 'ابدأ ملفًا جديدًا: ' + d.name + (drive ? '\n' + drive : '') + (notes ? '\n' + notes : ''), sent, text, id);
@@ -624,7 +874,8 @@ textarea { min-height: 84px; resize: vertical; }
     if (!S.mcp) { S.linkState = 'none'; paintConn(); return false; }
     const routes = [];
     if (/^session_[A-Za-z0-9]+$/.test(to.session || '')) {
-      routes.push(['send_message', Object.assign({ session_id: to.session, message: text }, to.now ? { priority: 'now' } : {})]);
+      routes.push(['send_message', Object.assign({ session_id: to.session, message: text },
+        to.now ? { priority: 'now' } : to.priority ? { priority: to.priority } : {})]);
     }
     if (/^trig_[A-Za-z0-9]+$/.test(S.config.trigger_id || '')) routes.push(['fire_trigger', { trigger_id: S.config.trigger_id, text }]);
     routes.push(['send_message', { session_id: SESSION, message: text }]);

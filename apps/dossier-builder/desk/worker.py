@@ -14,13 +14,24 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py restore <work> <decisions file>           Claude's decisions back into a new work folder
   python3 desk/worker.py country <work> <code>                     the country the dossier is for (EG, SA, DE …; Egypt's outputs always)
   python3 desk/worker.py private <work> on|off                      the page shows the work's progress only, or everything
+  python3 desk/worker.py intake  <work> '<json>'                    what the owner said of the case when he started it (dossiers/<id>.intake)
+  python3 desk/worker.py answer  <work> <question id> '<value>'     his choice for one of the questions (dossiers/<id>.answers)
+  python3 desk/worker.py applied <work> <question id> ['<note>']    that choice is now in the dossier's documents
+  python3 desk/worker.py letter  <work> <party key> <asset id>      the request letter to one party, uploaded to the page
+  python3 desk/worker.py error   <work> '<what failed>' [<stage>]   a fault of the program: shown apart, never as his need
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
-summary, needs, results, session, kept, updated), whole; the session sends it with ArtifactData (action update, file_path,
+summary, needs, results, session, kept, updated, progress, questions, todo, errors), whole; the session sends it with ArtifactData (action update, file_path,
 if_version). The texts it writes are the program's, in formal Arabic. Nothing here reaches the network or the page.
 Private (until the owner says yes to a real dossier's numbers and reports in the page): the patch carries the stages and
-their states, the worker's own lines and the session's own needs, without the program's notes, log lines and numbers."""
+their states, the worker's own lines and the session's own needs, without the program's notes, log lines and numbers.
+
+The page's workspace (desk/index.html): `progress` (each stage's start and end, the time left at this dossier's own pace),
+`questions` (the values Claude recorded for the owner to confirm, each with the choices the dossier gives and his answer),
+`todo` (every required item still open, under the party that issues it — the review's list, one count with the page —
+with the drafts to sign and the documents he supplied) and `errors` (the program's own faults, apart from his needs)."""
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -37,7 +48,17 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
          'report': 'التقريران والتسليم'}                                     # as the page names them (desk/index.html)
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
-FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated')
+FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
+          'questions', 'todo', 'errors')
+# The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
+# reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
+WEIGHT = {'read': 8, 'repeats': 2, 'ocr': 15, 'split': 3, 'assemble': 8, 'checks': 4, 'decide': 30, 'fix': 5, 'build': 15, 'ectd': 8,
+          'report': 2}
+OUTPUT_AR = {'ectd40': 'صيغة eCTD 4.0', 'ctdzip': 'ملف CTD للتقديم (ctd.zip)',
+             'review': 'مراجعة المقيّم وقائمة النواقص حسب الجهة وخطابات الطلب'}
+INTAKE_KEYS = {'submission': ('new', 'renewal', 'sample'), 'product_class': ('human', 'biological', 'vaccine'),
+               'registration': ('local', 'imported', 'toll'), 'manufacturer': None}
+CTD_NO = re.compile(r'\b\d(?:\.\d+){1,5}\b')
 LOG_MOST = 40                                                               # the page keeps the last 40 lines
 NEEDS_MOST = 12
 TIME = re.compile(r'^\d\d:\d\d:\d\d ')
@@ -60,7 +81,7 @@ def load(work):
     if p.exists():
         return json.loads(p.read_text(encoding='utf-8'))
     return {'status': 'running', 'headline': '', 'stages': {s: 'waiting' for s in STAGES}, 'notes': {}, 'log': [], 'summary': {},
-            'needs': [], 'needs_own': [], 'needs_found': [], 'results': []}
+            'needs': [], 'needs_own': [], 'needs_found': [], 'results': [], 'times': {}, 'answers': {}, 'errors_own': [], 'letters': {}}
 
 
 def write(p, obj):
@@ -72,13 +93,19 @@ def write(p, obj):
 def save(work, st):
     st['updated'] = now()
     st['log'] = st['log'][-LOG_MOST:]
+    st['progress'] = progress(st)
+    st['questions'] = questions(work, st)
+    st['todo'] = todo_of(work, st)
+    st['errors'] = errors(work, st)
     every = list(dict.fromkeys(st.get('needs_own', []) + st.get('needs_found', [])))
     st['needs'] = every[:NEEDS_MOST] + ([f'وبنود أخرى في تقرير الملف (العدد: {len(every) - NEEDS_MOST}).'] if len(every) > NEEDS_MOST else [])
     st['log_plain'] = st.setdefault('log_plain', [])[-LOG_MOST:]
     out = {k: st[k] for k in FIELDS if k in st}
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
-        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST]})
+        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None,
+                    'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
+                               for x in st['errors']]})
     d = where(work)
     write(d / 'state.json', st)
     write(d / 'patch.json', out)
@@ -92,10 +119,121 @@ def plain(st, line):
 
 
 def advance(st, stage):
-    """The stage after this one shown as running, when it has not started."""
+    """The stage after this one shown as running, when it has not started; its clock starts now (the session starts it next)."""
     i = STAGES.index(stage)
     if i + 1 < len(STAGES) and st['stages'].get(STAGES[i + 1], 'waiting') == 'waiting':
         st['stages'][STAGES[i + 1]] = 'running'
+        st.setdefault('times', {})[STAGES[i + 1]] = {'start': now()}
+
+
+def read(path):
+    p = Path(path)
+    try:
+        return json.loads(p.read_text(encoding='utf-8')) if p.exists() else None
+    except (OSError, ValueError):
+        return None
+
+
+def minutes(a, b):
+    try:
+        t = lambda x: datetime.datetime.fromisoformat(x.replace('Z', '+00:00'))      # noqa: E731
+        return (t(b) - t(a)).total_seconds() / 60
+    except (AttributeError, ValueError):
+        return None
+
+
+def clock(st, name, end=False):
+    """A stage's start (again when it runs again) or its end."""
+    t = st.setdefault('times', {})
+    if end:
+        t.setdefault(name, {'start': now()})['end'] = now()
+    elif not t.get(name) or t[name].get('end') or not t[name].get('start'):
+        t[name] = {'start': now()}
+
+
+def progress(st):
+    """Where the work is: each stage's start and end, the whole time once finished, and while it runs the time left at this
+    dossier's own pace (the stages timed so far against their share of a dossier's time; none before a tenth is timed)."""
+    times = st.get('times') or {}
+    out = {'times': times, 'eta_min': None, 'total_min': None}
+    if st.get('status') == 'finished' and st.get('started') and st.get('finished'):
+        took = sum(m for m in (minutes(v.get('start'), v.get('end')) for v in times.values() if v.get('end')) if m)
+        out['total_min'] = round(took) if took else round(minutes(st['started'], st['finished']) or 0) or None
+    states = st.get('stages') or {}
+    timed = [s for s in STAGES if states.get(s) == 'done' and (times.get(s) or {}).get('end')]
+    spent = sum(minutes(times[s]['start'], times[s]['end']) or 0 for s in timed)
+    share = sum(WEIGHT[s] for s in timed)
+    left = [s for s in STAGES if states.get(s) not in ('done', 'skipped')]
+    if st.get('status') == 'running' and left and share >= 10 and spent > 0:
+        cur = next((s for s in left if states.get(s) == 'running'), None)
+        gone = (minutes((times.get(cur) or {}).get('start'), now()) or 0) if cur else 0
+        eta = spent / share * sum(WEIGHT[s] for s in left) - gone
+        eta = max(1, round(eta))
+        out['eta_min'] = eta if eta <= 10 else 5 * round(eta / 5)
+    return out
+
+
+def qid(item):
+    return 'q' + hashlib.sha1(item.encode('utf-8')).hexdigest()[:8]
+
+
+def questions(work, st):
+    """The values Claude recorded for him to confirm (the decide stage's add_to_confirm), each with the choices the dossier gives
+    (its `options`: the values found and where), the one recorded first, and his answer."""
+    rep = (read(Path(work) / 'dossier.json') or {}).get('report') or {}
+    choices, answers, out = rep.get('choices') or {}, st.get('answers') or {}, []
+    for item, value, why in (cells(x, 3) for x in rep.get('to_confirm') or []):
+        opts = [{'value': str(o.get('value'))[:300], 'where': str(o.get('where') or '')[:200]}
+                for o in choices.get(item) or [] if isinstance(o, dict) and str(o.get('value') or '').strip()]
+        if value and not any(o['value'] == value for o in opts):
+            opts.insert(0, {'value': value, 'where': ''})
+        a = answers.get(qid(item)) or {}
+        out.append({'id': qid(item), 'item': item, 'value': value, 'why': why, 'options': opts[:6],
+                    'state': 'applied' if a.get('applied') else 'answered' if a.get('value') else 'open',
+                    'answer': a.get('value'), 'note': a.get('note')})
+    return out
+
+
+def todo_of(work, st):
+    """Every required item still open, under the party that issues it (the review stage's list, counted as the page counts:
+    required, closed, open), with the company's drafts waiting for its signature and the documents he supplied since.
+    None before the review has made its list (then the needs say what is missing)."""
+    w = Path(work)
+    rv = read(w / 'review.json')
+    if not rv or not isinstance(rv.get('parties'), list) or not isinstance(rv.get('points'), dict):
+        return None
+    bd, sup, letters = read(w / 'build.json') or {}, read(w / 'supplied.json') or [], st.get('letters') or {}
+    title = lambda t: (t.get('ar') or t.get('en')) if isinstance(t, dict) else t          # noqa: E731
+    parties = []
+    for p in rv['parties']:
+        key = p.get('key') or p.get('kind') or 'other'
+        items = [{'id': i['slot'], 'ctd': i.get('ctd'), 'title': i.get('title') or i.get('en') or i['slot'],
+                  'state': 'asked' if i.get('asked') else 'missing', 'note': str(i.get('how') or '')[:300]}
+                 for i in p.get('items') or [] if i.get('slot')]
+        if p.get('kind') == 'company':
+            items += [{'id': x['item'], 'ctd': x.get('ctd'), 'title': title(x.get('title')) or x['req'], 'state': 'draft',
+                       'note': 'كتبه البرنامج: اطبعه ووقّعه واختمه، ثم ارفع نسخته الموقّعة.'}
+                      for x in bd.get('items') or [] if x.get('state') == 'built' and x.get('sign')]
+        parties.append({'key': key, 'kind': p.get('kind'), 'name': p.get('name') or key, 'letter': letters.get(key), 'items': items})
+    by = {g['key']: g for g in parties}
+    for x in sup:                                          # what he supplied: its item is closed now, said where he looks for it
+        g = by.get(x.get('party') or 'other')
+        if not g:
+            g = by[x.get('party') or 'other'] = {'key': x.get('party') or 'other', 'kind': x.get('party_kind') or 'other',
+                                                  'name': x.get('party_name') or 'جهات أخرى', 'letter': None, 'items': []}
+            parties.append(g)
+        g['items'] = [i for i in g['items'] if i['id'] != x['item']] + [{'id': x['item'], 'ctd': x.get('ctd'), 'title': x.get('title') or x['item'],
+                                                                         'state': 'arrived', 'note': f"رفعته: {x.get('name') or ''}".strip()}]
+    return {'points': rv['points'], 'parties': parties}
+
+
+def errors(work, st):
+    """The program's own faults: an output that failed (outputs-failed.json, the eCTD stage) and what the session said
+    (`error`)."""
+    out = [dict(x) for x in st.get('errors_own') or []]
+    for k, v in sorted((read(Path(work) / 'outputs-failed.json') or {}).items()):
+        out.append({'stage': 'ectd', 'text': f'تعذّر إعداد {OUTPUT_AR.get(k, k)}: {str(v)[:240]}', 'at': None})
+    return out
 
 
 def start(work, session, private=None):
@@ -124,6 +262,8 @@ def stage(work, name, source=None):
         return 1
     w = Path(work).resolve()
     st = load(w)
+    clock(st, name)
+    st['stages'][name] = 'running'
     plain(st, f'— {NAMES[name]}')
     if name == 'read' and not any(f.is_file() for f in Path(source).rglob('*')):
         return failed(w, st, name, 'لا ملفات في المجلد الوارد، فلم يُقرأ شيء.', [], f'no file in {source}')
@@ -138,6 +278,8 @@ def stage(work, name, source=None):
     if name == 'read' and not json.loads((w / 'read' / 'pages.json').read_text(encoding='utf-8')):
         return failed(w, st, name, 'لم تُقرأ أي صفحة من الملفات الواردة.', said[-10:], 'the read stage found no page')
     st['stages'][name] = 'done'
+    clock(st, name, end=True)
+    st['errors_own'] = [x for x in st.get('errors_own') or [] if x.get('stage') != name]      # it ran: an earlier fault of it is gone
     st['notes'][name] = said[-1] if said else ''
     st['log'].extend(said)
     advance(st, name)
@@ -149,6 +291,7 @@ def stage(work, name, source=None):
 def failed(w, st, name, note, said, detail):
     """A stage that did not do its work: said plainly on the page, the reason for the session."""
     st['stages'][name] = 'failed'
+    clock(st, name, end=True)
     st['notes'][name] = note
     st['status'] = 'failed'
     st['headline'] = f'تعذّرت مرحلة «{NAMES[name]}».'
@@ -165,6 +308,10 @@ def mark(work, name, state, note=None):
         return 1
     st = load(work)
     st['stages'][name] = state
+    if state == 'running':
+        clock(st, name)
+    elif state in ('done', 'failed', 'skipped'):
+        clock(st, name, end=True)
     if note is not None:
         st['notes'][name] = note
         st['log'].append(note)
@@ -231,28 +378,31 @@ def summary(work):
         s['spent_usd'] = round(float(rec['spent_usd_total']), 2)             # Claude through the API; a session's decisions cost none
     found = [RULE_NEEDS.get(r['rule'], f'قاعدة راسبة في التحقق: {r["rule"]} (تفاصيلها في تقرير التسلسل).')
              for r in val if not r['ok'] and r.get('kind') == 'P/F']
-    for item, value, why in (cells(x, 3) for x in rep.get('to_confirm', [])):            # [item, the value recorded, why]
-        found.append(f'تأكيد {item}: «{value}» — {why}')
+    listed = todo_of(w.root, load(work))                       # the page's list of what is missing, by party (the review's)
+    open_ctd = {i['ctd'] for g in (listed or {}).get('parties') or [] for i in g['items'] if i.get('ctd')}
+    said_ctd = lambda t: bool(set(CTD_NO.findall(str(t))) & open_ctd)                   # noqa: E731
+    # the values to confirm are the page's questions (`questions`), with their choices: not said again here
     for item, place, who in (cells(x, 3) for x in rep.get('company_gaps', [])):          # [what, where it is needed, who]
-        found.append(f'{item} — من {who}، لـ {place}')
+        if not (listed and said_ctd(place)):                                             # an item of the list already
+            found.append(f'{item} — من {who}، لـ {place}')
     bd = w.load('build.json', {}) or {}                                                 # the build stage: what was written, what is left
     done_ctd = {x['ctd'] for x in bd.get('items') or [] if x['state'] == 'built' and x.get('ctd')}
     for item, state, who in (cells(x, 3) for x in rep.get('eg_m1_needs', [])):           # [Module 1 item, its state, who]
-        if str(item).split(' ', 1)[0] not in done_ctd:                                   # written since by the build stage: not needed
+        if str(item).split(' ', 1)[0] not in done_ctd and not (listed and said_ctd(item)):   # written since, or in the list
             found.append(f'{item} ({state}) — من {who}')
     for x in bd.get('items') or []:
         name = (x.get('title') or {}).get('ar') or (x.get('title') or {}).get('en') or x['req']
-        if x['state'] == 'built' and x.get('sign'):
+        if x['state'] == 'built' and x.get('sign') and not listed:                       # the list shows it as a draft to sign
             found.append(f'توقيع الشركة وختمها على «{name}» ({x["req"]}): كتبه البرنامج جاهزًا للتوقيع.')
         if x['state'] == 'built' and x.get('gaps'):
             what = '؛ '.join(str((g.get('ar') or g.get('what')) if isinstance(g, dict) else g) for g in x['gaps'][:4])
             found.append(f'بيانات ناقصة في «{name}» ({x["req"]}) التي كتبها البرنامج: {what}')
-        if x['state'] == 'cannot' and x.get('by') == 'claude':
+        if x['state'] == 'cannot' and x.get('by') == 'claude' and not listed:            # in the list, under the company
             found.append(f'«{name}» ({x["req"]}) — من الشركة: {x.get("note")}')
         if x['state'] == 'later' and x.get('by') == 'claude':
             found.append(f'«{name}» ({x["req"]}) لم يُكتب في هذا التشغيل: {x.get("note")}')
     reports = sum(1 for x in bd.get('items') or [] if x['state'] == 'cannot' and x.get('by') == 'program')
-    if reports:
+    if reports and not listed:
         found.append(f'تقارير دراسات وسجلات تشغيلات مطلوبة يقدّمها أصحابها: {reports} (تفاصيلها في تقرير التسلسل).')
     todo = sum(1 for x in bd.get('items') or [] if x['state'] == 'to do')
     if todo:
@@ -308,7 +458,9 @@ def summary(work):
     for f in sorted(Path(dl['review']).iterdir()) if dl.get('review') else []:          # the assessor's reports and letters, the requests
         if f.suffix == '.pdf':
             outs[f'review:{f.name}'] = {'file': str(f), 'bytes': f.stat().st_size}
-    print(json.dumps({'summary': s, 'needs': st['needs'], 'reports': files, 'zip': outs.get('zip'), 'outputs': outs},
+    letters = [{'party': p.get('key'), 'name': p.get('name'), 'file': p['letter']} for p in (rv.get('parties') or [])
+               if p.get('letter') and Path(p['letter']).exists()]                    # one request letter a party: `letter` after upload
+    print(json.dumps({'summary': s, 'needs': st['needs'], 'reports': files, 'zip': outs.get('zip'), 'outputs': outs, 'letters': letters},
                      ensure_ascii=False, indent=1))
     return 0
 
@@ -354,6 +506,72 @@ def private(work, value):
     return 0
 
 
+def intake(work, text):
+    """What the owner said of the case when he started the dossier (the page's «عن الملف»): kept as intake.json, given to Claude
+    in the decide stage as his word (not guessed, not asked again)."""
+    try:
+        got = json.loads(text) if text.strip() else {}
+    except ValueError:
+        print('intake takes a JSON object, as dossiers/<id>.intake gives it.')
+        return 1
+    if not isinstance(got, dict):
+        print('intake takes a JSON object, as dossiers/<id>.intake gives it.')
+        return 1
+    out = {}
+    for k, allowed in INTAKE_KEYS.items():
+        v = str(got.get(k) or '').strip()[:160]
+        if v and (allowed is None or v in allowed):
+            out[k] = v
+    w = Path(work).resolve()
+    w.mkdir(parents=True, exist_ok=True)
+    write(w / 'intake.json', out)
+    print(f'intake: {json.dumps(out, ensure_ascii=False)}')
+    return 0
+
+
+def answer(work, q, value):
+    st = load(work)
+    known = {x['id'] for x in questions(work, st)}
+    if q not in known:
+        print(f'{q}: not a question of this dossier ({", ".join(sorted(known)) or "none"}).')
+        return 1
+    st.setdefault('answers', {})[q] = {'value': value.strip()[:300], 'at': now()}
+    plain(st, 'وصل اختيار المالك لسؤال من أسئلة الملف.')
+    save(work, st)
+    return 0
+
+
+def applied(work, q, note=None):
+    st = load(work)
+    a = (st.get('answers') or {}).get(q)
+    if not a:
+        print(f'{q}: no answer recorded (answer first).')
+        return 1
+    a.update(applied=True, note=(note or '').strip()[:300] or None, applied_at=now())
+    save(work, st)
+    return 0
+
+
+def letter(work, key, asset):
+    if not re.fullmatch(r'[0-9a-f]{32}', asset or ''):
+        print('An asset id is 32 hexadecimal characters (the upload result).')
+        return 1
+    st = load(work)
+    st.setdefault('letters', {})[key] = asset
+    save(work, st)
+    return 0
+
+
+def error(work, text, stage_name=None):
+    if stage_name is not None and stage_name not in STAGES:
+        print(f'A stage: {", ".join(STAGES)}')
+        return 1
+    st = load(work)
+    st.setdefault('errors_own', []).append({'stage': stage_name, 'text': text.strip()[:400], 'at': now()})
+    save(work, st)
+    return 0
+
+
 def country(work, code):
     """The country the page asked for (dossiers/<id>.country): kept as country.json, read by the ectd stage's hand-over to eBOX's
     full program. Egypt's three outputs are made whatever it is."""
@@ -371,7 +589,8 @@ def country(work, code):
 def main(argv):
     cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2),
             'result': (result, 3, 5), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
-            'country': (country, 2, 2)}
+            'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
+            'letter': (letter, 3, 3), 'error': (error, 2, 3)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

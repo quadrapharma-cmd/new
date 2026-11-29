@@ -69,17 +69,31 @@ def run(work):
                       'files': files})
     say('النواقص حسب الجهة المُصدِرة، وخطاب طلب واحد لكل جهة')
     m = c.get(f'/api/dossiers/{did}/missing').json()
+    from ..app.store import Store
+    slots = Store(eb['store']).slots(did)                  # each item's place in the eCTD tree, for what the owner supplies for it
     parties = []
     built = {x['item'] for x in (w.load('build.json', {}) or {}).get('items') or [] if x['state'] == 'built'}
+    nodes = {x.slot_id: list(getattr(x, 'ectd', None) or []) for x in slots}
+    required = (m.get('points') or {}).get('required') or 0
+    missing = 0
     for g in m.get('parties') or []:
         mine = [i for i in g['items'] if i['slot_id'] in built]           # written by the build stage: there, to be signed
-        g = {**g, 'items': [i for i in g['items'] if i['slot_id'] not in built]}
+        # what is missing is an item without its document: one the dossier has (open in eBOX's copy only because that copy
+        # does not prepare it — the desk prepares its documents itself) is there, and never asked for again
+        g = {**g, 'items': [i for i in g['items'] if i['slot_id'] not in built and not i.get('documents')]}
+        missing += len(g['items'])
         if not g['items'] and not mine:
             continue
         ids = [i['slot_id'] for i in g['items'] if not i.get('request')]
-        p = {'kind': g['kind'], 'name': g['name'] if isinstance(g['name'], str) else (g['name'] or {}).get('ar') or (g['name'] or {}).get('en'),
-             'items': [{'ctd': i.get('ctd'), 'title': (i.get('title') or {}).get('ar') or (i.get('title') or {}).get('en'),
-                        'en': (i.get('title') or {}).get('en'), 'generable': i.get('generable')} for i in g['items']], 'built': len(mine)}
+        p = {'key': g['key'], 'kind': g['kind'],
+             'name': g['name'] if isinstance(g['name'], str) else (g['name'] or {}).get('ar') or (g['name'] or {}).get('en'),
+             'items': [{'slot': i['slot_id'], 'req': i.get('req_id'), 'ctd': i.get('ctd'), 'node': (nodes.get(i['slot_id']) or [i.get('ctd') or ''])[0],
+                        'substance': (i.get('item') or {}).get('name') if isinstance(i.get('item'), dict) else None,
+                        'title': (i.get('title') or {}).get('ar') or (i.get('title') or {}).get('en'),
+                        'en': (i.get('title') or {}).get('en'), 'generable': i.get('generable'),
+                        'why': [str(x) for x in i.get('why') or []][:3],      # missing, not_prepared, needs_you, to_check, cross
+                        'how': i.get('how_ar') or i.get('how'), 'asked': bool(i.get('request'))} for i in g['items']],
+             'built': len(mine)}
         if ids and g['kind'] != 'company':                    # the company's own papers are written, not asked for
             sign = (w.load('dossier.json', {}) or {}).get('signatory') or {}       # who signs for the company: blank lines to sign until it is said
             q = c.post(f'/api/dossiers/{did}/requests', json={'issuer': p['name'] or KIND_AR[g['kind']], 'slot_ids': ids, 'lang': 'en',
@@ -92,6 +106,7 @@ def run(work):
                 p['letter_refused'] = (q.json().get('detail') or {}).get('ar') if q.headers.get('content-type', '').startswith('application/json') else q.text[:200]
         parties.append(p)
     out = {'verdict': run_['verdict'], 'why': run_['why'], 'counts': run_['counts'], 'clock': run_.get('clock'),
+           'points': {'required': required, 'closed': required - missing, 'open': missing},   # the one count the page shows
            'authority': (run_.get('options') or {}).get('authority'), 'desks': desks, 'parties': parties,
            'findings': [{'question': f['question_id'], 'dept': f['dept'], 'ctd': f['ctd'], 'severity': f['severity'], 'verdict': f['verdict'],
                          'en': f['payload']['question']['en'], 'ar': f['payload']['question'].get('ar'),

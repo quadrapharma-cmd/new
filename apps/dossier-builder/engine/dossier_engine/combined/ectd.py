@@ -190,6 +190,9 @@ class Builder:
         self.fixed = (w.load('fixed.json', {}) or {}).get('docs', {})
         self.pi = (w.load('fixed.json', {}) or {}).get('pi', [])
         self.built = w.load('built.json', []) or []          # what the build stage wrote for a missing item (build.py)
+        self.built += [{'item': x['item'], 'node': x['node'], 'title': x['title'], 'pdf': x['pdf'], 'substance': x.get('substance'),
+                        'note': 'supplied by the owner for an open item (desk page)'}
+                       for x in w.load('supplied.json', []) or [] if x.get('node')]      # and what the owner supplied (build.py supply)
         self.built_out = []
         self.gen = w.ectd / 'generated'
         self.out_root = w.ectd / 'out'
@@ -434,7 +437,7 @@ class Builder:
             elif c == '2.3.P':
                 attrs = {'2.3.P': product}
             self.add(c, folder.replace('indication-1', islug), slug(b['title']) + '.pdf', b['title'], Path(b['pdf']), attrs, [],
-                     'written by the program for a missing item (build stage)', None)
+                     b.get('note') or 'written by the program for a missing item (build stage)', None)
 
     def shared_file(self, c, fname):
         m = re.search(r'Annexure\s+(\d+)(?:\s*\(part\s+(\d+)\s+of\s+\d+\))?', c['title'], re.I)

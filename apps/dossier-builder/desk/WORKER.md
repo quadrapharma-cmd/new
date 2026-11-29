@@ -55,13 +55,26 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
     A dossier's own `allowed` (the same names, with his words and the date in `allowed.said`) is his yes for that dossier
     alone, and counts as `config/desk` does for it.
   - **`dossiers/<id>`** — what he gave (`name`, `source{drive, drive_files[{id, name, size}], uploads[{asset, name,
-    size}]}`, `request_notes`, `example`, `allowed`) and the progress you write. Keep the `version` of every read and write, and pin every write with
+    size}]}`, `request_notes`, `example`, `allowed`, `intake` — what he said of the case at the start: `submission` new,
+    renewal or sample, `product_class` human, biological or vaccine, `registration` local, imported or toll, `manufacturer`),
+    what he does in the page as the work goes (`answers{<question id>: {value, at}}` — his choices; `item_uploads[{asset,
+    name, item, ctd, title, party, at}]` — a document for an item of the list) and the progress you write. Keep the `version` of every read and write, and pin every write with
     `if_version`; on a version conflict, read the document again and redo the write.
   - **`messages`** — the chat. Your reply is a new document: `set` on `messages/m-<yyyymmdd>-<6 letters or digits>` with
     `{from: 'claude', text, at: <ISO time>, delivered: true, carried: null, dossier: <id or null>}`. For context,
     `query` his last messages (`where: [['dossier', '==', <id>]]`).
 - **Progress goes through `worker.py`.** After each of its commands, send `$D/work/desk/patch.json` with ArtifactData
   `update` (`collection: dossiers`, `doc_id: <id>`, `file_path: <that file>`, `if_version`).
+- **The page is his workspace** (`worker.py` fills it from the work folder; you never write these fields by hand):
+  - `progress`: each stage's start and end, and while it runs the time left at this dossier's own pace.
+  - `questions`: the values you recorded with `add_to_confirm` (decide stage), each with its `options` — the values the
+    dossier gives and where — shown to him as buttons. His choice arrives as «رد» (§3).
+  - `todo`: every required item still open, under the party that issues it (the review's list made at the eCTD stage), the
+    one count «جاهز X من Y», each party's request letter (`$W letter`), the drafts waiting for his signature, and what he
+    supplied. Each line has «ارفع»: his document arrives as «مستند» (§3).
+  - `errors`: a fault of the program (an output that failed, a stage that broke for a reason of the program, not of his
+    files) — `$W error $D/work '<what failed, formal Arabic>' [<stage>]`. **Never a need**: the needs are what he must give or
+    decide; a fault goes here, and to the chat, and the program is fixed in a programming session.
 - **Private until he says yes.** If `results_in_page` is not allowed (§2 above) and the dossier is not `example: true`, start with
   `--private`: the page then shows the stages and their states only. Your headlines, needs and chat replies then carry
   no data of the dossier either (no product, company or person beyond the name he gave, no numbers, no findings): say
@@ -91,6 +104,19 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
   signs it when the dossier has one) and `$R write` (the sequence, checked with the earlier ones, and its zip). Upload the
   response PDF as an asset and `$W result $D/work 'الرد على خطاب الجهة — التسلسل <seq>' '<note>' --asset <id>`; the
   sequence's zip as the eCTD zip (§4 step 7). Say in the chat what each question got, and what is still needed.
+- **«رد»** → his choice for one of the questions («السؤال: <id> — <item>», «اختيار المالك: <value>»). In `$D/work`:
+  `$W answer $D/work <id> '<value>'`; send. Apply it where the value is used — with the decide tool (`call <task> <tool> …`:
+  the product, the envelope, the product information, a document's correction) — then run again from the first stage it
+  touches (`fix`, `build`, `ectd`, `report`: quick), sending after each; then `$W applied $D/work <id> '<what changed, one
+  line>'`; send. A choice that cannot be applied (it contradicts the dossier's own approved documents): say why in the chat,
+  and `$W applied $D/work <id> 'لم يُطبَّق: <why>'`. Several choices: apply them all, then run again once.
+- **«مستند»** → his document for an item of the list («البند: <item id> — <CTD> — <title>», «الملف: <name> (<asset id>)»).
+  Artifact `read` the asset (`path: <asset id>`, `out_dir: $D/supplied`). A signed copy of a draft the program wrote («نسخة
+  موقّعة من مسودة»): `$B signed <item> <file>` (`B` as in §4 step 5). Otherwise `$B supply <item> <file>` (a PDF, or a photo it makes a PDF page);
+  a Word file: make it a PDF first (`soffice --headless --convert-to pdf`). Read its first page: a document that is not what
+  the item asks (another product, an expired certificate) is not supplied — say so in the chat and in the needs. Then
+  `$W stage $D/work ectd` and `report` — send after each — and `$W summary $D/work`; send. Several documents: supply them all,
+  then run once.
 - **«إيقاف»** → let the command running end (start no other), `$W status $D/work stopped 'توقّف العمل بطلب المالك.'`,
   send, and say so in the chat.
 - **«رسالة»** → answer it (§5). If it asks for something within the desk (a decision to change, a dossier to resume),
@@ -111,6 +137,7 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
    and end your turn. `$W start $D/work <session id> [--private]`; send. Then `$W country $D/work <the dossier's country>`
    (`dossiers/<id>.country`, or «الدولة:» in the request; EG when none): Egypt's three outputs are always made, and another
    country's are added by eBOX's full program at the eCTD stage (its CTD folders and, where it takes one, its eCTD).
+   When the dossier has `intake`: `$W intake $D/work '<it, as JSON>'` — the decide stage gives it to you as his word.
 2. **The inputs, into `$D/received`.**
    - Uploads in the page (`source.uploads`): Artifact `read` with the `url`, `path: <asset id>` and `out_dir: $D/received`;
      rename each file to its `name`.
@@ -159,6 +186,9 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
      one on EDA's list the program finds itself) and each excipient with its standard, and its origin and novelty where the
      dossier says them. The program applies EDA's rules to each class (NP.CAPP.066's shortened DMF; P.4.5, 3.2.A.2, 3.2.A.3)
      and the CTD report says them («تصنيف المواد والقواعد المطبقة»).
+   - `add_to_confirm` only for what the dossier does not settle and he did not say (`WHAT THE OWNER SAID`), each with its
+     `options`: every value the dossier gives for it and where (document, pages) — he chooses among them with one tap. A
+     value you computed (not written in the dossier) is a question too, with how you computed it in `why`.
    - `finish <task> '<a short summary of what you decided>'`. Between tasks, now and then:
      `$W mark $D/work decide running '<the next task's Arabic name>'` and send.
    - After the fifth: `$W mark $D/work decide done 'اتُّخذت القرارات الخمس.'`; send.
@@ -185,7 +215,9 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
    and `ctd.zip` — CTD One Submission, what EDA receives today — and, under `review:`, the assessor's reports and letters
    and one request letter per party); send. The two reports go to the page as before; of the review's PDFs, upload the
    screening desk's assessment report (`review:report-screening.pdf`) as a third result, «تقرير مراجعة المقيّم — الفحص الأولي»;
-   the others stay in the delivery.
+   the others stay in the delivery. Each party's request letter (`letters` in what `summary` prints): upload them as assets
+   (Artifact publish, `asset: true`, `file_paths`) and for each `$W letter $D/work <its party> <asset id>`; send — the page
+   puts the letter on that party's line.
 7. **The results.**
    - The two reports (PDF): if `results_in_page` is true or the dossier is an example, check the page's asset store
      (Artifact `list`, `scope: assets`, with the `url`), then Artifact publish with the `url`, `asset: true`,

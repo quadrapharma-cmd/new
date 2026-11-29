@@ -1,7 +1,12 @@
 """The desk's worker helper (desk/worker.py) on the made-up dossier, as a desk session uses it (desk/WORKER.md): the stages run
 one by one and recorded, Claude's decisions taken through the decide tool, the numbers and what is needed for the page, the
-patch the session sends; a failed stage said plainly; Claude's decisions kept and restored into a new work folder."""
+patch the session sends; a failed stage said plainly; Claude's decisions kept and restored into a new work folder; the page's
+workspace — each stage's time and the time left, the questions with their choices and his answers, every item still missing
+under its party with one count and each party's letter, the program's faults apart from his needs — and a document he supplies
+for an item, in its place in the outputs and counted there."""
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +27,8 @@ from test_decide_tool import cli, refusal  # noqa: E402
 
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
-FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated'}
+FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
+          'progress', 'questions', 'todo', 'errors'}
 
 
 def wk(*args):
@@ -97,11 +103,9 @@ def test_the_numbers_and_what_is_needed(run):
                                'ectd40_failed_rules': 0, 'ectd40_left_out': 0, 'outputs_failed': [], 'ctd_required_missing': 56, 'ctd_unplaced': 0,
                                'review_critical': 26, 'review_major': 67, 'parties_asked': 3,
                                'built': 0, 'built_to_sign': 0, 'built_signed': 0, 'left_to_company': 7, 'global_failed_rules': 1}
+    # the value to confirm is a question now, and 1.1.1 and the study reports are items of the list by party (todo)
     assert last['needs'] == ['رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.',
-                             'تأكيد المتقدم: «Example Pharma Ltd.» — يُغيَّر إن كان المتقدم الوكيل المصري',
                              'شهادة GMP — من الشركة المصنعة، لـ Module 1، البند 1.2.4',
-                             '1.1.1 نموذج الطلب والتعهد (غير موجود) — من الشركة',
-                             'تقارير دراسات وسجلات تشغيلات مطلوبة يقدّمها أصحابها: 7 (تفاصيلها في تقرير التسلسل).',
                              'مستندات ناقصة تُصدرها الشركة لم تُكتب بعد: 28 (مرحلة «بناء المستندات الناقصة»).']
     assert [r['title'] for r in handed['reports']] == ['تقرير الملف (CTD)', 'تقرير تسلسل eCTD 0000']
     assert all(Path(r['file']).stat().st_size == r['bytes'] > 5000 and r['fits_page'] for r in handed['reports'])
@@ -130,7 +134,7 @@ def test_results_status_and_needs(run, tmp_path):
     for i in range(12):
         assert wk('need', work, f'بند {i}')[0] == 0
     n = patch(work)['needs']
-    assert len(n) == 13 and n[0] == 'بند 0' and n[-1] == 'وبنود أخرى في تقرير الملف (العدد: 6).'
+    assert len(n) == 13 and n[0] == 'بند 0' and n[-1] == 'وبنود أخرى في تقرير الملف (العدد: 3).'
     assert wk('status', work, 'finished', 'اكتمل إعداد الملف.')[0] == 0
     p = patch(work)
     assert p['status'] == 'finished' and p['headline'] == 'اكتمل إعداد الملف.' and p['log'][-1] == 'اكتمل إعداد الملف.'
@@ -208,3 +212,138 @@ def test_the_decisions_kept_and_restored(run, tmp_path):
     bad = tmp_path / 'bad.json'
     bad.write_text('{"kind": "other"}', encoding='utf-8')
     assert wk('restore', new, bad)[0] == 2
+
+
+def test_the_workspace_the_page_shows(run):
+    _, w, seen, handed = run
+    last = seen['summary']
+    assert set(last) <= FIELDS
+    times = last['progress']['times']
+    assert all(times[s].get('start') and times[s].get('end') for s in ('read', 'repeats', 'ocr', 'split', 'assemble', 'checks', 'decide',
+                                                                        'fix', 'build', 'ectd', 'report'))
+    assert seen['read']['progress']['eta_min'] is None                            # nothing said before a tenth of the work is timed
+    assert any(isinstance(p['progress']['eta_min'], int) and p['progress']['eta_min'] >= 1 for p in seen.values())
+    assert last['progress']['eta_min'] is None                                    # not running any more
+    q = last['questions']
+    assert [x['item'] for x in q] == ['المتقدم'] and q[0]['value'] == 'Example Pharma Ltd.' and q[0]['state'] == 'open'
+    assert q[0]['options'] == [{'value': 'Example Pharma Ltd.', 'where': ''}] and q[0]['id'].startswith('q')
+    assert not any('Example Pharma Ltd.' in n for n in last['needs'])             # a question, not a need again
+    rv = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    t = last['todo']
+    assert t['points'] == rv['points'] and t['points']['required'] == t['points']['closed'] + t['points']['open']
+    assert sum(len(g['items']) for g in t['parties']) == t['points']['open'] > 0  # the list and its count are the same
+    assert t['parties'][0]['kind'] == 'company' and all(i['id'] and i['title'] and i['state'] in ('missing', 'asked')
+                                                         for g in t['parties'] for i in g['items'])
+    listed = {i['ctd'] for g in t['parties'] for i in g['items']}
+    assert not any(c and f' {c}' in n for n in last['needs'] for c in listed)     # an item of the list is not a need again
+    assert last['errors'] == []
+    assert handed['letters'] and all(Path(x['file']).exists() and x['party'] for x in handed['letters'])
+    assert {x['party'] for x in handed['letters']} <= {g['key'] for g in t['parties']}
+
+
+def test_his_answers_letters_faults_and_what_he_said(run, tmp_path):
+    _, w, seen, _ = run
+    work = tmp_path / 'w'
+    (work / 'desk').mkdir(parents=True)
+    for name in ('desk/state.json', 'dossier.json', 'review.json', 'build.json'):
+        if (w.root / name).exists():
+            shutil.copyfile(w.root / name, work / name)
+    qid = seen['summary']['questions'][0]['id']
+    code, out = wk('answer', work, 'q00000000', 'x')
+    assert code == 1 and qid in out                                               # only a question of this dossier
+    assert wk('applied', work, qid)[0] == 1                                       # nothing answered yet
+    assert wk('answer', work, qid, 'Example Agent Egypt S.A.E.')[0] == 0
+    q = patch(work)['questions'][0]
+    assert q['state'] == 'answered' and q['answer'] == 'Example Agent Egypt S.A.E.'
+    assert wk('applied', work, qid, 'غُيّر المتقدم في الغلاف وفي الملف.')[0] == 0
+    q = patch(work)['questions'][0]
+    assert q['state'] == 'applied' and q['note'] == 'غُيّر المتقدم في الغلاف وفي الملف.'
+    key = patch(work)['todo']['parties'][-1]['key']
+    assert wk('letter', work, key, 'not-an-asset')[0] == 1
+    assert wk('letter', work, key, 'c' * 32)[0] == 0
+    assert next(g for g in patch(work)['todo']['parties'] if g['key'] == key)['letter'] == 'c' * 32
+    (work / 'outputs-failed.json').write_text(json.dumps({'review': 'ValueError: All strings must be XML compatible'}), encoding='utf-8')
+    assert wk('error', work, 'تعذّرت قراءة ملف Word المرفق؛ يُصلَح في البرنامج.', 'read')[0] == 0
+    p = patch(work)
+    assert [e['stage'] for e in p['errors']] == ['read', 'ectd'] and 'مراجعة المقيّم' in p['errors'][1]['text']
+    assert not any('تعذّر' in n or 'XML' in n for n in p['needs'])               # a fault is never his need
+    assert wk('error', work, 'x', 'nowhere')[0] == 1
+    assert wk('private', work, 'on')[0] == 0                                      # private: the faults said without their details
+    p = patch(work)
+    assert p['questions'] == [] and p['todo'] is None
+    assert [e['text'] for e in p['errors']] == ['تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'] * 2
+    said = '{"submission": "renewal", "product_class": "vaccine", "registration": "spaceship", "manufacturer": " Example Bio Co. "}'
+    assert wk('intake', work, said)[0] == 0
+    assert json.loads((work / 'intake.json').read_text(encoding='utf-8')) == {'submission': 'renewal', 'product_class': 'vaccine',
+                                                                                'manufacturer': 'Example Bio Co.'}
+    assert wk('intake', work, '[1, 2]')[0] == 1 and wk('intake', work, 'not json')[0] == 1
+
+
+def test_what_he_said_reaches_claude_and_a_value_to_confirm_has_its_choices(run, tmp_path):
+    _, w, _, _ = run
+    (w.root / 'intake.json').write_text(json.dumps({'submission': 'renewal', 'registration': 'toll'}), encoding='utf-8')
+    try:
+        code, out = cli(w, 'brief', 'product')
+        assert code == 0 and 'WHAT THE OWNER SAID' in out and '"registration": "toll"' in out
+    finally:
+        (w.root / 'intake.json').unlink()
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.store import Store
+    v = Work(tmp_path / 'v')
+    (v.root / 'dossier.json').write_text('{}', encoding='utf-8')
+    st = Store(v, None)
+    for bad in ({'options': 'x'}, {'options': [{'where': 'ص 1'}]}, {'options': [{'value': 'a'}] * 7}):
+        with pytest.raises(ToolError):
+            st.to_confirm({'item': 'مدة الصلاحية', 'value': '36 شهرًا', 'why': 'x', **bad})
+    assert st.to_confirm({'item': 'مدة الصلاحية', 'value': '36 شهرًا', 'why': 'الترخيص والنشرة مختلفان',
+                          'options': [{'value': '36 شهرًا', 'where': 'الترخيص ص 36'}, {'value': 'سنتان', 'where': 'النشرة ص 41'}]}) == 'Recorded.'
+    rep = json.loads((v.root / 'dossier.json').read_text(encoding='utf-8'))['report']
+    assert rep['to_confirm'] == [['مدة الصلاحية', '36 شهرًا', 'الترخيص والنشرة مختلفان']]
+    assert rep['choices']['مدة الصلاحية'] == [{'value': '36 شهرًا', 'where': 'الترخيص ص 36'}, {'value': 'سنتان', 'where': 'النشرة ص 41'}]
+    assert wk('start', v.root, 'session_x')[0] == 0                              # the worker makes it the page's question
+    q = patch(v.root)['questions']
+    assert [o['value'] for o in q[0]['options']] == ['36 شهرًا', 'سنتان'] and q[0]['options'][1]['where'] == 'النشرة ص 41'
+
+
+def test_a_document_he_supplies_takes_its_item(run, tmp_path):
+    # last: it changes the shared work folder (the eCTD stage runs again with what he supplied)
+    root, w, _, _ = run
+    from fixtures_pdf import make_pdf
+    from PIL import Image
+    rv = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    party = next(p for p in rv['parties'] if p['kind'] == 'company' and p['items'])
+    item = next(i for i in party['items'] if i['node'].startswith('1.'))          # one of the company's Module 1 items
+    other = next(i for p in rv['parties'] if p['kind'] != 'company' for i in p['items'] if not i['node'].startswith('1.'))
+
+    def B(*a):
+        return subprocess.run([sys.executable, '-m', 'dossier_engine.combined.build', str(w.root), *map(str, a)], cwd=str(APP / 'engine'),
+                              capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': str(APP / 'engine')}, timeout=300)
+    pdf = tmp_path / 'poa.pdf'
+    make_pdf(pdf, 'Power of attorney (made-up)')
+    r = B('supply', 'NOT-AN-ITEM', pdf)
+    assert r.returncode == 2 and 'not an open item' in r.stdout
+    txt = tmp_path / 'note.txt'
+    txt.write_text('x', encoding='utf-8')
+    r = B('supply', item['slot'], txt)
+    assert r.returncode == 2 and 'PDF' in r.stdout
+    r = B('supply', item['slot'], pdf)
+    assert r.returncode == 0, r.stdout + r.stderr
+    photo = tmp_path / 'certificate.jpg'
+    Image.new('RGB', (600, 800), 'white').save(photo, 'JPEG')
+    r = B('supply', other['slot'], photo)                                         # another party's item, from a phone photo
+    assert r.returncode == 0, r.stdout + r.stderr
+    sup = {x['item']: x for x in json.loads((w.root / 'supplied.json').read_text(encoding='utf-8'))}
+    assert set(sup) == {item['slot'], other['slot']} and sup[item['slot']]['party'] == party['key'] and sup[item['slot']]['node'] == item['node']
+    assert Path(sup[other['slot']]['pdf']).read_bytes()[:5] == b'%PDF-'
+    before = rv['points']
+    code, out = wk('stage', w.root, 'ectd')
+    assert code == 0, out
+    rv2 = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    assert rv2['points']['closed'] == before['closed'] + 2 and rv2['points']['open'] == before['open'] - 2
+    assert not any(i['slot'] in sup for p in rv2['parties'] for i in p['items'])   # counted as there by the review
+    e = json.loads((w.root / 'ectd.json').read_text(encoding='utf-8'))
+    assert any(x[6] == sup[item['slot']]['pdf'] for x in e['m1'])                 # Module 1: at its EG element
+    assert any(l['source'] == sup[other['slot']]['pdf'] for l in e['leaves'])      # Modules 2–5: at its heading
+    t = patch(w.root)['todo']
+    arrived = sorted(i['id'] for g in t['parties'] for i in g['items'] if i['state'] == 'arrived')
+    assert arrived == sorted(sup) and t['points'] == rv2['points']

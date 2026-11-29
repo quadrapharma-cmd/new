@@ -310,7 +310,19 @@ class Store:
         return 'Recorded.'
 
     def to_confirm(self, a):
-        return self.add_row(self.d['report'], 'to_confirm', glossary([text(a, 'item', 200), text(a, 'value', 400), text(a, 'why', 400)]))
+        row = glossary([text(a, 'item', 200), text(a, 'value', 400), text(a, 'why', 400)])
+        opts = a.get('options')
+        if opts is not None:                              # the values the dossier gives, each where: the owner's choices in the page
+            if not isinstance(opts, list) or len(opts) > 6 or not all(isinstance(o, dict) and isinstance(o.get('value'), str) and o['value'].strip()
+                                                                     for o in opts):
+                raise ToolError('«options» is a list of at most 6 objects {value, where}, each value a text.')
+            got = [{'value': glossary(o['value'].strip()[:300]), 'where': glossary(str(o.get('where') or '').strip()[:200])} for o in opts]
+            if got:
+                self.d['report'].setdefault('choices', {})[row[0]] = got
+        said = self.add_row(self.d['report'], 'to_confirm', row)
+        if said == 'Already recorded.' and opts:
+            self.save()                                   # the same value again, its choices given now
+        return said
 
     def gap(self, a):
         return self.add_row(self.d['report'], 'company_gaps', glossary([text(a, 'item', 300), text(a, 'where', 300), text(a, 'who', 100)]))

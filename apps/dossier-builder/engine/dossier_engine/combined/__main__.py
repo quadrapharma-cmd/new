@@ -98,12 +98,18 @@ def main(argv):
                     say(f'تعذّرت صيغة {"eCTD 4.0" if name == "ectd40" else "ctd.zip"}: {failed[name]}')
             w.save('outputs-failed.json', failed)
             from . import ebox                               # 11: eBOX's full program, for the country the dossier names (Egypt by default)
+            stale = w.root / 'review.json'                   # an earlier run's review never stands for this one
+            if stale.exists():
+                stale.unlink()
             try:
                 ebox.run(work)
                 from . import assess                         # 12: the assessor's review, and the missing items by party with their letters
                 assess.run(work)
                 ebox.release(work)                           # nothing after the review reads eBOX's store: its copy is not kept
-            except Exception as ex:                          # Egypt's three outputs stand whatever happens here: said, not fatal
+            except Exception as ex:                          # Egypt's three outputs stand whatever happens here: said, kept, shown apart
+                traceback.print_exc()
+                failed['review'] = f'{type(ex).__name__}: {ex}'
+                w.save('outputs-failed.json', failed)
                 say(f'تعذّر تسليم الملف لبرنامج eBOX الكامل أو مراجعته: {ex}')
         elif s == 'report':
             from . import report
