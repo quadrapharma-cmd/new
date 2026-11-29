@@ -168,7 +168,8 @@ def test_written_and_generated_then_placed_in_the_three_outputs(built):
     assert '<m1-2-8-1-compositcert>' in reg and '<m1-2-4-10-countries>' in reg
     assert (w.root / 'ectd' / 'out' / '0000' / 'm1' / 'eg' / '12-form' / '128-composit' / '1281-compositcert' / 'composition-certificate.pdf').exists()
     e = json.loads((w.root / 'ectd.json').read_text(encoding='utf-8'))
-    assert sorted(e['built']) == ['M1-15', 'M1-31', 'S-15@Zentorine (EX)|example pharma ltd., example city'] and e['built_out'] == []
+    # the substance's item names its own maker now (29/11: it named the product's)
+    assert sorted(e['built']) == ['M1-15', 'M1-31', 'S-15@Zentorine (EX)|Example Actives Ltd., Example Town'] and e['built_out'] == []
     assert e['validation']['pf_fail'] == 1                                          # the tracking number, as before: the XML stays valid
     e4 = json.loads((w.root / 'ectd40.json').read_text(encoding='utf-8'))
     assert e4['left_out'] == [] and e4['validation']['fail'] == 0

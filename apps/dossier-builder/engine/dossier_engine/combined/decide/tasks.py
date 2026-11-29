@@ -84,7 +84,9 @@ made abroad; local for one made in Egypt; toll, f-toll, under-license or importe
 (local unless the dossier says tender, export or hospital) and a one-sentence English description of the submission.
 2. set_product: the product name, the dosage form (the EDQM standard term), the manufacturer (name, city, country), the \
 indication (short), each drug substance {name as given in set_names, folder «<substance>-<maker>» in lower case with hyphens, \
-substance: its name}, product_folder and indication_folder (short, lower case with hyphens), excipient («all excipients»).
+substance: its name, manufacturer: the drug substance's OWN manufacturer (name, city, country) as its certificate of analysis, \
+DMF, CEP or GMP certificate names it — not the product's, unless the dossier says the product's manufacturer makes the substance \
+itself}, product_folder and indication_folder (short, lower case with hyphens), excipient («all excipients»).
 3. set_cover: the cover letter's subject (HTML, the product name in <b>), its opening sentence (the sequence follows the ICH \
 eCTD specification v3.2.2 and the EG Module 1 eCTD specification (draft)), the product table (Name; Pharmaceutical form, route; \
 Composition per unit; Presentations; Marketing authorisation holder and manufacturer; Registration type) and one line for each \
@@ -198,8 +200,9 @@ TOOLS = {
           ['applicant', 'invented_name', 'inn', 'registration', 'marketing', 'description']),
         T('set_product', 'The product\'s data for the sequence.',
           {'product_name': S, 'dosage_form': S, 'manufacturer': S, 'indication': S,
-           'substances': {'type': 'array', 'items': {'type': 'object', 'properties': {'name': S, 'folder': S, 'substance': S},
-                                                     'required': ['name', 'folder', 'substance']}},
+           'substances': {'type': 'array', 'items': {'type': 'object', 'properties': {'name': S, 'folder': S, 'substance': S,
+                                                                                      'manufacturer': S},
+                                                     'required': ['name', 'folder', 'substance', 'manufacturer']}},
            'product_folder': S, 'indication_folder': S, 'excipient': S},
           ['product_name', 'dosage_form', 'manufacturer', 'indication', 'substances', 'product_folder', 'indication_folder']),
         T('set_cover', 'The cover letter.', {'subject_html': S, 'opening': S, 'product': ROWS3, 'content': {'type': 'array', 'items': S}},

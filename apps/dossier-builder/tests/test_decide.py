@@ -48,7 +48,8 @@ SCRIPT = {
                            'description': 'Initial marketing authorisation application of Zentorix 10 mg tablets'}),
          ('set_product', {'product_name': 'Zentorix', 'dosage_form': 'Film-coated tablet', 'manufacturer': 'Example Pharma Ltd., Example City',
                           'indication': 'example indication', 'substances': [{'name': 'Zentorine (EX)', 'folder': 'zentorine-ex',
-                                                                              'substance': 'zentorine'}],
+                                                                              'substance': 'zentorine',
+                                                                              'manufacturer': 'Example Actives Ltd., Example Town'}],
                           'product_folder': 'zentorix', 'indication_folder': 'example-indication'}),
          ('set_product_card', {'row_count': 3, 'rows': [['الاسم', 'Zentorix 10 mg', 'ص 46'], ['المادة الفعالة', 'zentorine 10 mg', 'ص 14']]}),
          ('set_cover', {'subject_html': 'eCTD sequence 0000 of <b>Zentorix</b>', 'opening': 'Please find enclosed eCTD sequence 0000.',
@@ -155,6 +156,7 @@ def test_decisions_reach_the_program(done):
     assert dec['fixes'] == [{'doc': M2, 'page': 1, 'edits': [['1.25 mcg', '1.25 mg']], 'note': 'corrected: 1.25 mcg -> 1.25 mg'}]
     assert dec['findings'][0]['rule'] == 'reviewer'
     assert dec['ectd']['leaves'][M2] == {'title': 'Introduction to the dossier'}
+    assert dec['ectd']['substances']['Zentorine (EX)']['manufacturer'] == 'Example Actives Ltd., Example Town'   # its own maker
 
 
 def test_the_sequence_and_the_reports(done):
@@ -166,8 +168,31 @@ def test_the_sequence_and_the_reports(done):
     assert leaf['title'] == 'Introduction to the dossier' and leaf['source'].endswith('.fixed.pdf')
     assert any(x[3] == 'Mock-ups of the current packs - Egyptian artwork to follow' for x in e['m1'])
     assert any(x[2].endswith('ar/pl.pdf') for x in e['m1'])
+    # his run of 29/11: every drug substance carried the product's maker; now its own, in the eCTD and in ctd.zip's case
+    attrs = [a for l in e['leaves'] for k, a in (l.get('attrs') or {}).items() if k in ('2.3.S', '3.2.S')]
+    assert attrs and all(a['manufacturer'] == 'example actives ltd., example town' for a in attrs)
+    from dossier_engine.combined.ctdzip import profile_of
+    assert [a.manufacturer for a in profile_of(e['envelope'], w.decisions()['ectd']).apis] == ['Example Actives Ltd., Example Town']
     out = report.run(w)
     assert Path(out['ctd']['pdf']).stat().st_size > 5000 and Path(out['ectd']['pdf']).exists()
+
+
+def test_a_substance_without_its_own_maker_is_refused(tmp_path):
+    """set_product takes each drug substance's own manufacturer, as its certificate of analysis, DMF, CEP or GMP certificate names
+    it (his run of 29/11: none was asked for, and the product's maker stood for all three)."""
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.store import Store
+    w = Work(tmp_path / 'w')
+    (w.root / 'dossier.json').write_text('{}', encoding='utf-8')
+    st = Store(w, None)
+    a = {'product_name': 'Zentorix', 'dosage_form': 'Film-coated tablet', 'manufacturer': 'Example Pharma Ltd., Example City',
+         'indication': 'example indication', 'product_folder': 'zentorix', 'indication_folder': 'example-indication',
+         'substances': [{'name': 'Zentorine (EX)', 'folder': 'zentorine-ex', 'substance': 'zentorine'}]}
+    with pytest.raises(ToolError, match='its «manufacturer»'):
+        st.product(a)
+    a['substances'][0]['manufacturer'] = 'Example Actives Ltd., Example Town'
+    assert st.product(a) == 'Recorded.'
+    assert st.d['ectd']['substances']['Zentorine (EX)']['manufacturer'] == 'Example Actives Ltd., Example Town'
 
 
 def test_without_a_key_the_program_goes_on(tmp_path, monkeypatch):

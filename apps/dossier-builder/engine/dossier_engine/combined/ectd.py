@@ -321,6 +321,7 @@ class Builder:
     def build_leaves(self):
         E = self.E
         manuf = E.get('manufacturer', '')
+        maker = lambda s: (s.get('manufacturer') or manuf).lower()      # noqa: E731 — the substance's own (his run of 29/11)
         product = E.get('product') or {}
         subst = E.get('substances') or {}
         names = (self.dec.get('names') or {})
@@ -345,7 +346,7 @@ class Builder:
                 name = next((n for n in order if d['path'].endswith(f'2.3.S {n}.pdf')), None)
                 s = subst.get(name, {})
                 stem = s.get('folder', slug(name or 'substance'))
-                attrs = {'2.3.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': manuf}}
+                attrs = {'2.3.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': maker(s)}}
                 src = qos.get(d['path'])
                 leaf(d, '2.3.S', 'm2/23-qos', f"drug-substance-{without_maker(stem, s.get('manufacturer') or manuf, name or '')}.pdf",
                      f"2.3.S Drug substance - {attrs['2.3.S']['substance']}", attrs)
@@ -363,7 +364,7 @@ class Builder:
         for name in order:
             s = subst.get(name, {})
             base = f"m3/32-body-data/32s-drug-sub/{s.get('folder', slug(name))}"
-            attrs = {'3.2.S': {'substance': s.get('substance', name.lower()), 'manufacturer': manuf}}
+            attrs = {'3.2.S': {'substance': s.get('substance', name.lower()), 'manufacturer': maker(s)}}
             mine = sorted([d for d in self.docs if d['path'].startswith(f'Module 3/3.2.S {name}/')], key=lambda d: d['pages'][0])
             for d in mine:
                 if d['path'] in self.left_out:
@@ -431,7 +432,7 @@ class Builder:
                 s = subst.get(name, {}) if name else {}
                 own = f"m3/32-body-data/32s-drug-sub/{s.get('folder', slug(name or 'substance'))}"
                 folder = own if c == '3.2.S' else folder.replace('m3/32-body-data/32s-drug-sub/substance-1-manufacturer-1', own)
-                attrs = {'3.2.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': manuf}}
+                attrs = {'3.2.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': maker(s)}}
             elif '/32p-drug-prod/' in folder:
                 folder = folder.replace('product-1', pslug)
                 attrs = {'3.2.P': product}

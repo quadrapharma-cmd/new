@@ -224,15 +224,18 @@ class Store:
         E = self.d['ectd']
         subst = a.get('substances')
         if not isinstance(subst, list) or not subst:
-            raise ToolError('«substances»: one item for each drug substance: {name, folder, substance}.')
+            raise ToolError('«substances»: one item for each drug substance: {name, folder, substance, manufacturer}.')
         sd = {}
         for s in subst:
             if not isinstance(s, dict):
-                raise ToolError('Each substance is {name, folder, substance}.')
+                raise ToolError('Each substance is {name, folder, substance, manufacturer}.')
             name, folder = text(s, 'name', 120), text(s, 'folder', 60)
             if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', folder):
                 raise ToolError(f'A folder name is lower case letters, digits and hyphens: «{folder}».')
-            sd[name] = {'folder': folder, 'substance': text(s, 'substance', 120).lower()}
+            if not (s.get('manufacturer') or '').strip():          # his run of 29/11: every substance took the product's maker
+                raise ToolError(f'«{name}»: its «manufacturer» — the drug substance\'s own (name, city, country), as its certificate of '
+                                'analysis, DMF, CEP or GMP certificate names it.')
+            sd[name] = {'folder': folder, 'substance': text(s, 'substance', 120).lower(), 'manufacturer': text(s, 'manufacturer', 200)}
         names = set((self.d['names'].get('substances') or {}).values())
         if names and set(sd) != names:
             raise ToolError(f'The substances are named as in set_names: {sorted(names)}.')
