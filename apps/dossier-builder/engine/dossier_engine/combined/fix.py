@@ -15,6 +15,7 @@ from pathlib import Path
 import pikepdf
 from PIL import Image, ImageChops
 
+from ..xmltext import xml_safe
 from .common import Work, font_faces, say, soffice_pdf, tool
 from .pdfedit import edit_page
 
@@ -405,6 +406,7 @@ def word_en(path, title, blocks, header_line, creator, font='Times New Roman'):
             return first
         return d.add_paragraph()
     for b in blocks:
+        b = {k: xml_safe(v) if isinstance(v, str) else v for k, v in b.items()}
         if 't' in b:
             p = para()
             spacing(p, 0, 160, True, 'center')
@@ -453,6 +455,7 @@ def word_rtl(path, title, blocks, creator, font='Arial'):
     used = [False]
 
     def runs(par, t, size=22, bold=False):
+        t = xml_safe(t)
         if not AR.search(t):
             run_props(par.add_run(t), size=size, bold=bold, font=font)
             return

@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 import pikepdf
 
+from ..xmltext import xml_safe
 from . import validate
 from .common import APP4, FONTS, PROFILE_EG, Work, md5_file, parse_ranges, say
 
@@ -289,6 +290,7 @@ class Builder:
 
     # -- the leaves of Modules 2–5
     def add(self, code, folder, file, title, source, attrs=None, pages=None, note='', doc=None):
+        title = xml_safe(title)                           # a title from a bookmark or a document's text: what XML can hold
         self.leaves.append({'code': code, 'folder': folder, 'file': file, 'title': title, 'source': str(source), 'attrs': attrs or {},
                             'pages': pages, 'note': note, 'doc': doc})
 
@@ -625,6 +627,7 @@ class Builder:
             shutil.rmtree(self.out_root)
         m1_leaves = []
         for n, (el, pidoc, href, title, src, keep, path) in enumerate(self.m1, 1):
+            title = xml_safe(title)
             dst = self.seq_dir / 'm1' / 'eg' / href
             idx = None
             if keep is not None:

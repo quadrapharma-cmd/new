@@ -17,6 +17,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .assess import DESK_VERDICT_AR, KIND_AR, VERDICT_AR
+from ..xmltext import xml_safe
 from .common import Work, count, ranges, say
 from .fix import AR, LRM, ZWSP, keep, pieces, print_html
 
@@ -103,6 +104,7 @@ class Doc:
             return p
 
         def runs(p, t, size, bold):
+            t = xml_safe(t)
             ps = pieces(t) if AR.search(t) else [(t, True)]
             for i, (x, ltr) in enumerate(ps):
                 if ltr:

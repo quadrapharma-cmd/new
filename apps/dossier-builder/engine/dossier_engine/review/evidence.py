@@ -3,6 +3,8 @@ Absence is never inferred from a scan without a text layer: such documents are r
 import io
 import re
 
+from ..xmltext import xml_safe
+
 MAX_PAGES = 120
 EXCERPT = 110
 
@@ -14,14 +16,14 @@ def pages_of(data, max_pages=MAX_PAGES):
     from .. import pdfcraft
     got = pdfcraft.page_texts(data, max_pages=max_pages)
     if got is not None:
-        return list(enumerate(got, 1))
+        return [(i, xml_safe(t)) for i, t in enumerate(got, 1)]
     try:
         from pypdf import PdfReader
         r = PdfReader(io.BytesIO(data))
         out = []
         for i, p in enumerate(r.pages[:max_pages], 1):
             try:
-                out.append((i, p.extract_text() or ''))
+                out.append((i, xml_safe(p.extract_text() or '')))
             except Exception:
                 out.append((i, ''))
         return out
@@ -75,7 +77,7 @@ def _docx_pages(data, name=''):
     """The text of a source file (Word, Excel, PowerPoint, OpenDocument, RTF, text — old format or new) as one page."""
     try:
         from .. import extract
-        text = extract.read_text(name, data)['text'] if extract.source_family(name, data) else ''
+        text = xml_safe(extract.read_text(name, data)['text']) if extract.source_family(name, data) else ''
         return [(1, text)] if text else []
     except Exception:
         return []

@@ -8,6 +8,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Pt, Cm, RGBColor
+from ..xmltext import xml_safe
 
 AR_FONT = 'Arial'          # Word/LibreOffice substitute a font with Arabic glyphs if missing
 DRAFT = 'DRAFT — unsigned · مسودة — غير موقّعة'
@@ -60,6 +61,7 @@ def _run_rtl(r):
 
 
 def para(doc_or_cell, text, ar=False, bold=False, size=None, align=None, bullet=False):
+    text = xml_safe(text)
     p = doc_or_cell.add_paragraph()
     if ar:
         _rtl(p)
