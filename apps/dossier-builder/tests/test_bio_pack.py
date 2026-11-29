@@ -116,3 +116,30 @@ def test_the_desk_records_a_biological_and_builds_it_on_its_pack(tmp_path):
     bio_section(doc, {'product_class': {'class': 'biological', 'bio_type': 'vaccine', 'pathway': 'normal'}, 'envelope': {'submission_type': 'maa-nt'}})
     text = json.dumps(doc.blocks, ensure_ascii=False)
     assert 'المستحضر الحيوي' in text and 'لقاح' in text and 'EDREX.GL.Bioinn.004' in text and 'maa-nt' in text
+
+
+def test_the_ebox_stage_makes_a_biological_dossier_on_its_pack(tmp_path):
+    """eBOX's full program takes the desk's biological on EDA's biological pack: the case as the desk read it (no fallback to the
+    defaults), Module 1 of GL.Bioinn.004 with its conditions, the store's gate counting what is missing, and the store removed after
+    the review. Made-up product."""
+    import json
+    from dossier_engine.combined import ebox
+    from dossier_engine.combined.common import Work
+    w = Work(tmp_path / 'w')
+    (tmp_path / 'ctd').mkdir()
+    w.save('plan.json', {'docs': []})
+    w.save('assembled.json', {'folder': str(tmp_path / 'ctd')})
+    w.save('dossier.json', {'names': {'product': 'Exampligen vaccine'}, 'ectd': {
+        'country': 'EG', 'envelope': {'submission_type': 'maa-nt', 'invented_name': 'Exampligen', 'applicant': 'Example Bio Co.'},
+        'product_class': {'class': 'biological', 'bio_type': 'vaccine', 'pathway': 'normal', 'solvent': True, 'evidence': 'SmPC p. 3'},
+        'substances': {'Antigen': {'substance': 'exampligen antigen'}}}})
+    m = ebox.make(w)
+    assert m['meta']['id'] == 'eda.bio.gl004.v5' and m['pk'].id == 'eda.bio.gl004.v5'
+    prof = m['st'].dossier(m['did'])['profile']
+    assert prof['biological'] is True and prof['extra']['bio_type'] == 'vaccine' and prof['extra']['solvent'] == 'yes'   # not the defaults
+    lv = {s.slot_id.split('@')[0]: s.level for s in m['st'].slots(m['did'])}
+    assert lv['B1-79'] == 'R' and lv['B1-76'] == 'R' and lv['B1-06'] == 'NA'
+    out = ebox.run(w)
+    assert out['pack'] == 'eda.bio.gl004.v5' and out['missing_required'] > 0 and out['working_copy'] is False
+    eb = ebox.release(w)
+    assert eb['store'] is None and not (w.root / 'ebox').exists()
