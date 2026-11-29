@@ -69,6 +69,40 @@ NA = re.compile(r'not\s+applicable|\bno\s+(?:\w+\s+){0,3}(?:studies|study)\s+(?:
                 r'(?:performed|conducted|done|carried\s+out|available)(?:\s+so\s+far)?|\bno\s+novel\s+excipients?\b|\bnone\s+(?:performed|available)\b', re.I)
 
 
+def eda_m1(E):
+    """EDA's own Module 1 numbers (NP.CAPP.065's 1.1.1…, or the biological pack's I.1…) → [(requirement, its EG eCTD nodes)], from
+    the authority's pack: how a Module 1 received in Egypt's own layout finds its EG elements. A range («1.2.2.1–4») is each of
+    its numbers."""
+    from .. import packs
+    from .ctdzip import pack_of
+    out = {}
+    for r in packs.load(pack_of(E)).requirements:
+        if str(r.get('module')) != '1':
+            continue
+        code = next(iter((r.get('ctd') or {}).values()), None)
+        nodes = (r.get('ectd') or {}).get('nodes') or []
+        for c in (str(code).split(' · ') if code and nodes else []):
+            c = eda_number(c)
+            m = re.fullmatch(r'(.*\.)(\d+)[–-](\d+)', c)
+            for one in ([f'{m.group(1)}{i}' for i in range(int(m.group(2)), int(m.group(3)) + 1)] if m else [c]):
+                out.setdefault(one, []).append((r['id'], list(nodes)))
+    return out
+
+
+def best_node(nodes, title, rows):
+    """Of an EDA item's EG elements (1.1.4: name approval, registration licence, preliminary approval), the one whose title shares
+    most words with the document's; the first on a tie."""
+    words = lambda t: set(re.findall(r'[a-z]{4,}', (t or '').lower().replace('licence', 'license')))   # noqa: E731
+    mine = words(title)
+    scored = [(len(mine & words(rows[n].get('title'))), -i, n) for i, n in enumerate(nodes) if n in rows]
+    return max(scored)[2] if scored else None
+
+
+def eda_number(code):
+    """«1.0 (eCTD)» and «1.0» alike: the number without its note."""
+    return re.sub(r'\s*\(.*?\)\s*$', '', str(code or '')).strip()
+
+
 def slug(s, n=60):
     s = re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     return s[:n].strip('-') or 'document'
@@ -555,6 +589,7 @@ class Builder:
                             self.folder / d['path'], keep, d['path']))
         from ..writers.ectd32 import Profile32
         rows = Profile32(PROFILE_EG).m1
+        self.eg_received(over, rows)
         for b in (x for x in self.built if x['node'].startswith('1.')):
             row = rows.get(b['node'])
             if not row or not row.get('directory', '').startswith('m1/eg/'):
@@ -564,6 +599,48 @@ class Builder:
             self.m1.append((row['element'], None, href, b['title'], Path(b['pdf']), None, None))
         content = E.get('cover', {}).get('content') or self.default_content()
         self.make_cover(env, content)
+
+    def eg_received(self, over, rows):
+        """A Module 1 received in Egypt's own layout («Module 1 - EG layout as received»): each document at the EG element of its
+        EDA item (his dossier of 29/11: 29 documents were kept for reference only, so outside the eCTD and ctd.zip). What takes a
+        document's place: what the build stage wrote or the owner supplied for the same requirement (a substance's own item only
+        for itself), the cover letter and the product information the program writes, and Claude's «skip» (set_m1_leaf)."""
+        eg = sorted((d for d in self.docs if d['path'].startswith('Module 1 - EG layout')), key=lambda d: d['pages'][0])
+        self.eg_m1 = {'placed': [], 'out': []}
+        if not eg:
+            return
+        items = eda_m1(self.E)
+        newer = {x.get('req') or str(x.get('item', '')).split('@')[0] for x in self.built if '@' not in str(x.get('item', ''))}
+        used = {x[2] for x in self.m1}
+        for d in eg:
+            o = over.get(d['path'], {})
+            why = None
+            hit = next(((req, node) for req, nodes in items.get(eda_number(d['ctd']), [])
+                        for node in [best_node(nodes, d['title'], rows)] if node), None)
+            if o.get('skip'):
+                why = 'left out by decision'
+            elif not hit:
+                why = f"no EDA Module 1 item numbered {d['ctd']}"
+            elif hit[0] in newer:
+                why = f'{hit[0]}: the document written or supplied for it takes its place'
+            elif hit[1] == '1.0' or (hit[1].startswith('1.3.1') and self.pi):
+                why = 'the cover letter and the product information the program writes take its place'
+            keep = (parse_ranges(o['keep']) if o.get('keep') else
+                    [p for p in d['pages'] if not self.heading_only(p, d['ctd'], d['title'])]) if not why else []
+            if not why and (not keep or self.statement_only({'pages': keep, 'ctd': d['ctd']})):
+                why = 'a heading or a statement only'
+            if why:
+                self.eg_m1['out'].append({'path': d['path'], 'ctd': d['ctd'], 'why': why})
+                continue
+            row = rows[hit[1]]
+            title = o.get('title') or re.sub(r'^\S+\s+', '', self.title_of(d)) or d['title']
+            base = f"{row['directory'][len('m1/eg/'):]}/{slug(title)}"
+            href, n = f'{base}.pdf', 2
+            while href in used:
+                href, n = f'{base}-{n}.pdf', n + 1
+            used.add(href)
+            self.m1.append((o.get('element', row['element']), None, href, title, self.source_of(d)[0], keep, d['path']))
+            self.eg_m1['placed'].append({'path': d['path'], 'ctd': d['ctd'], 'req': hit[0], 'node': hit[1]})
 
     def default_content(self):
         mods = {}
@@ -806,6 +883,7 @@ def run(work):
     out_items = {x['item'] for x in b.built_out}
     rec['built'] = [x['item'] for x in b.built if x['item'] not in out_items]
     rec['built_out'] = b.built_out
+    rec['eg_m1'] = getattr(b, 'eg_m1', {'placed': [], 'out': []})
     rec['global'] = global_check(w, b.seq_dir)
     w.save('ectd.json', rec)
     w.save('validation.json', results)

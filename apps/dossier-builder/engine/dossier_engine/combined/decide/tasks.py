@@ -162,7 +162,10 @@ part1.pdf»);
 wrong «not applicable» is left out with the reason in Arabic (and it is a company gap); a document that only refers to another \
 section is left out with the reason;
 - Module 1 (EG): each leaf's title (e.g. «Mock-ups of the current packs (languages) - Egyptian artwork to follow»), and which \
-pages of the received document go into it (the pages with content, not the heading pages).
+pages of the received document go into it (the pages with content, not the heading pages). A Module 1 received in Egypt's own \
+layout goes in whole, each document at its EDA item's EG element: skip one that is not valid as it is and that nothing replaces \
+(an expired certificate, a superseded letter) — a company document of that kind is written again in the build stage, and the new \
+one takes its place by itself.
 Use set_leaf, leave_out_of_sequence, keep_in_sequence and set_m1_leaf. Validation failures you cannot fix (e.g. the tracking \
 number EDA gives) stay.""",
 }

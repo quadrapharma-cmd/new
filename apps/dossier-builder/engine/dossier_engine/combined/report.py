@@ -416,6 +416,19 @@ def ectd_report(w):
     if e['left_out']:
         doc.h2('مستندات لم تدخل التسلسل')
         doc.table(['المستند', 'السبب'], [[Path(p).stem, reason_ar(why)] for p, why in e['left_out'].items()])
+    eg = e.get('eg_m1') or {}
+    if eg.get('placed') or eg.get('out'):                 # a Module 1 received in Egypt's own layout (29/11)
+        doc.h2('Module 1 الواردة بترتيب الهيئة')
+        doc.p(f"وُضع {len(eg.get('placed') or [])} مستندًا منها في عناصر Module 1 المصرية بحسب بنود الهيئة، فهي في الصيغ الثلاث."
+              + (' ولم يدخل غيرها لما يلي:' if eg.get('out') else ''))
+        why = {'left out by decision': 'تُرك بقرار (غير صالح بحالته ولا بديل له)',
+               'a heading or a statement only': 'صفحة عنوان أو عبارة فقط',
+               'the cover letter and the product information the program writes take its place': 'يحلّ محله خطاب التغطية أو معلومات المستحضر التي كتبها البرنامج'}
+        rows = [[Path(x['path']).stem, why.get(x['why']) or ('يحلّ محله ما كتبه البرنامج أو ما رفعه المالك لهذا البند'
+                                                         if 'takes its place' in x['why'] else 'لا بند للهيئة بهذا الرقم')]
+                for x in eg.get('out') or []]
+        if rows:
+            doc.table(['المستند', 'السبب'], rows)
     doc.h1('3. التصحيحات المنفذة')
     rows = [[Path(k).stem, f"ص {x['page']}", '؛ '.join(f'«{a}» ← «{b}»' for a, b in x['edits']), x['changed_pixels']]
             for k, x in (fixed.get('docs') or {}).items()]

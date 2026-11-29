@@ -7,6 +7,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import re
+
 import pytest
 
 HERE = Path(__file__).resolve().parent
@@ -193,6 +195,47 @@ def test_a_substance_without_its_own_maker_is_refused(tmp_path):
     a['substances'][0]['manufacturer'] = 'Example Actives Ltd., Example Town'
     assert st.product(a) == 'Recorded.'
     assert st.d['ectd']['substances']['Zentorine (EX)']['manufacturer'] == 'Example Actives Ltd., Example Town'
+
+
+def test_a_module_1_in_egypts_own_layout_goes_in_whole(done, tmp_path):
+    """His dossier of 29/11 brought Egypt's own Module 1 (the form, the licence, the receipt, the pricing…), filed «for reference»
+    only: the eCTD took none of it, so ctd.zip lacked it too. Now each document is at its EDA item's EG element, in the eCTD and
+    in ctd.zip; a document the program wrote again for the same item, the cover letter it writes and an unknown number stay out,
+    each with why. Made-up documents (a copy of the test dossier, so the other tests keep theirs)."""
+    import shutil
+    import zipfile
+    from dossier_engine.combined import ctdzip, ectd
+    w0, _, _ = done
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    plan = w.load('plan.json')
+    folder = w.ctd / (w.decisions().get('ctd_folder') or 'CTD')
+    src = next(d for d in plan['docs'] if d['path'].startswith('Module 1 - EU layout') and d['ctd'] == '1.3.2')   # a page with content
+    eg = 'Module 1 - EG layout as received (for reference)'
+    for code, title in (('1.1.4', 'Registration licence'), ('1.1.1', 'Application form'), ('1.0', 'Covering letter'), ('9.9', 'Other')):
+        path = f'{eg}/{code} {title}.pdf'
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(folder / src['path'], folder / path)
+        plan['docs'].append({**src, 'path': path, 'ctd': code, 'title': f'{code} {title}'})
+    w.save('plan.json', plan)
+    form = tmp_path / 'form.pdf'
+    shutil.copyfile(folder / src['path'], form)
+    w.save('built.json', [{'item': 'M1-01', 'req': 'M1-01', 'node': '1.2.1', 'title': 'Application form (Annex I)', 'pdf': str(form)}])
+    rec = ectd.run(w)
+    placed = {x['ctd']: x for x in rec['eg_m1']['placed']}
+    out = {x['ctd']: x['why'] for x in rec['eg_m1']['out']}
+    assert set(placed) == {'1.1.4'} and placed['1.1.4']['req'] == 'M1-04'
+    assert out['1.1.1'].startswith('M1-01: the document written') and 'cover letter' in out['1.0'] and 'no EDA Module 1 item' in out['9.9']
+    leaf = next(x for x in rec['m1'] if x[6] and x[6].endswith('1.1.4 Registration licence.pdf'))
+    assert leaf[0] == 'm1-2-3-4-reglic' and leaf[3] == 'Registration licence'
+    assert (Path(rec['sequence']) / 'm1' / 'eg' / leaf[2]).exists()
+    z = ctdzip.run(w)
+    names = zipfile.ZipFile(z['zip']).namelist()
+    assert any('1.1.4' in n and n.endswith('.pdf') for n in names)                 # in ctd.zip, at EDA's item 1.1.4
+    from docx import Document
+    out = report.run(w)                                                            # the eCTD report says it, in Arabic
+    text = re.sub('[\u200b\u200e\u200f]', '', '\n'.join(p.text for p in Document(out['ectd']['docx']).paragraphs))
+    assert 'وُضع 1 مستندًا منها في عناصر Module 1 المصرية' in text
 
 
 def test_without_a_key_the_program_goes_on(tmp_path, monkeypatch):
