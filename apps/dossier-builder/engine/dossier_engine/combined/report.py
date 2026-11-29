@@ -216,6 +216,45 @@ def mb(n):
     return f'{n / 1e6:,.1f} ميجابايت'
 
 
+CLASS_AR = {'list': 'غير نمطية', 'eda': 'غير نمطية', 'candidate': 'مقترحة غير نمطية', 'to_confirm': 'تُراجع في القائمة الحالية', '': 'نمطية'}
+EXC_AR = {'compendial': 'لها دستور', 'non_compendial': 'بلا دستور', 'novel': 'جديدة (novel)', 'human_animal': 'من أصل بشري أو حيواني',
+          'origin_to_confirm': 'أصلها يُقَرّ به المورّد'}
+
+
+def materials_section(doc, E):
+    """The product's materials as the program classified them, and the rule each class takes (materials.py): shown when the dossier
+    gave the materials (set_materials) or a drug substance is atypical or a candidate."""
+    from .. import materials, packs
+    from .ctdzip import PACK, profile_of
+    pk = packs.load(PACK)
+    sm = materials.summary(profile_of(E.get('envelope') or {}, E), pk)
+    said = ((E.get('materials') or {}).get('substances') or {})
+    if not E.get('materials') and not any(a['basis'] for a in sm['apis']):
+        return
+    src = sm.get('source') or {}
+    doc.h1('تصنيف المواد والقواعد المطبقة')
+    doc.p(f"صُنّفت كل مادة فعالة: غير نمطية (Atypical API) إن كانت في قائمة الهيئة أو قبلت الهيئة معاملتها كذلك، وإلا فنمطية؛ "
+          f"وصُنّفت كل مادة مساعدة بمرجعها وأصلها. المصدر: {src.get('code', '')} الإصدار {src.get('version', '')} ({src.get('issued', '')})، "
+          f"ودليل ملف الجودة الإصدار {(sm.get('excipients_source') or {}).get('version', '')} ({(sm.get('excipients_source') or {}).get('issued', '')}).")
+    short = 'الملف المختصر: المطلوب S.1 وS.2.1 وS.2.2 الموجز وS.3.2 الموجز وS.4.1 وS.4.4 وS.4.5 وS.6 الموجز وإقرار الخلو من TSE/BSE؛ والباقي اختياري.'
+    rows = []
+    for a in sm['apis']:
+        ev = (said.get(a['name']) or {}).get('evidence') or ''
+        what = (short if a['class'] == 'atypical' else
+                'يبقى ملف المادة الفعالة الكامل حتى تقبل الهيئة؛ يُقدَّم طلب إلى إدارة ملف الجودة عن المادة.' if a['basis'] == 'candidate' else
+                'يُتحقق من القائمة الحالية على موقع الهيئة قبل الملف المختصر.' if a['basis'] == 'to_confirm' else 'ملف المادة الفعالة الكامل.')
+        rows.append([a['name'], CLASS_AR.get(a['basis'], a['basis']), ' — '.join(x for x in (a['ar'], ev) if x) or '—', what])
+    doc.table(['المادة الفعالة', 'التصنيف', 'السند', 'ما يُطبَّق'], rows, [18, 16, 36, 30])
+    if sm['excipients']:
+        doc.table(['المادة المساعدة', 'المرجع', 'التصنيف', 'ما يُطبَّق'],
+                  [[e['name'], next((x.get('standard') or '' for x in (E.get('materials') or {}).get('excipients') or [] if x.get('name') == e['name']), ''),
+                    '، '.join(EXC_AR.get(c, c) for c in e['classes']) or '—', ' '.join(e['ar']) or '—'] for e in sm['excipients']], [18, 14, 18, 50])
+    notes = [(sm.get('list') or {}).get('ar', '')]
+    if any(a['basis'] in ('candidate', 'to_confirm') for a in sm['apis']):
+        notes.append((sm.get('request') or {}).get('ar', ''))
+    doc.ul([n for n in notes if n])
+
+
 def ctd_report(w):
     dec = w.decisions()
     R = dec.get('report') or {}
@@ -326,6 +365,7 @@ def ctd_report(w):
                         'مُعدّ' if p.get('letter') else ((f"كتب البرنامج {p['built']} للتوقيع؛ والباقي على الشركة" if p.get('built') else 'تكتبه الشركة')
                                                         if p['kind'] == 'company' else (p.get('letter_refused') or '—'))]
                        for p in rv['parties']])
+    materials_section(doc, dec.get('ectd') or {})
     doc.h1('الملحق: فهرس الوثائق')
     doc.table(['CTD', 'المستند', 'صفحات الملف الأصلي', 'العدد', 'قابلة للبحث'],
               [[d['ctd'], d['title'], ranges(d['pages']), len(d['pages']), d.get('searchable', '')] for d in docs], [12, 50, 20, 8, 10])

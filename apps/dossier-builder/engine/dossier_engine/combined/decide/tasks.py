@@ -94,7 +94,17 @@ authority of the country of origin)]. Items the program builds (the cover letter
 are built by the program.
 6. add_to_confirm for each value the owner must confirm (the applicant, the submission, registration and marketing types, the \
 name, the presentations …) and add_company_gap for each document or data the company must still provide.
-7. set_titles: the two reports' titles and subtitles in Arabic: «ملف تسجيل <the product> (<its manufacturer, in Arabic>)» and «بناه البرنامج eBOX من الملف الوارد، <today>»; «ملف eCTD لـ<the product> (<its manufacturer>)» and «التسلسل 0000، بناه البرنامج eBOX، <today>» (today's date is in the case file).""",
+7. set_titles: the two reports' titles and subtitles in Arabic: «ملف تسجيل <the product> (<its manufacturer, in Arabic>)» and «بناه البرنامج eBOX من الملف الوارد، <today>»; «ملف eCTD لـ<the product> (<its manufacturer>)» and «التسلسل 0000، بناه البرنامج eBOX، <today>» (today's date is in the case file).
+8. set_materials, when the dossier gives the composition (3.2.P.1) or its excipients (3.2.P.4): each drug substance {name as in \
+set_product, atypical: «eda» when the dossier holds EDA's letter accepting it as an atypical active pharmaceutical ingredient \
+(NP.CAPP.066: its primary industrial use is not as an active substance), «candidate» when its primary industrial use is not as \
+an active substance (an excipient or a food material — an amino acid, a sugar, a salt) and the dossier holds no such letter, \
+else «»; a substance on EDA's list is classified by the program itself; evidence: the letter's number and date, or what shows \
+its primary use, with pages}; each excipient {name, standard as the composition states it (Ph. Eur., USP-NF, BP, In-house …), \
+function, novel: true only when the dossier says it is new to approved products, to this route or above its listed level, \
+origin: animal or human when the dossier or the supplier's statement says so, vegetable, synthetic, mineral or microbial when it \
+says that, else «», pages}. The program applies EDA's rules to each class (the shortened DMF of NP.CAPP.066 for an atypical \
+API; P.4, P.4.5–4.6, 3.2.A.2 and 3.2.A.3 for the excipients).""",
 
     'pi': """
 TASK 3 — THE PRODUCT INFORMATION. Write the product information to submit in Egypt from the company's own texts in the dossier: \
@@ -186,6 +196,15 @@ TOOLS = {
           {'intro': S, 'row_count': {'type': 'integer'}, 'rows': ROWS3}, ['intro', 'row_count', 'rows']),
         T('set_titles', 'The reports\' titles (Arabic).', {'title': S, 'subtitle': S, 'ectd_title': S, 'ectd_subtitle': S},
           ['title', 'subtitle', 'ectd_title', 'ectd_subtitle']),
+        T('set_materials', 'The product\'s materials classified: each drug substance atypical or not with its evidence, each excipient '
+          'with its standard and, where the dossier says them, novel and origin (see the task).',
+          {'substances': {'type': 'array', 'items': {'type': 'object', 'properties': {
+              'name': S, 'atypical': {'type': 'string', 'enum': ['', 'eda', 'candidate']}, 'evidence': S}, 'required': ['name', 'atypical']}},
+           'excipients': {'type': 'array', 'items': {'type': 'object', 'properties': {
+               'name': S, 'standard': S, 'function': S, 'novel': {'type': 'boolean'},
+               'origin': {'type': 'string', 'enum': ['', 'animal', 'human', 'vegetable', 'synthetic', 'mineral', 'microbial']}, 'pages': S},
+               'required': ['name', 'standard']}}},
+          ['substances', 'excipients']),
     ],
     'pi': [
         T('write_pi_document', 'One document of the product information, as blocks (see the task).',
@@ -240,7 +259,7 @@ def handlers(task, store):
         'documents': {'set_names': s.names, 'place_pages': s.place, 'leave_out': s.leave_out, 'set_note': s.note},
         'product': {'set_envelope': s.envelope, 'set_product': s.product, 'set_cover': s.cover,
                     'set_product_card': counted(s.card, 'rows', 'row_count'), 'set_eg_m1': counted(s.eg_m1, 'rows', 'row_count'),
-                    'set_titles': s.titles, 'add_to_confirm': s.to_confirm, 'add_company_gap': s.gap},
+                    'set_titles': s.titles, 'set_materials': s.materials, 'add_to_confirm': s.to_confirm, 'add_company_gap': s.gap},
         'pi': {'write_pi_document': counted(s.write_pi, 'blocks', 'block_count'), 'add_pi_change': s.pi_change,
                'correct_in_pdf': s.fix_in_pdf, 'add_translation_note': s.translation_note},
         'review': {'add_finding': s.finding, 'add_to_confirm': s.to_confirm, 'add_company_gap': s.gap},

@@ -1,0 +1,153 @@
+# The product's materials, classified, and what each class asks for in Egypt. Read by dossier_engine/materials.py; the levels of
+# the drug-substance items for an atypical API are the item cases «atypical» of requirements.yaml (S-05 … S-14, S-17).
+# Read from EDA's own documents on 29/11/2026.
+
+atypical_api:
+  item: S-15                         # the statement of the S-part option: where the API's class and its basis are said
+  source:
+    code: NP.CAPP.066
+    title: Guidance on Atypical Active Pharmaceutical Ingredients for Medicinal Products
+    version: '3'
+    issued: 08/02/2026
+    by: Central Administration for Pharmaceutical Products — Administration of Technical Affairs for Human Pharmaceuticals
+    url: https://www.edaegypt.gov.eg/media/3p2cypxr/guidance-on-atypical-api-v3-2-2026.pdf
+  definition:
+    en: Substances which have been registered as the active ingredient in a medicine but whose primary industrial use is not as a
+      pharmaceutical active substance (NP.CAPP.066 v3, §1).
+    ar: مواد سُجّلت مادةً فعالة في دواء، ولكن استخدامها الصناعي الأساسي ليس استخدامًا بوصفها مادة فعالة دوائية (NP.CAPP.066 الإصدار 3، البند 1).
+  rule:
+    en: 'Its DMF is the shortened one of NP.CAPP.066 v3 §5: S.1.1–S.1.3, S.2.1, S.2.2 (a brief description with the process
+      flowchart and the materials used), S.3.2 (a brief description of the possible impurities), S.4.1 (the API manufacturer''s and
+      the finished product manufacturer''s specifications), S.4.4 (certificates of analysis), S.4.5 and S.6 (a brief description)
+      are required; S.2.3–S.2.6, S.3.1, S.4.2, S.4.3, S.5 and S.7 are optional; a free TSE/BSE declaration is required; EDA may
+      ask for more.'
+    ar: 'ملف المادة الفعالة هو الملف المختصر في NP.CAPP.066 الإصدار 3 (البند 5): مطلوب S.1.1 إلى S.1.3 وS.2.1 وS.2.2 (وصف موجز مع مخطط
+      عملية التصنيع والمواد المستخدمة) وS.3.2 (وصف موجز للشوائب المحتملة) وS.4.1 (مواصفات مصنّع المادة الفعالة ومواصفات مصنّع المستحضر)
+      وS.4.4 (شهادات التحليل) وS.4.5 وS.6 (وصف موجز)؛ واختياري S.2.3 إلى S.2.6 وS.3.1 وS.4.2 وS.4.3 وS.5 وS.7؛ ومطلوب إقرار بالخلو من
+      TSE/BSE؛ وللهيئة أن تطلب بيانات إضافية.'
+  list:
+    source: NP.CAPP.066 version 2 (03/08/2025), Annex I — the last list the notice itself carried
+    url: https://www.edaegypt.gov.eg/media/3honmpsp/note-to-applicant-guidance-on-atypical.pdf
+    where_now:
+      en: Version 3 replaced Annex I by a list on EDA's website, updated periodically (Publications → Periodic lists → Periodic list of
+        CA of Pharmaceutical Product → List of Atypical Active Pharmaceutical Ingredient (AAPI)). A substance added there, or one EDA
+        has accepted as atypical, is marked in the dossier with its basis.
+      ar: في الإصدار 3 حلّت محلَّ الملحق الأول قائمةٌ منشورة على موقع الهيئة تُحدَّث دوريًا (المنشورات ← القوائم الدورية ← القوائم الدورية
+        للإدارة المركزية للمستحضرات الصيدلية ← قائمة المواد الفعالة غير النمطية). وما أُضيف إليها، أو ما قبلت الهيئة معاملته مادةً فعالة غير
+        نمطية، يُعلَّم في الملف مع سنده.
+    substances:                      # each with the names it is filed under; a name matches when its words, without grade, hydrate
+    - [Sodium Chloride]              # or pharmacopoeia words, are one of these
+    - [Magnesium Chloride]
+    - [Calcium Chloride]
+    - [Carboxymethyl Cellulose Sodium, Sodium Carboxymethyl Cellulose, Carboxymethylcellulose Sodium, Carmellose Sodium]
+    - [Methylcellulose, Methyl Cellulose]          # «Cellulose (as Methylcellulose) and Derivatives»: other derivatives are confirmed on the list
+    - [Citric Acid]
+    - [Sodium Sulfate, Sodium Sulphate]
+    - [Magnesium Carbonate]
+    - [Magnesium Oxide]
+    - [Sodium Acetate]
+    - [Sodium Bicarbonate, Sodium Hydrogen Carbonate]
+    - [Sodium Hydroxide]
+    - [Zinc Oxide]
+    - [Potassium Chloride]
+    - [Ammonium Chloride]
+    - [Glucose, Dextrose]
+    - [Glycerol, Glycerin, Glycerine]
+    - [Sorbitol]
+    - [Mannitol]
+    - [Polyethylene Glycol, Macrogol, PEG]
+    - [Propylene Glycol]
+    - [Silicone]                     # «Silicone»: a named silicone (dimethicone, simeticone) is confirmed on the list
+    - [Sodium Citrate, Trisodium Citrate]
+    - [Potassium Bicarbonate, Potassium Hydrogen Carbonate]
+    to_confirm:                      # the list names a family: a member is a candidate, confirmed on the current list
+    - [cellulose, Cellulose (as Methylcellulose) and Derivatives]
+    - [silicone, Silicone]
+    - [dimethicone, Silicone]
+    - [simeticone, Silicone]
+    - [simethicone, Silicone]
+  basis:
+    list:
+      en: On EDA's list of atypical APIs
+      ar: مدرجة في قائمة الهيئة للمواد الفعالة غير النمطية
+    eda:
+      en: Accepted by EDA as an atypical API (its letter is in the dossier)
+      ar: قبلت الهيئة معاملتها مادةً فعالة غير نمطية (وخطاب الهيئة في الملف)
+    candidate:
+      en: Proposed as an atypical API, not yet accepted by EDA — the full DMF still applies
+      ar: مقترح معاملتها مادةً فعالة غير نمطية ولم تقبله الهيئة بعد — فيبقى ملف المادة الفعالة الكامل مطلوبًا
+  request:                           # what is done in practice for a substance not on the list; no published text sets it
+    en: 'Not on the list: a request to EDA''s Quality Module administration, one per substance, with the evidence that its primary
+      industrial use is not as an active substance (e.g. its monograph in the Handbook of Pharmaceutical Excipients and references for
+      its function). The fee in practice is EGP 1,000 per substance; NP.CAPP.066 names no request and no fee.'
+    ar: 'إذا لم تكن المادة في القائمة: يُقدَّم طلب إلى إدارة ملف الجودة بالهيئة عن كل مادة، ومعه ما يثبت أن استخدامها الصناعي الأساسي ليس
+      بوصفها مادةً فعالة (مثل مقالتها في Handbook of Pharmaceutical Excipients ومراجع وظيفتها). والرسم المعمول به 1000 جنيه عن كل مادة،
+      ولا يذكر NP.CAPP.066 طلبًا ولا رسمًا.'
+
+excipients:
+  item: P-08                         # control of excipients: where each excipient's class is said
+  source:
+    code: Egyptian Guidelines on CTD Quality Module
+    version: '2'
+    issued: 12/03/2023
+    sections: 3.2.P.4.1–3.2.P.4.6 and 3.2.A.3
+    url: https://edaegypt.gov.eg/media/qh0jhugj/egyptian-guideline-on-ctd-quality-module.pdf
+  compendial_words: [ph. eur, ph.eur, eur. ph, european pharmacopoeia, ep, bp, british pharmacopoeia, usp, nf, usp-nf, usp/nf,
+                     jp, japanese pharmacopoeia, egyptian pharmacopoeia, egy. ph, int. ph, ph. int]
+  in_house_words: [in-house, in house, inhouse, manufacturer, supplier, company, non-compendial, noncompendial]
+  classes:
+    compendial:
+      en: 'Compendial: its specification (P.4.1) follows the monograph; P.4.2–P.4.4 where appropriate (§3.2.P.4).'
+      ar: 'مادة لها دستور: مواصفاتها (P.4.1) وفق مقالتها في الدستور؛ وP.4.2 إلى P.4.4 حيث يلزم (البند 3.2.P.4).'
+    non_compendial:
+      en: 'Not compendial: its specification, analytical procedures, their validation and the justification of the specification
+        (P.4.1–P.4.4); a significant amount of data goes in 3.2.A.3 (§3.2.A.3).'
+      ar: 'مادة بلا دستور: مواصفاتها وطرق تحليلها والتحقق منها وتبرير المواصفات (P.4.1 إلى P.4.4)؛ وما كثر من البيانات يوضع في 3.2.A.3
+        (البند 3.2.A.3).'
+    novel:
+      en: 'Novel (not used before in an approved product, or a new route, or above the level listed in the IID or the Handbook of
+        Pharmaceutical Excipients): full details of manufacture, characterisation and controls with cross references to safety
+        data, in the drug substance format (P.4.6, 3.2.A.3).'
+      ar: 'مادة جديدة (لم تُستخدم في مستحضر معتمد، أو لطريق إعطاء جديد، أو بكمية تزيد على المدرج في IID أو Handbook of Pharmaceutical
+        Excipients): تفاصيل التصنيع والتوصيف والضبط كاملة مع الإحالة إلى بيانات السلامة، على صيغة المادة الفعالة (P.4.6 و3.2.A.3).'
+    human_animal:
+      en: 'Of human or animal origin: information on adventitious agents — sources, specifications, testing, viral safety (P.4.5,
+        3.2.A.2) — and the TSE/BSE certificate.'
+      ar: 'مادة من أصل بشري أو حيواني: بيانات العوامل العارضة — المصادر والمواصفات والاختبارات والسلامة الفيروسية (P.4.5 و3.2.A.2) —
+        وشهادة TSE/BSE.'
+    origin_to_confirm:
+      en: 'May be of animal origin (tallow, milk, egg, wool …): the supplier states the source; if animal, P.4.5, 3.2.A.2 and the
+        TSE/BSE certificate apply.'
+      ar: 'قد تكون من أصل حيواني (شحم أو لبن أو بيض أو صوف …): يقرّ المورّد بمصدرها؛ فإن كانت حيوانية انطبق P.4.5 و3.2.A.2 وشهادة TSE/BSE.'
+  animal_or_human:                   # usually of animal or human origin
+  - gelatin
+  - gelatine
+  - lactose
+  - casein
+  - albumin
+  - human serum albumin
+  - lanolin
+  - wool fat
+  - beeswax
+  - shellac
+  - cholesterol
+  - chitosan
+  - collagen
+  - egg lecithin
+  may_be_animal:                     # vegetable, synthetic or animal: the supplier's statement decides
+  - magnesium stearate
+  - calcium stearate
+  - stearic acid
+  - glycerol
+  - glycerin
+  - glycerine
+  - polysorbate
+  - oleic acid
+  - cetyl alcohol
+  - cetostearyl alcohol
+  - stearyl alcohol
+  - lecithin
+  - hyaluronic acid
+  - sodium hyaluronate
+  - glyceryl monostearate
+  - glyceryl stearate

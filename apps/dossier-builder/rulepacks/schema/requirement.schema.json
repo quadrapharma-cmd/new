@@ -45,6 +45,9 @@
         },
         "note": {
           "$ref": "#/$defs/bilingual"
+        },
+        "source": {
+          "type": "string"
         }
       }
     },

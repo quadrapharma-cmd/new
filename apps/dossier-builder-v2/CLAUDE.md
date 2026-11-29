@@ -982,6 +982,22 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the received files, the OCR'd parts, the CTD folder, the 3.2.2 sequence, ctd.zip, the delivery's three zips and the review.
   WORKER.md says the disk a dossier needs (five times its size once worked, up to eight during the OCR).
 
+- **29/11/2026, «دخل ده عندك انه يحصل تصنيف للمواد و يطبق عليها القواعد»** (after his question on amino acids as «atypical
+  components»: EDA's NP.CAPP.066 v3 of 08/02/2026 read whole — an atypical API takes a **shortened** DMF, not none; the list
+  moved from its Annex I to a SharePoint file of EDA's Quality Module administration this environment cannot reach; the EGP 1,000
+  per substance is his practice, not a published text — the only EGP 1,000 published is NP.CAPP.060's fee for users of a listed
+  API). Built: `rulepacks/eda.ctd.nta065.v5/materials.yaml` (the definition, the rule, the last list the notice carried — v2
+  Annex I, 24 substances, no amino acid — with synonyms, the families to confirm, the request practice, and the excipient classes
+  of the CTD Quality Module guideline v2 §3.2.P.4–4.6 and §3.2.A.3); `dossier_engine/materials.py` (an API atypical by the list —
+  name or substance, without grades — or by `Api.atypical == 'eda'`; `candidate` keeps the full DMF; an excipient compendial or
+  not, novel, of human or animal origin, or of an origin to confirm); `requirements.yaml` item cases «atypical» on S-05 … S-14
+  (S.3.1, S.4.2–4.3, S.5, S.7 optional; S.2.2, S.3.2, S.4.1, S.4.4, S.6 required with what is enough; the TSE/BSE declaration
+  on S-05); the resolver says a case's `note` at an unchanged level and takes its `source`; `Profile.excipients` set the
+  matrix's novel_excipient (A-03) and biological_origin_materials (A-02), and their classes are said on P-08; the full program's
+  store takes the excipients from the dossier's composition; the desk's decide stage has `set_materials` (product task) and the
+  CTD report a section «تصنيف المواد والقواعد المطبقة». Tests: `tests/test_materials.py`. Not yet: the full program's page
+  shows the class but has no control to mark an API accepted by EDA (needs the page and its publish procedure).
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his

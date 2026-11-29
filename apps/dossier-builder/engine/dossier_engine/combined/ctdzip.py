@@ -30,9 +30,13 @@ def profile_of(env, E):
     over = dict(E.get('ctd_profile') or {})                     # the dossier may say the case itself (dossier.json → ectd.ctd_profile)
     licence = over.pop('licence', None) or LICENCE.get(env.get('registration'), 'own')
     manuf = E.get('manufacturer', '')
-    apis = [Api(name=name, manufacturer=(s or {}).get('manufacturer') or manuf) for name, s in (E.get('substances') or {}).items()]
+    mats = E.get('materials') or {}                             # what the decide stage read of the materials (set_materials)
+    said = mats.get('substances') or {}
+    apis = [Api(name=name, manufacturer=(s or {}).get('manufacturer') or manuf, substance=(s or {}).get('substance') or '',
+                atypical=(said.get(name) or {}).get('atypical') or '') for name, s in (E.get('substances') or {}).items()]
+    excipients = [{k: e.get(k) for k in ('name', 'standard', 'novel', 'origin')} for e in mats.get('excipients') or []]
     return Profile(licence=licence, origin='imported' if licence.startswith('imported') else 'local', apis=apis,
-                   **{k: v for k, v in over.items() if k in Profile.__dataclass_fields__ and k != 'apis'})
+                   **{'excipients': excipients, **{k: v for k, v in over.items() if k in Profile.__dataclass_fields__ and k != 'apis'}})
 
 
 def place(slots, docs, E):

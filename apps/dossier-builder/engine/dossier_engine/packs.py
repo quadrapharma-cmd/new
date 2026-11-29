@@ -17,7 +17,7 @@ PROFILE_FIELDS = {'dossier_kind', 'origin', 'licence', 'activity', 'route', 'ref
                   'biological', 'biological_origin_materials', 'novel_excipient',
                   'column', 'api_options', 'api_count',
                   'admin_route', 'local_action', 'aqueous_solution', 'bcs_waiver', 'biowaiver', 'local_equivalence'}
-API_FIELDS = {'name', 'manufacturer', 'option'}
+API_FIELDS = {'name', 'manufacturer', 'option', 'atypical', 'atypical_basis', 'substance'}   # an API's names in a pack's expressions (resolver._api_env)
 
 
 EGYPT = {'id': 'EG-EDA', 'countries': ['EG'], 'name': {'en': 'Egyptian Drug Authority (EDA)', 'ar': 'هيئة الدواء المصرية'}}

@@ -149,6 +149,11 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
      A long input (a whole leaflet): write it to a file and pass `@<file>` (an argument longer than 128 KB is cut).
      Correct every «REFUSED» by its reason (a refused decision left on purpose: `finish` says so once; asked again, it
      finishes).
+   - In the product task, `set_materials` classifies the product's materials from 3.2.P.1, 3.2.P.4 and the S-parts: each
+     drug substance atypical («eda» with EDA's letter, «candidate» when its main use is not as an active substance, else «»;
+     one on EDA's list the program finds itself) and each excipient with its standard, and its origin and novelty where the
+     dossier says them. The program applies EDA's rules to each class (NP.CAPP.066's shortened DMF; P.4.5, 3.2.A.2, 3.2.A.3)
+     and the CTD report says them («تصنيف المواد والقواعد المطبقة»).
    - `finish <task> '<a short summary of what you decided>'`. Between tasks, now and then:
      `$W mark $D/work decide running '<the next task's Arabic name>'` and send.
    - After the fifth: `$W mark $D/work decide done 'اتُّخذت القرارات الخمس.'`; send.

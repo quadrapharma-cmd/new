@@ -1824,6 +1824,13 @@
       en: Covered by the CEP (manufacture is assessed by EDQM).
       ar: مغطى بشهادة الـ CEP (التصنيع مُقيَّم من EDQM).
     provenance: ASSUMPTION
+  - when: atypical
+    level: R
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    note:
+      en: 'Atypical API (NP.CAPP.066 v3): S.2.2 is a brief description with the manufacturing process flowchart and the materials used; S.2.3–S.2.6 are optional. A free TSE/BSE declaration is required (its note 1), filed with the materials (3.2.S.2.3).'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): يكفي في S.2.2 وصف موجز مع مخطط عملية التصنيع والمواد المستخدمة، وS.2.3 إلى S.2.6 اختيارية. ومطلوب إقرار بالخلو من TSE/BSE (الملاحظة 1)، ويوضع مع المواد (3.2.S.2.3).'
   logic_provenance: CTD Quality guideline v2 (CEP route) — ASSUMPTION for NR
 - id: S-06
   module: 3
@@ -1861,6 +1868,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: O
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    reason:
+      en: 'Atypical API (NP.CAPP.066 v3): S.3.1 is optional.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): البند S.3.1 اختياري.'
 - id: S-07
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -1904,6 +1919,13 @@
       en: Impurity profile covered by the CEP; add only impurities not controlled by it under S.4.1.
       ar: الشوائب مغطاة بالـ CEP؛ أضف فقط ما لا تضبطه الشهادة في S.4.1.
     provenance: ASSUMPTION
+  - when: atypical
+    level: R
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    note:
+      en: 'Atypical API (NP.CAPP.066 v3): a brief description of the possible impurities.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): يكفي وصف موجز للشوائب المحتملة.'
   logic_provenance: CTD Quality guideline v2 (CEP route) — ASSUMPTION for NR
 - id: S-08
   module: 3
@@ -1941,6 +1963,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: R
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    note:
+      en: 'Atypical API (NP.CAPP.066 v3): the specifications of both the API manufacturer and the finished product manufacturer.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): مواصفات مصنّع المادة الفعالة ومواصفات مصنّع المستحضر كلتاهما.'
 - id: S-09
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -1978,6 +2008,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: O
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    reason:
+      en: 'Atypical API (NP.CAPP.066 v3): S.4.2 and S.4.3 are optional.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): البندان S.4.2 وS.4.3 اختياريان.'
 - id: S-10
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -2014,6 +2052,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: R
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    note:
+      en: 'Atypical API (NP.CAPP.066 v3): the certificates of analysis (CoA).'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): شهادات التحليل (CoA).'
 - id: S-11
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -2085,6 +2131,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: O
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    reason:
+      en: 'Atypical API (NP.CAPP.066 v3): S.5 is optional.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): البند S.5 اختياري.'
 - id: S-13
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -2121,6 +2175,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: R
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    note:
+      en: 'Atypical API (NP.CAPP.066 v3): a brief description only.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): يكفي وصف موجز.'
 - id: S-14
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types
@@ -2158,6 +2220,14 @@
   provenance: EG-IN-FORCE
   per:
     over: apis
+  item_cases:
+  - when: atypical
+    level: O
+    source: NP.CAPP.066 v3 (08/02/2026) §5
+    provenance: EG-IN-FORCE
+    reason:
+      en: 'Atypical API (NP.CAPP.066 v3): S.7 (stability) is optional.'
+      ar: 'مادة فعالة غير نمطية (NP.CAPP.066 الإصدار 3): البند S.7 (الثبات) اختياري.'
 - id: S-15
   module: 3
   group: MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types

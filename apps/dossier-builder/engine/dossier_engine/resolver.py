@@ -1,6 +1,6 @@
 """Requirement resolver (02-LOGIC §5.1): profile + pack -> slots with reasons."""
 from dataclasses import dataclass, field
-from . import expr
+from . import expr, materials
 from .packs import number
 
 LEVEL_RANK = {'NR': 0, 'O': 1, 'R': 2}
@@ -47,6 +47,7 @@ def resolve(profile, pack, validate=True, today=None):
     if m1_note and m1_note.get('when') and not expr.evaluate(m1_note['when'], env):
         m1_note = None
     slots = []
+    apienv = {a.key: _api_env(a, pack) for a in profile.apis}
     for r in pack.requirements:
         base = dict(req_id=r['id'], title=r['title'], ctd=number(r),
                     doc_class=r['doc_class'], module=r['module'],
@@ -80,25 +81,34 @@ def resolve(profile, pack, validate=True, today=None):
             slots.append(Slot(slot_id=r['id'], level=level, reasons=reasons, flags=flags, **base))
             continue
         items = [a for a in profile.apis
-                 if 'where' not in per or expr.evaluate(per['where'], {**env, **_api_env(a)})]
+                 if 'where' not in per or expr.evaluate(per['where'], {**env, **apienv[a.key]})]
         for a in items:
-            ienv = {**env, **_api_env(a)}
+            ienv = {**env, **apienv[a.key]}
             lvl, rs, fl = level, list(reasons), list(flags)
             for c in r.get('item_cases', []):
                 if expr.evaluate(c['when'], ienv):
                     if lvl != 'NR' and c['level'] != lvl:
                         lvl = c['level']
-                        rs.append({**c.get('reason', {}), 'rule': c['when'], 'source': src})
+                        rs.append({**c.get('reason', {}), 'rule': c['when'], 'source': c.get('source', src)})
                         if c.get('provenance') == 'ASSUMPTION':
                             fl.append('ASSUMPTION')
+                    if lvl != 'NR' and c.get('note'):           # what this case asks of the item at its level (a brief description …)
+                        rs.append({**c['note'], 'rule': c['when'], 'source': c.get('source', src), 'note': True})
                     break
-            slots.append(Slot(slot_id=f"{r['id']}@{a.key}", level=lvl, item=_api_env(a),
+            slots.append(Slot(slot_id=f"{r['id']}@{a.key}", level=lvl, item=dict(apienv[a.key]),
                               reasons=rs, flags=fl, **base))
-    return slots
+    return materials.annotate(slots, profile, pack)
 
 
-def _api_env(a):
-    return {'name': a.name, 'manufacturer': a.manufacturer, 'option': a.option}
+def _api_env(a, pack=None):
+    """The API's names for the pack's expressions: its name, manufacturer and option, and whether it is atypical (materials.py:
+    the authority's list, or the dossier's word that the authority accepted it) with the basis."""
+    c = materials.classify_api(a, pack) if pack is not None else {'class': 'typical', 'basis': ''}
+    out = {'name': a.name, 'manufacturer': a.manufacturer, 'option': a.option, 'atypical': c['class'] == 'atypical',
+           'atypical_basis': c['basis']}
+    if getattr(a, 'substance', ''):
+        out['substance'] = a.substance
+    return out
 
 
 def summary(slots):

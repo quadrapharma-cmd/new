@@ -205,6 +205,41 @@ class Store:
         self.save()
         return 'Recorded.'
 
+    def materials(self, a):
+        """The product's materials as the dossier gives them: {substances: {name: {atypical, evidence}}, excipients: [{name, standard,
+        function, novel, origin, pages}]} in dossier.json → ectd.materials; the program classifies and applies the rules (materials.py)."""
+        E = self.d['ectd']
+        subst, ex = a.get('substances'), a.get('excipients')
+        if not isinstance(subst, list) or not isinstance(ex, list):
+            raise ToolError('«substances» and «excipients» are lists (an empty list when the dossier gives none).')
+        names = set(E.get('substances') or {})
+        sd = {}
+        for s in subst:
+            if not isinstance(s, dict):
+                raise ToolError('Each substance is {name, atypical, evidence}.')
+            name = text(s, 'name', 120)
+            if names and name not in names:
+                raise ToolError(f'«{name}» is not a substance of set_product: {sorted(names)}.')
+            at = (s.get('atypical') or '').strip()
+            if at not in ('', 'eda', 'candidate'):
+                raise ToolError(f'«{name}»: atypical is «eda», «candidate» or «».')
+            ev = text(s, 'evidence', 400, need=bool(at))
+            sd[name] = {'atypical': at, 'evidence': ev}
+        out = []
+        for e in ex:
+            if not isinstance(e, dict):
+                raise ToolError('Each excipient is {name, standard, function, novel, origin, pages}.')
+            origin = (e.get('origin') or '').strip().lower()
+            if origin not in ('', 'animal', 'human', 'vegetable', 'synthetic', 'mineral', 'microbial'):
+                raise ToolError(f'«{e.get("name")}»: origin is animal, human, vegetable, synthetic, mineral, microbial or «».')
+            if e.get('novel') not in (None, True, False):
+                raise ToolError(f'«{e.get("name")}»: novel is true or false.')
+            out.append({'name': text(e, 'name', 120), 'standard': text(e, 'standard', 80, need=False), 'function': text(e, 'function', 80, need=False),
+                        'novel': e.get('novel'), 'origin': origin, 'pages': text(e, 'pages', 80, need=False)})
+        E['materials'] = {'substances': sd, 'excipients': out}
+        self.save()
+        return 'Recorded.'
+
     def cover(self, a):
         content = a.get('content')
         if not isinstance(content, list) or not all(isinstance(x, str) for x in content):

@@ -10,6 +10,7 @@ from pathlib import Path
 from .. import packs
 from ..profile import Profile
 from ..resolver import resolve, diff
+from .. import materials
 from ..checks.pdf import check as pdf_check, Finding, Report, status_of
 from .. import crosschecks
 
@@ -355,14 +356,22 @@ class Store:
 
     def slots(self, did):
         d = self.dossier(did)
-        return resolve(Profile.from_dict(d['profile']), self.pack(d['pack']))
+        return resolve(self._with_materials(Profile.from_dict(d['profile']), d), self.pack(d['pack']))
+
+    @staticmethod
+    def _with_materials(prof, d):
+        """The excipients the dossier's composition names (its data, `composition`), when the profile names none: classified by the
+        pack's rules (materials.py) — a novel excipient, or one of human or animal origin, sets the matrix's facts."""
+        if not prof.excipients:
+            prof.excipients = materials.excipients_from(d.get('data') or {}, prof.apis)
+        return prof
 
     def update_profile(self, did, profile):
         d = self.dossier(did)
         old = self.slots(did)
         prof = Profile.from_dict(profile)
         prof.validate(pack=self.pack(d['pack']))
-        new = resolve(prof, self.pack(d['pack']))
+        new = resolve(self._with_materials(prof, d), self.pack(d['pack']))
         change = diff(old, new)
         self.db.execute('update dossier set profile=? where id=?', (json.dumps(profile, ensure_ascii=False), did))
         moved = []

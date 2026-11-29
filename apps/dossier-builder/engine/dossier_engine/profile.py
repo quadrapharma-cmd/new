@@ -15,6 +15,8 @@ ENUMS = {
 DOSAGE_SPECIFICS = {'coated', 'capsule_hard', 'pellets', 'premix', 'powder_inj_with_solvent',
                     'sterile', 'modified_release', 'inhalation'}
 API_OPTIONS = {'CEP', 'DMF', 'PQ', 'FULL'}
+ATYPICAL = {'', 'eda', 'candidate'}    # what the dossier says of an API: '' (the program classifies it by its name), 'eda' (the
+                                         # authority accepted it as atypical — its letter is in the dossier), 'candidate' (proposed, not accepted)
 ROLLING_CLOSES = date(2026, 12, 1)
 
 
@@ -29,6 +31,8 @@ class Api:
     name: str
     manufacturer: str
     option: str = 'FULL'
+    atypical: str = ''                 # ATYPICAL; the program also classifies it by the authority's list (materials.py)
+    substance: str = ''                # the substance's own name, when `name` is a short one (the desk's folders): matched too
 
     @property
     def key(self):
@@ -55,12 +59,15 @@ class Profile:
     biological_origin_materials: bool = False
     novel_excipient: bool = False
     apis: list = field(default_factory=list)   # list[Api]
+    excipients: list = field(default_factory=list)   # [{name, standard, novel, origin}]: classified by materials.py (novel, origin)
     extra: dict = field(default_factory=dict)  # the answers to the chosen authority's own questions (pack.yaml `questions`)
 
     @classmethod
     def from_dict(cls, d):
         d = dict(d)
-        d['apis'] = [a if isinstance(a, Api) else Api(**a) for a in d.get('apis', [])]
+        d['apis'] = [a if isinstance(a, Api) else Api(**{k: ('' if v is None and k in ('atypical', 'substance') else v) for k, v in a.items()})
+                     for a in d.get('apis', [])]                     # a form's empty class (null) is «not said»
+        d['excipients'] = [e for e in d.get('excipients') or [] if isinstance(e, dict)]
         sp = d.get('dosage_specifics')
         if isinstance(sp, str):                          # «[]», «['coated']», «coated, sterile» from a model or a form: a list, never a character per value
             import re as _re
@@ -101,6 +108,9 @@ class Profile:
             if a.option not in API_OPTIONS:
                 bad('P-ENUM', f'API {a.name}: option {a.option!r} not in {sorted(API_OPTIONS)}',
                     f'طريقة تقديم غير مقبولة للمادة {a.name}')
+            if a.atypical not in ATYPICAL:
+                bad('P-ENUM', f'API {a.name}: atypical {a.atypical!r} not in {sorted(ATYPICAL)}',
+                    f'قيمة غير مقبولة لتصنيف المادة {a.name}')
             if a.key in seen:
                 bad('P-DUP-API', f'API {a.name} / {a.manufacturer} is listed twice.',
                     f'المادة {a.name} من المصنّع نفسه مكررة.')
@@ -128,7 +138,10 @@ class Profile:
     def env(self, pack=None):
         """Namespace exposed to rule-pack expressions."""
         col, _ = self.column()
-        d = {k: v for k, v in asdict(self).items() if k not in ('apis', 'extra')}
+        d = {k: v for k, v in asdict(self).items() if k not in ('apis', 'extra', 'excipients')}
+        if pack is not None:                                             # what the excipients' classes set (materials.py)
+            from . import materials
+            d.update(materials.facts(self, pack))
         for q in (pack.questions if pack is not None else []):          # the authority's own questions, each with its default
             d[q['id']] = self.extra.get(q['id'], q.get('default'))
         d['column'] = col
