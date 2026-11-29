@@ -460,13 +460,17 @@ def results(work, file):
         print('results takes a JSON list of {title, note, asset | url, group}.')
         return 1
     st = load(work)
-    keep = {k: v for k, v in ((x['title'], x) for x in st['results'])}
+    given = {}
     for x in got:
         if x.get('group') not in (None,) + GROUPS:
             print(f"{x['title']}: a group is one of {', '.join(GROUPS)}")
             return 1
-        keep[x['title']] = {k: x[k] for k in ('title', 'note', 'asset', 'url', 'group') if x.get(k) is not None}
-    st['results'] = list(keep.values())
+        given[x['title']] = {k: x[k] for k in ('title', 'note', 'asset', 'url', 'group') if x.get(k) is not None}
+    # A section the list gives is the list's whole: an entry of it the list no longer has is gone (his run of 29/11: a title the
+    # program had changed stayed beside its new one). A section it does not give, and an entry without one (a response to the
+    # authority, a link), stay.
+    groups = {x.get('group') for x in given.values() if x.get('group')}
+    st['results'] = [x for x in st['results'] if x.get('group') not in groups and x['title'] not in given] + list(given.values())
     save(work, st)
     return 0
 

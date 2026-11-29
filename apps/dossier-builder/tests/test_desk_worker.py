@@ -219,6 +219,14 @@ def test_every_written_document_its_own_result(tmp_path):
                                   for i, x in enumerate(out)], ensure_ascii=False), encoding='utf-8')
     assert wk('start', w.root, 'session_x')[0] == 0 and wk('results', w.root, listed)[0] == 0
     assert len(patch(w.root)['results']) == 5
+    # his page of 29/11 kept the old title beside the new ones: a section given again is the new list's whole
+    assert wk('result', w.root, 'الرد على خطاب الجهة — التسلسل 0001', 'PDF', '--asset', 'e' * 32)[0] == 0     # no section: stays
+    assert wk('result', w.root, 'تقرير الملف (CTD)', 'PDF', '--asset', 'd' * 32, '--group', 'reports')[0] == 0  # another section
+    again = [{'title': x['title'], 'note': x['note'], 'asset': f'{i:032x}', 'group': x['group']} for i, x in enumerate(out[:3])]
+    listed.write_text(json.dumps(again, ensure_ascii=False), encoding='utf-8')
+    assert wk('results', w.root, listed)[0] == 0
+    got = [x['title'] for x in patch(w.root)['results']]
+    assert sorted(got) == sorted(['الرد على خطاب الجهة — التسلسل 0001', 'تقرير الملف (CTD)'] + titles[:3])
 
 
 def test_a_failed_stage_said_plainly(tmp_path):
