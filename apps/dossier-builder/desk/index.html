@@ -149,6 +149,21 @@ details.party > summary .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; 
 .chip.arrived { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .btn.sm { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
 .err-list li { background: color-mix(in srgb, var(--bad) 8%, var(--card)); border-color: color-mix(in srgb, var(--bad) 28%, var(--line)); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; width: fit-content; max-width: 100%; }
+.seg label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.seg label + label { border-inline-start: 1px solid var(--line); }
+.seg input { accent-color: var(--accent); margin: 0; }
+.seg label:has(input:checked) { background: var(--accent-soft); color: var(--accent); }
+.chip.refused { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.done-list { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; color: var(--soft); }
+.res-group + .res-group { margin-top: 4px; }
+.res-group > h3, details.mod > summary { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--soft); }
+details.mod { border-top: 1px solid var(--line); padding-top: 8px; }
+details.mod > summary { cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.docs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.docs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 6px 8px; border-radius: 8px; background: var(--bg); }
+.docs li .s { font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
+.docs li .t { overflow-wrap: anywhere; }
 /* form */
 label.f { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 label.f .hint, .seal .hint { font-weight: 400; font-size: 12.5px; color: var(--soft); }
@@ -252,10 +267,16 @@ textarea { min-height: 84px; resize: vertical; }
             <option value="XX">دولة أخرى (موديول 1 العام)</option>
           </select>
         </label>
-        <label class="f">رابط مجلد الملف الوارد على Google Drive
-          <span class="hint">افتح المجلد في Drive، ثم «مشاركة» ← «نسخ الرابط». فيه الملف المجمّع وملفات Word.</span>
-          <input type="url" id="nf-drive" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…">
-        </label>
+        <div class="f stack">
+          <span class="f" style="font-weight:600">الملف الوارد على Google Drive</span>
+          <div class="seg" role="radiogroup" aria-label="ملف واحد أو مجلد">
+            <label><input type="radio" name="nf-kind" value="file" id="nf-kind-file"> ملف واحد</label>
+            <label><input type="radio" name="nf-kind" value="folder" id="nf-kind-folder" checked> مجلد</label>
+          </div>
+          <label class="f"><span class="hint" id="nf-drive-hint">افتح المجلد في Drive، ثم «مشاركة» ← «نسخ الرابط». فيه الملف المجمّع وملفات Word.</span>
+            <input type="url" id="nf-drive" inputmode="url" autocomplete="off" placeholder="https://drive.google.com/drive/folders/…" aria-label="رابط Google Drive">
+          </label>
+        </div>
         <p class="msg-line" id="nf-drive-state" hidden></p>
         <div class="f stack" id="nf-files-box">
           <label class="f" for="nf-files">ملفات إضافية (اختياري)
@@ -371,7 +392,8 @@ textarea { min-height: 84px; resize: vertical; }
   const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, canWrite: true,
               loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {}, drafts: {}, folds: {} };
   const STAGE_NAME = Object.fromEntries(STAGES.map(([k, n]) => [k, n]));
-  const ITEM_STATE = { missing: 'ناقص', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يضعه Claude', arrived: 'وُضع في الملف' };
+  const ITEM_STATE = { missing: 'ناقص', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يجهّزه Claude',
+                      arrived: 'جُهّز ووُضع في الملف', refused: 'لم يدخل الملف' };
   const INTAKE = { submission: ['نوع التقديم', { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء لملاحظات معامل الهيئة' }],
                    product_class: ['نوع المستحضر', { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' }],
                    registration: ['نوع التسجيل', { local: 'تصنيع محلي', imported: 'مستورد', toll: 'تصنيع لدى الغير (Toll)' }],
@@ -463,13 +485,9 @@ textarea { min-height: 84px; resize: vertical; }
     const nums = NUMS.filter(([k]) => d.summary && d.summary[k] != null);
     if (nums.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-check'), 'الملف بالأرقام'),
       el('div', { class: 'nums' }, nums.map(([k, t]) => el('div', { class: 'num' }, el('b', { text: arNum(d.summary[k]) }), el('span', { text: t }))))));
-    if (Array.isArray(d.results) && d.results.length) {
-      v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-doc'), 'النتائج'),
-        el('ul', { class: 'results' }, d.results.map((r) => el('li', {}, icon(r.asset ? 'i-doc' : 'i-box'),
-          el('div', { class: 'grow' }, el('div', { style: 'font-weight:600', text: r.title }), r.note ? el('div', { class: 'small muted', text: r.note }) : null),
-          r.asset ? el('a', { class: 'btn', href: '/_blob/' + r.asset, target: '_blank', rel: 'noopener' }, icon('i-open'), 'فتح')
-                  : (r.url ? el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener' }, icon('i-open'), 'فتح') : null))))));
-    }
+    if (Array.isArray(d.results) && d.results.length) v.append(resultsPanel(d));
+    const inside = contentsPanel(d);
+    if (inside) v.append(inside);
     if (Array.isArray(d.log) && d.log.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'),
       el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
   }
@@ -579,7 +597,8 @@ textarea { min-height: 84px; resize: vertical; }
         req ? el('b', { class: 'small', text: 'جاهز ' + arNum(closed) + ' من ' + arNum(req) + ' بندًا مطلوبًا' }) : null),
       req ? el('div', { class: 'bar', role: 'progressbar', 'aria-label': 'البنود المطلوبة الجاهزة', 'aria-valuemin': '0', 'aria-valuemax': String(req),
         'aria-valuenow': String(closed) }, el('i', { style: 'width:' + pct + '%' })) : null,
-      el('p', { class: 'small muted', style: 'margin:0', text: 'كل بند مطلوب لم يكتمل، تحت الجهة التي تُصدره. ارفع مستند البند في سطره (PDF أو صورة) فيضعه Claude في مكانه ويعيد بناء المخرجات؛ ولكل جهة خطاب طلب واحد تُرسله إليها.' }));
+      el('p', { class: 'small muted', style: 'margin:0', text: 'كل بند مطلوب لم يكتمل، تحت الجهة التي تُصدره. ارفع مستند البند في سطره (PDF أو صورة)، أو عدة مستندات أو مجلدًا مرة واحدة من الزر أدناه: يمرّ كل مستند بمراحل البرنامج (القراءة الضوئية، وفحص الشكل وإصلاحه، والتحقق من أنه المستند المطلوب وساري) قبل أن يدخل مكانه، ثم تُعاد المخرجات. ولكل جهة خطاب طلب واحد تُرسله إليها.' }),
+      bulkBox(d));
     if (!t.parties.length) box.append(el('p', { style: 'margin:0', text: 'اكتملت البنود المطلوبة كلها.' }));
     t.parties.forEach((g, i) => {
       const left = g.items.filter((x) => x.state !== 'arrived').length;
@@ -597,18 +616,58 @@ textarea { min-height: 84px; resize: vertical; }
   }
   function itemRow(d, g, it) {
     const up = (d.item_uploads || []).filter((u) => u.item === it.id).pop();
-    const state = it.state === 'arrived' ? 'arrived' : up ? 'uploaded' : (it.state || 'missing');
+    // an upload newer than the item's last word (a document refused, or none yet) is on its way: «رفعته — يجهّزه Claude»
+    const state = it.state === 'arrived' ? 'arrived' : up && (!it.at || up.at > it.at) ? 'uploaded' : (it.state || 'missing');
     const msg = el('span', { class: 'msg-line', role: 'status' });
     const input = el('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg', hidden: true, 'aria-label': 'مستند ' + (it.title || it.id) });
     const btn = S.assets && S.db && S.canWrite && state !== 'arrived'
-      ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'), up ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
+      ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'),
+          up || it.state === 'refused' ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
     input.addEventListener('change', () => { const f = input.files[0]; if (f) upItem(d, g, it, f, msg, btn); });
     return el('li', { class: 'item', 'data-item': it.id },
       el('div', {}, el('div', { class: 't' }, it.ctd ? el('bdi', { dir: 'ltr', text: it.ctd }) : null, it.ctd ? ' — ' : null, it.title || it.id),
         it.note ? el('div', { class: 's', text: it.note }) : null,
+        Array.isArray(it.done) && it.done.length ? el('ul', { class: 'done-list' }, it.done.map((x) => el('li', { text: x }))) : null,
         up && state === 'uploaded' ? el('div', { class: 's', text: 'رفعت: ' + up.name }) : null, msg),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + state, text: ITEM_STATE[state] || state }), btn, input));
   }
+  // several documents at once, or a Drive file or folder: Claude sorts each to its item and takes it through the steps
+  function bulkBox(d) {
+    if (!S.db || !S.canWrite) return null;
+    const files = el('input', { type: 'file', multiple: true, accept: 'application/pdf,image/png,image/jpeg', 'aria-label': 'مستندات للنواقص' });
+    const link = el('input', { type: 'url', inputmode: 'url', autocomplete: 'off', placeholder: 'أو رابط ملف أو مجلد على Google Drive', 'aria-label': 'رابط Google Drive للنواقص' });
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const go = el('button', { class: 'btn sm', type: 'button', onclick: async () => {
+      const picked = [...files.files].filter((f) => f.size > 0), raw = link.value.trim(), drive = driveLink(raw);
+      const why = !picked.length && !raw ? 'اختر مستندات، أو ضع رابط ملف أو مجلد على Drive.' : raw && !drive ? 'هذا ليس رابطًا من Google Drive.'
+        : picked.some((f) => !/^(application\/pdf|image\/(png|jpeg))$/.test(f.type || '') && !/\.pdf$/i.test(f.name)) ? 'من جهازك: PDF أو صور فقط؛ ضع ملفات Word في مجلد Drive وضع رابطه.'
+        : picked.some((f) => f.size > 20 * 1048576) ? 'ملف أكبر من 20 ميجابايت: ضعه في Drive وضع رابطه.' : picked.length && !S.assets ? 'لا يُرفع ملف من هذا العرض: ضع رابط Drive.' : '';
+      msg.className = 'msg-line' + (why ? ' bad' : '');
+      if (why) { msg.textContent = why; return; }
+      go.disabled = true; msg.textContent = 'رفع المستندات…';
+      try {
+        const up = [];
+        for (const f of picked) { const r = await S.assets.upload(f, f.type ? undefined : { type: 'application/pdf' }); up.push({ asset: r.id, name: f.name, size: f.size }); }
+        let listed = null;
+        if (drive && drive.kind === 'folder' && S.mcp) { try { listed = await listDrive(drive.id); } catch (err) { listed = null; } }
+        const at = new Date().toISOString();
+        const batch = { files: up, drive: drive ? { kind: drive.kind, id: drive.id, link: raw, files: listed ? listed.files : null } : null, at };
+        await S.db.doc('dossiers/' + d.id).update({ bulk_uploads: (d.bulk_uploads || []).concat([batch]), updated: at });
+        const text = ['[مكتب eBOX] مستندات', 'المعرّف: ' + d.id, 'مستندات للنواقص (bulk_uploads في سجل الملف): يُعرف كل مستند ويوضع في بنده بعد مراحله.',
+          up.length ? 'مرفوعة: ' + up.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
+          drive ? (drive.kind === 'folder' ? 'مجلد Drive: ' : 'ملف Drive: ') + raw + (listed ? ' — ' + listed.files.length + ' ملفًا' : '') : null].filter(Boolean).join('\n');
+        const sent = await tell(text, { session: d.session, priority: 'next' });
+        await addMessage('you', 'رفعت مستندات للنواقص: ' + (up.length ? arNum(up.length) + ' ملفًا' : '') + (drive ? (up.length ? ' و' : '') + 'رابط Drive' : ''), sent, text, d.id);
+        msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
+        msg.textContent = sent ? 'أُرسلت: يعرف Claude كلًّا منها ويجهّزه ويضعه في بنده.' : 'رُفعت، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
+        files.value = ''; link.value = '';
+      } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; }
+      go.disabled = false;
+    } }, icon('i-up'), 'أرسلها للنواقص');
+    return el('div', { class: 'stack', style: 'gap:8px', id: 'bulk' }, el('div', { class: 'small', style: 'font-weight:600', text: 'عدة مستندات أو مجلد مرة واحدة' }),
+      S.assets ? files : null, link, el('div', { class: 'row' }, go, msg));
+  }
+
   async function upItem(d, g, it, f, msg, btn) {
     const why = !/^(application\/pdf|image\/(png|jpeg))$/.test(f.type || '') && !/\.pdf$/i.test(f.name) ? 'ارفع PDF أو صورة PNG أو JPEG؛ ملف Word يوضع في مجلد Drive وتكتب اسمه لـ Claude.'
       : f.size > 20 * 1048576 ? 'الملف أكبر من 20 ميجابايت: ضعه في مجلد Drive وتكتب اسمه لـ Claude.' : '';
@@ -635,6 +694,47 @@ textarea { min-height: 84px; resize: vertical; }
     }
   }
 
+  // ------------------------------------------------------------------ every result, in its section; what the dossier holds
+  const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
+                         ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];
+  function resultRow(r) {
+    return el('li', {}, icon(r.asset ? 'i-doc' : 'i-box'),
+      el('div', { class: 'grow' }, el('div', { style: 'font-weight:600', text: r.title }), r.note ? el('div', { class: 'small muted', text: r.note }) : null),
+      r.asset ? el('a', { class: 'btn', href: '/_blob/' + r.asset, target: '_blank', rel: 'noopener' }, icon('i-open'), 'فتح')
+              : (r.url ? el('a', { class: 'btn', href: r.url, target: '_blank', rel: 'noopener' }, icon('i-open'), 'فتح') : null));
+  }
+  function resultsPanel(d) {
+    const known = new Set(RESULT_GROUPS.map(([g]) => g));
+    const box = el('div', { class: 'panel pad stack', id: 'results' }, el('h2', {}, icon('i-doc'), 'النتائج (' + arNum(d.results.length) + ')'));
+    for (const [g, name] of RESULT_GROUPS) {
+      const rs = d.results.filter((r) => (known.has(r.group || '') ? (r.group || '') : '') === g);
+      if (rs.length) box.append(el('div', { class: 'res-group stack', 'data-group': g || 'other' },
+        el('h3', { text: name + ' (' + arNum(rs.length) + ')' }), el('ul', { class: 'results' }, rs.map(resultRow))));
+    }
+    return box;
+  }
+  const ORIGIN = { received: 'من ملفك', written: 'كتبه البرنامج', made: 'صنعه البرنامج', supplied: 'رفعته' };
+  function contentsPanel(d) {
+    const c = d.contents;
+    if (!c || !Array.isArray(c.modules) || !c.modules.length) return null;
+    const box = el('div', { class: 'panel pad stack', id: 'contents' }, el('h2', {}, icon('i-layers'), 'محتوى الملف (' + arNum(c.count) + ' مستندًا)'),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'كل مستند في التسلسل، في موضعه من الموديولات، ومن أين جاء: من ملفك، أو كتبه البرنامج، أو رفعته أنت.' }));
+    for (const m of c.modules) {
+      const key = d.id + ':mod:' + m.module;
+      const det = el('details', { class: 'mod', 'data-module': m.module },
+        el('summary', {}, el('span', { text: 'Module ' + m.module }), el('span', { class: 'chip', text: arNum(m.docs.length) + ' مستند' })),
+        el('ul', { class: 'docs' }, m.docs.map((x) => el('li', {},
+          el('div', {}, el('div', { class: 't' }, x.node ? el('bdi', { dir: 'ltr', text: x.node }) : null, x.node ? ' — ' : null, x.title),
+            x.corrected ? el('div', { class: 's', text: 'صحّحه البرنامج: ' + x.corrected }) : null,
+            x.pages ? el('div', { class: 's', text: arNum(x.pages) + ' صفحة' }) : null),
+          el('span', { class: 'chip ' + (x.origin === 'received' ? '' : x.origin === 'supplied' ? 'arrived' : 'asked'), text: ORIGIN[x.origin] || x.origin })))));
+      det.open = !!S.folds[key];
+      det.addEventListener('toggle', () => { S.folds[key] = det.open; });
+      box.append(det);
+    }
+    return box;
+  }
+
   // ------------------------------------------------------------------ a fault of the program, apart from what he must do
   function errorsPanel(d) {
     const es = Array.isArray(d.errors) ? d.errors : [];
@@ -642,6 +742,16 @@ textarea { min-height: 84px; resize: vertical; }
     return el('div', { class: 'panel pad stack', id: 'errors' }, el('h2', {}, icon('i-wrench'), 'أعطال في البرنامج'),
       el('p', { class: 'small muted', style: 'margin:0', text: 'خلل في البرنامج نفسه لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم تُكمل «متابعة» ما توقّف.' }),
       el('ul', { class: 'needs-list err-list' }, es.map((x) => el('li', { text: (x.stage && STAGE_NAME[x.stage] ? '«' + STAGE_NAME[x.stage] + '»: ' : '') + x.text }))));
+  }
+
+  // A Google Drive link out of whatever was pasted with it: {kind: 'folder'|'file', id, url} or null.
+  function driveLink(text) {
+    const url = ((String(text || '').match(/https:\/\/(?:drive|docs)\.google\.com\/\S+/) || [''])[0]).replace(/[)\]»"'.,،]+$/, '');
+    if (!url) return null;
+    const folder = url.match(/\/folders\/([A-Za-z0-9_-]+)/);
+    if (folder) return { kind: 'folder', id: folder[1], url };
+    const file = url.match(/\/(?:file\/)?d\/([A-Za-z0-9_-]{10,})/) || url.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+    return file ? { kind: 'file', id: file[1], url } : { kind: 'unknown', id: null, url };
   }
 
   // ------------------------------------------------------------------ a Drive folder's files, listed here with his own Drive connector
@@ -783,6 +893,16 @@ textarea { min-height: 84px; resize: vertical; }
   }
 
   // ------------------------------------------------------------------ a new dossier
+  function paintKind() {
+    const file = $('#nf-kind-file') && $('#nf-kind-file').checked;
+    $('#nf-drive-hint').textContent = file ? 'افتح الملف في Drive، ثم «مشاركة» ← «نسخ الرابط»: الملف المجمّع وحده.'
+      : 'افتح المجلد في Drive، ثم «مشاركة» ← «نسخ الرابط». فيه الملف المجمّع وملفات Word.';
+    $('#nf-drive').placeholder = file ? 'https://drive.google.com/file/d/…' : 'https://drive.google.com/drive/folders/…';
+  }
+  for (const r of document.querySelectorAll('input[name=nf-kind]')) r.addEventListener('change', paintKind);
+  $('#nf-drive').addEventListener('input', () => { const l = driveLink($('#nf-drive').value);
+    if (l && (l.kind === 'file' || l.kind === 'folder')) { $('#nf-kind-' + l.kind).checked = true; paintKind(); } });
+
   $('#nf-files').addEventListener('change', (e) => {
     S.picked = [...e.target.files].filter((f) => f.size > 0);
     const list = $('#nf-list'); list.replaceChildren();
@@ -793,7 +913,8 @@ textarea { min-height: 84px; resize: vertical; }
     e.preventDefault();
     const msg = $('#nf-msg'), go = $('#nf-go');
     const name = $('#nf-name').value.trim(), pasted = $('#nf-drive').value.trim(), notes = $('#nf-notes').value.trim();
-    const drive = ((pasted.match(/https:\/\/(?:drive|docs)\.google\.com\/\S+/) || [''])[0]).replace(/[)\]»"'.,،]+$/, '');
+    const link = driveLink(pasted), drive = link ? link.url : '';
+    const kind = (document.querySelector('input[name=nf-kind]:checked') || {}).value || 'folder';
     const intake = {};
     for (const [k, id] of [['submission', '#nf-sub'], ['product_class', '#nf-class'], ['registration', '#nf-reg'], ['manufacturer', '#nf-maker']]) {
       const x = $(id) && $(id).value.trim(); if (x) intake[k] = x;
@@ -803,6 +924,9 @@ textarea { min-height: 84px; resize: vertical; }
     const small = S.picked.filter((f) => f.size <= 20 * 1048576);
     msg.className = 'msg-line';
     if (pasted && !drive) { msg.className = 'msg-line bad'; msg.textContent = 'هذا ليس رابطًا من Google Drive. انسخ الرابط من «مشاركة» في Drive.'; return; }
+    if (link && link.kind !== 'unknown' && link.kind !== kind) {           // the link says what it is: the choice follows it
+      $('#nf-kind-' + link.kind).checked = true; paintKind();
+    }
     if (!drive && !small.length) { msg.className = 'msg-line bad'; msg.textContent = 'ضع رابط مجلد Drive، أو اختر ملفًا واحدًا على الأقل.'; return; }
     if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ الملف في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
     const stamp = $('#nf-stamp').files[0], sign = $('#nf-sign').files[0];
@@ -827,11 +951,12 @@ textarea { min-height: 84px; resize: vertical; }
         }
       }
       let listed = null;
-      const fm = drive && drive.match(/\/folders\/([A-Za-z0-9_-]+)/);
-      if (fm && S.mcp) {
+      if (link && link.kind === 'folder' && S.mcp) {
         msg.textContent = 'قراءة قائمة ملفات مجلد Drive…';
-        try { listed = await listDrive(fm[1]); } catch (err) { listed = null; }      // the work session says what it needs
+        try { listed = await listDrive(link.id); } catch (err) { listed = null; }      // the work session says what it needs
         if (listed && !listed.files.length) listed = null;
+      } else if (link && link.kind === 'file') {                                      // one file: its name comes with its download
+        listed = { files: [{ id: link.id, name: '', size: null, path: null }], native: [] };
       }
       let seal = null;
       if (stamp && sign && signer && sealOk) {
@@ -846,7 +971,8 @@ textarea { min-height: 84px; resize: vertical; }
                   intake: said };
       await S.db.doc('dossiers/' + id).set(d);
       const text = ['[مكتب eBOX] ملف جديد', 'المعرّف: ' + id, 'الاسم: ' + d.name, 'الدولة: ' + country, drive ? 'مجلد Drive: ' + drive : null,
-        listed ? 'ملفات المجلد: ' + listed.files.length + ' ملفًا، قرأ المكتب قائمتها (source.drive_files)' + (listed.native.length ? '؛ ومستندات Google لا تُنزَّل بالرابط: ' + listed.native.length : '') : null,
+        listed && link && link.kind === 'file' ? 'ملف Drive واحد (source.drive_files، يُعرف اسمه عند تنزيله): ' + link.id : null,
+        listed && !(link && link.kind === 'file') ? 'ملفات المجلد: ' + listed.files.length + ' ملفًا، قرأ المكتب قائمتها (source.drive_files)' + (listed.native.length ? '؛ ومستندات Google لا تُنزَّل بالرابط: ' + listed.native.length : '') : null,
         uploads.length ? 'ملفات مرفوعة إلى المكتب: ' + uploads.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
         seal ? 'الختم والتوقيع: مرفوعان (' + seal.stamp.asset + '، ' + seal.signature.asset + ') باسم ' + seal.name + (seal.title ? '، ' + seal.title : '') + '؛ وافق المالك على استخدامهما في هذا الملف.' : null,
         said ? 'قال المالك عن الملف (intake في سجل الملف): ' + Object.entries(said).map(([k, x]) => INTAKE[k][0] + ': ' + ((INTAKE[k][1] || {})[x] || x)).join('، ') : null,

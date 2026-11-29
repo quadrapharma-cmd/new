@@ -7,7 +7,8 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py mark    <work> <stage> <state> [<note>]   a stage's state set by the session (the decide stage, a stop)
   python3 desk/worker.py status  <work> <status> [<headline>]
   python3 desk/worker.py need    <work> <text>                     what the owner must give or decide
-  python3 desk/worker.py result  <work> <title> <note> [--asset <id> | --url <link>]
+  python3 desk/worker.py result  <work> <title> <note> [--asset <id> | --url <link>] [--group <group>]
+  python3 desk/worker.py results <work> <file.json>                 several at once: [{title, note, asset|url, group}]
   python3 desk/worker.py summary <work>                            the numbers, what is needed, and the files to hand over
   python3 desk/worker.py keep    <work>                            Claude's decisions in one JSON file, to keep
   python3 desk/worker.py kept    <work> <asset id>                 where that file was kept
@@ -49,7 +50,8 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors')
+          'questions', 'todo', 'errors', 'contents')
+GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
 WEIGHT = {'read': 8, 'repeats': 2, 'ocr': 15, 'split': 3, 'assemble': 8, 'checks': 4, 'decide': 30, 'fix': 5, 'build': 15, 'ectd': 8,
@@ -97,6 +99,7 @@ def save(work, st):
     st['questions'] = questions(work, st)
     st['todo'] = todo_of(work, st)
     st['errors'] = errors(work, st)
+    st['contents'] = contents_of(work)
     every = list(dict.fromkeys(st.get('needs_own', []) + st.get('needs_found', [])))
     st['needs'] = every[:NEEDS_MOST] + ([f'وبنود أخرى في تقرير الملف (العدد: {len(every) - NEEDS_MOST}).'] if len(every) > NEEDS_MOST else [])
     st['log_plain'] = st.setdefault('log_plain', [])[-LOG_MOST:]
@@ -104,6 +107,7 @@ def save(work, st):
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
         out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None,
+                    'contents': None,
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
     d = where(work)
@@ -222,9 +226,46 @@ def todo_of(work, st):
             g = by[x.get('party') or 'other'] = {'key': x.get('party') or 'other', 'kind': x.get('party_kind') or 'other',
                                                   'name': x.get('party_name') or 'جهات أخرى', 'letter': None, 'items': []}
             parties.append(g)
-        g['items'] = [i for i in g['items'] if i['id'] != x['item']] + [{'id': x['item'], 'ctd': x.get('ctd'), 'title': x.get('title') or x['item'],
-                                                                         'state': 'arrived', 'note': f"رفعته: {x.get('name') or ''}".strip()}]
+        ready = x.get('state', 'ready') == 'ready'
+        note = (f"تحقق Claude: {x.get('seen')}" if x.get('seen') else f"رفعته: {x.get('name') or ''}") if ready else \
+            'لم يدخل الملف: ' + ' · '.join(x.get('why') or []) + ' — ارفع نسخة أصلح.'
+        g['items'] = [i for i in g['items'] if i['id'] != x['item']] + [{'id': x['item'], 'ctd': x.get('ctd'),
+                                                                         'title': x.get('title_ar') or x.get('title') or x['item'],
+                                                                         'state': 'arrived' if ready else 'refused', 'note': note[:400],
+                                                                         'at': x.get('at'),
+                                                                         'done': (x.get('done') or [])[:6] if ready else []}]
     return {'points': rv['points'], 'parties': parties}
+
+
+def contents_of(work):
+    """What the dossier holds, module by module, as the eCTD stage placed it: each document's CTD number, its title, how many of its
+    pages, and where it came from — the received file (corrected or not), written by the program, made by the eCTD stage (the
+    cover letter, the tracking table) or the product information it wrote, or supplied by the owner. None before that stage."""
+    w = Path(work)
+    e = read(w / 'ectd.json')
+    if not e or not isinstance(e.get('leaves'), list):
+        return None
+    built = {b.get('pdf') for b in read(w / 'built.json') or []}
+    given = {x.get('pdf') for x in read(w / 'supplied.json') or []}
+
+    def origin(src, note=''):
+        src, note = str(src or ''), str(note or '')
+        if src in given or 'supplied by the owner' in note:
+            return 'supplied'
+        if src in built or 'written by the program' in note:
+            return 'written'
+        if '/ectd/generated/' in src or '/pi/' in src:
+            return 'made'
+        return 'received'
+    mods = {}
+    for x in e.get('m1') or []:
+        mods.setdefault('1', []).append({'node': '', 'title': str(x[3])[:160], 'origin': origin(x[6] if len(x) > 6 else '')})
+    for l in e['leaves']:
+        note = str(l.get('note') or '')
+        mods.setdefault(str(l.get('code') or '?')[:1], []).append(
+            {'node': l.get('code'), 'title': str(l.get('title') or '')[:160], 'pages': len(l.get('pages') or []) or None,
+             'origin': origin(l.get('source'), note), 'corrected': note[len('corrected: '):][:200] if note.startswith('corrected') else None})
+    return {'count': sum(len(v) for v in mods.values()), 'modules': [{'module': m, 'docs': mods[m]} for m in sorted(mods)]}
 
 
 def errors(work, st):
@@ -347,14 +388,45 @@ def need(work, text):
     return 0
 
 
-def result(work, title, note, kind=None, value=None):
-    st = load(work)
+def result(work, title, note, *opts):
+    """One result in the page: a file of the page's asset store (--asset), a link (--url), or neither (where it is said in the
+    note); --group puts it under its section (reports, outputs, country, written, pi, review)."""
     r = {'title': title, 'note': note}
-    if kind == '--asset':
-        r['asset'] = value
-    elif kind == '--url':
-        r['url'] = value
+    opts = list(opts)
+    while opts:
+        k = opts.pop(0)
+        if k not in ('--asset', '--url', '--group') or not opts:
+            print(__doc__)
+            return 1
+        r[k[2:]] = opts.pop(0)
+    if r.get('group') not in (None,) + GROUPS:
+        print('A group: ' + ', '.join(GROUPS))
+        return 1
+    st = load(work)
     st['results'] = [x for x in st['results'] if x.get('title') != title] + [r]
+    save(work, st)
+    return 0
+
+
+def results(work, file):
+    """Several results at once, from a JSON list [{title, note, asset | url, group}] (what `summary` printed under «upload»,
+    with each uploaded file's asset id)."""
+    try:
+        got = json.loads(Path(file).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        print(f'{file}: not a JSON list ({e}).')
+        return 1
+    if not isinstance(got, list) or not all(isinstance(x, dict) and x.get('title') for x in got):
+        print('results takes a JSON list of {title, note, asset | url, group}.')
+        return 1
+    st = load(work)
+    keep = {k: v for k, v in ((x['title'], x) for x in st['results'])}
+    for x in got:
+        if x.get('group') not in (None,) + GROUPS:
+            print(f"{x['title']}: a group is one of {', '.join(GROUPS)}")
+            return 1
+        keep[x['title']] = {k: x[k] for k in ('title', 'note', 'asset', 'url', 'group') if x.get(k) is not None}
+    st['results'] = list(keep.values())
     save(work, st)
     return 0
 
@@ -460,9 +532,48 @@ def summary(work):
             outs[f'review:{f.name}'] = {'file': str(f), 'bytes': f.stat().st_size}
     letters = [{'party': p.get('key'), 'name': p.get('name'), 'file': p['letter']} for p in (rv.get('parties') or [])
                if p.get('letter') and Path(p['letter']).exists()]                    # one request letter a party: `letter` after upload
-    print(json.dumps({'summary': s, 'needs': st['needs'], 'reports': files, 'zip': outs.get('zip'), 'outputs': outs, 'letters': letters},
-                     ensure_ascii=False, indent=1))
+    print(json.dumps({'summary': s, 'needs': st['needs'], 'reports': files, 'zip': outs.get('zip'), 'outputs': outs, 'letters': letters,
+                      'upload': to_upload(w, files, outs, bd, rv)}, ensure_ascii=False, indent=1))
     return 0
+
+
+def to_upload(w, files, outs, bd, rv):
+    """Every result the page shows, in its section: {group, title, note, file, bytes, fits} — `fits`: within the page's asset store
+    (20 MiB a file); a file that does not fit is said where it is (Google Drive when the scheduled task has it, else this session)."""
+    out = [{'group': 'reports', 'title': f['title'], 'note': f['note'], 'file': f['file']} for f in files]
+    names = {'zip': 'تسلسل eCTD 3.2.2', 'ectd40_zip': 'تسلسل eCTD 4.0', 'ctd_zip': 'ملف CTD للتقديم (ctd.zip)'}
+    notes = {'zip': 'كما تستلمه الهيئة بصيغة eCTD 3.2.2، بعد التحقق منه', 'ectd40_zip': 'الصيغة 4.0 من التسلسل نفسه',
+             'ctd_zip': 'CTD One Submission كما تستلمه الهيئة اليوم'}
+    for k, o in outs.items():
+        if k in names:
+            out.append({'group': 'outputs', 'title': names[k], 'note': notes[k], 'file': o['file']})
+        elif k.startswith('country:'):
+            out.append({'group': 'country', 'title': k.split(':', 1)[1], 'note': 'مخرجات الدولة الأخرى (نسخة عمل)', 'file': o['file']})
+    for x in bd.get('items') or [] if bd else []:
+        if x.get('state') != 'built':
+            continue
+        name = (x.get('title') or {}).get('ar') or (x.get('title') or {}).get('en') or x['req']
+        how = 'جاهز للتوقيع' if x.get('sign') else 'موقّع ومختوم' if x.get('signed') else 'كتبه البرنامج'
+        for k, kind in (('pdf', 'PDF'), ('docx', 'Word')):
+            if x.get(k) and Path(x[k]).exists():
+                out.append({'group': 'written', 'title': f'{name} ({x["req"]}) — {kind}', 'note': how, 'file': x[k]})
+    for p in (w.load('fixed.json', {}) or {}).get('pi') or []:
+        for k, kind in (('pdf', 'PDF'), ('docx', 'Word')):
+            if p.get(k) and Path(p[k]).exists():
+                out.append({'group': 'pi', 'title': f"{p.get('title') or p.get('type')} — {kind}", 'note': 'كتبها البرنامج على التركيب المعتمد',
+                            'file': p[k]})
+    dept = {d.get('dept'): d.get('name') for d in (rv or {}).get('desks') or []}
+    for k, o in outs.items():
+        if k.startswith('review:'):
+            f = Path(o['file']).name
+            kind, d = (f[:-4].split('-', 1) + [''])[:2]
+            if kind in ('report', 'letter'):
+                out.append({'group': 'review', 'title': ('تقرير المقيّم' if kind == 'report' else 'خطاب ملاحظات المقيّم') + f' — {dept.get(d) or d}',
+                            'note': 'كما يراجع مقيّم الهيئة الملف', 'file': o['file']})
+    for x in out:
+        x['bytes'] = Path(x['file']).stat().st_size
+        x['fits'] = x['bytes'] <= ASSET_MOST
+    return out
 
 
 def keep(work):
@@ -588,7 +699,7 @@ def country(work, code):
 
 def main(argv):
     cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2),
-            'result': (result, 3, 5), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
+            'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3)}
     if not argv or argv[0] not in cmds:
@@ -596,7 +707,7 @@ def main(argv):
         return 1
     fn, least, most = cmds[argv[0]]
     args = argv[1:]
-    if not least <= len(args) <= most or (argv[0] == 'result' and len(args) == 4):
+    if not least <= len(args) <= most or (argv[0] == 'result' and len(args) % 2 == 0):
         print(__doc__)
         return 1
     return fn(*args)

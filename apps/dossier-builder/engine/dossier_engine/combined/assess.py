@@ -90,7 +90,7 @@ def run(work):
              'items': [{'slot': i['slot_id'], 'req': i.get('req_id'), 'ctd': i.get('ctd'), 'node': (nodes.get(i['slot_id']) or [i.get('ctd') or ''])[0],
                         'substance': (i.get('item') or {}).get('name') if isinstance(i.get('item'), dict) else None,
                         'title': (i.get('title') or {}).get('ar') or (i.get('title') or {}).get('en'),
-                        'en': (i.get('title') or {}).get('en'), 'generable': i.get('generable'),
+                        'en': (i.get('title') or {}).get('en'), 'generable': i.get('generable'), 'doc_class': i.get('doc_class'),
                         'why': [str(x) for x in i.get('why') or []][:3],      # missing, not_prepared, needs_you, to_check, cross
                         'how': i.get('how_ar') or i.get('how'), 'asked': bool(i.get('request'))} for i in g['items']],
              'built': len(mine)}

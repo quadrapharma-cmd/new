@@ -28,15 +28,19 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
                                                                        the company's stamp and its signatory's signature
   python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
   python -m dossier_engine.combined.build <work> signed <item> <pdf>   the company's hand-signed copy in place of its draft
-  python -m dossier_engine.combined.build <work> supply <item> <file> ['<title>']
+  python -m dossier_engine.combined.build <work> supply <item> <file> --seen '<what it is, read on its pages>' [--pages 1-3]
                                                                        the owner's own document for an open item (the desk page's
-                                                                       «ارفع» on its line): a PDF, or a photo made a PDF page
+                                                                       «ارفع»), taken through the steps before it is placed
   python -m dossier_engine.combined.build <work> finish                built.json, for the eCTD stage
 
 What the owner supplies (supply): any required item still open — the review's list by party (review.json, the item by its
-slot), whoever issues it — takes the file he uploaded for it: supplied.json, beside built.json, which the eCTD stage puts in the
-three outputs at the item's place and eBOX's copy at the item itself (so the next review counts it as there); this stage does
-not write a draft for an item supplied. Kept across runs; the eCTD stage and the reports then run again.
+slot), whoever issues it — takes the file he uploaded for it, never as it came (combined/supplied.py): made a PDF (a photo, a
+Word file; only the pages asked for), made searchable (OCR), its form checked and fixed under the guard, checked again, and what
+Claude read on its pages (what it is, who issued it, its date and validity: --seen) kept with it. A document something still
+stops is recorded as not placed, with why (the page says it on the item's line). A ready one goes to supplied.json, beside
+built.json, which the eCTD stage puts in the three outputs at the item's place and eBOX's copy at the item itself (so the next
+review counts it as there); this stage does not write a draft for an item supplied. Kept across runs; the eCTD stage and the
+reports then run again.
 
 The seal (optional, a dossier at a time): the company uploads its stamp and its authorised signatory's signature as images, with
 the signatory's name and title, and the owner says yes to their use on this dossier. Then a company document the program writes
@@ -542,9 +546,12 @@ def cmd_signed(w, item, pdf):
     return f"the signed copy replaces the draft of {it['req']}: {dst.name}"
 
 
-def cmd_supply(w, item, src, title=None):
-    """The owner's own document for a required item still open: copied (a PNG or JPEG photo made a one-page PDF) and recorded in
-    supplied.json with the item's place (its eCTD node, its substance) and party, from the review's list."""
+def cmd_supply(w, item, src, seen=None, pages=None, title=None):
+    """The owner's own document for a required item still open, through the steps (supplied.prepare) and recorded in supplied.json
+    with the item's place (its eCTD node, its substance), its party, what Claude read on it, and whether it is placed."""
+    from . import supplied
+    if not (seen or '').strip():
+        raise Refused('read its pages first, and say what it is, who issued it, its date and that it is valid: --seen \'…\'.')
     found = None
     for p in (w.load('review.json', {}) or {}).get('parties') or []:
         for i in p.get('items') or []:
@@ -562,25 +569,23 @@ def cmd_supply(w, item, src, title=None):
     path = Path(src)
     if not path.is_file():
         raise Refused(f'{path}: no such file.')
-    data = path.read_bytes()
-    out_dir = w.root / 'supplied'
-    out_dir.mkdir(exist_ok=True)
-    dst = out_dir / f"{_slug(item)}.pdf"
-    if data[:5] == b'%PDF-':
-        shutil.copyfile(path, dst)
-    elif data[:8] == b'\x89PNG\r\n\x1a\n' or data[:3] == b'\xff\xd8\xff':
-        from PIL import Image, ImageOps
-        with Image.open(path) as im:
-            ImageOps.exif_transpose(im).convert('RGB').save(dst, 'PDF', resolution=150)
-    else:
-        raise Refused(f'{path.name}: the document is a PDF, or a PNG or JPEG photo (a Word file is made a PDF first).')
+    dst = w.root / 'supplied' / f"{_slug(item)}.pdf"
+    try:
+        got = supplied.prepare(w, path, dst, it.get('doc_class') or 'company_technical', pages)
+    except supplied.Unfit as e:
+        raise Refused(str(e))
     rec = [x for x in (w.load('supplied.json', []) or []) if x.get('item') != item]
     rec.append({'item': item, 'slot': item, 'req': it.get('req'), 'ctd': it.get('ctd'), 'node': it.get('node') or it.get('ctd') or '',
                 'title': (title or it.get('en') or it.get('title') or item).strip(), 'title_ar': it.get('title'), 'substance': it.get('substance'),
-                'pdf': str(dst), 'name': path.name, 'party': party.get('key'), 'party_kind': party.get('kind'), 'party_name': party.get('name'),
+                'pdf': str(dst), 'name': path.name, 'pages_taken': pages, 'party': party.get('key'), 'party_kind': party.get('kind'),
+                'party_name': party.get('name'), 'seen': seen.strip()[:400], **got,
                 'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})
     w.save('supplied.json', rec)
-    return f"{item} ({it.get('ctd') or ''}) takes {path.name} — run the eCTD stage and the reports again"
+    if got['state'] != 'ready':
+        dst.unlink(missing_ok=True)
+        raise Refused(f"{item}: not placed — " + ' · '.join(got['why']))
+    done = ' · '.join(got['done']) or 'nothing to fix'
+    return f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done}) — run the eCTD stage and the reports again"
 
 
 def cmd_finish(w):
@@ -649,8 +654,14 @@ def main(argv):
             out = cmd_sign_built(w)
         elif cmd == 'signed' and len(args) == 2:
             out = cmd_signed(w, args[0], args[1])
-        elif cmd == 'supply' and len(args) in (2, 3):
-            out = cmd_supply(w, *args)
+        elif cmd == 'supply' and len(args) >= 2:
+            opts, rest = {}, list(args[2:])
+            while rest:
+                k = rest.pop(0)
+                if k not in ('--seen', '--pages', '--title') or not rest:
+                    raise Refused(f'supply takes --seen \'…\', and may take --pages 1-3 and --title \'…\' ({k}?).')
+                opts[k[2:]] = rest.pop(0)
+            out = cmd_supply(w, args[0], args[1], **opts)
         elif cmd == 'finish':
             out = cmd_finish(w)
         else:

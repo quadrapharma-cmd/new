@@ -192,7 +192,8 @@ class Builder:
         self.built = w.load('built.json', []) or []          # what the build stage wrote for a missing item (build.py)
         self.built += [{'item': x['item'], 'node': x['node'], 'title': x['title'], 'pdf': x['pdf'], 'substance': x.get('substance'),
                         'note': 'supplied by the owner for an open item (desk page)'}
-                       for x in w.load('supplied.json', []) or [] if x.get('node')]      # and what the owner supplied (build.py supply)
+                       for x in w.load('supplied.json', []) or []
+                       if x.get('node') and x.get('state', 'ready') == 'ready']        # and what the owner supplied (build.py supply)
         self.built_out = []
         self.gen = w.ectd / 'generated'
         self.out_root = w.ectd / 'out'

@@ -58,7 +58,8 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
     size}]}`, `request_notes`, `example`, `allowed`, `intake` — what he said of the case at the start: `submission` new,
     renewal or sample, `product_class` human, biological or vaccine, `registration` local, imported or toll, `manufacturer`),
     what he does in the page as the work goes (`answers{<question id>: {value, at}}` — his choices; `item_uploads[{asset,
-    name, item, ctd, title, party, at}]` — a document for an item of the list) and the progress you write. Keep the `version` of every read and write, and pin every write with
+    name, item, ctd, title, party, at}]` — a document for an item of the list; `bulk_uploads[{files, drive, at}]` — several at
+    once, or a Drive file or folder) and the progress you write. Keep the `version` of every read and write, and pin every write with
     `if_version`; on a version conflict, read the document again and redo the write.
   - **`messages`** — the chat. Your reply is a new document: `set` on `messages/m-<yyyymmdd>-<6 letters or digits>` with
     `{from: 'claude', text, at: <ISO time>, delivered: true, carried: null, dossier: <id or null>}`. For context,
@@ -75,6 +76,10 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
   - `errors`: a fault of the program (an output that failed, a stage that broke for a reason of the program, not of his
     files) — `$W error $D/work '<what failed, formal Arabic>' [<stage>]`. **Never a need**: the needs are what he must give or
     decide; a fault goes here, and to the chat, and the program is fixed in a programming session.
+  - `contents`: what the dossier holds, module by module, each document's CTD number, title, pages and where it came from
+    (his file, corrected or not; written by the program; made by the eCTD stage; supplied by him) — from the eCTD stage.
+  - `results`, by section (`group`): the reports, the three outputs, what the program wrote, the product information, the
+    assessor's review — every file, so that nothing he needs stays only in this session (§4 step 7).
 - **Private until he says yes.** If `results_in_page` is not allowed (§2 above) and the dossier is not `example: true`, start with
   `--private`: the page then shows the stages and their states only. Your headlines, needs and chat replies then carry
   no data of the dossier either (no product, company or person beyond the name he gave, no numbers, no findings): say
@@ -113,11 +118,21 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
   and `$W applied $D/work <id> 'لم يُطبَّق: <why>'`. Several choices: apply them all, then run again once.
 - **«مستند»** → his document for an item of the list («البند: <item id> — <CTD> — <title>», «الملف: <name> (<asset id>)»).
   Artifact `read` the asset (`path: <asset id>`, `out_dir: $D/supplied`). A signed copy of a draft the program wrote («نسخة
-  موقّعة من مسودة»): `$B signed <item> <file>` (`B` as in §4 step 5). Otherwise `$B supply <item> <file>` (a PDF, or a photo it makes a PDF page);
-  a Word file: make it a PDF first (`soffice --headless --convert-to pdf`). Read its first page: a document that is not what
-  the item asks (another product, an expired certificate) is not supplied — say so in the chat and in the needs. Then
-  `$W stage $D/work ectd` and `report` — send after each — and `$W summary $D/work`; send. Several documents: supply them all,
-  then run once.
+  موقّعة من مسودة»): `$B signed <item> <file>` (`B` as in §4 step 5). Otherwise **read it first** — its first pages, as text and
+  as images (`pdftoppm -r 100 -f 1 -l 2 -png`, then Read the PNGs): what it is, who issued it, for which product and site, its
+  date and its expiry. Not what the item asks (another product, another site, an expired certificate, a draft): it is not
+  supplied — say why in the chat, and the item stays open. What it is: `$B supply <item> <file> --seen '<what it is, who
+  issued it, its date, valid until…, in formal Arabic>' [--pages 3-5]`. The program takes it through every step before it is
+  placed — a PDF (a photo, a Word file), searchable (OCR), its form checked and fixed under the guard, checked again — and
+  refuses it, with why, when something still stops it (the page shows why on the item's line; say it in the chat too, with
+  what he must bring). Then `$W stage $D/work ectd` and `report` — send after each — and `$W summary $D/work` and the results
+  (§4 steps 6–7); send.
+- **«مستندات»** → several documents for the list at once (`bulk_uploads` in the dossier: files he uploaded, each `asset`, and/or
+  a Drive link, a file or a folder with its listed `files`). Fetch them all into `$D/supplied/bulk` (Artifact `read` each asset;
+  a Drive file by its id as in §4 step 2). Read each one's first pages (as above) and find its item in the list (`todo` in the
+  patch, by party) — one file may hold several documents: give each its `--pages`. Then `$B supply` each as for «مستند» (the
+  draft of the program signed by hand: `$B signed`). A file that fits no item of the list: say so in the chat (what it is, and
+  that it is not asked). Run the eCTD stage and the reports once at the end, then the numbers and the results; send.
 - **«إيقاف»** → let the command running end (start no other), `$W status $D/work stopped 'توقّف العمل بطلب المالك.'`,
   send, and say so in the chat.
 - **«رسالة»** → answer it (§5). If it asks for something within the desk (a decision to change, a dossier to resume),
@@ -149,10 +164,12 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
      under `$D/received`. `download_file_content` each file: a large result is saved to a tool-results file — decode its
      `content` (base64) into the file with a short Python script, without reading it into the conversation.
    - Files in his Drive shared by link (`source.drive_files`; the desk page lists a folder's files itself, with his Drive
-     connector, when he gives a folder link), when `drive_read` is allowed: no Drive tool is needed, the environment reaches
-     drive.usercontent.google.com. For each (in its subfolder, `path`, when it has one):
-     `curl -sS -L --retry 3 -o "$D/received/<path>/<name>" "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`,
-     then check the file's size is `size` (a page of HTML instead means the link is not shared: say so). A file of hundreds
+     connector, when he gives a folder link, and gives one file's id when he gives one file's link — its `name` empty), when
+     `drive_read` is allowed: no Drive tool is needed, the environment reaches drive.usercontent.google.com. For each (in its
+     subfolder, `path`, when it has one):
+     `curl -sS -L --retry 3 -o "$D/received/<path>/<name>" "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`
+     — a file without a name: `curl -sS -L --retry 3 -J -O --output-dir "$D/received" "<the same link>"` (the name Drive gives
+     it) —, then check the file's size is `size` when it has one (a page of HTML instead means the link is not shared: say so). A file of hundreds
      of MB: in the background. Check the free disk first (`df -h /`): a dossier keeps about five times its size once worked
      (600 MB: about 3 GB), and needs up to eight times its size for a while during the OCR (600 MB: about 5 GB).
    - The company's seal (`seal` in the dossier: its stamp and its signatory's signature as images, the signatory's `name` and
@@ -212,26 +229,24 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
    Then `$W stage $D/work ectd`, then `report` — send after each. The eCTD stage puts what you wrote in the three outputs (Module 1
    at its EG element, Modules 2–5 at their headings) and in eBOX's copy, and runs the check for any country (ICH and the
    authority's own criteria) on the sequence: `global.json`, its counts in the eCTD report.
-6. **The numbers.** `$W summary $D/work` (it prints the two reports and the three outputs: the eCTD 3.2.2 zip, `ectd40.zip`
-   and `ctd.zip` — CTD One Submission, what EDA receives today — and, under `review:`, the assessor's reports and letters
-   and one request letter per party); send. The two reports go to the page as before; of the review's PDFs, upload the
-   screening desk's assessment report (`review:report-screening.pdf`) as a third result, «تقرير مراجعة المقيّم — الفحص الأولي»;
-   the others stay in the delivery. Each party's request letter (`letters` in what `summary` prints): upload them as assets
-   (Artifact publish, `asset: true`, `file_paths`) and for each `$W letter $D/work <its party> <asset id>`; send — the page
-   puts the letter on that party's line.
-7. **The results.**
-   - The two reports (PDF): if `results_in_page` is true or the dossier is an example, check the page's asset store
-     (Artifact `list`, `scope: assets`, with the `url`), then Artifact publish with the `url`, `asset: true`,
-     `file_paths: [the two PDFs]`, and for each: `$W result $D/work '<title>' '<note>' --asset <id>` (the titles and notes
-     `summary` printed). Otherwise: `$W result $D/work '<title>' 'في جلسة عمل هذا الملف (زر «جلسة العمل» أعلاه)'`, and send him the two
-     PDFs here with SendUserFile.
-   - The three outputs (each in `outputs` of `summary`: `zip` the eCTD 3.2.2, `ectd40_zip`, `ctd_zip`), each as the eCTD zip
-     below, titled «تسلسل eCTD 3.2.2», «تسلسل eCTD 4.0», «ملف CTD للتقديم (ctd.zip)». The eCTD zip: if `drive_write` is true,
-     put it in his Drive: `create_file` a folder «eBOX — <name>» (the folder mime type), then the zip in it (`contentMimeType: application/zip`, `disableConversionToGoogleType: true`, and as
-     `base64Content` the file reference `sha256:<its sha256sum>:<its absolute path>`, never its base64), then
-     `$W result $D/work 'مجلد التسليم (eCTD)' 'في Google Drive' --url <its link>`. Otherwise, send it here with
-     SendUserFile: he takes it from this session.
-   - Send.
+6. **The numbers.** `$W summary $D/work`; send. It prints, under `upload`, every result the page shows, each with its section
+   (`group`: reports, outputs — the eCTD 3.2.2 zip, `ectd40.zip`, `ctd.zip` —, country, written — what the build stage wrote,
+   PDF and Word —, pi — the product information, PDF and Word —, review — the assessor's reports and letters), its title and
+   note, its size and whether it `fits` the page's asset store (20 MiB a file); and under `letters` one request letter a party.
+7. **The results — all of them in the page** (when `results_in_page` is true or the dossier is an example; otherwise the two
+   reports' titles with «في جلسة عمل هذا الملف» and the files sent here with SendUserFile):
+   - Check the asset store (Artifact `list`, `scope: assets`, with the `url`). Upload every file of `upload` that fits, in calls
+     of up to 25 (Artifact publish, `url`, `asset: true`, `file_paths`), then write one JSON list [{title, note, asset, group}]
+     and `$W results $D/work <that file>`; send. He opens each in the page, section by section — nothing he must look for in
+     this session.
+   - A file that does not fit (a large zip): if `drive_write` is true and the Google Drive tools are in this session, put it in
+     his Drive (`create_file` a folder «eBOX — <name>», the folder mime type, then the file in it: `contentMimeType`,
+     `disableConversionToGoogleType: true`, and as `base64Content` the reference `sha256:<its sha256sum>:<its absolute path>`,
+     never its base64) and record it with `--url <its link>`; otherwise record it with the note «أكبر من 20 ميجابايت: في جلسة
+     العمل (زر «جلسة العمل» أعلاه)؛ ويصل إلى Drive حين تُضاف Google Drive إلى المهمة المجدولة» and send it here with
+     SendUserFile.
+   - Each party's request letter (`letters`): upload them as assets, and for each `$W letter $D/work <its party> <asset id>`;
+     send — the page puts it on that party's line.
 8. **Keep Claude's decisions** (when `results_in_page` is true): `$W keep $D/work`, upload the file it names as an asset
    (Artifact publish, `asset: true`, `file_path`), `$W kept $D/work <asset id>`, send. On a new machine they come back:
    Artifact `read` that asset into `$D`, `$W restore $D/work <the file>`, then the stages again; the decide tool then

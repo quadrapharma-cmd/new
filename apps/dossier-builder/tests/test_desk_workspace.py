@@ -126,7 +126,7 @@ def test_the_missing_items_by_party_with_their_uploads(page):
     assert c['input']['message'].startswith('[مكتب eBOX] مستند\nالمعرّف: d-1\nالبند: M1-02 — 1.1.2 — توكيل ممثل الشركة\nالجهة: شركتك\nالملف: poa.pdf (')
     up = doc(page)['item_uploads']
     assert len(up) == 1 and up[0]['item'] == 'M1-02' and up[0]['party'] == 'company' and up[0]['asset'] == 'f' * 32
-    page.wait_for_function("document.querySelector('[data-item=\"M1-02\"]').innerText.includes('رفعته — يضعه Claude')")
+    page.wait_for_function("document.querySelector('[data-item=\"M1-02\"]').innerText.includes('رفعته — يجهّزه Claude')")
     draft = page.locator('[data-item="M1-31"]')
     assert 'مسودة تنتظر توقيعك' in draft.inner_text() and draft.locator('button', has_text='ارفع الموقّعة').count() == 1
     draft.locator('input[type=file]').set_input_files(files=[{'name': 'signed.pdf', 'mimeType': 'application/pdf', 'buffer': pdf}])
@@ -186,3 +186,78 @@ def test_the_workspace_fits_a_phone(page):
         assert page.locator(sel).is_visible(), sel
     assert page.evaluate('document.documentElement.scrollWidth') <= 391                         # no sideways scroll at 390 px
     json.dumps(doc(page))
+
+
+def test_a_supplied_document_said_on_its_line_refused_or_placed(page):
+    d = workspace()
+    company = d['todo']['parties'][0]
+    company['items'][0].update(state='refused', at=ago(5), note='لم يدخل الملف: الملف محمي بكلمة مرور، ولا يرفع الحماية إلا مُصدره — ارفع نسخة أصلح.')
+    company['items'].append({'id': 'M1-09', 'ctd': '1.3.1', 'title': 'النشرة الداخلية', 'state': 'arrived', 'at': ago(4),
+                             'note': 'تحقق Claude: نشرة المستحضر المعتمدة بتاريخ 01/03/2026', 'done': ['قُرئت 2 صفحة بالتعرف الضوئي فصارت قابلة للبحث']})
+    d['item_uploads'] = [{'asset': 'a' * 32, 'name': 'poa-old.pdf', 'item': 'M1-02', 'party': 'company', 'at': ago(9)}]
+    opened(page, d).locator('.card').first.click()
+    row = page.locator('[data-item="M1-02"]')
+    row.wait_for()
+    assert 'لم يدخل الملف' in row.inner_text() and 'كلمة مرور' in row.inner_text()      # the older upload is not «on its way»
+    assert row.locator('button', has_text='ارفع غيره').count() == 1
+    ok = page.locator('[data-item="M1-09"]')
+    assert 'جُهّز ووُضع في الملف' in ok.inner_text() and 'تحقق Claude' in ok.inner_text() and 'التعرف الضوئي' in ok.inner_text()
+    assert ok.locator('button').count() == 0                                             # nothing to upload for it now
+
+
+def test_several_documents_or_a_drive_folder_for_the_missing_items(page):
+    opened(page).locator('.card').first.click()
+    page.locator('#bulk').wait_for()
+    page.evaluate("window.__drive = { fold1: { files: [{ id: 'gmp1', title: 'GMP.pdf', mimeType: 'application/pdf', fileSize: '900' }] } }")
+    pdf = b'%PDF-1.4\n%made-up\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
+    page.locator('#bulk input[type=file]').set_input_files(files=[{'name': 'cpp.pdf', 'mimeType': 'application/pdf', 'buffer': pdf},
+                                                                   {'name': 'coa.pdf', 'mimeType': 'application/pdf', 'buffer': pdf}])
+    page.fill('#bulk input[type=url]', 'هذا المجلد https://drive.google.com/drive/folders/fold1?usp=sharing')
+    page.click('#bulk button')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    c = link_calls(page)[0]
+    assert c['input']['priority'] == 'next' and c['input']['message'].startswith('[مكتب eBOX] مستندات\nالمعرّف: d-1\n')
+    assert 'cpp.pdf (' in c['input']['message'] and 'مجلد Drive: ' in c['input']['message'] and '— 1 ملفًا' in c['input']['message']
+    b = doc(page)['bulk_uploads'][0]
+    assert [f['name'] for f in b['files']] == ['cpp.pdf', 'coa.pdf'] and b['drive']['kind'] == 'folder' and b['drive']['files'][0]['id'] == 'gmp1'
+
+
+def test_the_new_dossier_takes_one_file_or_a_folder(page):
+    page.open()
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
+    page.click('nav.tabs button[data-tab="new"]')
+    assert page.is_checked('#nf-kind-folder')
+    page.fill('#nf-name', 'ملف للتجربة')
+    page.fill('#nf-drive', 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view?usp=sharing')
+    assert page.is_checked('#nf-kind-file') and 'الملف المجمّع وحده' in page.inner_text('#nf-drive-hint')   # the link says it
+    page.click('#nf-go')
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    d = page.evaluate("[...window.__docs.entries()].find(([p]) => p.startsWith('dossiers/'))[1]")
+    assert d['source']['drive_files'] == [{'id': '1AbCdEfGhIjKlMnOp', 'name': '', 'size': None, 'path': None}]
+    assert 'ملف Drive واحد (source.drive_files، يُعرف اسمه عند تنزيله): 1AbCdEfGhIjKlMnOp' in link_calls(page)[0]['input']['text']
+    assert not [x for x in calls(page) if x['server'] == 'Google Drive']                          # one file: nothing to list
+
+
+def test_every_result_in_its_section_and_what_the_dossier_holds(page):
+    d = workspace()
+    d['results'] = [{'title': 'تقرير الملف (CTD)', 'note': 'PDF', 'asset': 'a' * 32, 'group': 'reports'},
+                    {'title': 'تسلسل eCTD 3.2.2', 'note': 'كما تستلمه الهيئة', 'asset': 'b' * 32, 'group': 'outputs'},
+                    {'title': 'ملف CTD للتقديم (ctd.zip)', 'note': 'أكبر من 20 ميجابايت: في جلسة العمل', 'group': 'outputs'},
+                    {'title': 'شهادة التركيب (M1-31) — PDF', 'note': 'جاهز للتوقيع', 'asset': 'c' * 32, 'group': 'written'},
+                    {'title': 'SmPC (English) — Word', 'note': 'كتبها البرنامج', 'asset': 'd' * 32, 'group': 'pi'},
+                    {'title': 'قديم بلا قسم', 'note': '', 'url': 'https://drive.google.com/x'}]
+    d['contents'] = {'count': 3, 'modules': [
+        {'module': '1', 'docs': [{'node': '', 'title': 'Cover letter for sequence 0000', 'origin': 'made'}]},
+        {'module': '3', 'docs': [{'node': '3.2.P.1', 'title': 'Description and composition', 'pages': 4, 'origin': 'received',
+                                  'corrected': '1.25 mcg -> 1.25 mg'},
+                                 {'node': '3.2.S.2.1', 'title': 'GMP certificate', 'pages': 2, 'origin': 'supplied'}]}]}
+    opened(page, d).locator('.card').first.click()
+    r = page.locator('#results')
+    r.wait_for()
+    assert [g.get_attribute('data-group') for g in r.locator('.res-group').all()] == ['reports', 'outputs', 'written', 'pi', 'other']
+    assert r.locator('[data-group=outputs] li').count() == 2 and r.locator('[data-group=outputs] a').count() == 1   # the big one says where it is
+    c = page.locator('#contents')
+    assert 'محتوى الملف (٣ مستندًا)' in c.inner_text()
+    c.locator('[data-module="3"] summary').click()
+    m3 = c.locator('[data-module="3"]').inner_text()
+    assert '3.2.P.1 — Description and composition' in m3 and 'صحّحه البرنامج: 1.25 mcg -> 1.25 mg' in m3 and 'رفعته' in m3 and 'من ملفك' in m3

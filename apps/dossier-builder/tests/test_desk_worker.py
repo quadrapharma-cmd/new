@@ -28,7 +28,7 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors'}
+          'progress', 'questions', 'todo', 'errors', 'contents'}
 
 
 def wk(*args):
@@ -320,21 +320,34 @@ def test_a_document_he_supplies_takes_its_item(run, tmp_path):
                               capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': str(APP / 'engine')}, timeout=300)
     pdf = tmp_path / 'poa.pdf'
     make_pdf(pdf, 'Power of attorney (made-up)')
-    r = B('supply', 'NOT-AN-ITEM', pdf)
+    seen = 'توكيل من الشركة المصطنعة لممثلها، مؤرخ 01/10/2026، ساري (made-up)'
+    r = B('supply', 'NOT-AN-ITEM', pdf, '--seen', seen)
     assert r.returncode == 2 and 'not an open item' in r.stdout
+    r = B('supply', item['slot'], pdf)                                            # not before Claude says what it is
+    assert r.returncode == 2 and '--seen' in r.stdout
     txt = tmp_path / 'note.txt'
     txt.write_text('x', encoding='utf-8')
-    r = B('supply', item['slot'], txt)
+    r = B('supply', item['slot'], txt, '--seen', seen)
     assert r.returncode == 2 and 'PDF' in r.stdout
-    r = B('supply', item['slot'], pdf)
+    r = B('supply', item['slot'], pdf, '--seen', seen)
     assert r.returncode == 0, r.stdout + r.stderr
-    photo = tmp_path / 'certificate.jpg'
-    Image.new('RGB', (600, 800), 'white').save(photo, 'JPEG')
-    r = B('supply', other['slot'], photo)                                         # another party's item, from a phone photo
+    photo = tmp_path / 'certificate.jpg'                                          # another party's item, from a phone photo of a page
+    im = Image.new('RGB', (1240, 1754), 'white')
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.load_default(size=44) if hasattr(ImageFont, 'load_default') else None
+    ImageDraw.Draw(im).multiline_text((120, 200), 'CERTIFICATE OF ANALYSIS\nExample API Co.\nBatch EX-001\nAssay 99.8 percent\nMade-up for a test',
+                                      fill='black', font=font, spacing=24)
+    im.save(photo, 'JPEG', quality=92)
+    r = B('supply', other['slot'], photo, '--seen', 'شهادة تحليل مصطنعة من مصنّع المادة الفعالة، تشغيلة EX-001')
     assert r.returncode == 0, r.stdout + r.stderr
+    assert 'OCR' in r.stdout or 'التعرف الضوئي' in r.stdout                        # the photo had no text: it was read
     sup = {x['item']: x for x in json.loads((w.root / 'supplied.json').read_text(encoding='utf-8'))}
     assert set(sup) == {item['slot'], other['slot']} and sup[item['slot']]['party'] == party['key'] and sup[item['slot']]['node'] == item['node']
-    assert Path(sup[other['slot']]['pdf']).read_bytes()[:5] == b'%PDF-'
+    assert all(x['state'] == 'ready' and x['seen'] for x in sup.values())
+    photo_pdf = Path(sup[other['slot']]['pdf'])
+    assert photo_pdf.read_bytes()[:5] == b'%PDF-' and sup[other['slot']]['searchable'] == sup[other['slot']]['pages'] == 1
+    from dossier_engine.combined.common import pdftext
+    assert 'CERTIFICATE' in pdftext(photo_pdf)[0].upper()                         # its text found by OCR, under the picture
     before = rv['points']
     code, out = wk('stage', w.root, 'ectd')
     assert code == 0, out
@@ -347,3 +360,30 @@ def test_a_document_he_supplies_takes_its_item(run, tmp_path):
     t = patch(w.root)['todo']
     arrived = sorted(i['id'] for g in t['parties'] for i in g['items'] if i['state'] == 'arrived')
     assert arrived == sorted(sup) and t['points'] == rv2['points']
+    line = next(i for g in t['parties'] for i in g['items'] if i['id'] == other['slot'])
+    assert line['note'].startswith('تحقق Claude: شهادة تحليل') and any('التعرف الضوئي' in x for x in line['done'])
+    c = patch(w.root)['contents']                                                 # what the dossier holds, where each came from
+    assert c['count'] == sum(len(m['docs']) for m in c['modules']) and {'received', 'made', 'supplied'} <= {x['origin'] for m in c['modules'] for x in m['docs']}
+    assert any(x['origin'] == 'supplied' and x['node'] == other['node'] for m in c['modules'] for x in m['docs'])
+    # a document something still stops is not placed: an encrypted file of another party (only its issuer may lift that)
+    import pikepdf
+    locked = tmp_path / 'locked.pdf'
+    with pikepdf.open(pdf) as src:
+        src.save(locked, encryption=pikepdf.Encryption(owner='made-up-owner', user='', allow=pikepdf.Permissions(extract=False, modify_other=False)))
+    third = next(i for p in rv2['parties'] if p['kind'] != 'company' for i in p['items'] if i['slot'] != other['slot'])
+    r = B('supply', third['slot'], locked, '--seen', 'شهادة مصطنعة محمية')
+    assert r.returncode == 2 and 'not placed' in r.stdout
+    gone = {x['item']: x for x in json.loads((w.root / 'supplied.json').read_text(encoding='utf-8'))}[third['slot']]
+    assert gone['state'] == 'refused' and gone['why'] and not Path(gone['pdf']).exists()
+    assert wk('summary', w.root)[0] == 0
+    row = next(i for g in patch(w.root)['todo']['parties'] for i in g['items'] if i['id'] == third['slot'])
+    assert row['state'] == 'refused' and row['note'].startswith('لم يدخل الملف: ')
+    pages = tmp_path / 'two.pdf'                                                  # one file, two documents: the pages asked for only
+    from fixtures_pdf import make_pdf_lines
+    make_pdf_lines(pages, ['Page one of a made-up file'], 'One')
+    with pikepdf.open(pages, allow_overwriting_input=True) as pp:
+        pp.pages.append(pp.pages[0])
+        pp.save(pages)
+    r = B('supply', third['slot'], pages, '--seen', 'الصفحة الأولى فقط', '--pages', '2')
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((w.root / 'supplied.json').read_text(encoding='utf-8'))[-1]['pages'] == 1

@@ -47,7 +47,7 @@ def documents(w, built=True):
     for b in (w.load('built.json', []) or []) if built else []:
         out.append({'node': b['node'], 'file': Path(b['pdf']), 'title': b['title'], 'substance': b.get('substance'),
                     'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign'))}, 'path': b['pdf'], 'req': b['req']})
-    for x in w.load('supplied.json', []) or []:          # the owner's own document for an open item: at that item, always
+    for x in [x for x in w.load('supplied.json', []) or [] if x.get('state', 'ready') == 'ready']:   # the owner's, through the steps
         out.append({'node': x['node'], 'file': Path(x['pdf']), 'title': x['title'], 'substance': x.get('substance'),
                     'meta': {'supplied': x.get('name')}, 'path': x['pdf'], 'slot': x['slot']})
     return out
