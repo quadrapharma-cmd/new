@@ -206,7 +206,8 @@ def test_the_seal_added_to_a_dossier_already_started(page):
     page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
     c = [x for x in calls(page) if x['server'] == 'Claude Code Remote'][0]
     assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1'          # to the dossier's own session
-    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\nأضاف المالك ختم الشركة وتوقيع المفوَّض')
+    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\nالطلب: m-')                # its own id, for its state
+    assert '\nأضاف المالك ختم الشركة وتوقيع المفوَّض' in c['input']['message']
     d = page.evaluate("window.__docs.get('dossiers/d-1')")
     assert d['seal']['name'] == 'Example Signatory' and d['status'] == 'running'                       # merged, nothing else lost
     page.wait_for_function("document.querySelector('#seal-panel').innerText.includes('مرفوعان باسم Example Signatory')")
@@ -267,8 +268,9 @@ def test_a_dossiers_requests_go_to_its_session(page):
     page.click('#chat-go')
     page.wait_for_function('window.__calls.length >= 2')
     c = calls(page)[-1]
-    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1' and 'priority' not in c['input']
-    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\n')
+    assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1'
+    assert c['input']['priority'] == 'next'                                       # it joins the work that runs, never stops it
+    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\nالطلب: m-')
 
 
 def test_resume_goes_on_in_its_session_and_restart_starts_a_new_one(page):
@@ -397,6 +399,98 @@ def test_his_no_to_a_send_is_not_asked_again_in_a_row(page):
     page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
     assert [x['tool'] for x in calls(page)] == ['send_message']                   # his «no»: no second prompt in a row
     assert messages(page)[0]['why'] == 'send_message: approval_required'
+
+
+def iso_ago(minutes):
+    import datetime as dt
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+LIVE = {**RUNNING, 'stages': {'read': 'done', 'repeats': 'done', 'ocr': 'running'},
+        'now': {'state': 'running', 'stage': 'ocr', 'what': 'التعرف الضوئي على الصفحات الممسوحة'},
+        'events': [{'at': '2026-11-29T16:30:00Z', 'kind': 'stage', 'text': 'بدأت مرحلة «قراءة الملفات الواردة صفحةً صفحة».'},
+                   {'at': '2026-11-29T16:31:00Z', 'kind': 'say', 'text': 'قراءة ملف التجربة.pdf'}]}
+
+
+def test_now_and_everything_that_happens_as_it_happens(page):
+    # his words of 29/11: «عايز اليوزر يبقي ليه علاقة مفتوحة مع البرنامج و واجهة ديناميكية تعرض كل ما يحدث» — what runs and since
+    # when, its clock running; the last thing said; every event with its time; his request where it is (sent, arrived, at work,
+    # done); a silent session said after a while
+    page.open()
+    d = {**LIVE, 'now': {**LIVE['now'], 'since': iso_ago(3), 'last': iso_ago(0)},
+         'events': LIVE['events'] + [{'at': iso_ago(0), 'kind': 'claude', 'text': 'أقرأ صفحات المواصفات لأكتب تبرير المواصفات.'}]}
+    seed(page, 'dossiers/d-1', d)
+    seed(page, 'messages/m-1', {'from': 'you', 'text': 'متابعة: ملف للتجربة', 'kind': 'متابعة', 'at': iso_ago(4), 'delivered': True,
+                                'carried': None, 'dossier': 'd-1'})
+    page.locator('button.card').first.click()
+    now = page.locator('#now')
+    now.wait_for()
+    t = now.inner_text()
+    assert 'يعمل الآن' in t and 'المرحلة ٣ من ١١: التعرف الضوئي على الصفحات الممسوحة' in t and 'أقرأ صفحات المواصفات' in t
+    clock = now.locator('.clock').first.inner_text()
+    page.wait_for_function('(c) => document.querySelector("#now .clock").textContent !== c', arg=clock, timeout=4000)   # it ticks
+    assert 'وصل إلى Claude' in t and not now.locator('.stale').is_visible()
+    tl = page.locator('#happening .tl')
+    rows = tl.locator('li:not(.day)')
+    assert 'أقرأ صفحات المواصفات' in rows.first.inner_text()                                   # the newest first
+    assert tl.locator('li.you').count() == 1 and 'أُرسل' in tl.locator('li.you').inner_text()
+    seed(page, 'dossiers/d-1', {**d, 'requests': {'m-1': {'took': iso_ago(3), 'what': 'متابعة'}}})
+    page.wait_for_function("document.querySelector('#now').innerText.includes('يعمل عليه الآن')")
+    seed(page, 'dossiers/d-1', {**d, 'requests': {'m-1': {'took': iso_ago(3), 'done': iso_ago(0), 'what': 'متابعة', 'outcome': 'تم'}},
+                                'events': d['events'] + [{'at': iso_ago(0), 'kind': 'request', 'text': 'انتهى طلبك «متابعة»: تم', 'ref': 'm-1'}]})
+    page.wait_for_function("!document.querySelector('#now .steps')")                              # done: no longer an open request
+    assert 'انتهى طلبك «متابعة»: تم' in page.locator('#now').inner_text()                          # …and the last thing that happened
+    assert 'انتهى' in page.locator('#happening li.you').inner_text()
+    seed(page, 'dossiers/d-1', {**d, 'now': {**d['now'], 'last': iso_ago(10)}})                  # silent for ten minutes
+    page.wait_for_function("document.querySelector('#now .stale') && !document.querySelector('#now .stale').hidden")
+    assert 'لم يصل من جلسة العمل شيء منذ' in page.locator('#now .stale').inner_text()
+    seed(page, 'dossiers/d-1', {**d, 'status': 'needs', 'stages': {k: 'done' for k in ('read', 'repeats', 'ocr')},
+                                'now': {'state': 'needs', 'since': iso_ago(2), 'last': iso_ago(2)}})
+    page.wait_for_function("document.querySelector('#now').innerText.includes('لا شيء يعمل الآن')")
+    assert 'آخر تشغيل انتهى' in page.locator('#now').inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def test_he_writes_to_claude_while_it_works_and_his_typing_is_kept(page):
+    page.open()
+    seed(page, 'dossiers/d-1', {**LIVE, 'now': {**LIVE['now'], 'since': iso_ago(2), 'last': iso_ago(0)}})
+    page.locator('button.card').first.click()
+    box = page.locator('#happening textarea')
+    box.wait_for()
+    box.click()
+    box.type('اكتب تبرير المواصفات من مونوجراف')
+    seed(page, 'dossiers/d-1', {**LIVE, 'now': {**LIVE['now'], 'since': iso_ago(2), 'last': iso_ago(0)},
+                                'events': LIVE['events'] + [{'at': iso_ago(0), 'kind': 'say', 'text': 'سطر جديد من البرنامج'}]})
+    page.wait_for_function("document.querySelector('#happening').innerText.includes('سطر جديد من البرنامج')")   # drawn again…
+    assert page.locator('#happening textarea').input_value() == 'اكتب تبرير المواصفات من مونوجراف'      # …his words kept
+    assert page.evaluate("document.activeElement === document.querySelector('#happening textarea')")
+    page.keyboard.type(' BP 2022')
+    page.locator('#happening form.talk button[type=submit]').click()
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'send_message')")
+    c = [x for x in calls(page) if x['tool'] == 'send_message'][0]
+    assert c['input']['session_id'] == 'session_0WorkerTest1' and c['input']['priority'] == 'next'       # joins the work, never stops it
+    assert c['input']['message'].startswith('[مكتب eBOX] رسالة\nالمعرّف: d-1\nالطلب: m-')
+    assert c['input']['message'].endswith('اكتب تبرير المواصفات من مونوجراف BP 2022')
+    page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
+    m = messages(page)[0]
+    assert m['text'] == 'اكتب تبرير المواصفات من مونوجراف BP 2022' and m['kind'] == 'رسالة' and m['delivered'] is True
+    page.wait_for_function("document.querySelector('#happening li.you') && document.querySelector('#happening li.you').innerText.includes('BP 2022')")
+    assert page.locator('#happening textarea').input_value() == ''
+
+
+def test_a_request_that_did_not_arrive_is_sent_again_by_the_page(page):
+    page.open()
+    seed(page, 'dossiers/d-1', RUNNING)
+    seed(page, 'messages/m-2', {'from': 'you', 'text': 'متابعة: ملف للتجربة', 'kind': 'متابعة', 'at': iso_ago(2), 'delivered': False,
+                                'carried': '[مكتب eBOX] متابعة\nالمعرّف: d-1\nالطلب: m-2\nتابع.', 'dossier': 'd-1', 'why': 'send_message: server_unavailable'})
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'send_message')", timeout=10000)
+    c = [x for x in calls(page) if x['tool'] == 'send_message'][0]
+    assert c['input']['message'] == '[مكتب eBOX] متابعة\nالمعرّف: d-1\nالطلب: m-2\nتابع.' and c['input']['session_id'] == 'session_0WorkerTest1'
+    page.wait_for_function("window.__docs.get('messages/m-2').delivered === true")
+    m = page.evaluate("window.__docs.get('messages/m-2')")
+    assert m['auto_resent'] and m['carried'] is None
+    page.wait_for_timeout(1500)
+    assert len([x for x in calls(page) if x['tool'] == 'send_message']) == 1                      # once, never in a loop
 
 
 def test_no_sideways_scroll_on_a_phone(page):

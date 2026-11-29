@@ -28,7 +28,7 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests'}
 
 
 def wk(*args):
@@ -161,6 +161,52 @@ def test_private_shows_the_progress_only(run, tmp_path):
     assert p['summary'] == seen['summary']['summary'] and p['notes'] == seen['summary']['notes']
     assert wk('start', tmp_path / 'x', 's', '--private')[0] == 0 and patch(tmp_path / 'x')['log'] == ['بدأ العمل على الملف.']
     assert wk('start', tmp_path / 'y', 's', '--open')[0] == 1 and wk('private', work, 'maybe')[0] == 1
+
+
+def test_everything_that_happens_is_in_the_page_with_its_time(run, tmp_path):
+    """His words of 29/11: «علاقة مفتوحة مع البرنامج و واجهة ديناميكية تعرض كل ما يحدث». Every line the program said, with its
+    own time; each stage's start and end; what runs now and since when; Claude's own work as it goes; his request taken and done;
+    a long stage read while it runs (pulse) and nothing said twice; a private dossier shows only what carries no data."""
+    import datetime as dt
+    root, w, seen, _ = run
+    ev = seen['read']['events']
+    kinds = [e['kind'] for e in ev]
+    assert 'stage' in kinds and 'say' in kinds and all(dt.datetime.strptime(e['at'], '%Y-%m-%dT%H:%M:%SZ') for e in ev)
+    says = [e for e in ev if e['kind'] == 'say']
+    assert says and all(str(w.root) not in e['text'] for e in says)
+    assert any('بدأت مرحلة «قراءة' in e['text'] for e in ev) and any('انتهت مرحلة «قراءة' in e['text'] for e in ev)
+    now = seen['read']['now']
+    assert now['state'] == 'running' and now['stage'] == 'repeats' and now['since'] and now['last'] == ev[-1]['at']
+    assert seen['summary']['now']['state'] in ('needs', 'finished', 'running')
+    work = tmp_path / 'w'
+    (work / 'desk').mkdir(parents=True)
+    (work / 'desk' / 'state.json').write_text((w.root / 'desk' / 'state.json').read_text(encoding='utf-8'), encoding='utf-8')
+    assert wk('took', work, 'm-20261129-abc123', 'متابعة')[0] == 0
+    assert wk('say', work, 'أقرأ صفحات المواصفات لأكتب تبرير المواصفات.')[0] == 0
+    assert wk('done', work, 'm-20261129-abc123', 'كُتبت ثلاثة مستندات ووُضعت في الملف.')[0] == 0
+    p = patch(work)
+    r = p['requests']['m-20261129-abc123']
+    assert r['took'] <= r['done'] and r['what'] == 'متابعة' and r['outcome'].startswith('كُتبت')
+    last = p['events'][-3:]
+    assert [e['kind'] for e in last] == ['request', 'claude', 'request'] and last[0]['ref'] == last[2]['ref'] == 'm-20261129-abc123'
+    assert wk('took', work, 'bad id!', 'x')[0] == 1 and wk('say', work, '  ')[0] == 1
+    # a stage in the background: what it has said so far, read while it runs; at its end, nothing twice
+    st = json.loads((work / 'desk' / 'state.json').read_text(encoding='utf-8'))
+    st['stages']['ocr'] = 'running'
+    st.setdefault('live_seen', {})['ocr'] = 0
+    (work / 'desk' / 'state.json').write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8')
+    (work / 'desk' / 'ocr.live').write_text('10:00:01 التعرف على الصفحة 1 من 3\n10:00:09 التعرف على الصفحة 2 من 3\n', encoding='utf-8')
+    assert wk('pulse', work)[0] == 0
+    assert [e['text'] for e in patch(work)['events'][-2:]] == ['التعرف على الصفحة 1 من 3', 'التعرف على الصفحة 2 من 3']
+    assert wk('pulse', work)[0] == 0 and len(patch(work)['events']) == len(p['events']) + 2      # read once
+    full = [e['text'] for e in seen['summary']['events'] if e['kind'] == 'say']
+    assert len(full) == len(set((e['at'], e['text']) for e in seen['summary']['events'] if e['kind'] == 'say'))
+    # private: only what carries no data
+    assert wk('private', work, 'on')[0] == 0
+    p = patch(work)
+    texts = [e['text'] for e in p['events']]
+    assert texts and not [t for t in texts if 'تبرير المواصفات' in t or 'ثلاثة مستندات' in t]
+    assert 'Claude يعمل على الملف.' in texts and any(t.startswith('انتهى طلبك «متابعة»') for t in texts)
 
 
 def test_a_stop_leaves_no_stage_running(tmp_path):

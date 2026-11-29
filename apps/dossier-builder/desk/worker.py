@@ -21,6 +21,10 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py applied <work> <question id> ['<note>']    that choice is now in the dossier's documents
   python3 desk/worker.py letter  <work> <party key> <asset id>      the request letter to one party, uploaded to the page
   python3 desk/worker.py error   <work> '<what failed>' [<stage>]   a fault of the program: shown apart, never as his need
+  python3 desk/worker.py say     <work> '<what Claude is doing now>'   one line of Claude's own work, in the page as it happens
+  python3 desk/worker.py pulse   <work>                            while a stage runs in the background: what it has said so far
+  python3 desk/worker.py took    <work> <request id> '<kind>'      his request (the page's «الطلب: <id>») reached the session
+  python3 desk/worker.py done    <work> <request id> '<outcome>'   that request carried out, with what came of it
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -31,7 +35,11 @@ their states, the worker's own lines and the session's own needs, without the pr
 The page's workspace (desk/index.html): `progress` (each stage's start and end, the time left at this dossier's own pace),
 `questions` (the values Claude recorded for the owner to confirm, each with the choices the dossier gives and his answer),
 `todo` (every required item still open, under the party that issues it — the review's list, one count with the page —
-with the drafts to sign and the documents he supplied) and `errors` (the program's own faults, apart from his needs)."""
+with the drafts to sign and the documents he supplied) and `errors` (the program's own faults, apart from his needs).
+«Everything that happens» (his words of 29/11: an open relationship with the program, an interface that shows all that happens):
+`events` — every line the program says with its own time (as it runs: a long stage in the background is read by `pulse`), the
+stages' starts and ends, Claude's own work (`say`), his requests taken and done (`took`, `done`; `requests` keeps each one's
+times for the page), results, needs, questions and faults — and `now`: what runs and since when, or the state and its time."""
 import datetime
 import hashlib
 import json
@@ -51,7 +59,7 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests')
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -63,6 +71,7 @@ INTAKE_KEYS = {'submission': ('new', 'renewal', 'sample'), 'product_class': ('hu
                'registration': ('local', 'imported', 'toll'), 'manufacturer': None}
 CTD_NO = re.compile(r'\b\d(?:\.\d+){1,5}\b')
 LOG_MOST = 40                                                               # the page keeps the last 40 lines
+EVENTS_MOST = 160                                                           # «كل ما يحدث»: the last 160 events
 NEEDS_MOST = 12
 TIME = re.compile(r'^\d\d:\d\d:\d\d ')
 RULE_NEEDS = {'EG-PF-E06': 'رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.'}
@@ -104,11 +113,15 @@ def save(work, st):
     every = list(dict.fromkeys(st.get('needs_own', []) + st.get('needs_found', [])))
     st['needs'] = every[:NEEDS_MOST] + ([f'وبنود أخرى في تقرير الملف (العدد: {len(every) - NEEDS_MOST}).'] if len(every) > NEEDS_MOST else [])
     st['log_plain'] = st.setdefault('log_plain', [])[-LOG_MOST:]
+    st['events'] = st.setdefault('events', [])[-EVENTS_MOST:]
+    st['events_plain'] = st.setdefault('events_plain', [])[-EVENTS_MOST:]
+    st['now'] = now_of(st)
+    st.setdefault('requests', {})
     out = {k: st[k] for k in FIELDS if k in st}
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
         out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None,
-                    'contents': None,
+                    'contents': None, 'events': st['events_plain'],
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
     d = where(work)
@@ -117,10 +130,57 @@ def save(work, st):
     print(f'patch: {d / "patch.json"}' + (' (private)' if st.get('private') else ''))
 
 
-def plain(st, line):
-    """A line of the worker's own (no dossier data): shown even while private."""
+def plain(st, line, kind='step', said=None):
+    """A line of the worker's own (no dossier data): shown even while private; an event too (`said`: its words there)."""
     st['log'].append(line)
     st.setdefault('log_plain', []).append(line)
+    event(st, kind, said or line, plain=True)
+
+
+def event(st, kind, text, at=None, ref=None, plain=False, plain_text=None):
+    """One thing that happened, with its time (the page's «كل ما يحدث»). plain: no dossier data in it — shown while the dossier is
+    private too; plain_text: what a private dossier shows of it instead."""
+    e = {'at': at or now(), 'kind': kind, 'text': str(text).strip()[:300]}
+    if ref:
+        e['ref'] = ref
+    st.setdefault('events', []).append(e)
+    if plain or plain_text:
+        st.setdefault('events_plain', []).append(e if plain else {**e, 'text': plain_text})
+
+
+def now_of(st):
+    """What the dossier is doing now: the stage that runs and since when, or its state and when it got there; `last`: the time of
+    its last event (the page says «no activity since …» when a running dossier stays silent)."""
+    ev = st.get('events') or []
+    last = ev[-1]['at'] if ev else st.get('updated')
+    cur = next((s for s in STAGES if (st.get('stages') or {}).get(s) == 'running'), None)
+    if st.get('status') == 'running' and cur:
+        return {'state': 'running', 'stage': cur, 'what': NAMES[cur], 'since': ((st.get('times') or {}).get(cur) or {}).get('start'),
+                'last': last}
+    return {'state': st.get('status') or 'requested', 'since': st.get('finished') if st.get('status') == 'finished' else last,
+            'last': last}
+
+
+def lines_of(text, w):
+    """A stage's output as (time, words): each line the program said, its time read from the line («HH:MM:SS», this machine's
+    clock) and given in UTC; the work folder's path left out."""
+    out, today = [], datetime.datetime.now().astimezone()
+    for l in text.splitlines():
+        if not l.strip() or TIME.sub('', l).startswith('— المرحلة'):
+            continue
+        at = None
+        m = TIME.match(l)
+        if m:
+            try:
+                h, mi, se = (int(x) for x in l[:8].split(':'))
+                t = today.replace(hour=h, minute=mi, second=se, microsecond=0)
+                if t > today + datetime.timedelta(minutes=1):              # said before midnight
+                    t -= datetime.timedelta(days=1)
+                at = t.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+            except ValueError:
+                at = None
+        out.append((at, TIME.sub('', l).replace(str(w), '…')))
+    return out
 
 
 def advance(st, stage):
@@ -324,14 +384,24 @@ def stage(work, name, source=None):
     st = load(w)
     clock(st, name)
     st['stages'][name] = 'running'
-    plain(st, f'— {NAMES[name]}')
+    st.setdefault('live_seen', {})[name] = 0
+    plain(st, f'— {NAMES[name]}', kind='stage', said=f'بدأت مرحلة «{NAMES[name]}».')
     if name == 'read' and not any(f.is_file() for f in Path(source).rglob('*')):
         return failed(w, st, name, 'لا ملفات في المجلد الوارد، فلم يُقرأ شيء.', [], f'no file in {source}')
+    save(w, st)                                           # the page shows it running from now (sent by the session, or by pulse)
     args = [sys.executable, '-m', 'dossier_engine.combined', name] + ([str(Path(source).resolve())] if name == 'read' else []) + [str(w)]
-    p = subprocess.run(args, cwd=str(ENGINE), capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': str(ENGINE)})
-    (where(w) / f'{name}.log').write_text(p.stdout + ('\n--- stderr ---\n' + p.stderr if p.stderr.strip() else ''), encoding='utf-8')
-    said = [TIME.sub('', l).replace(str(w), '…') for l in p.stdout.splitlines() if l.strip()]
-    said = [l for l in said if not l.startswith('— المرحلة')]
+    live = where(w) / f'{name}.live'
+    with open(live, 'w', encoding='utf-8') as out:          # what it says, as it says it: `pulse` reads it while it runs
+        p = subprocess.run(args, cwd=str(ENGINE), stdout=out, stderr=subprocess.PIPE, text=True,
+                           env={**os.environ, 'PYTHONPATH': str(ENGINE), 'PYTHONUNBUFFERED': '1'})
+    stdout = live.read_text(encoding='utf-8', errors='replace')
+    (where(w) / f'{name}.log').write_text(stdout + ('\n--- stderr ---\n' + p.stderr if p.stderr.strip() else ''), encoding='utf-8')
+    st = load(w)                                          # what pulse wrote meanwhile is kept
+    got = lines_of(stdout, w)
+    for at, text in got[st.setdefault('live_seen', {}).get(name, 0):]:
+        event(st, 'say', text, at=at)
+    st['live_seen'][name] = len(got)
+    said = [text for _, text in got]
     if p.returncode:
         return failed(w, st, name, 'تعذّرت هذه المرحلة؛ يشرح Claude السبب في المحادثة.', said[-10:],
                       f'exit {p.returncode}; the whole output: {where(w) / (name + ".log")}\n' + '\n'.join(p.stderr.strip().splitlines()[-25:]))
@@ -342,6 +412,7 @@ def stage(work, name, source=None):
     st['errors_own'] = [x for x in st.get('errors_own') or [] if x.get('stage') != name]      # it ran: an earlier fault of it is gone
     st['notes'][name] = said[-1] if said else ''
     st['log'].extend(said)
+    event(st, 'stage', f'انتهت مرحلة «{NAMES[name]}».', plain=True)
     advance(st, name)
     save(w, st)
     print(f'done: {st["notes"][name]}')
@@ -356,7 +427,7 @@ def failed(w, st, name, note, said, detail):
     st['status'] = 'failed'
     st['headline'] = f'تعذّرت مرحلة «{NAMES[name]}».'
     st['log'].extend(said)
-    plain(st, f'تعذّرت مرحلة «{NAMES[name]}»: {note}')
+    plain(st, f'تعذّرت مرحلة «{NAMES[name]}»: {note}', kind='error')
     save(w, st)
     print(f'FAILED: {detail}')
     return 2
@@ -372,9 +443,13 @@ def mark(work, name, state, note=None):
         clock(st, name)
     elif state in ('done', 'failed', 'skipped'):
         clock(st, name, end=True)
+    words = {'running': 'بدأت', 'done': 'انتهت', 'failed': 'تعذّرت', 'skipped': 'تُجووزت', 'needs': 'تنتظرك'}.get(state)
+    if words:
+        event(st, 'stage' if state != 'failed' else 'error', f'{words} مرحلة «{NAMES[name]}».', plain=True)
     if note is not None:
         st['notes'][name] = note
         st['log'].append(note)
+        event(st, 'claude', note)
     if state == 'done':
         advance(st, name)
     save(work, st)
@@ -393,7 +468,7 @@ def status(work, value, headline=None):
         st['finished'] = now()
     if headline is not None:
         st['headline'] = headline
-        plain(st, headline)
+        plain(st, headline, kind='status')
     save(work, st)
     return 0
 
@@ -403,6 +478,7 @@ def need(work, text):
     st.setdefault('needs_own', [])
     if text not in st['needs_own']:
         st['needs_own'].append(text)
+        event(st, 'need', text, plain_text='ملاحظة جديدة تحتاج إليك.')
     save(work, st)
     return 0
 
@@ -444,6 +520,7 @@ def result(work, title, note, *opts):
         return 1
     st = load(work)
     st['results'] = [x for x in st['results'] if x.get('title') != title] + [r]
+    event(st, 'result', f'نتيجة في الصفحة: {title}', plain_text='نتيجة جديدة في الصفحة.')
     save(work, st)
     return 0
 
@@ -471,6 +548,7 @@ def results(work, file):
     # authority, a link), stay.
     groups = {x.get('group') for x in given.values() if x.get('group')}
     st['results'] = [x for x in st['results'] if x.get('group') not in groups and x['title'] not in given] + list(given.values())
+    event(st, 'result', f'وُضعت النتائج في الصفحة: {len(given)} ملفًا.', plain=True)
     save(work, st)
     return 0
 
@@ -708,6 +786,7 @@ def applied(work, q, note=None):
         print(f'{q}: no answer recorded (answer first).')
         return 1
     a.update(applied=True, note=(note or '').strip()[:300] or None, applied_at=now())
+    event(st, 'question', 'طُبّق اختيارك' + (f': {note.strip()}' if (note or '').strip() else '.'), plain_text='طُبّق اختيارك في الملف.')
     save(work, st)
     return 0
 
@@ -718,6 +797,7 @@ def letter(work, key, asset):
         return 1
     st = load(work)
     st.setdefault('letters', {})[key] = asset
+    event(st, 'result', f'خطاب الطلب إلى {key.split(":", 1)[-1]} في الصفحة.', plain_text='خطاب طلب جديد في الصفحة.')
     save(work, st)
     return 0
 
@@ -728,6 +808,7 @@ def error(work, text, stage_name=None):
         return 1
     st = load(work)
     st.setdefault('errors_own', []).append({'stage': stage_name, 'text': text.strip()[:400], 'at': now()})
+    event(st, 'error', text, plain_text='تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.')
     save(work, st)
     return 0
 
@@ -746,11 +827,69 @@ def country(work, code):
     return 0
 
 
+def say(work, text):
+    """One line of Claude's own work (reading pages, deciding, writing a document), shown in the page as it happens."""
+    text = (text or '').strip()
+    if not text:
+        print('say takes one line of what you are doing now.')
+        return 1
+    st = load(work)
+    event(st, 'claude', text, plain_text='Claude يعمل على الملف.')
+    save(work, st)
+    return 0
+
+
+def pulse(work):
+    """While a stage runs in the background: the lines it has said so far into «كل ما يحدث» (then send the patch)."""
+    w = Path(work).resolve()
+    st = load(w)
+    cur = next((s for s in STAGES if st['stages'].get(s) == 'running'), None)
+    live = where(w) / f'{cur}.live' if cur else None
+    if live and live.exists():
+        got = lines_of(live.read_text(encoding='utf-8', errors='replace'), w)
+        seen = st.setdefault('live_seen', {}).get(cur, 0)
+        for at, text in got[seen:]:
+            event(st, 'say', text, at=at)
+        st['live_seen'][cur] = len(got)
+        print(f'{cur}: {len(got) - seen} new line(s)')
+    save(w, st)
+    return 0
+
+
+REQ_ID = re.compile(r'[A-Za-z0-9_-]{4,80}')
+
+
+def took(work, rid, what):
+    """His request reached this session and its work begins: the page shows it on the request («وصل — بدأ العمل عليه»)."""
+    if not REQ_ID.fullmatch(rid or ''):
+        print('A request id is the page\'s «الطلب: <id>» line.')
+        return 1
+    st = load(work)
+    st.setdefault('requests', {})[rid] = {'took': now(), 'what': (what or '').strip()[:80]}
+    event(st, 'request', f'وصل طلبك «{(what or "").strip()[:80]}» وبدأ العمل عليه.', ref=rid, plain=True)
+    save(work, st)
+    return 0
+
+
+def done(work, rid, outcome):
+    """That request carried out: when, and what came of it (one line, formal Arabic)."""
+    if not REQ_ID.fullmatch(rid or ''):
+        print('A request id is the page\'s «الطلب: <id>» line.')
+        return 1
+    st = load(work)
+    r = st.setdefault('requests', {}).setdefault(rid, {'took': now(), 'what': ''})
+    r.update(done=now(), outcome=(outcome or '').strip()[:300])
+    event(st, 'request', f'انتهى طلبك «{r.get("what") or ""}»: {r["outcome"]}', ref=rid, plain_text=f'انتهى طلبك «{r.get("what") or ""}».')
+    save(work, st)
+    return 0
+
+
 def main(argv):
     cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2), 'drop': (drop, 2, 2),
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
-            'letter': (letter, 3, 3), 'error': (error, 2, 3)}
+            'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
+            'done': (done, 3, 3)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

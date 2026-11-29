@@ -81,7 +81,8 @@ def test_a_question_is_answered_with_one_tap(page):
     page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
     c = link_calls(page)[0]
     assert c['tool'] == 'send_message' and c['input']['session_id'] == 'session_0WorkerTest1' and c['input']['priority'] == 'next'
-    assert c['input']['message'].startswith('[مكتب eBOX] رد\nالمعرّف: d-1\nالسؤال: q1a2b3c4d — مدة الصلاحية\n')
+    assert c['input']['message'].startswith('[مكتب eBOX] رد\nالمعرّف: d-1\nالطلب: m-')            # its own id, for its state
+    assert '\nالسؤال: q1a2b3c4d — مدة الصلاحية\n' in c['input']['message']
     assert c['input']['message'].endswith('\nاختيار المالك: سنتان')
     assert doc(page)['answers']['q1a2b3c4d']['value'] == 'سنتان'
     page.wait_for_function("document.querySelector('[data-q=\"q1a2b3c4d\"]').innerText.includes('يطبّقه Claude')")
@@ -123,7 +124,8 @@ def test_the_missing_items_by_party_with_their_uploads(page):
     page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
     c = link_calls(page)[0]
     assert c['input']['priority'] == 'next' and c['input']['session_id'] == 'session_0WorkerTest1'
-    assert c['input']['message'].startswith('[مكتب eBOX] مستند\nالمعرّف: d-1\nالبند: M1-02 — 1.1.2 — توكيل ممثل الشركة\nالجهة: شركتك\nالملف: poa.pdf (')
+    assert c['input']['message'].startswith('[مكتب eBOX] مستند\nالمعرّف: d-1\nالطلب: m-')
+    assert '\nالبند: M1-02 — 1.1.2 — توكيل ممثل الشركة\nالجهة: شركتك\nالملف: poa.pdf (' in c['input']['message']
     up = doc(page)['item_uploads']
     assert len(up) == 1 and up[0]['item'] == 'M1-02' and up[0]['party'] == 'company' and up[0]['asset'] == 'f' * 32
     page.wait_for_function("document.querySelector('[data-item=\"M1-02\"]').innerText.includes('رفعته — يجهّزه Claude')")

@@ -115,6 +115,40 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto;
 .results li .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .log { margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; max-height: 220px; overflow: auto;
   font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* «الآن» and «كل ما يحدث»: what runs, since when, and everything that happens, as it happens */
+.now { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 6px; background: var(--card); min-width: 0; }
+.now.running { border-color: color-mix(in srgb, var(--run) 45%, var(--line)); background: color-mix(in srgb, var(--run) 7%, var(--card)); }
+.now.needs { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.now .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-weight: 700; }
+.now .what { font-weight: 600; overflow-wrap: anywhere; }
+.now .sub { font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.now .clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--run); }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); flex: none; }
+.now.running .live-dot { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+.now.needs .live-dot { background: var(--warn); } .now.finished .live-dot { background: var(--ok); } .now.failed .live-dot { background: var(--bad); }
+.now .stale { color: var(--bad); font-size: 13px; font-weight: 600; }
+.waits { display: flex; gap: 6px; flex-wrap: wrap; }
+.waits a { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 14%, var(--card));
+  color: var(--ink); text-decoration: none; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); }
+.tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tl li { display: grid; grid-template-columns: auto 10px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border-radius: 10px; }
+.tl li.you { background: var(--accent-soft); }
+.tl li.reply { background: var(--bg); border: 1px solid var(--line); }
+.tl li.error .t { color: var(--bad); }
+.tl time { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 2px; }
+.tl .k { width: 8px; height: 8px; border-radius: 50%; margin-top: 8px; background: var(--line); }
+.tl .stage .k, .tl .status .k { background: var(--run); } .tl .say .k { background: var(--soft); } .tl .claude .k { background: var(--accent); }
+.tl .request .k, .tl .you .k { background: var(--accent); } .tl .result .k { background: var(--ok); } .tl .need .k, .tl .question .k { background: var(--warn); }
+.tl .error .k { background: var(--bad); } .tl .reply .k { background: var(--accent); }
+.tl .t { overflow-wrap: anywhere; font-size: 13.5px; }
+.tl .day { grid-template-columns: 1fr; padding: 8px 8px 2px; font-size: 12px; font-weight: 700; color: var(--soft); }
+.steps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.steps span { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--soft); }
+.steps span.on { background: color-mix(in srgb, var(--accent) 18%, var(--card)); color: var(--ink); }
+.steps span.bad { background: color-mix(in srgb, var(--bad) 14%, var(--card)); color: var(--bad); }
+.steps span.live { background: color-mix(in srgb, var(--run) 16%, var(--card)); color: var(--run); }
+form.talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+form.talk textarea { resize: vertical; min-height: 44px; }
 /* the workspace: where the work is, the questions, what is missing */
 .prog-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .bar { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
@@ -428,6 +462,11 @@ textarea { min-height: 84px; resize: vertical; }
   function pill(d) { const s = d.status || 'requested'; return el('span', { class: 'pill ' + s }, STATUS[s] || s); }
 
   function renderFiles() {
+    const a = document.activeElement, keep = a && a.dataset && a.dataset.keep, at = keep ? [a.selectionStart, a.selectionEnd] : null;
+    drawFiles();
+    if (keep) { const t = document.querySelector('[data-keep="' + keep + '"]'); if (t) { t.focus(); try { t.setSelectionRange(at[0], at[1]); } catch (e) {} } }
+  }
+  function drawFiles() {
     const v = $('#view-files'); v.replaceChildren();
     if (S.open) return renderDossier(v, S.dossiers.find((x) => x.id === S.open));
     v.append(el('div', { class: 'row' }, el('h2', { class: 'sec-h grow' }, icon('i-folder'), 'الملفات'),
@@ -452,7 +491,9 @@ textarea { min-height: 84px; resize: vertical; }
         d.example ? el('span', { class: 'example', text: 'مثال من ملف مصطنع للتجربة، لا من ملفاتك' }) : null,
         rail(d),
         cardCounts(d),
-        el('div', { class: 'row small muted' }, el('span', { class: 'grow', text: cur ? cur[1] : (d.headline || '') }), el('span', { text: when(d.updated || d.created) }))));
+        el('div', { class: 'row small muted' }, el('span', { class: 'grow' }, cur && d.status === 'running'
+          ? ['يعمل الآن: ' + cur[1], (d.now && d.now.since) ? ' — منذ ' : '', (d.now && d.now.since) ? tick(d.now.since, 'clock') : '']
+          : (d.headline || '')), el('span', { text: when(d.updated || d.created) }))));
     }
     v.append(cards);
   }
@@ -476,6 +517,8 @@ textarea { min-height: 84px; resize: vertical; }
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
           ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'ابدأ من جديد بأحدث برنامج') : null));
     v.append(head);
+    v.append(nowPanel(d));
+    v.append(happeningPanel(d));
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
     v.append(progressPanel(d));
@@ -497,8 +540,112 @@ textarea { min-height: 84px; resize: vertical; }
     if (Array.isArray(d.results) && d.results.length) v.append(resultsPanel(d));
     const inside = contentsPanel(d);
     if (inside) v.append(inside);
-    if (Array.isArray(d.log) && d.log.length) v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'),
-      el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
+    if (!(Array.isArray(d.events) && d.events.length) && Array.isArray(d.log) && d.log.length)
+      v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'), el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
+  }
+
+  // ------------------------------------------------------------------ «الآن»: what runs and since when, what waits for him; and «كل ما
+  // يحدث»: every line the program says, each stage's start and end, Claude's own work, his requests (sent, arrived, at work, done)
+  // and Claude's replies, as they happen (dossiers/<id>.events, .now, .requests — desk/worker.py), the conversation always open
+  const STALE_MIN = 6;
+  const two = (n) => n.toLocaleString('ar-EG', { minimumIntegerDigits: 2, useGrouping: false });
+  const clockOf = (iso) => { const t = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000)), h = Math.floor(t / 3600);
+    return (h ? arNum(h) + ':' : '') + two(Math.floor(t % 3600 / 60)) + ':' + two(t % 60); };
+  const hm = (iso) => { const x = new Date(iso); return isNaN(x) ? '' : x.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }); };
+  const dayOf = (iso) => { const x = new Date(iso); return isNaN(x) ? '' : x.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const lastOf = (d) => (d.now && d.now.last) || ((d.events || []).slice(-1)[0] || {}).at || d.updated;
+  const tick = (iso, kind) => el('span', { class: kind === 'clock' ? 'clock' : '', 'data-tick': kind, 'data-iso': iso }, kind === 'clock' ? clockOf(iso) : ago(iso));
+  function reqState(d, m) {                               // one request: where it is
+    const r = (d.requests || {})[m.id] || {};
+    if (r.done) return { step: 4, at: r.done, outcome: r.outcome };
+    if (r.took) return { step: 3, at: r.took };
+    if (m.delivered) return { step: 2, at: m.resent || m.at };
+    return { step: 1, at: m.at, lost: !!m.carried };
+  }
+  function reqSteps(d, m) {
+    const s = reqState(d, m), r = (d.requests || {})[m.id] || {};
+    const bit = (n, text, at) => el('span', { class: s.step > n ? 'on' : s.step === n ? (n === 1 && s.lost ? 'bad' : n === 3 ? 'live' : 'on') : '' },
+      text + (at && s.step >= n ? ' ' + hm(at) : ''));
+    return el('div', { class: 'steps' }, bit(1, s.lost && s.step === 1 ? 'لم يصل بعد' : 'أُرسل', m.at), bit(2, 'وصل إلى Claude', s.step >= 2 ? (m.resent || m.at) : null),
+      bit(3, s.step === 3 ? 'يعمل عليه الآن' : 'بدأ العمل', r.took), bit(4, 'انتهى', r.done));
+  }
+  const openRequests = (d) => S.messages.filter((m) => m.dossier === d.id && m.from !== 'claude' && m.kind && reqState(d, m).step < 4
+    && Date.now() - Date.parse(m.at) < 24 * 3600e3);
+  function nowPanel(d) {
+    const n0 = d.now || {}, st = n0.state || d.status || 'requested', last = lastOf(d);
+    const stage = n0.stage || (STAGES.find(([k]) => stageState(d, k) === 'running') || [])[0];
+    const n = { ...n0, stage, what: n0.what || STAGE_NAME[stage] || '', since: n0.since || (((d.progress || {}).times || {})[stage] || {}).start };
+    const idx = STAGES.findIndex(([k]) => k === n.stage);
+    const box = el('section', { class: 'now ' + st, id: 'now', 'aria-live': 'polite' });
+    if (st === 'running') {
+      box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), 'يعمل الآن',
+        n.since ? el('span', { class: 'small muted' }, '— منذ ', tick(n.since, 'clock')) : null));
+      box.append(el('div', { class: 'what', text: (idx >= 0 ? 'المرحلة ' + arNum(idx + 1) + ' من ' + arNum(STAGES.length) + ': ' : '') + (n.what || '') }));
+      const e = (d.events || []).slice(-1)[0];
+      if (e) box.append(el('div', { class: 'sub' }, e.text, ' — ', tick(e.at, 'ago')));
+      box.append(el('div', { class: 'stale', 'data-stale': last || '', hidden: true },
+        'لم يصل من جلسة العمل شيء منذ ', tick(last, 'ago'), '. إن طال ذلك فاكتب لـ Claude أدناه، أو اضغط «متابعة».'));
+    } else {
+      box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), 'لا شيء يعمل الآن',
+        el('span', { class: 'small muted', text: '— ' + (STATUS[st] || st) })));
+      box.append(el('div', { class: 'sub' }, st === 'finished' || st === 'needs' ? 'آخر تشغيل انتهى ' : 'آخر نشاط ', hm(n.since || last), ' — ', tick(n.since || last, 'ago')));
+    }
+    for (const m of openRequests(d)) {
+      box.append(el('div', { class: 'sub' }, 'طلبك «' + m.kind + '»:', reqSteps(d, m)));
+    }
+    const waits = [], q = openQuestions(d).length, miss = missingCount(d), sign = (d.summary && d.summary.built_to_sign) || 0;
+    if (q) waits.push(['#questions', arNum(q) + (q === 1 ? ' سؤال ينتظر اختيارك' : ' أسئلة تنتظر اختيارك')]);
+    if (miss) waits.push(['#todo', arNum(miss) + ' بندًا ناقصًا']);
+    if (sign) waits.push(['#signed', arNum(sign) + ' مسودة تنتظر توقيعك']);
+    if (waits.length) box.append(el('div', { class: 'waits' }, el('span', { class: 'small muted', text: 'ينتظرك:' }),
+      waits.map(([h, t]) => el('a', { href: h, onclick: (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); } }, t))));
+    return box;
+  }
+  const KIND_AR = { you: 'أنت', reply: 'Claude' };
+  function happeningPanel(d) {
+    const rows = [];
+    for (const e of Array.isArray(d.events) ? d.events : []) rows.push({ at: e.at, kind: e.kind, text: e.text });
+    for (const m of S.messages) if (m.dossier === d.id) rows.push({ at: m.at, kind: m.from === 'claude' ? 'reply' : 'you', text: m.text, m });
+    rows.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    const key = d.id + ':all', all = !!S.folds[key], shown = all ? rows : rows.slice(0, 14);
+    const list = el('ol', { class: 'tl' });
+    let day = '';
+    for (const r of shown) {
+      const dd = dayOf(r.at);
+      if (dd && dd !== day) { day = dd; list.append(el('li', { class: 'day', text: dd })); }
+      list.append(el('li', { class: r.kind },
+        el('time', { datetime: r.at || '', text: hm(r.at) }), el('span', { class: 'k' }),
+        el('div', {}, el('div', { class: 't' }, KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, r.text || ''),
+          r.m && r.kind === 'you' && r.m.kind ? reqSteps(d, r.m) : null)));
+    }
+    if (!rows.length) list.append(el('li', { class: 'say' }, el('time', { text: '' }), el('span', { class: 'k' }),
+      el('div', { class: 't', text: 'لم يحدث شيء بعد في هذا الملف.' })));
+    const more = rows.length > shown.length || all
+      ? el('button', { class: 'btn sm', type: 'button', onclick: () => { S.folds[key] = !all; renderFiles(); } },
+          all ? 'الأحدث فقط' : 'كل ما حدث (' + arNum(rows.length) + ')') : null;
+    return el('section', { class: 'panel pad stack', id: 'happening' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-read'), 'كل ما يحدث'), el('span', { class: 'small muted', text: 'يتحدّث وحده' })),
+      S.canWrite && S.db ? talkBox(d) : null, list, more);
+  }
+  function talkBox(d) {
+    const key = 'talk:' + d.id;
+    const ta = el('textarea', { rows: '2', maxlength: '4000', 'data-keep': key, 'aria-label': 'رسالتك إلى Claude عن هذا الملف',
+      placeholder: d.status === 'running' ? 'اكتب لـ Claude الآن: يصله وهو يعمل، ويظهر رده هنا' : 'اكتب لـ Claude عن هذا الملف: يصله في جلسة الملف، ويظهر رده هنا' });
+    ta.value = S.drafts[key] || '';
+    ta.addEventListener('input', () => { S.drafts[key] = ta.value; });
+    const go = el('button', { class: 'btn primary', type: 'submit', 'aria-label': 'أرسل' }, icon('i-send'), 'أرسل');
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const f = el('form', { class: 'talk' }, ta, go);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = ta.value.trim(); if (!text) return;
+      go.disabled = true;
+      const sent = await request(d, 'رسالة', text, { priority: d.status === 'running' ? 'next' : undefined, label: text });
+      S.drafts[key] = ''; ta.value = ''; go.disabled = false;
+      if (!sent) { msg.className = 'msg-line bad'; msg.textContent = 'لم تصل الآن: يعيد المكتب إرسالها بعد دقيقة، أو اضغط «أعد الإرسال» أعلاه.'; }
+    });
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
+    return el('div', { class: 'stack' }, f, msg);
   }
 
   // ------------------------------------------------------------------ a request that did not reach Claude: said on the dossier itself,
@@ -615,8 +762,8 @@ textarea { min-height: 84px; resize: vertical; }
     try {
       await S.db.doc('dossiers/' + d.id).update({ answers: Object.assign({}, d.answers || {}, { [q.id]: { value, at } }), updated: at });
       const text = '[مكتب eBOX] رد\nالمعرّف: ' + d.id + '\nالسؤال: ' + q.id + ' — ' + q.item + '\nما أخذه البرنامج: ' + (q.value || '') + '\nاختيار المالك: ' + value;
-      const sent = await tell(text, { session: d.session, priority: 'next' });
-      await addMessage('you', 'اخترت لـ«' + q.item + '»: ' + value, sent, text, d.id);
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'اخترت لـ«' + q.item + '»: ' + value, sent, textSent, d.id, rid);
       if (!sent) { const m = document.querySelector('[data-q="' + q.id + '"] .msg-line') || msg; m.className = 'msg-line bad';
         m.textContent = 'حُفظ اختيارك، لكنه لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.'; }
     } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
@@ -693,8 +840,8 @@ textarea { min-height: 84px; resize: vertical; }
         const text = ['[مكتب eBOX] مستندات', 'المعرّف: ' + d.id, 'مستندات للنواقص (bulk_uploads في سجل الملف): يُعرف كل مستند ويوضع في بنده بعد مراحله.',
           up.length ? 'مرفوعة: ' + up.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
           drive ? (drive.kind === 'folder' ? 'مجلد Drive: ' : 'ملف Drive: ') + raw + (listed ? ' — ' + listed.files.length + ' ملفًا' : '') : null].filter(Boolean).join('\n');
-        const sent = await tell(text, { session: d.session, priority: 'next' });
-        await addMessage('you', 'رفعت مستندات للنواقص: ' + (up.length ? arNum(up.length) + ' ملفًا' : '') + (drive ? (up.length ? ' و' : '') + 'رابط Drive' : ''), sent, text, d.id);
+        const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+        await addMessage('you', 'رفعت مستندات للنواقص: ' + (up.length ? arNum(up.length) + ' ملفًا' : '') + (drive ? (up.length ? ' و' : '') + 'رابط Drive' : ''), sent, textSent, d.id, rid);
         msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
         msg.textContent = sent ? 'أُرسلت: يعرف Claude كلًّا منها ويجهّزه ويضعه في بنده.' : 'رُفعت، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
         files.value = ''; link.value = '';
@@ -718,8 +865,8 @@ textarea { min-height: 84px; resize: vertical; }
         ctd: it.ctd || null, title: it.title || null, party: g.key, at }]), updated: at });
       const text = '[مكتب eBOX] مستند\nالمعرّف: ' + d.id + '\nالبند: ' + it.id + (it.ctd ? ' — ' + it.ctd : '') + ' — ' + (it.title || '') + '\nالجهة: ' + g.name
         + '\nالملف: ' + f.name + ' (' + r.id + ')' + (it.state === 'draft' ? '\nنسخة موقّعة من مسودة كتبها البرنامج.' : '');
-      const sent = await tell(text, { session: d.session, priority: 'next' });
-      await addMessage('you', 'رفعت مستند «' + (it.title || it.id) + '»: ' + f.name, sent, text, d.id);
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'رفعت مستند «' + (it.title || it.id) + '»: ' + f.name, sent, textSent, d.id, rid);
       const m = document.querySelector('[data-item="' + it.id + '"] .msg-line') || msg;
       m.className = 'msg-line ' + (sent ? 'ok' : 'bad');
       m.textContent = sent ? 'رُفع، ويضعه Claude في مكانه.' : 'رُفع، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
@@ -842,8 +989,8 @@ textarea { min-height: 84px; resize: vertical; }
         const full = ['[مكتب eBOX] رد على الجهة', 'المعرّف: ' + d.id, 'الاسم: ' + (d.name || ''), 'خطاب الجهة: ' + l.name + ' (' + a.id + ')',
           up.length ? 'المستندات: ' + up.map((u) => u.name + ' (' + u.asset + ')').join('، ') : null,
           one.notes ? 'ملاحظات: ' + one.notes : null].filter(Boolean).join('\n');
-        const sent = await tell(full, { session: d.session });
-        await addMessage('you', 'رد على خطاب الجهة: ' + (d.name || ''), sent, full, d.id);
+        const [fullSent, rid] = withRequestId(full); const sent = await tell(fullSent, { session: d.session });
+        await addMessage('you', 'رد على خطاب الجهة: ' + (d.name || ''), sent, fullSent, d.id, rid);
         msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
         msg.textContent = sent ? 'أُرسل: يكتب Claude الرد ويبني التسلسل التالي، وتظهر النتيجة هنا.' : 'رُفع، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
       } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; go.disabled = false; }
@@ -872,8 +1019,8 @@ textarea { min-height: 84px; resize: vertical; }
         await S.db.doc('dossiers/' + d.id).update({ signed_uploads: (d.signed_uploads || []).concat(up), updated: new Date().toISOString() });
         const full = '[مكتب eBOX] رسالة\nالمعرّف: ' + d.id + '\nرفع المالك نسخًا موقّعة من مسودات الشركة (signed_uploads في سجل الملف): '
           + 'تُوضع كلٌّ منها مكان مسودتها، ثم تُعاد مرحلتا تسلسل eCTD والتقريرين.\nالملفات: ' + up.map((u) => u.name).join('، ');
-        const sent = await tell(full, { session: d.session });
-        await addMessage('you', 'رفعت ' + arNum(up.length) + ' نسخة موقّعة: ' + (d.name || ''), sent, full, d.id);
+        const [fullSent, rid] = withRequestId(full); const sent = await tell(fullSent, { session: d.session });
+        await addMessage('you', 'رفعت ' + arNum(up.length) + ' نسخة موقّعة: ' + (d.name || ''), sent, fullSent, d.id, rid);
         msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
         msg.textContent = sent ? 'رُفعت، وأُرسل الطلب إلى جلسة عمل الملف.' : 'رُفعت، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
       } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; go.disabled = false; }
@@ -916,8 +1063,8 @@ textarea { min-height: 84px; resize: vertical; }
         await S.db.doc('dossiers/' + d.id).update({ seal, updated: new Date().toISOString() });
         const full = '[مكتب eBOX] رسالة\nالمعرّف: ' + d.id + '\nأضاف المالك ختم الشركة وتوقيع المفوَّض لهذا الملف (seal في سجل الملف): '
           + 'يوقّع بهما البرنامج مستندات الشركة التي كتبها كاملةً، ثم تُعاد مرحلتا تسلسل eCTD والتقريرين.';
-        const sent = await tell(full, { session: d.session });
-        await addMessage('you', 'أضفت ختم الشركة وتوقيع المفوَّض: ' + (d.name || ''), sent, full, d.id);
+        const [fullSent, rid] = withRequestId(full); const sent = await tell(fullSent, { session: d.session });
+        await addMessage('you', 'أضفت ختم الشركة وتوقيع المفوَّض: ' + (d.name || ''), sent, fullSent, d.id, rid);
         msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
         msg.textContent = sent ? 'حُفظا، وأُرسل الطلب إلى جلسة عمل الملف.' : 'حُفظا، لكن الطلب لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.';
       } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الرفع الآن، فأعد المحاولة بعد لحظة.'; go.disabled = false; }
@@ -1014,8 +1161,8 @@ textarea { min-height: 84px; resize: vertical; }
         seal ? 'الختم والتوقيع: مرفوعان (' + seal.stamp.asset + '، ' + seal.signature.asset + ') باسم ' + seal.name + (seal.title ? '، ' + seal.title : '') + '؛ وافق المالك على استخدامهما في هذا الملف.' : null,
         said ? 'قال المالك عن الملف (intake في سجل الملف): ' + Object.entries(said).map(([k, x]) => INTAKE[k][0] + ': ' + ((INTAKE[k][1] || {})[x] || x)).join('، ') : null,
         notes ? 'ملاحظات: ' + notes : null].filter(Boolean).join('\n');
-      const sent = await tell(text);
-      await addMessage('you', 'ابدأ ملفًا جديدًا: ' + d.name + (drive ? '\n' + drive : '') + (notes ? '\n' + notes : ''), sent, text, id);
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent);
+      await addMessage('you', 'ابدأ ملفًا جديدًا: ' + d.name + (drive ? '\n' + drive : '') + (notes ? '\n' + notes : ''), sent, textSent, id, rid);
       msg.className = 'msg-line ' + (sent ? 'ok' : 'bad');
       msg.textContent = sent ? 'أُرسل الطلب: تبدأ لهذا الملف جلسة عمل خاصة به خلال دقائق، وتظهر مراحله في «الملفات».'
                              : 'سُجّل الملف، لكن الطلب لم يصل إلى Claude من هذا الجهاز: انسخه من «Claude» والصقه في المحادثة.';
@@ -1059,19 +1206,25 @@ textarea { min-height: 84px; resize: vertical; }
     p.hidden = !S.db || S.config.drive_read === true;
     p.textContent = 'قراءة مجلدات Drive لم تُفعَّل في المكتب بعد: ارفع ملفات PDF أدناه، أو اكتب لـ Claude لتفعيلها.';
   }
-  async function addMessage(from, text, delivered, carried, dossier) {
+  // Each request carries its own id («الطلب: <id>», after «المعرّف»): the work session says when it took it and when it was done
+  // (dossiers/<id>.requests), so the page shows it on the request — sent, arrived, at work, done.
+  const withRequestId = (text) => { const id = uid('m'), lines = String(text).split('\n');
+    const i = lines.findIndex((l) => l.startsWith('المعرّف: ')); lines.splice(i >= 0 ? i + 1 : 1, 0, 'الطلب: ' + id); return [lines.join('\n'), id]; };
+  async function addMessage(from, text, delivered, carried, dossier, id) {
     if (!S.db) return;
-    await S.db.collection('messages').doc(uid('m')).set({ from, text, at: new Date().toISOString(), delivered: !!delivered,
-      carried: delivered ? null : (carried || text), dossier: dossier || null, why: delivered ? null : (S.lastWhy || []).join(' · ') || null });
+    const kind = (String(carried || '').match(/^\[مكتب eBOX\] ([^\n]+)/) || [])[1] || null;
+    await S.db.collection('messages').doc(id || uid('m')).set({ from, text, at: new Date().toISOString(), delivered: !!delivered,
+      carried: delivered ? null : (carried || text), dossier: dossier || null, kind, why: delivered ? null : (S.lastWhy || []).join(' · ') || null });
   }
-  async function request(d, kind, text) {
+  async function request(d, kind, text, opts = {}) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
     // «متابعة» goes on in the dossier's own session, whose work folder holds what is done (no reading or OCR again; it brings
     // its program up to date first, WORKER.md §3); «إعادة» starts a new session with the latest program, from the start.
     // A session that cannot be reached hands the request to a new one (tell).
-    const sent = await tell(full, kind === 'إعادة' ? {} : { session: d.session, now: kind === 'إيقاف' });
-    await addMessage('you', kind + ': ' + (d.name || ''), sent, full, d.id);
-    if (!wide()) setTab('chat');
+    const [fullSent, rid] = withRequestId(full);
+    const sent = await tell(fullSent, kind === 'إعادة' ? {} : { session: d.session, now: kind === 'إيقاف', priority: opts.priority });
+    await addMessage('you', opts.label || kind + ': ' + (d.name || ''), sent, fullSent, d.id, rid);
+    return sent;
   }
   function askAbout(d) {
     setTab('chat');
@@ -1084,8 +1237,9 @@ textarea { min-height: 84px; resize: vertical; }
     const dossier = ta.dataset.dossier || null;
     const full = '[مكتب eBOX] رسالة' + (dossier ? '\nالمعرّف: ' + dossier : '') + '\n' + text;
     const d = dossier ? S.dossiers.find((x) => x.id === dossier) : null;
-    const sent = await tell(full, { session: d && d.session });
-    try { await addMessage('you', text, sent, full, dossier); ta.value = ''; delete ta.dataset.dossier; }
+    const [fullSent, rid] = dossier ? withRequestId(full) : [full, null];
+    const sent = await tell(fullSent, { session: d && d.session, priority: d && d.status === 'running' ? 'next' : undefined });
+    try { await addMessage('you', text, sent, fullSent, dossier, rid); ta.value = ''; delete ta.dataset.dossier; }
     catch (err) { /* the message stays in the box to send again */ }
     go.disabled = false; ta.focus();
   });
@@ -1111,6 +1265,25 @@ textarea { min-height: 84px; resize: vertical; }
   function markSeen() { const last = S.messages.reduce((t, m) => Math.max(t, Date.parse(m.at || 0) || 0), S.seen); S.seen = last;
     try { localStorage.setItem('ebox-desk-seen', String(last)); } catch (e) {} }
 
+  // a request that did not reach Claude is sent again once by the page, a minute after, while it is open (and said in «كل ما يحدث»)
+  function resendSoon() {
+    if (!S.canWrite || !S.db) return;
+    S.resend = S.resend || new Set();
+    for (const m of S.messages) {
+      if (m.from === 'claude' || m.delivered !== false || !m.carried || m.auto_resent || !m.dossier || S.resend.has(m.id)) continue;
+      S.resend.add(m.id);
+      const wait = 60000 - (Date.now() - Date.parse(m.at || 0));
+      setTimeout(async () => {
+        const cur = S.messages.find((x) => x.id === m.id);
+        if (!cur || cur.delivered !== false || cur.auto_resent) return;
+        const d = S.dossiers.find((x) => x.id === cur.dossier) || {};
+        try { await S.db.doc('messages/' + cur.id).update({ auto_resent: new Date().toISOString() }); } catch (e) { return; }
+        if (await tell(cur.carried, { session: d.session, priority: d.status === 'running' ? 'next' : undefined })) {
+          try { await S.db.doc('messages/' + cur.id).update({ delivered: true, carried: null, why: null, resent: new Date().toISOString() }); } catch (e) {}
+        }
+      }, Math.max(0, wait));
+    }
+  }
   function paintConn() {
     const c = $('#conn'), t = $('#conn-t');
     c.classList.toggle('ok', S.linkState === 'ok');
@@ -1118,6 +1291,10 @@ textarea { min-height: 84px; resize: vertical; }
     c.title = S.linkState === 'none' ? 'لا يصل المكتب إلى جلسة Claude من هذا الجهاز: انسخ الطلب والصقه في محادثة Claude.' : '';
   }
   function render() { renderFiles(); renderChat(); paintConn(); }
+  setInterval(() => {
+    for (const x of document.querySelectorAll('[data-tick]')) x.textContent = x.dataset.tick === 'clock' ? clockOf(x.dataset.iso) : ago(x.dataset.iso);
+    for (const x of document.querySelectorAll('[data-stale]')) x.hidden = !x.dataset.stale || (Date.now() - Date.parse(x.dataset.stale)) / 60000 < STALE_MIN;
+  }, 1000);
 
   // ------------------------------------------------------------------ the capabilities, when they arrive
   setTab('files'); render();
@@ -1141,6 +1318,8 @@ textarea { min-height: 84px; resize: vertical; }
       S.messages = snap.docs.map((x) => ({ id: x.id, ...x.data() })); if (S.tab === 'chat' || wide()) markSeen(); renderChat();
       const key = S.messages.filter((m) => m.dossier && m.from !== 'claude' && m.delivered === false).map((m) => m.id).join();
       if (key !== stuckKey) { stuckKey = key; if (S.open) renderFiles(); }          // the dossier's «لم تصل إلى Claude» follows them
+      if (S.open) renderFiles();                                                     // «كل ما يحدث» shows his messages and Claude's replies
+      resendSoon();
     }, () => {});
   })();
 })();

@@ -88,9 +88,23 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
   it; a session the task starts keeps the task's name, as it has no tool to rename itself).
 
 ## 3. The request
-Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id>» (a general message has none). The page keeps each request in
-`messages`; one it could not send stays there with `delivered` false and `why` (each way it tried, with the connector's code):
-when you carry one out, set its `delivered` true and its `carried` null. Never create a scheduled task bound to this session for
+Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id>» (a general message has none), then «الطلب: <request id>» (the
+request's own id, from 29/11; an older request has none). The page keeps each request in `messages` (its id is the request's);
+one it could not send stays there with `delivered` false and `why` (each way it tried, with the connector's code) — the page
+sends it again by itself once, a minute later: when you carry one out, set its `delivered` true and its `carried` null.
+**An open relationship (his words of 29/11: «علاقة مفتوحة مع البرنامج و واجهة ديناميكية تعرض كل ما يحدث»).** The page shows
+«الآن» (what runs, since when, the last thing said) and «كل ما يحدث» (every event with its time) as you send them. So:
+- When you take a request: `$W took $D/work <request id> '<kind>'` and send; when it is carried out (with its last send),
+  `$W done $D/work <request id> '<what came of it, one line, formal Arabic>'` and send. He sees it sent, arrived, at work, done.
+- While you work by yourself (Claude's decisions, building a document, reading pages, writing), say what you do now —
+  `$W say $D/work '<one line, formal Arabic: what you are reading or writing, for which item>'` and send — at each new task or
+  item and at least every few minutes: never a long silence (after six minutes without an event the page tells him the
+  session may have stopped).
+- A stage you run in the background: while it runs, every minute or so, `$W pulse $D/work` and send — what the program has said
+  so far reaches the page as it is said (the stage's end adds the rest, nothing twice).
+- His messages reach you while you work (the page sends them with priority «next»: they join your turn): read each as it
+  comes, answer it in the page's chat at once, apply what it asks when it is within the desk, `took`/`done` it like any
+  request, and go on with the work. Never create a scheduled task bound to this session for
 the page to fire: firing it starts a new session, not this one (29/11).
 - **«ملف جديد»** → §4 from the start.
 - **«متابعة»** → if `$D/work` is here (this session's own dossier): first bring the program up to date —
@@ -196,8 +210,8 @@ the page to fire: firing it starts a new session, not this one (29/11).
      `$W status $D/work needs '<headline>'`, send, and tell him in the chat what to do (share the folder, or upload the
      files in the page).
 3. **Stages 1–6.** `$W stage $D/work read $D/received`, then `repeats`, `ocr`, `split`, `assemble`, `checks` — send after
-   each. A stage that may last more than ten minutes (read, ocr or assemble of a large dossier): run it in the background
-   and wait for its end. A stage that fails (exit 2): read `$D/work/desk/<stage>.log`, tell him in the chat what failed
+   each. A stage that may last more than ten minutes (read, ocr or assemble of a large dossier): run it in the background,
+   and until it ends, every minute or so, `$W pulse $D/work` and send. A stage that fails (exit 2): read `$D/work/desk/<stage>.log`, tell him in the chat what failed
    and why, in plain words, and stop.
 4. **Claude's decisions (stage 7): you are Claude here.** From `$APP/engine`:
    `python3 -m dossier_engine.combined.decide.tool $D/work <command>`. Task by task, in order — documents, product, pi,
