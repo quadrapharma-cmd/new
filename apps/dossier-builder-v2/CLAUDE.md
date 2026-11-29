@@ -1116,6 +1116,20 @@ When a part is done or an open item is closed, update «What exists» and «Open
   did not arrive is sent again by the page once, a minute later. Next, when he says: decisions as one-tap questions and the
   missing list in three parts (decisions, his company's documents, other parties'), results with the submission package first,
   a program update reaching open dossiers by itself, a phone notification at a run's end.
+- **29/11/2026, «اوك» → phase 2, first piece: his decisions asked with one tap, the missing list in its parts** (82cb991 and
+  909c0d9, desk versions 17 and 18, each read back identical). `build.py ask <item> '<question>' '<choice>' …` keeps the question
+  in `build_asks.json` across the build stage's runs and marks the item «ask» (refused: a finished build, a written or «later»
+  item, a question not in Arabic, fewer than two choices); `finish` is not stopped by it. worker.py lists it among the questions
+  (id `q` + sha1('build:' + slot)[:8]) and its missing line as «قرار منك» carrying that id; his answer turns the line to «اخترت: …»
+  and the build stage, run again, gives the item «to do» with his choice (`choice`, and in its note). The page: «اختر» on the line
+  brings its own question to the middle of the screen with the first choice focused; a party's count says «قرار منك N» apart from
+  «ناقص N»; the card's «بنود ناقصة» leaves decisions out; the list's headings «من شركتك» and «من جهات أخرى — لكل جهة خطاب طلب واحد
+  تُرسله إليها». Runbook: §4 step 5 «A choice that is his» (never «cannot»: the S-part option of each maker — GL.CAPP.039's four
+  options —, which site, which pack) and §3 «رد». His dossier (the session's run, 6 minutes): the S-part statement had been
+  «cannot»; no CEP, DMF, letter of access or prequalification in the pages, so three questions, one per substance's maker; the
+  company's list 25 documents and 3 decisions; the 27 written documents written again from the session's kept scripts, the review
+  unchanged (37 critical, 48 major), 86 results and 5 letters in the page. The session ended the run with a phone notification on
+  its own (its routine-fired session has the tool): the «notification at a run's end» item can be made the runbook's rule.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
