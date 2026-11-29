@@ -1042,6 +1042,25 @@ When a part is done or an open item is closed, update «What exists» and «Open
   aside by the read stage (it converted them by hand) — to fix in the program; the scheduled task still has no Google Drive
   connector (the zips stay in the session) — he recreates it with Drive in claude.ai's scheduled tasks.
 
+- **29/11/2026, round 2: «خلي اوبشن ملف واحد او فولدر متاح / المستند الناقص اللي يترفع يعامل بكل الخطوات الي ان يرقي ان يدخل في
+  مكانه لا تضعه كما هو / ملف الدرامين لا اعرف عنه اي شيء … ما فائدة ذلك».** A supplied document now goes through the program's
+  steps before its place (`combined/supplied.py`, `build supply <item> <file> --seen '<what Claude read on it>' [--pages 3-5]`):
+  made a PDF (a photo upright, a Word file through LibreOffice, only the pages asked), made searchable (OCRmyPDF's two passes),
+  its form checked and fixed under the guard, checked again — a block rule (eCTD readiness ones included: a protected PDF of
+  another party is EG-PF-16.3, «اطلب منه نسخة سليمة»), or a page still without text, and it is refused with why
+  (supplied.json state refused, the item stays open, the page says «لم يدخل الملف» and why). The page (version 14, read back
+  identical): «ملف واحد / مجلد» for the Drive link (the link says which, and the choice follows it), «عدة مستندات أو مجلد مرة
+  واحدة» (bulk_uploads → «[مكتب eBOX] مستندات»: the session reads each file's first pages, finds its item, supplies each),
+  «النتائج» by section (reports, outputs, country, written, pi, review — `$W summary` lists each file under `upload` with
+  whether it fits the 20 MiB asset store; `$W results` writes them) and «محتوى الملف» (every document of the sequence by module,
+  from a file, written by the program or supplied by him, with its pages and corrections). «متابعة» now goes on to §4 steps 6–9,
+  and `$W drop <work> '<first words>'` takes off a need or a fault the session recorded and has settled since (his stale «the
+  review was not made»). Tests: test_desk_workspace.py (12), test_desk_worker.py (13, supply through the steps and drop
+  included), test_desk_page.py, the pipeline (61). His Dramrin dossier sent «متابعة» from here (its machine was reclaimed: the
+  session runs it again from the files, its decisions restored from `kept`). Open: `keep` holds the decisions, not what the
+  session wrote in the build stage (written again on a new machine); a restored dossier has no check that its pages are those
+  the decisions were made on.
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his
