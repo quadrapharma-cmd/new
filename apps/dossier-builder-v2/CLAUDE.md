@@ -1060,6 +1060,21 @@ When a part is done or an open item is closed, update «What exists» and «Open
   session runs it again from the files, its decisions restored from `kept`). Open: `keep` holds the decisions, not what the
   session wrote in the build stage (written again on a new machine); a restored dossier has no check that its pages are those
   the decisions were made on.
+  Then, his real dossier's page of 29/11 checked (it filled: results by section, the missing list by party, questions, contents):
+  (1) a result takes the place of another with its title, so 3.2.S.2.1 written for three substances showed once — titles now
+  say the substance, never two alike (b40dce4); «محتوى الملف» numbers Module 1 from Egypt's element; (2) the page's messages to a
+  dossier's own session never arrived on 29/11 (the seal at 01:00, his «متابعة» at 02:49: `delivered` false; the page stopped at
+  the first refusal and said so only in the chat) — now one tool refused goes on to the next way, `messages.why` keeps each
+  way's connector code, and the dossier shows «طلبات لم تصل إلى Claude» with «أعد الإرسال» (desk version 15, ed801a0). The cause
+  is not yet known: the next `why` says it. Tried and dropped: a scheduled task bound to the dossier's session
+  (persistent_session_id) — fire_trigger on it STARTS A NEW SESSION (in the creator's environment, without the repository), it
+  does not reach the bound one; that test session sent him two phone notifications. Found, waiting for his yes (they change
+  the submission files): (a) set_product records no manufacturer for a drug substance, so the eCTD's 2.3.S/3.2.S attributes,
+  ctd.zip and eBOX's copy give every substance the product's maker (his dossier: three substances under the product's maker, and
+  the missing list's drug-substance party named after it); (b) a Module 1 received in Egypt's own layout (his dossier: the
+  registration form, the licence, the fee receipt, the pricing certificate…) is kept «for reference», outside the eCTD and so
+  outside ctd.zip (ctd.zip counts more required items missing than the list); the report's section 7 says which are valid as
+  they are.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
