@@ -128,6 +128,14 @@ the page to fire: firing it starts a new session, not this one (29/11).
   Claude's decisions first (§4 step 8).
 - **«إعادة»** → §4 from the start, in this new session, with the latest program; when the dossier has `kept`, restore
   Claude's decisions first (§4 step 8).
+- **«تحديث»** → a program update for this dossier (his words of 29/11: «تحديث البرنامج يوصل للملفات لوحده»), sent by the page
+  once when the dossier's own number is older than the program's: «البرنامج: <n>», «من: <where to run again from>», «ما تغيّر:
+  …». Bring the program up to date and read this runbook again, as «متابعة» does; then by «من»: a stage name → run again from it
+  on as «متابعة» does (the slow stages and Claude's decisions kept, your written documents from your scripts in `$D/build`, his
+  answers applied), then §4 steps 6–10; `results` → no stage: §4 steps 6–7 (the numbers, every result, the submission package)
+  and 9–10; `none` → nothing to run. If `$D/work` is not here, as «متابعة» says for a new machine.
+- **After «متابعة», «إعادة» or «تحديث»** — the dossier ran with the program as it is now: `$W updated $D/work`; send (the page
+  then stops offering the update).
 - **«رد على الجهة»** → the authority's letter about this dossier (`responses` in it, the last one): answer it in the next
   sequence. If `$D/work` is not here, §4 from the start first (Claude's decisions restored from `kept`): the first sequence
   must be there. Read the letter's asset and its documents' assets into `$D/response`; then from `$APP/engine`,

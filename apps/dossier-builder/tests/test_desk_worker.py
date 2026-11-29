@@ -30,7 +30,7 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program'}
 
 
 def wk(*args):
@@ -582,4 +582,20 @@ def test_the_submission_package_in_parts(run, tmp_path):
     handed = json.loads(out[out.index('{'):])
     assert not [x for x in handed['upload'] if x['group'] == 'outputs']             # in the package, not among the results
     assert handed['summary']['review_verdict'] == rv['verdict'] and handed['summary']['review_why'] == rv['why']['ar'][:300]
+
+
+def test_the_dossier_says_the_program_it_ran_with(run, tmp_path):
+    """His words of 29/11: «تحديث البرنامج يوصل للملفات لوحده». A dossier says the program's number it is up to date with (the
+    page compares it with config/desk.program and sends «تحديث» once): a new one the number at its start; one brought up to date,
+    the number after `updated`."""
+    _, w, seen, _ = run
+    n = json.loads((APP / 'desk' / 'program.json').read_text(encoding='utf-8'))['n']
+    assert isinstance(n, int) and n >= 1 and seen['start']['program'] == n
+    work = tmp_path / 'w'
+    shutil.copytree(w.root, work)
+    state = json.loads((work / 'desk' / 'state.json').read_text(encoding='utf-8'))
+    state['program'] = n - 1                                                         # a dossier from before this program
+    (work / 'desk' / 'state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+    assert wk('status', work, 'needs')[0] == 0 and patch(work)['program'] == n - 1
+    assert wk('updated', work)[0] == 0 and patch(work)['program'] == n
 

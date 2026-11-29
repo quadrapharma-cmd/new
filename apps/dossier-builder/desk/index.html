@@ -608,6 +608,9 @@ textarea { min-height: 84px; resize: vertical; }
     const go = (h) => (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); };
     if (waits.length) box.append(el('div', { class: 'waits' }, el('span', { class: 'small muted', text: 'ينتظرك:' }),
       waits.map(([h, t]) => el('a', { href: h, onclick: go(h) }, t))));
+    const pg = newerProgram(d);
+    if (pg) box.append(el('div', { class: 'sub', id: 'program-update' }, 'صدر تحديث للبرنامج: ' + (pg.note || '') + ' — ',
+      (d.update_sent || {}).n === pg.n ? 'أُرسل إلى جلسة العمل لتُعيد الملف به.' : d.status === 'running' ? 'يُرسل حين ينتهي التشغيل الجاري.' : 'يُرسل الآن.'));
     const verdict = (d.package && d.package.verdict) || (d.summary && d.summary.review_verdict);
     if (verdict) box.append(el('div', { class: 'ready ' + verdict, id: 'readiness' }, el('b', { text: 'الجاهزية للتقديم: ' + (VERDICT_AR[verdict] || verdict) }),
       d.package && Array.isArray(d.package.outputs) && d.package.outputs.length
@@ -1317,6 +1320,27 @@ textarea { min-height: 84px; resize: vertical; }
     await S.db.collection('messages').doc(id || uid('m')).set({ from, text, at: new Date().toISOString(), delivered: !!delivered,
       carried: delivered ? null : (carried || text), dossier: dossier || null, kind, why: delivered ? null : (S.lastWhy || []).join(' · ') || null });
   }
+  // ------------------------------------------------------------------ a program update reaches every dossier by itself (his words of
+  // 29/11: «تحديث البرنامج يوصل للملفات لوحده»): config/desk.program says the program's number, the stage to run again from and
+  // what changed; a dossier at rest whose own number (`program`, desk/worker.py) is older is sent «تحديث» once (`update_sent`
+  // kept in it first, so two open pages do not both send it). A running one is sent it when its run ends.
+  const newerProgram = (d) => { const pg = S.config && S.config.program;
+    return pg && typeof pg.n === 'number' && !d.example && (typeof d.program === 'number' ? d.program : 0) < pg.n ? pg : null; };
+  const AT_REST = new Set(['needs', 'finished', 'stopped', 'failed']);
+  const sentUpdate = new Set();
+  async function autoUpdate() {
+    if (!S.db || !S.mcp || !S.canWrite) return;
+    for (const d of S.dossiers) {
+      const pg = newerProgram(d), key = d.id + ':' + (pg && pg.n);
+      if (!pg || !AT_REST.has(d.status) || !/^session_[A-Za-z0-9]+$/.test(d.session || '') || (d.update_sent || {}).n === pg.n || sentUpdate.has(key)) continue;
+      sentUpdate.add(key);
+      try {
+        await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at: new Date().toISOString() } });
+        await request(d, 'تحديث', 'البرنامج: ' + pg.n + '\nمن: ' + (pg.from || 'results') + '\nما تغيّر: ' + (pg.note || ''),
+          { label: 'تحديث البرنامج: ' + (d.name || '') });
+      } catch (e) { sentUpdate.delete(key); }
+    }
+  }
   async function request(d, kind, text, opts = {}) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
     // «متابعة» goes on in the dossier's own session, whose work folder holds what is done (no reading or OCR again; it brings
@@ -1408,11 +1432,11 @@ textarea { min-height: 84px; resize: vertical; }
     if (!S.canWrite) { const f = $('#new-form'); if (f) f.querySelectorAll('input,textarea,button').forEach((x) => { x.disabled = true; }); }
     if (!db) { S.loading = false; render(); return; }
     paintDrive();
-    db.doc('config/desk').onSnapshot((snap) => { S.config = (snap.exists && snap.data()) || {}; paintDrive(); }, () => {});
+    db.doc('config/desk').onSnapshot((snap) => { S.config = (snap.exists && snap.data()) || {}; paintDrive(); autoUpdate(); }, () => {});
     const timer = setTimeout(() => { S.stale = true; render(); }, 10000);
     db.collection('dossiers').orderBy('created', 'desc').limit(200).onSnapshot((snap) => {
       if (!snap.metadata.fromCache) clearTimeout(timer);
-      S.loading = false; S.dossiers = snap.docs.map((x) => ({ id: x.id, ...x.data() })); renderFiles();
+      S.loading = false; S.dossiers = snap.docs.map((x) => ({ id: x.id, ...x.data() })); renderFiles(); autoUpdate();
     }, () => { clearTimeout(timer); S.loading = false; renderFiles(); });
     let stuckKey = '';
     db.collection('messages').orderBy('at', 'asc').limit(400).onSnapshot((snap) => {

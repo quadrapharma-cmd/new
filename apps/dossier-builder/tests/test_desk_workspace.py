@@ -349,3 +349,31 @@ def test_the_submission_package_first_and_saved_whole(page):
     assert page.evaluate('window.__saved.length') == 1                               # a part not as recorded: nothing saved
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
+
+def test_a_program_update_reaches_a_dossier_by_itself(page):
+    """His words of 29/11: «تحديث البرنامج يوصل للملفات لوحده». With config/desk.program newer than a dossier's own number, the
+    page sends «تحديث» to that dossier's session once — at rest only, and kept in the dossier first so it is not sent twice —
+    and «الآن» says it; a dossier up to date, or running, is not sent it. Made-up dossiers."""
+    page.open()
+    seed(page, 'config/desk', {'program': {'n': 3, 'from': 'fix', 'note': 'تصحيح في كتابة المستندات الناقصة.'}})
+    old = workspace()
+    old.update(status='needs', program=2, session='session_0WorkerTest1')
+    new = workspace()
+    new.update(status='needs', program=3, session='session_0WorkerTest2', name='ملف محدّث')
+    busy = workspace()
+    busy.update(status='running', program=1, session='session_0WorkerTest3', name='ملف يعمل')
+    for k, d in (('d-1', old), ('d-2', new), ('d-3', busy)):
+        seed(page, 'dossiers/' + k, d)
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'send_message')")
+    page.wait_for_timeout(300)
+    sent = [c for c in link_calls(page) if c['tool'] == 'send_message']
+    assert len(sent) == 1 and sent[0]['input']['session_id'] == 'session_0WorkerTest1'
+    m = sent[0]['input']['message']
+    assert m.startswith('[مكتب eBOX] تحديث\nالمعرّف: d-1\n') and '\nالبرنامج: 3\nمن: fix\nما تغيّر: تصحيح في كتابة المستندات الناقصة.' in m
+    assert doc(page)['update_sent']['n'] == 3
+    seed(page, 'dossiers/d-1', doc(page))                                             # the page drawn again: not sent twice
+    page.wait_for_timeout(300)
+    assert len([c for c in link_calls(page) if c['tool'] == 'send_message']) == 1
+    page.locator('.card', has_text='ملف للتجربة').click()
+    assert 'صدر تحديث للبرنامج: تصحيح في كتابة المستندات الناقصة. — أُرسل إلى جلسة العمل لتُعيد الملف به.' in page.locator('#program-update').inner_text()
+

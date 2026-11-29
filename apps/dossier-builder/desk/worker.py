@@ -28,6 +28,7 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py notice  <work> ['<dossier name>']          the line for his phone at a run's end (PushNotification)
   python3 desk/worker.py package <work> [<free bytes>]              the submission package cut into parts the page carries
   python3 desk/worker.py packaged <work> <ids.json>                 the parts uploaded: the page's «حزمة التقديم»
+  python3 desk/worker.py updated <work>                             the dossier is up to date with the program (desk/program.json)
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -62,7 +63,7 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program')
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -79,6 +80,11 @@ NEEDS_MOST = 12
 TIME = re.compile(r'^\d\d:\d\d:\d\d ')
 RULE_NEEDS = {'EG-PF-E06': 'رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.'}
 ASSET_MOST = 20 * 1048576                                                   # the page's asset store takes files up to 20 MiB
+# The program's number (his words of 29/11: «تحديث البرنامج يوصل للملفات لوحده»): raised with each change that reaches dossiers,
+# with the stage to run again from (`from`: a stage, `results` — the numbers, the results and the package again — or `none`) and
+# what changed. The desk's config says it to the page (config/desk.program); a dossier says the number it is up to date with
+# (`program`); an older one is sent «تحديث» by the page once (WORKER.md §3).
+PROGRAM = HERE / 'program.json'
 # The submission package, in the order he submits it (his words of 29/11: «حزمة التقديم الأول»): what the authority receives today
 # first. Each zip is over the asset store's 20 MiB and a zip is not a type it takes, so each goes to the page in parts, each part a
 # PDF that carries it as an attachment (the store keeps a PDF byte for byte); the page puts them together and saves the zip.
@@ -388,12 +394,25 @@ def errors(work, st):
     return out
 
 
+def program_now():
+    return (read(PROGRAM) or {}).get('n')
+
+
+def updated(work):
+    """The dossier carries the program as it is now (after «تحديث», «متابعة» or «إعادة» ran with it)."""
+    st = load(work)
+    st['program'] = program_now()
+    save(work, st)
+    return 0
+
+
 def start(work, session, private=None):
     if private not in (None, '--private'):
         print(__doc__)
         return 1
     st = load(work)
     st['private'] = private == '--private'
+    st['program'] = program_now()                       # a new dossier runs with the program as it is now
     again = 'started' in st
     st.update({'status': 'running', 'session': session, 'headline': 'استُؤنف إعداد الملف.' if again else 'بدأ إعداد الملف.'})
     st.setdefault('started', now())
@@ -1056,7 +1075,8 @@ def main(argv):
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
-            'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2)}
+            'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
+            'updated': (updated, 1, 1)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1
