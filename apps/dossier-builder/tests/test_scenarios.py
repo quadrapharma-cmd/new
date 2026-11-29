@@ -128,7 +128,7 @@ def test_confirm_applicability(pack):
 @pytest.mark.parametrize('kw,code', [
     (dict(licence='imported_bulk'), 'P-CONTRA'),
     (dict(origin='imported', licence='toll'), 'P-CONTRA'),
-    (dict(biological=True), 'P-UNSUPPORTED'),
+    (dict(biological=True), 'P-BIOLOGICAL'),             # on the biological products pack, not this one
     (dict(apis=[]), 'P-NO-API'),
     (dict(apis=[Api('A', 'B'), Api('A', 'B')]), 'P-DUP-API'),
     (dict(activity='renewel'), 'P-ENUM'),

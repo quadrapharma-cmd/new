@@ -998,6 +998,26 @@ When a part is done or an open item is closed, update «What exists» and «Open
   CTD report a section «تصنيف المواد والقواعد المطبقة». Tests: `tests/test_materials.py`. Not yet: the full program's page
   shows the class but has no control to mark an API accepted by EDA (needs the page and its publish procedure).
 
+- **29/11/2026, step 7 «كمل الخطوة 7 البيولوجي واللقاحات»: biological products and vaccines.** Read whole from EDA's site (BioInn
+  administration): EDREX.GL.Bioinn.004 v5.0 (25/05/2026, file content of biological products — Module 1 only, Annex I new
+  registration, Annex II re-registration; Modules 2–5 as ICH M4, its §2) and EDREX.GL.Bioinn.005 v4.0 (11/09/2023, biosimilars:
+  comparative in vitro nonclinical, in vivo case by case; comparative PK/PD and immunogenicity, an efficacy trial case by case).
+  Downloaded, not yet read whole: the lot release guideline GL.Bioinn.003 v2.0 and its workflow NP.Bioinn.019 v1, the reliance
+  GL.Bioinn.002 v2.0, fast track NP.Bioinn.007 v3.0, the decree 343/2021 guideline GL.BioInn.001 v5, the MA workflow NP.BioInn13
+  v2.0. Built: `rulepacks/eda.bio.gl004.v5` (written by scratchpad `make_bio_pack.py`) — 96 Module 1 items, each with its annex
+  number, its element of the EG Module 1 eCTD tree (1.2.12 analysis, 1.2.13 plasma, 1.2.15 PV, 1.2.16 inspection …; where the
+  guideline names none, the closest element marked ASSUMPTION) and its condition (new or re-registration, imported or local,
+  vaccine, plasma-derived, biosimilar, reliance, solvent, albumin stabiliser, the Arabic insert's exemptions); `extends:
+  ich.ctd.m4.v1` with the biosimilar levels for Modules 2–5, A-02 always, and the small-molecule studies (BA, BE, IVIVC, human
+  biomaterials) offered not asked; pack questions bio_type, bio_pathway, ar_insert, solvent, albumin_stabilizer,
+  plasma_supplier_approved. The engine: `Profile.biological` is refused only on a non-biological pack (P-BIOLOGICAL);
+  `packs.for_country(code, biological=True)`; the authorities list says `biological`; the page (`auOf`) still takes the
+  human pack for Egypt (a biological choice in the wizard needs the page and its publish). The desk: the decide stage's
+  `set_product_class` (product task, step 0) → `ectd.product_class`; `ctdzip.pack_of`/`profile_of` (biological, its column,
+  its questions); `ebox.make` takes the biological pack; the envelope's submission type maa-nt/maa-ft/maa-rl1/maa-rl2/maa-bios;
+  the CTD report's «المستحضر الحيوي». Tests: `tests/test_bio_pack.py`. Not yet: the review's desks for biologicals (the
+  review pack is the human one's), the lot release (after registration), the biological variations guideline (step 8).
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his

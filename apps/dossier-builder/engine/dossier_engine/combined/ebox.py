@@ -21,7 +21,7 @@ from ..app.store import Store, StoreError
 from ..app import exporter
 from ..writers.ectd40 import Profile40
 from .common import Work, say
-from .ctdzip import profile_of
+from .ctdzip import biological, profile_of
 from .ectd40 import IG_ZIP
 
 KEPT = 'ebox-out'                                         # another country's outputs, kept after eBOX's store is removed
@@ -78,7 +78,7 @@ def make(w, country=None, root=None, built=True):
     E = dec.get('ectd') or {}
     env = E.get('envelope') or {}
     country = (country or E.get('country') or (w.load('country.json', {}) or {}).get('code') or 'EG').upper()      # the desk's choice: country.json
-    meta = packs.for_country(country)
+    meta = packs.for_country(country, biological=biological(E))          # a biological: the authority's biological pack, where it has one
     if not meta:
         raise SystemExit(f'لا توجد جهة رقابية للدولة {country} في البرنامج.')
     root = Path(root or w.root / 'ebox')

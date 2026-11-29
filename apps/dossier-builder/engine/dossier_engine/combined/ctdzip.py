@@ -26,8 +26,33 @@ PACK = 'eda.ctd.nta065.v5'
 LICENCE = {v: k for k, v in ectd32.REG_TYPE.items()}
 
 
+BIO_PACK = 'eda.bio.gl004.v5'
+
+
+def biological(E):
+    return ((E or {}).get('product_class') or {}).get('class') == 'biological'
+
+
+def pack_of(E):
+    """EDA's pack for this dossier: the biological products pack (EDREX.GL.Bioinn.004 v5) for a biological, else NP.CAPP.065's."""
+    return BIO_PACK if biological(E) else PACK
+
+
+def bio_extra(pc):
+    """The biological pack's questions answered from the product's class (decide stage, set_product_class)."""
+    return {'bio_type': pc.get('bio_type') or 'other', 'bio_pathway': 'reliance' if str(pc.get('pathway', '')).startswith('reliance') else
+            pc.get('pathway') or 'normal', 'solvent': 'yes' if pc.get('solvent') else 'no',
+            'albumin_stabilizer': 'yes' if pc.get('albumin_stabilizer') else 'no',
+            'plasma_supplier_approved': 'no' if pc.get('plasma_supplier_approved') is False else 'yes',
+            'ar_insert': 'exempt' if pc.get('ar_insert_exempt') else 'required'}
+
+
 def profile_of(env, E):
     over = dict(E.get('ctd_profile') or {})                     # the dossier may say the case itself (dossier.json → ectd.ctd_profile)
+    if biological(E):                                           # a biological: its class's facts; an original or a biosimilar's column
+        pc = E['product_class']
+        over = {'biological': True, 'dossier_kind': 'generic' if pc.get('bio_type') == 'biosimilar' else 'innovator',
+                **over, 'extra': {**bio_extra(pc), **(over.get('extra') or {})}}
     licence = over.pop('licence', None) or LICENCE.get(env.get('registration'), 'own')
     manuf = E.get('manufacturer', '')
     mats = E.get('materials') or {}                             # what the decide stage read of the materials (set_materials)
@@ -74,7 +99,7 @@ def run(work, rec=None):
     rec = rec or w.load('ectd.json')
     env = rec['envelope']
     E = (w.load('dossier.json', {}) or {}).get('ectd') or {}
-    pk = packs.load(PACK)
+    pk = packs.load(pack_of(E))
     slots = resolve(profile_of(env, E), pk, validate=False)
     docs = docs_of(rec, rec['sequence'], Profile40().v32)
     files, unplaced = place(slots, docs, E)

@@ -1,0 +1,295 @@
+# EDA biological products dossier: Module 1 from EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annexes I and II, read whole on 29/11/2026;
+# Modules 2–5 the ICH CTD (the guideline's §2), with the biosimilar levels of EDREX.GL.Bioinn.005 v4.0 (11/09/2023).
+id: eda.bio.gl004.v5
+extends: ich.ctd.m4.v1
+order: 11
+biological: true
+authority:
+  id: EG-EDA
+  countries:
+  - EG
+  name:
+    en: Egyptian Drug Authority (EDA) — biological products
+    ar: هيئة الدواء المصرية — المستحضرات الحيوية
+title:
+  en: EDA biological products dossier — EDREX.GL.Bioinn.004 v5.0 (Module 1) on the ICH CTD
+  ar: ملف المستحضرات الحيوية لهيئة الدواء المصرية — EDREX.GL.Bioinn.004 الإصدار 5.0 (Module 1) على الملف الفني المشترك
+status: in-force
+valid_from: '2026-05-25'
+valid_to: null
+verified: true
+matrix:
+  en: GL.Bioinn.004 v5 Annexes I and II
+  ar: الملحقان الأول والثاني من GL.Bioinn.004 الإصدار 5
+columns:
+  I:
+    en: Original biological product (including vaccines and plasma-derived products)
+    ar: مستحضر حيوي أصلي (ومنه اللقاحات ومشتقات البلازما)
+  G_IMP:
+    en: Biosimilar — imported
+    ar: مثيل حيوي — مستورد
+  G_LOC:
+    en: Biosimilar — local
+    ar: مثيل حيوي — محلي
+questions:
+- id: bio_type
+  title:
+    en: The kind of biological product
+    ar: نوع المستحضر الحيوي
+  default: other
+  options:
+  - id: vaccine
+    en: Vaccine
+    ar: لقاح
+  - id: plasma_derived
+    en: Plasma-derived product
+    ar: مستحضر مشتق من البلازما
+  - id: recombinant
+    en: Biotechnology product (recombinant protein, monoclonal antibody)
+    ar: مستحضر بتقنية حيوية (بروتين مؤتلف أو جسم مضاد وحيد النسيلة)
+  - id: biosimilar
+    en: Biosimilar
+    ar: مثيل حيوي
+  - id: other
+    en: Other biological product
+    ar: مستحضر حيوي آخر
+- id: bio_pathway
+  title:
+    en: The registration pathway
+    ar: مسار التسجيل
+  default: normal
+  options:
+  - id: normal
+    en: Normal
+    ar: المسار العادي
+  - id: reliance
+    en: Reliance on a reference authority (EDREX.GL.Bioinn.002)
+    ar: الاعتماد على هيئة مرجعية (EDREX.GL.Bioinn.002)
+  - id: fast_track
+    en: Fast track (EDREX.NP.Bioinn.007)
+    ar: المسار السريع (EDREX.NP.Bioinn.007)
+- id: ar_insert
+  title:
+    en: The Arabic insert
+    ar: النشرة العربية
+  default: required
+  options:
+  - id: required
+    en: Required
+    ar: مطلوبة
+  - id: exempt
+    en: 'Exempt: immunosuppressant, IV infusion, hospital use only, immunological product, or a contrast agent other than iodinated'
+    ar: 'معفاة: مثبط مناعة، أو محلول وريدي، أو للاستخدام في المستشفيات فقط، أو منتج مناعي، أو مادة تباين غير يودية'
+- id: solvent
+  title:
+    en: A solvent with the product
+    ar: مذيب مع المستحضر
+  default: 'no'
+  options:
+  - id: 'no'
+    en: 'No'
+    ar: لا
+  - id: 'yes'
+    en: 'Yes'
+    ar: نعم
+- id: albumin_stabilizer
+  title:
+    en: Albumin used as stabiliser
+    ar: ألبومين مستخدم مثبِّتًا
+  default: 'no'
+  options:
+  - id: 'no'
+    en: 'No'
+    ar: لا
+  - id: 'yes'
+    en: 'Yes'
+    ar: نعم
+- id: plasma_supplier_approved
+  title:
+    en: The plasma derivative's manufacturer is approved in Egypt
+    ar: مصنّع مشتق البلازما معتمد في مصر
+  default: 'yes'
+  options:
+  - id: 'yes'
+    en: 'Yes'
+    ar: نعم
+  - id: 'no'
+    en: 'No'
+    ar: لا
+overrides:
+  M2-NCO:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: The nonclinical approach is justified in the nonclinical overview (GL.Bioinn.005 §3.2).'
+  M2-NCS:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: Comparative in vitro studies (GL.Bioinn.005 §3.2).'
+  M2-CS:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: The clinical comparability exercise (GL.Bioinn.005 §3.3).'
+  M4-TOC:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+  M4-01:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: Comparative in vitro studies; an in vivo animal study only where the quality and in vitro comparability leave
+      uncertainty (GL.Bioinn.005 §3.2).'
+  M5-02:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+  M5-06:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+  M5-08:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: A comparative PK study is generally part of the clinical comparability exercise (GL.Bioinn.005 §3.3, §3.3.1).'
+  M5-10:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+  M5-12:
+    required:
+      I: R
+      G_IMP: R
+      G_LOC: R
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - EDREX.GL.Bioinn.005 v4.0 (11/09/2023) §3.2–3.3
+    condition_note: 'Biosimilar: Comparative PD (if feasible) and immunogenicity; a comparative efficacy and safety trial case by case (GL.Bioinn.005
+      §3.3).'
+  M5-03:
+    required:
+      I: O
+      G_IMP: O
+      G_LOC: O
+    condition_note: 'Biological products: Bioavailability studies of a small-molecule kind; a biological''s PK is in 5.3.3.'
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - ICH S6(R1)
+    logic_provenance: ASSUMPTION — offered, not asked, for a biological
+  M5-04:
+    required:
+      I: O
+      G_IMP: O
+      G_LOC: O
+    condition_note: 'Biological products: Bioequivalence studies of generics; a biosimilar''s comparative PK is in 5.3.3.'
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - ICH S6(R1)
+    logic_provenance: ASSUMPTION — offered, not asked, for a biological
+  M5-05:
+    required:
+      I: O
+      G_IMP: O
+      G_LOC: O
+    condition_note: 'Biological products: In vitro–in vivo correlation is not a biological''s.'
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - ICH S6(R1)
+    logic_provenance: ASSUMPTION — offered, not asked, for a biological
+  M5-07:
+    required:
+      I: O
+      G_IMP: O
+      G_LOC: O
+    condition_note: 'Biological products: Studies with human biomaterials (protein binding, hepatic metabolism) are not usually applicable to
+      biologicals.'
+    sources:
+    - ICH M4(R4)
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    - ICH S6(R1)
+    logic_provenance: ASSUMPTION — offered, not asked, for a biological
+  A-02:
+    applies: 'true'
+    sources:
+    - ICH M4Q(R1) 3.2.A.2
+    - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) §2
+    condition_note: 'Every biological product: viral and adventitious agents safety (ICH Q5A).'
+sources:
+- code: EDREX.GL.Bioinn.004
+  title: Guideline for file content of biological products submitted for registration & re-registration file
+  version: '5.0'
+  date: '2026-05-25'
+  url: https://www.edaegypt.gov.eg/media/hnyderkn/update-of-file-content-guideline-ver05_2026.pdf
+  gives: Module 1 of a biological product, new registration (Annex I) and re-registration (Annex II); Modules 2–5 as ICH M4
+- code: EDREX.GL.Bioinn.005
+  title: Guideline for Registration of Biosimilar Products in Egypt
+  version: '4.0'
+  date: '2023-09-11'
+  url: https://www.edaegypt.gov.eg/media/zzzh3ua0/biosimilar-final-version-4-en.pdf
+  gives: 'the comparability exercise: quality, nonclinical, clinical'
+- code: EDREX.GL.BioInn.001
+  title: Regulatory guideline for decree No. 343/2021
+  version: '5'
+  date: '2026-06-17'
+  url: https://www.edaegypt.gov.eg/media/lvkl4sds/343-guideline-english-version-2026.pdf
+  gives: the rules of registering biological products
+- code: EG M1 eCTD Specification
+  version: draft 1.0 (2026)
+  gives: the Module 1 elements (1.2.12 biologicals analysis, 1.2.13 plasma-derived, 1.2.15 PV, 1.2.16 inspection)
+note:
+  en: Module 1 is GL.Bioinn.004 v5 (Annex I for a new registration, Annex II for re-registration); Modules 2–5 are the ICH CTD, with the biosimilar
+    comparability of GL.Bioinn.005 v4. The lot release of each imported lot (EDREX.GL.Bioinn.003) comes after registration.
+  ar: Module 1 من GL.Bioinn.004 الإصدار 5 (الملحق الأول للتسجيل الجديد والثاني لإعادة التسجيل)؛ وModules 2–5 هي الملف الفني المشترك لـ ICH، مع
+    دراسة المقارنة للمثيل الحيوي من GL.Bioinn.005 الإصدار 4. أما الإفراج عن كل تشغيلة مستوردة (EDREX.GL.Bioinn.003) فبعد التسجيل.

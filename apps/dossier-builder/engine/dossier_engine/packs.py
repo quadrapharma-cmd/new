@@ -163,10 +163,17 @@ def available(packs_dir=PACKS_DIR):
     return sorted(out, key=lambda m: (m.get('order', 50), m['id']))
 
 
-def for_country(code, packs_dir=PACKS_DIR):
-    """The pack of the authority a country's dossier goes to: the one that names the country, else the general one ('*')."""
+def for_country(code, packs_dir=PACKS_DIR, biological=False):
+    """The pack of the authority a country's dossier goes to: the one that names the country, else the general one ('*'). A
+    biological product takes the authority's biological products pack where it has one (`biological: true`), else its pack."""
     code, rest = (code or '').strip().upper(), None
+    if biological:
+        bio = [m for m in available(packs_dir) if m.get('biological') and code in (m.get('authority') or EGYPT)['countries']]
+        if bio:
+            return bio[0]
     for m in available(packs_dir):
+        if m.get('biological'):
+            continue
         countries = (m.get('authority') or EGYPT)['countries']
         if code and code in countries:
             return m
@@ -186,7 +193,8 @@ def authorities(packs_dir=PACKS_DIR):
         for r in pk.requirements:
             by_module[str(r['module'])] = by_module.get(str(r['module']), 0) + 1
         out.append({'pack': m['id'], 'id': au['id'], 'name': au['name'], 'countries': au['countries'], 'title': m['title'], 'status': m.get('status'),
-                    'verified': m.get('verified', au['id'] == 'EG-EDA'), 'egypt': au['id'] == 'EG-EDA', 'questions': m.get('questions') or [],
+                    'verified': m.get('verified', au['id'] == 'EG-EDA'), 'egypt': au['id'] == 'EG-EDA', 'biological': bool(m.get('biological')),
+                    'questions': m.get('questions') or [],
                     'columns': m.get('columns') or {}, 'note': m.get('note'), 'valid_from': m.get('valid_from'),
                     'sources': [{k: s.get(k) for k in ('code', 'title', 'version', 'date', 'url', 'gives') if s.get(k)} for s in m.get('sources') or []],
                     'requirements': {'total': len(pk.requirements), 'by_module': by_module},

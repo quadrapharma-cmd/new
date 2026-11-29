@@ -221,6 +221,28 @@ EXC_AR = {'compendial': 'لها دستور', 'non_compendial': 'بلا دستو�
           'origin_to_confirm': 'أصلها يُقَرّ به المورّد'}
 
 
+BIO_AR = {'vaccine': 'لقاح', 'plasma_derived': 'مستحضر مشتق من البلازما', 'recombinant': 'مستحضر بتقنية حيوية', 'biosimilar': 'مثيل حيوي',
+          'other': 'مستحضر حيوي آخر'}
+PATH_AR = {'normal': 'المسار العادي', 'fast_track': 'المسار السريع', 'reliance_1': 'الاعتماد على هيئة مرجعية (المستوى 1)',
+           'reliance_2': 'الاعتماد على هيئة مرجعية (المستوى 2)'}
+
+
+def bio_section(doc, E):
+    """A biological product: its kind and pathway, the pack its dossier was built on and the submission type of its sequence."""
+    from .ctdzip import biological
+    if not biological(E):
+        return
+    pc = E['product_class']
+    doc.h1('المستحضر الحيوي')
+    doc.ul([f"النوع: {BIO_AR.get(pc.get('bio_type'), pc.get('bio_type'))}؛ المسار: {PATH_AR.get(pc.get('pathway'), pc.get('pathway'))}"
+            + (f" — {pc['evidence']}" if pc.get('evidence') else ''),
+            'بُني الملف على حزمة المستحضرات الحيوية: Module 1 من الدليل EDREX.GL.Bioinn.004 الإصدار 5.0 (25/05/2026) — الملحق الأول للتسجيل '
+            'الجديد والثاني لإعادة التسجيل — وModules 2–5 وفق الملف الفني المشترك (ICH M4)، مع دراسة المقارنة للمثيل الحيوي من '
+            'EDREX.GL.Bioinn.005 الإصدار 4.0.',
+            f"نوع التقديم في تسلسل eCTD: {(E.get('envelope') or {}).get('submission_type', '')}.",
+            'يأتي الإفراج عن كل تشغيلة (Lot release، الدليل EDREX.GL.Bioinn.003) بعد التسجيل، ولكل تشغيلة مستنداتها.'])
+
+
 def materials_section(doc, E):
     """The product's materials as the program classified them, and the rule each class takes (materials.py): shown when the dossier
     gave the materials (set_materials) or a drug substance is atypical or a candidate."""
@@ -365,6 +387,7 @@ def ctd_report(w):
                         'مُعدّ' if p.get('letter') else ((f"كتب البرنامج {p['built']} للتوقيع؛ والباقي على الشركة" if p.get('built') else 'تكتبه الشركة')
                                                         if p['kind'] == 'company' else (p.get('letter_refused') or '—'))]
                        for p in rv['parties']])
+    bio_section(doc, dec.get('ectd') or {})
     materials_section(doc, dec.get('ectd') or {})
     doc.h1('الملحق: فهرس الوثائق')
     doc.table(['CTD', 'المستند', 'صفحات الملف الأصلي', 'العدد', 'قابلة للبحث'],

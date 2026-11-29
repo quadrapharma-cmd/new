@@ -73,6 +73,19 @@ def path_of(p):
     return p
 
 
+BIO_TYPES = {'vaccine', 'plasma_derived', 'recombinant', 'biosimilar', 'other'}
+BIO_PATHWAYS = {'normal', 'fast_track', 'reliance_1', 'reliance_2'}
+
+
+def bio_submission(pc):
+    """EDA's eCTD submission type of a biological product's application (the EG submission types, TG pp.69–71), or None."""
+    if not pc or pc.get('class') != 'biological':
+        return None
+    if pc.get('bio_type') == 'biosimilar':
+        return 'maa-bios'
+    return {'fast_track': 'maa-ft', 'reliance_1': 'maa-rl1', 'reliance_2': 'maa-rl2'}.get(pc.get('pathway'), 'maa-nt')
+
+
 class Store:
     def __init__(self, w, case):
         self.w = w
@@ -171,9 +184,39 @@ class Store:
             raise ToolError('«inn» is the list of the active substances.')
         e = self.d['ectd'].setdefault('envelope', {})
         e.setdefault('identifier', str(uuid.uuid4()))
-        e.update({'submission_type': 'maa', 'tracking': e.get('tracking', ''), 'unit': 'initial', 'sequence': '0000', 'related': '0000',
+        e.update({'submission_type': bio_submission(self.d['ectd'].get('product_class')) or 'maa', 'tracking': e.get('tracking', ''),
+                  'unit': 'initial', 'sequence': '0000', 'related': '0000',
                   'applicant': text(a, 'applicant', 200), 'invented_name': text(a, 'invented_name', 200), 'registration': reg,
                   'marketing': mkt, 'inn': [x.strip() for x in inn], 'description': text(a, 'description', 400)})
+        self.save()
+        return 'Recorded.'
+
+    def product_class(self, a):
+        """A human pharmaceutical, or a biological product with its kind, pathway and the facts its Module 1 turns on (EDREX.GL.Bioinn.004
+        v5): dossier.json → ectd.product_class; a biological dossier is built on the biological products pack, and its eCTD submission
+        type is EDA's for biologicals (maa-nt, maa-ft, maa-rl1, maa-rl2, maa-bios)."""
+        E = self.d['ectd']
+        cls = (a.get('class') or '').strip()
+        if cls not in ('human', 'biological'):
+            raise ToolError('«class» is «human» or «biological».')
+        if cls == 'human':
+            E['product_class'] = {'class': 'human'}
+        else:
+            kind, path = (a.get('bio_type') or '').strip(), (a.get('pathway') or 'normal').strip()
+            if kind not in BIO_TYPES:
+                raise ToolError(f'«bio_type» is one of {sorted(BIO_TYPES)}.')
+            if path not in BIO_PATHWAYS:
+                raise ToolError(f'«pathway» is one of {sorted(BIO_PATHWAYS)}.')
+            facts = {}
+            for k in ('solvent', 'albumin_stabilizer', 'plasma_supplier_approved', 'ar_insert_exempt'):
+                if a.get(k) not in (None, True, False):
+                    raise ToolError(f'«{k}» is true or false.')
+                facts[k] = a.get(k)
+            E['product_class'] = {'class': 'biological', 'bio_type': kind, 'pathway': path,
+                                  'evidence': text(a, 'evidence', 400), **{k: v for k, v in facts.items() if v is not None}}
+        env = E.get('envelope')
+        if env:
+            env['submission_type'] = bio_submission(E['product_class']) or 'maa'
         self.save()
         return 'Recorded.'
 

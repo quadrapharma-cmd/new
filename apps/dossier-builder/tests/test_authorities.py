@@ -151,7 +151,10 @@ def test_the_authorities_are_listed_for_the_wizard(c):
     assert by['GCC']['sources'][1]['version'] == '4.0' and by['GCC']['requirements']['by_module']['1'] == 30
     assert {x['code'] for x in r['countries']} >= {'EG', 'SA', 'DE', 'US', 'JO'}
     caps = c.get('/api/capabilities').json()
-    assert len(caps['authorities']) == 5 and caps['pack']['id'] == 'eda.ctd.nta065.v5'
+    assert len(caps['authorities']) == 6 and caps['pack']['id'] == 'eda.ctd.nta065.v5'
+    bio = [a for a in r['authorities'] if a['biological']]                     # EDA's biological products pack, beside its human one
+    assert [a['pack'] for a in bio] == ['eda.bio.gl004.v5'] and bio[0]['countries'] == ['EG'] and bio[0]['requirements']['by_module']['1'] == 96
+    assert [a['pack'] for a in r['authorities']].index('eda.ctd.nta065.v5') < [a['pack'] for a in r['authorities']].index('eda.bio.gl004.v5')
 
 
 def test_a_dossier_is_created_for_its_country(c):

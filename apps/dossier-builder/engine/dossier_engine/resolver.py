@@ -53,7 +53,7 @@ def resolve(profile, pack, validate=True, today=None):
                     doc_class=r['doc_class'], module=r['module'],
                     ectd=list(r['ectd']['nodes']))
         src = '; '.join(r['sources'])
-        flags = ['ASSUMPTION_LOCAL_INNOVATOR'] if col_assumed and pack.egypt else []
+        flags = ['ASSUMPTION_LOCAL_INNOVATOR'] if col_assumed and pack.egypt and not pack.meta.get('biological') else []
         if r.get('confirm_applicability'):
             flags.append('CONFIRM_APPLICABILITY')
         if not expr.evaluate(r['applies'], env):

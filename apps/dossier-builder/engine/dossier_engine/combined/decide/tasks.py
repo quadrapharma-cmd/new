@@ -71,6 +71,12 @@ TASK 2 — THE PRODUCT AND EGYPT'S MODULE 1. Record the product's data, the eCTD
 what Egypt's Module 1 needs for this product.
 
 Record, in this order:
+0. set_product_class: «human» for a human pharmaceutical; «biological» for a vaccine, a plasma-derived product, a \
+biotechnology product (recombinant protein, monoclonal antibody), a biosimilar or another biological product (EDA's EDREX.GL.Bioinn.004 \
+v5 then sets Module 1) — with bio_type, the pathway (normal, fast_track, reliance_1, reliance_2), the evidence with pages, and where \
+the dossier says them: a solvent with the product, albumin as stabiliser, whether the plasma derivative's manufacturer is approved \
+in Egypt, and whether the Arabic insert is exempt (immunosuppressant, IV infusion, hospital use only, immunological product, a \
+contrast agent other than iodinated; a vaccine is exempt by itself).
 1. set_envelope: the applicant (the marketing authorisation holder as the dossier states it; for an imported product usually \
 the manufacturer — when the Egyptian agent may be the applicant, add it to the values to confirm), the invented name (as the \
 SmPC names the product), the active substances (lower case), the registration type (imported-finished for a finished product \
@@ -178,6 +184,12 @@ TOOLS = {
         T('set_note', 'A note on a document: why it is where it is (one short English sentence).', {'path': S, 'note': S}, ['path', 'note']),
     ],
     'product': [
+        T('set_product_class', 'Human pharmaceutical or biological product, and for a biological its kind, pathway and Module 1 facts (see the task).',
+          {'class': {'type': 'string', 'enum': ['human', 'biological']},
+           'bio_type': {'type': 'string', 'enum': ['vaccine', 'plasma_derived', 'recombinant', 'biosimilar', 'other']},
+           'pathway': {'type': 'string', 'enum': ['normal', 'fast_track', 'reliance_1', 'reliance_2']}, 'evidence': S,
+           'solvent': {'type': 'boolean'}, 'albumin_stabilizer': {'type': 'boolean'}, 'plasma_supplier_approved': {'type': 'boolean'},
+           'ar_insert_exempt': {'type': 'boolean'}}, ['class', 'evidence']),
         T('set_envelope', 'The eCTD envelope.', {'applicant': S, 'invented_name': S, 'inn': {'type': 'array', 'items': S},
           'registration': {'type': 'string', 'enum': ['local', 'toll', 'f-toll', 'under-license', 'imported-finished', 'imported-bulk']},
           'marketing': {'type': 'string', 'enum': ['local', 'tender', 'export', 'hospital']}, 'description': S},
@@ -257,7 +269,7 @@ def handlers(task, store):
     s = store
     return {
         'documents': {'set_names': s.names, 'place_pages': s.place, 'leave_out': s.leave_out, 'set_note': s.note},
-        'product': {'set_envelope': s.envelope, 'set_product': s.product, 'set_cover': s.cover,
+        'product': {'set_product_class': s.product_class, 'set_envelope': s.envelope, 'set_product': s.product, 'set_cover': s.cover,
                     'set_product_card': counted(s.card, 'rows', 'row_count'), 'set_eg_m1': counted(s.eg_m1, 'rows', 'row_count'),
                     'set_titles': s.titles, 'set_materials': s.materials, 'add_to_confirm': s.to_confirm, 'add_company_gap': s.gap},
         'pi': {'write_pi_document': counted(s.write_pi, 'blocks', 'block_count'), 'add_pi_change': s.pi_change,

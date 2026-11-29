@@ -128,9 +128,9 @@ class Profile:
         if egypt and self.route == 'rolling' and today >= ROLLING_CLOSES:
             bad('P-ROLLING-CLOSED', 'Rolling Submission closed on 01/12/2026; use One Submission.',
                 'أُغلق مسار Rolling في 01/12/2026؛ استخدم One Submission.')
-        if self.biological:
-            bad('P-UNSUPPORTED', 'Biological products are not supported in this version.',
-                'المستحضرات البيولوجية غير مدعومة في هذا الإصدار.')
+        if self.biological and not (pack is not None and pack.meta.get('biological')):
+            bad('P-BIOLOGICAL', 'A biological product is registered on the biological products pack (EDREX.GL.Bioinn.004).',
+                'يُسجَّل المستحضر الحيوي على حزمة المستحضرات الحيوية (EDREX.GL.Bioinn.004).')
         if p:
             raise ProfileError(p)
         return True

@@ -1,0 +1,2671 @@
+# EDA biological products dossier: Module 1 from EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annexes I and II, read whole on 29/11/2026;
+# Modules 2–5 the ICH CTD (the guideline's §2), with the biosimilar levels of EDREX.GL.Bioinn.005 v4.0 (11/09/2023).
+- id: B1-01
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.1 · II.1
+  ectd:
+    nodes:
+    - '1.0'
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Cover letter for the submission
+    ar: خطاب التغطية لتقديم الملف
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: generated
+  produced_by: Tool (generated)
+  acceptance_text: On the applicant's letterhead, signed and stamped by the registration general manager.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.1 · II.1
+  provenance: EG-IN-FORCE
+- id: B1-02
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.2
+  ectd:
+    nodes:
+    - 1.2.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Application form for registration of biological products
+    ar: نموذج طلب تسجيل مستحضر حيوي
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Signed by the applicant on the last page, every page stamped.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.2
+  provenance: EG-IN-FORCE
+- id: B1-03
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.2
+  ectd:
+    nodes:
+    - 1.2.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Application form for renewal of biological products
+    ar: نموذج طلب تجديد تسجيل مستحضر حيوي
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Signed by the applicant on the last page, every page stamped.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.2
+  provenance: EG-IN-FORCE
+- id: B1-04
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3 · II.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Summary of Product Characteristics (SmPC)
+    ar: ملخص خصائص المستحضر (SmPC)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: On EDA's SmPC template (Annex IV of the guideline).
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3 · II.3
+  provenance: EG-IN-FORCE
+- id: B1-05
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Proposed English insert as marketed in the country of origin (numbered)
+    ar: النشرة الإنجليزية المقترحة كما تُسوَّق في بلد المنشأ (مرقّمة)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Numbered.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-06
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Proposed Arabic insert translated by a certified translation office
+    ar: النشرة العربية المقترحة مترجمة من مكتب ترجمة معتمد
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_type != 'vaccine' and ar_insert == 'required'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Not required for vaccines, immunosuppressants, IV infusion products, hospital-use-only products, immunological products and
+    contrast agents other than iodinated ones.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-07
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Comparative table between the reference insert and the proposed insert
+    ar: جدول مقارنة بين النشرة المرجعية والنشرة المقترحة
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: When the proposed insert differs from the reference insert.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-08
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.2.5.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Innovator (reference) product insert
+    ar: نشرة المستحضر المبتكر (المرجعي)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_type == 'biosimilar'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: For a biosimilar.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-09
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.2.5.1
+    - 1.2.5.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Reference model insert and the scientific reference (literature and trials) of every statement in the insert
+    ar: النشرة المرجعية النموذجية والمرجع العلمي (الدراسات والمراجع) لكل ما في النشرة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and (origin == 'local' or reference_status == 'non_referenced')
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: For a product imported from a non-reference country, and for a local product.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-10
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: 'Local product: proposed English insert (numbered) and a comparative table of the current and proposed insert with the scientific reference'
+    ar: 'المستحضر المحلي: النشرة الإنجليزية المقترحة (مرقّمة) وجدول مقارنة بين النشرة الحالية والمقترحة مع المرجع العلمي لكل جزء'
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and origin == 'local'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3
+  provenance: EG-IN-FORCE
+- id: B1-11
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.3
+  ectd:
+    nodes:
+    - 1.3.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Seven copies of the current approved insert and its tracking version (coloured, numbered)
+    ar: سبع نسخ من النشرة المعتمدة الحالية ونسخة تتبع التعديلات (ملونة ومرقّمة)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.3
+  provenance: EG-IN-FORCE
+- id: B1-12
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.3 · II.3
+  ectd:
+    nodes:
+    - 1.3.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: 'Mock-ups: one pack and seven layouts, one label and seven layouts'
+    ar: 'التصميمات: عبوة واحدة وسبعة تصميمات، وبطاقة واحدة وسبعة تصميمات'
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: 'For each concentration from each manufacturing site; the manufacturer, trade name, generic name with strength, batch number,
+    manufacturing date and expiry date shown. Re-registration: the pack recently marketed in Egypt (with the post-approval change decision when
+    the pack was updated); the ® certificate for a registered trade name.'
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.3 · II.3
+  provenance: EG-IN-FORCE
+- id: B1-13
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4 · II.4
+  ectd:
+    nodes:
+    - 1.2.15.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Pharmacovigilance cover letter signed by the QPPV/LSR
+    ar: خطاب تغطية التيقظ الدوائي موقّع من المسؤول المؤهل (QPPV/LSR)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: An electronic signature is accepted without a stamp.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4 · II.4
+  provenance: EG-IN-FORCE
+- id: B1-14
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4 · II.4
+  ectd:
+    nodes:
+    - 1.2.15.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Latest valid PSMF assessment report, or the confirmation e-mail of the PSMF's receipt
+    ar: آخر تقرير تقييم سارٍ لملف نظام التيقظ (PSMF) أو بريد تأكيد استلامه
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4 · II.4
+  provenance: EG-IN-FORCE
+- id: B1-15
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4
+  ectd:
+    nodes:
+    - 1.2.15.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Latest PSUR(s)
+    ar: أحدث تقارير السلامة الدورية (PSUR)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Imported products.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4
+  provenance: EG-IN-FORCE
+- id: B1-16
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.4
+  ectd:
+    nodes:
+    - 1.2.15.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Addendum to the clinical overview (ACO) including domestic data
+    ar: ملحق النظرة العامة السريرية (ACO) شاملًا البيانات المحلية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.4
+  provenance: EG-IN-FORCE
+- id: B1-17
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4 · II.4
+  ectd:
+    nodes:
+    - 1.2.15.4
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Most updated EU/Global/Core Risk Management Plan (RMP)
+    ar: أحدث خطة لإدارة المخاطر (EU/Global/Core RMP)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Imported products.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4 · II.4
+  provenance: EG-IN-FORCE
+- id: B1-18
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4 · II.4
+  ectd:
+    nodes:
+    - 1.2.15.5
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Egyptian display of the EU/Global/Core RMP
+    ar: العرض المصري لخطة إدارة المخاطر
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Imported products.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4 · II.4
+  provenance: EG-IN-FORCE
+- id: B1-19
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.4 · II.4
+  ectd:
+    nodes:
+    - 1.2.15.5
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Egyptian integrated RMP
+    ar: خطة إدارة المخاطر المصرية المتكاملة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'local'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Local products.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.4 · II.4
+  provenance: EG-IN-FORCE
+- id: B1-20
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Letter of attorney for the company representative
+    ar: توكيل ممثل الشركة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-21
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Manufacturing licence of every manufacturer
+    ar: ترخيص التصنيع لكل مصنّع
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Valid; authenticated by the embassy, original or true copy; the plant named by its address; its invalidation date; the production
+    lines; issued by the reference authority of the country (an electronic copy on EudraGMDP needs no legalisation).
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-22
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: GMP certificate(s) of every manufacturer in the production process
+    ar: شهادات GMP لكل المصنّعين في عملية الإنتاج
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: 'The manufacturers of the active substance, the finished product and the solvent, the primary and secondary packagers and the
+    batch releaser: valid, authenticated, the plant by its address, the date of the last inspection, the invalidation date, the lines.'
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-23
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.4
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Commercial register
+    ar: السجل التجاري
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-24
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.5
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Toll manufacturer licence issued by EDA
+    ar: ترخيص التصنيع لدى الغير الصادر من الهيئة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: licence in ['toll', 'f_toll']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-25
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.6
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Updated scientific office licence issued by EDA
+    ar: ترخيص المكتب العلمي المحدّث الصادر من الهيئة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-26
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.7
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Importers register licence(s) of every importer, issued by EDA
+    ar: ترخيص سجل المستوردين لكل مستورد
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-27
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.8
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Storage licence issued by EDA
+    ar: ترخيص المخزن الصادر من الهيئة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-28
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Authorisation letter / agency agreement
+    ar: خطاب التفويض / عقد الوكالة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Notarised by the chamber of commerce (or its equivalent) of the country of origin and authenticated by the Egyptian embassy;
+    the original submitted for review.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-29
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.10
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Manufacturing agreement
+    ar: عقد التصنيع
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: If applicable.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-30
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.11
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Packaging agreement, or the mother company's authorisation of a local licensed packager
+    ar: عقد التعبئة، أو تفويض الشركة الأم لشركة محلية مرخصة بالتعبئة
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: When the product is packed locally.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-31
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.12
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Storage agreement (updated)
+    ar: عقد التخزين (محدّث)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-32
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.13
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Other agreements (e.g. the toll manufacturing contract naming the product)
+    ar: عقود أخرى (مثل عقد التصنيع لدى الغير المحدِّد للمستحضر)
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Certified as truly signed.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-33
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5
+  ectd:
+    nodes:
+    - 1.2.2.14
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Termination / waiver
+    ar: إنهاء التعاقد / التنازل
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: If it exists.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5
+  provenance: EG-IN-FORCE
+- id: B1-34
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.15
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Updated tax card
+    ar: البطاقة الضريبية المحدّثة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-35
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.16
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: List of the product's distributors in Egypt, naming who is responsible for the lot release
+    ar: قائمة موزعي المستحضر في مصر مع المسؤول عن الإفراج عن التشغيلات
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-36
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.17
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Pledge to the intellectual property protection law No. 82 of 2002
+    ar: تعهد بالالتزام بقانون حماية الملكية الفكرية رقم 82 لسنة 2002
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: On the applicant's letterhead.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-37
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.5 · II.5
+  ectd:
+    nodes:
+    - 1.2.2.20
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Pharmacovigilance agreement between the MAH and the service provider
+    ar: اتفاقية التيقظ الدوائي بين صاحب الترخيص ومقدم الخدمة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Covering all the pharmacovigilance activities of the product.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.5 · II.5
+  provenance: EG-IN-FORCE
+- id: B1-38
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6
+  ectd:
+    nodes:
+    - 1.2.3.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Inquiry approval
+    ar: موافقة الاستعلام
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6
+  provenance: EG-IN-FORCE
+- id: B1-39
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6
+  ectd:
+    nodes:
+    - 1.2.3.7
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Exemption approval
+    ar: موافقة الإعفاء
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6
+  provenance: EG-IN-FORCE
+- id: B1-40
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6 · II.6
+  ectd:
+    nodes:
+    - 1.2.3.8
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Pricing certificate
+    ar: شهادة التسعير
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6 · II.6
+  provenance: EG-IN-FORCE
+- id: B1-41
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6 · II.6
+  ectd:
+    nodes:
+    - 1.2.3.10
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Inspection report
+    ar: تقرير التفتيش
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6 · II.6
+  provenance: EG-IN-FORCE
+- id: B1-42
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6
+  ectd:
+    nodes:
+    - 1.2.3.14
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Stability protocol approval
+    ar: موافقة بروتوكول الثبات
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6
+  provenance: EG-IN-FORCE
+- id: B1-43
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6
+  ectd:
+    nodes:
+    - 1.2.3.17
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Pre-approved letters from EDA concerning the product
+    ar: خطابات الموافقة المسبقة من الهيئة بشأن المستحضر
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6
+  provenance: EG-IN-FORCE
+- id: B1-44
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.6 · II.6
+  ectd:
+    nodes:
+    - 1.2.3.20
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Registration licence of the solvent
+    ar: ترخيص تسجيل المذيب
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: solvent == 'yes'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.6 · II.6
+  provenance: EG-IN-FORCE
+- id: B1-45
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.6
+  ectd:
+    nodes:
+    - 1.2.3.18
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Variation approvals
+    ar: موافقات التغييرات
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.6
+  provenance: EG-IN-FORCE
+- id: B1-46
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.10
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: List of the countries where the product is registered and marketed
+    ar: قائمة الدول المسجل والمسوَّق فيها المستحضر
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: The trade name in each country and its marketing status; notarised by the chamber of commerce of the country of origin and
+    certified by the Egyptian embassy.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-47
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.11
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Ph. Eur. certificate(s) of suitability for TSE
+    ar: شهادات الملاءمة الأوروبية بشأن TSE
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Where one exists; otherwise the supplier's TSE/BSE declaration.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-48
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.12
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: TSE/BSE supplier safety declaration of the substances used in manufacture
+    ar: إقرار المورّد بسلامة المواد المستخدمة في التصنيع من TSE/BSE
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: When no Ph. Eur. certificate for TSE is available.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-49
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.12
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Original letter that the product is TSE-free, naming the countries of origin of the source materials
+    ar: خطاب أصلي بخلو المستحضر من TSE يذكر بلاد منشأ المواد الأولية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-50
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.13
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Raw materials storage responsibility declaration
+    ar: إقرار مسؤولية تخزين المواد الخام
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'local'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Local products, on the applicant's letterhead.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-51
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.14
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Supplier name and origin of each excipient of human or animal origin
+    ar: اسم المورّد ومنشأ كل مادة مساعدة من أصل بشري أو حيواني
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: biological_origin_materials
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-52
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.15
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: MAH declaration of the trade name of the albumin used as stabiliser
+    ar: إقرار صاحب الترخيص بالاسم التجاري للألبومين المستخدم مثبِّتًا
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: albumin_stabilizer == 'yes'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-53
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.16
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Batch release certificate of the albumin stabiliser from the reference authority
+    ar: شهادة الإفراج عن تشغيلة الألبومين المثبِّت من الهيئة المرجعية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: albumin_stabilizer == 'yes'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-54
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.17
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Plasma derivative supplier safety and efficacy commitment
+    ar: تعهد مورّد مشتق البلازما بالسلامة والفاعلية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived' and plasma_supplier_approved == 'no'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: When the plasma derivative's manufacturer is not approved in Egypt.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-55
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.19
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Declaration of the type of the submitted pack
+    ar: إقرار نوع العبوة المقدمة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: COO pack, country-specific or international pack…, the differences tabulated, and that the proposed pack is the most updated.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-56
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.20
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: MAH declaration that the submitted insert is the most updated and marketed in the COO
+    ar: إقرار صاحب الترخيص بأن النشرة المقدمة هي الأحدث والمسوَّقة في بلد المنشأ
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-57
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.21
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Licence holder declaration that the submitted SMF is the most updated and approved
+    ar: إقرار صاحب الترخيص بأن ملف الموقع المقدم هو الأحدث والمعتمد
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Signed and stamped.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-58
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Commitment to store the product at the storage condition of the submitted stability study
+    ar: التعهد بتخزين المستحضر في ظروف التخزين الواردة في دراسة الثبات المقدمة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-59
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Stability summary sheet
+    ar: ملخص دراسة الثبات
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-60
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7 · II.7
+  ectd:
+    nodes:
+    - 1.2.4.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Acknowledgement of full responsibility for storing the raw materials, all the stages of manufacture and the product's conformity until
+      distribution ends
+    ar: الإقرار بالمسؤولية الكاملة عن تخزين المواد الخام وكل مراحل التصنيع ومطابقة المستحضر للمواصفات حتى انتهاء التوزيع
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'local'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Local manufacturers (other declarations requested by EDA).
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7 · II.7
+  provenance: EG-IN-FORCE
+- id: B1-61
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.7
+  ectd:
+    nodes:
+    - 1.2.4.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Declaration of the stability testing site (drug substance, product, solvent, intermediates)
+    ar: إقرار بموقع إجراء دراسة الثبات (المادة الفعالة والمستحضر والمذيب والمنتجات الوسيطة)
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: When the CTD does not name it, or names more than one site.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.7
+  provenance: EG-IN-FORCE
+- id: B1-62
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.7
+  ectd:
+    nodes:
+    - 1.2.4.8
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Declaration of the licence holder/applicant stating all the variations
+    ar: إقرار صاحب الترخيص أو مقدم الطلب بجميع التغييرات
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.7
+  provenance: EG-IN-FORCE
+- id: B1-63
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: II.7
+  ectd:
+    nodes:
+    - 1.2.4.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Licence holder declaration that the submitted CTD (version and date) is the most updated and complete
+    ar: إقرار صاحب الترخيص بأن ملف CTD المقدم (رقم الإصدار وتاريخه) هو الأحدث والكامل
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity in ['re_registration', 'renewal']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex II.7
+  provenance: EG-IN-FORCE
+- id: B1-64
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.8 · II.8
+  ectd:
+    nodes:
+    - 1.2.6.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Certificate of Pharmaceutical Product (CPP)
+    ar: شهادة المستحضر الصيدلي (CPP)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: origin == 'imported'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Original, authenticated by the embassy (an eCPP from a reference country needs no legalisation), valid; Egypt named as the
+    importing country; the licence number and date; dosage forms and strengths; the licence holder and its role; marketed in the COO; every manufacturing
+    site with its role; the presentation and pack sizes; the active and inactive ingredients per unit with their function; shelf life and storage;
+    the SmPC or insert.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.8 · II.8
+  provenance: EG-IN-FORCE
+- id: B1-65
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.8 · II.8
+  ectd:
+    nodes:
+    - 1.2.6.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: CPP from a reference country with the name intended for Egypt
+    ar: شهادة CPP من دولة مرجعية بالاسم المقترح في مصر
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: origin == 'imported'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: If the product's name may change in Egypt (technical committee 22/5/2014).
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.8 · II.8
+  provenance: EG-IN-FORCE
+- id: B1-66
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.8 · II.8
+  ectd:
+    nodes:
+    - 1.2.6.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: List of affiliates / subsidiaries (mother company, licence holder, MAH)
+    ar: قائمة الشركات التابعة (الشركة الأم وصاحب الترخيص وصاحب حق التسويق)
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: origin == 'imported'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: In line with the CPP, if needed.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.8 · II.8
+  provenance: EG-IN-FORCE
+- id: B1-67
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.9
+  ectd:
+    nodes:
+    - 1.2.7.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Sameness letter
+    ar: خطاب التطابق (Sameness)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_pathway == 'reliance'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.9
+  provenance: EG-IN-FORCE
+- id: B1-68
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.9
+  ectd:
+    nodes:
+    - 1.2.7.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Unredacted assessment report of the reference authority with its supporting documents
+    ar: تقرير التقييم الكامل غير المحجوب من الهيئة المرجعية مع مستنداته الداعمة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_pathway == 'reliance'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Post-approval variations, post-marketing commitments, comparative safety and efficacy studies, and the questions and answers
+    with all annexes.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.9
+  provenance: EG-IN-FORCE
+- id: B1-69
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.9
+  ectd:
+    nodes:
+    - 1.2.7.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Variation application to the reference authority with its annexes
+    ar: طلب التغيير المقدم للهيئة المرجعية بمرفقاته
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_pathway == 'reliance'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.9
+  provenance: EG-IN-FORCE
+- id: B1-70
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.9
+  ectd:
+    nodes:
+    - 1.2.7.4
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Correspondence with the reference authority on safety, efficacy, the RMP or the benefit-risk
+    ar: المراسلات مع الهيئة المرجعية بشأن السلامة والفاعلية وخطة إدارة المخاطر وتقييم المنفعة والخطر
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_pathway == 'reliance'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.9
+  provenance: EG-IN-FORCE
+- id: B1-71
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.9
+  ectd:
+    nodes:
+    - 1.2.7.5
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: List of variations after the first MA issued by the COO reference authority
+    ar: قائمة التغييرات بعد أول ترخيص من الهيئة المرجعية في بلد المنشأ
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_pathway == 'reliance'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.9
+  provenance: EG-IN-FORCE
+- id: B1-72
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.10 · II.9
+  ectd:
+    nodes:
+    - 1.2.8.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Composition certificate
+    ar: شهادة التركيب
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: Original (for imported products authenticated or notarised, unless attached to the CPP), on the licence holder's letterhead,
+    signed and stamped; the trade name, dosage form, every active and inactive ingredient per unit dose with its specification (in-house, USP,
+    Ph. Eur., JP, BP), the overage and overfill; identical to the CPP and the CTD.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.10 · II.9
+  provenance: EG-IN-FORCE
+- id: B1-73
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.11 · II.10
+  ectd:
+    nodes:
+    - 1.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Certificate of analysis of the active ingredient(s), one for each manufacturing site
+    ar: شهادة تحليل المادة الفعالة، شهادة لكل موقع تصنيع
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Original, signed and stamped; product name, strength, form, manufacturing and expiry dates, batch number.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.11 · II.10
+  provenance: EG-IN-FORCE
+- id: B1-74
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.11 · II.10
+  ectd:
+    nodes:
+    - 1.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Certificates of analysis of the excipients
+    ar: شهادات تحليل المواد المساعدة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Signed and stamped; manufacturing and expiry dates, batch number.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.11 · II.10
+  provenance: EG-IN-FORCE
+- id: B1-75
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.11 · II.10
+  ectd:
+    nodes:
+    - 1.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Certificate of analysis of the finished product, one for each manufacturing site
+    ar: شهادة تحليل المستحضر النهائي، شهادة لكل موقع تصنيع
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: Original and valid at submission, signed and stamped.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.11 · II.10
+  provenance: EG-IN-FORCE
+- id: B1-76
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.11 · II.10
+  ectd:
+    nodes:
+    - 1.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Certificate of analysis of the solvent, one for each manufacturing site
+    ar: شهادة تحليل المذيب، شهادة لكل موقع تصنيع
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: solvent == 'yes'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.11 · II.10
+  provenance: EG-IN-FORCE
+- id: B1-77
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.12 · II.11
+  ectd:
+    nodes:
+    - 1.2.11
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Proof of payment for each relevant administration
+    ar: إثبات سداد الرسوم لكل إدارة معنية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: eda_document
+  produced_by: EDA
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.12 · II.11
+  provenance: EG-IN-FORCE
+- id: B1-78
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.13
+  ectd:
+    nodes:
+    - 1.2.12.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Detailed standard operating procedures (SOP) of the analysis
+    ar: إجراءات التشغيل القياسية التفصيلية للتحليل
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: The equipment used, the quantities at each step, the dilution of the sample and standard, and the calculation with any equation
+    or software.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.13
+  provenance: EG-IN-FORCE
+- id: B1-79
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.13
+  ectd:
+    nodes:
+    - 1.2.12.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Summary protocol (vaccines and plasma-derived products)
+    ar: البروتوكول الموجز (اللقاحات والمستحضرات المشتقة من البلازما)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and bio_type in ['vaccine', 'plasma_derived']
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.13
+  provenance: EG-IN-FORCE
+- id: B1-80
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.14 · II.12
+  ectd:
+    nodes:
+    - 1.2.13.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Plasma master file (PMF)
+    ar: الملف الرئيسي للبلازما (PMF)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: The plasma source from collection through the whole production process and in-process controls, and viral safety.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.14 · II.12
+  provenance: EG-IN-FORCE
+- id: B1-81
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.14 · II.12
+  ectd:
+    nodes:
+    - 1.2.13.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Official certificates of the plasma source (legalised)
+    ar: الشهادات الرسمية لمصدر البلازما (موثقة)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.14 · II.12
+  provenance: EG-IN-FORCE
+- id: B1-82
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.14 · II.12
+  ectd:
+    nodes:
+    - 1.2.13.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: HIV-1, HIV-2, HBsAg and HCV freedom certificate of the plasma (legalised)
+    ar: شهادة خلو البلازما من HIV-1 وHIV-2 وHBsAg وHCV (موثقة)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.14 · II.12
+  provenance: EG-IN-FORCE
+- id: B1-83
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.14 · II.12
+  ectd:
+    nodes:
+    - 1.2.13.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Plasma batch release certificate from the reference authority
+    ar: شهادة الإفراج عن تشغيلة البلازما من الهيئة المرجعية
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.14 · II.12
+  provenance: EG-IN-FORCE
+- id: B1-84
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.14 · II.12
+  ectd:
+    nodes:
+    - 1.2.13.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: PMF approval from the country-of-origin reference authority
+    ar: اعتماد الملف الرئيسي للبلازما من الهيئة المرجعية في بلد المنشأ
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: bio_type == 'plasma_derived'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.14 · II.12
+  provenance: EG-IN-FORCE
+- id: B1-85
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.15
+  ectd:
+    nodes:
+    - 1.2.14
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Scientific advice report
+    ar: تقرير المشورة العلمية
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: If any.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.15
+  provenance: EG-IN-FORCE
+- id: B1-86
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.16
+  ectd:
+    nodes:
+    - 1.2.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Scientific template (main and summary data)
+    ar: النموذج العلمي (البيانات الرئيسية والملخصة)
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.16
+  provenance: EG-IN-FORCE
+- id: B1-87
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.17
+  ectd:
+    nodes:
+    - 1.2.3.11
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Valid importation approval of the imported drug substance
+    ar: موافقة استيراد سارية للمادة الفعالة المستوردة
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: activity == 'new' and origin == 'local'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: eda_document
+  produced_by: EDA
+  acceptance_text: When the drug substance is imported.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.17
+  provenance: EG-IN-FORCE
+- id: B1-88
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.17
+  ectd:
+    nodes:
+    - 1.2.9
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: Sampling record of the finished product
+    ar: محضر سحب عينات المستحضر النهائي
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: activity == 'new' and origin == 'local'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: executed_record
+  produced_by: Company
+  acceptance_text: The batch number (as in the CoA, and one of the stability batches), the batch scale (pilot or production) and its manufacturing
+    date.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.17
+  provenance: EG-IN-FORCE
+- id: B1-89
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Site master file of every site in the production
+    ar: ملف الموقع الرئيسي لكل موقع في الإنتاج
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: 'Each manufacturer of the active substance, the finished product and the solvent, the primary and secondary packagers and the
+    batch releaser: the covering declaration, premises and utilities, the cGMP status, colour drawings of water and air-handling systems (A3/A2),
+    and the products made on the same lines.'
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-90
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.2
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Latest full inspection report(s) by a stringent regulatory authority (past three years) with their outcomes
+    ar: آخر تقارير التفتيش الكاملة من هيئة رقابية صارمة (آخر ثلاث سنوات) ونتائجها
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: third_party_certificate
+  produced_by: Third party
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-91
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.1
+    source: EG M1 eCTD Spec draft v1.0 App. 2 (the closest element; the guideline names none)
+    provenance: ASSUMPTION
+  title:
+    en: List of each site where the drug substance and the product are or would be manufactured
+    ar: قائمة كل موقع يُصنَّع فيه أو سيُصنَّع المادة الفعالة والمستحضر
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_letter
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-92
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.3
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: One completed batch manufacturing and packaging record, or the master batch record
+    ar: سجل تصنيع وتعبئة لتشغيلة مكتملة، أو السجل الرئيسي للتشغيلة
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: executed_record
+  produced_by: Company
+  acceptance_text: For vaccines the summary protocol may be accepted instead.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-93
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.4
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: List of any recalls for quality defects (past three years)
+    ar: قائمة أي سحب لعيوب الجودة (آخر ثلاث سنوات)
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: company_letter
+  produced_by: Company
+  acceptance_text: If found.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-94
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.5
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Any warning letter or equivalent regulatory action (production-line specific)
+    ar: أي خطاب تحذير أو إجراء رقابي مماثل (خاص بخط الإنتاج)
+  matrix:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  applies: 'true'
+  required:
+    I: O
+    G_IMP: O
+    G_LOC: O
+  doc_class: third_party_certificate
+  produced_by: Third party
+  acceptance_text: If found.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-95
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.6
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Last annual product quality review
+    ar: آخر مراجعة سنوية لجودة المستحضر
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
+- id: B1-96
+  module: 1
+  group: MODULE 1 — Biological products (EDREX.GL.Bioinn.004 v5.0, 25/05/2026)
+  ctd:
+    bioinn004_v5: I.18 · II.13
+  ectd:
+    nodes:
+    - 1.2.16.7
+    source: EG M1 eCTD Spec draft v1.0 App. 2
+    provenance: EG-DRAFT
+  title:
+    en: Cold chain storage and transportation procedures, with the allowed excursions
+    ar: إجراءات تخزين ونقل سلسلة التبريد، مع حدود الانحراف المسموح بها
+  matrix:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  applies: 'true'
+  required:
+    I: R
+    G_IMP: R
+    G_LOC: R
+  doc_class: company_technical
+  produced_by: Company
+  acceptance_text: Or a declaration of the cold chain storage and transportation conditions.
+  sources:
+  - EDREX.GL.Bioinn.004 v5.0 (25/05/2026) Annex I.18 · II.13
+  provenance: EG-IN-FORCE
