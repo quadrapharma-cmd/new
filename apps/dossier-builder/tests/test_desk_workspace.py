@@ -352,28 +352,43 @@ def test_the_submission_package_first_and_saved_whole(page):
 
 def test_a_program_update_reaches_a_dossier_by_itself(page):
     """His words of 29/11: «تحديث البرنامج يوصل للملفات لوحده». With config/desk.program newer than a dossier's own number, the
-    page sends «تحديث» to that dossier's session once — at rest only, and kept in the dossier first so it is not sent twice —
-    and «الآن» says it; a dossier up to date, or running, is not sent it. Made-up dossiers."""
+    page sends «تحديث» to that dossier's own work session once — at rest only, kept in the dossier first so it is not sent twice
+    — and «الآن» says it. It never starts a new session by itself (a whole run): a dossier whose session has ended waits for his
+    tap; one he stopped stays stopped; one up to date or running is not sent it. Made-up dossiers."""
     page.open()
-    seed(page, 'config/desk', {'program': {'n': 3, 'from': 'fix', 'note': 'تصحيح في كتابة المستندات الناقصة.'}})
-    old = workspace()
-    old.update(status='needs', program=2, session='session_0WorkerTest1')
-    new = workspace()
-    new.update(status='needs', program=3, session='session_0WorkerTest2', name='ملف محدّث')
-    busy = workspace()
-    busy.update(status='running', program=1, session='session_0WorkerTest3', name='ملف يعمل')
-    for k, d in (('d-1', old), ('d-2', new), ('d-3', busy)):
+    page.evaluate("window.__fail['send_message:session_0WorkerTest4'] = 'tool_error'")
+    seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1', 'program': {'n': 3, 'from': 'fix', 'note': 'تصحيح في كتابة المستندات الناقصة.'}})
+    rows = (('d-1', 'needs', 2, 'session_0WorkerTest1', 'ملف قديم'), ('d-2', 'needs', 3, 'session_0WorkerTest2', 'ملف محدّث'),
+            ('d-3', 'running', 1, 'session_0WorkerTest3', 'ملف يعمل'), ('d-4', 'finished', 1, 'session_0WorkerTest4', 'ملف انتهت جلسته'),
+            ('d-5', 'stopped', 1, 'session_0WorkerTest5', 'ملف أوقفته'))
+    for k, status, n, sess, name in rows:
+        d = workspace()
+        d.update(status=status, program=n, session=sess, name=name, created='2026-11-2%sT10:00:00Z' % k[-1])
         seed(page, 'dossiers/' + k, d)
-    page.wait_for_function("window.__calls.some((c) => c.tool === 'send_message')")
+    page.wait_for_function("window.__docs.get('dossiers/d-4').update_sent && window.__docs.get('dossiers/d-4').update_sent.reached === false")
     page.wait_for_timeout(300)
-    sent = [c for c in link_calls(page) if c['tool'] == 'send_message']
-    assert len(sent) == 1 and sent[0]['input']['session_id'] == 'session_0WorkerTest1'
+    calls_ = link_calls(page)
+    sent = [c for c in calls_ if c['tool'] == 'send_message']
+    assert [c['input']['session_id'] for c in sent] == ['session_0WorkerTest1', 'session_0WorkerTest4']   # the second refused
+    assert not [c for c in calls_ if c['tool'] == 'fire_trigger']                                        # no new session by itself
     m = sent[0]['input']['message']
-    assert m.startswith('[مكتب eBOX] تحديث\nالمعرّف: d-1\n') and '\nالبرنامج: 3\nمن: fix\nما تغيّر: تصحيح في كتابة المستندات الناقصة.' in m
-    assert doc(page)['update_sent']['n'] == 3
-    seed(page, 'dossiers/d-1', doc(page))                                             # the page drawn again: not sent twice
+    assert m.startswith('[مكتب eBOX] تحديث\nالمعرّف: d-1\nالطلب: m-') and m.endswith('\nالبرنامج: 3\nمن: fix\nما تغيّر: تصحيح في كتابة المستندات الناقصة.')
+    assert doc(page)['update_sent']['n'] == 3 and doc(page, 'dossiers/d-4')['update_sent']['reached'] is False
+    assert 'update_sent' not in doc(page, 'dossiers/d-5') and 'update_sent' not in doc(page, 'dossiers/d-3')
+    assert [x for x in messages(page) if x['kind'] == 'تحديث' and x['dossier'] == 'd-1' and x['delivered']]
+    seed(page, 'dossiers/d-1', doc(page))                                                       # drawn again: not sent twice
     page.wait_for_timeout(300)
-    assert len([c for c in link_calls(page) if c['tool'] == 'send_message']) == 1
-    page.locator('.card', has_text='ملف للتجربة').click()
+    assert len([c for c in link_calls(page) if c['tool'] == 'send_message']) == 2
+    page.locator('.card', has_text='ملف قديم').click()
     assert 'صدر تحديث للبرنامج: تصحيح في كتابة المستندات الناقصة. — أُرسل إلى جلسة العمل لتُعيد الملف به.' in page.locator('#program-update').inner_text()
-
+    page.locator('.back').click()
+    page.locator('.card', has_text='ملف أوقفته').click()
+    assert 'الملف متوقّف بطلبك' in page.locator('#program-update').inner_text()
+    page.locator('.back').click()
+    page.locator('.card', has_text='ملف انتهت جلسته').click()
+    line = page.locator('#program-update')
+    assert 'انتهت جلسة عمل هذا الملف' in line.inner_text()
+    line.locator('button', has_text='حدّث الملف').click()                                       # his tap: a new session may run it
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'fire_trigger')")
+    fired = [c for c in link_calls(page) if c['tool'] == 'fire_trigger'][0]['input']
+    assert fired['trigger_id'] == 'trig_0DeskTest1' and fired['text'].startswith('[مكتب eBOX] تحديث\nالمعرّف: d-4\n')

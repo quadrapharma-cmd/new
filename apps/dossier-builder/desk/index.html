@@ -608,9 +608,16 @@ textarea { min-height: 84px; resize: vertical; }
     const go = (h) => (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); };
     if (waits.length) box.append(el('div', { class: 'waits' }, el('span', { class: 'small muted', text: 'ينتظرك:' }),
       waits.map(([h, t]) => el('a', { href: h, onclick: go(h) }, t))));
-    const pg = newerProgram(d);
-    if (pg) box.append(el('div', { class: 'sub', id: 'program-update' }, 'صدر تحديث للبرنامج: ' + (pg.note || '') + ' — ',
-      (d.update_sent || {}).n === pg.n ? 'أُرسل إلى جلسة العمل لتُعيد الملف به.' : d.status === 'running' ? 'يُرسل حين ينتهي التشغيل الجاري.' : 'يُرسل الآن.'));
+    const pg = newerProgram(d), us = d.update_sent || {};
+    if (pg) {
+      const byHand = us.n === pg.n && us.reached === false;
+      const line = el('div', { class: 'sub', id: 'program-update' }, 'صدر تحديث للبرنامج: ' + (pg.note || '') + ' — ',
+        d.status === 'stopped' ? 'الملف متوقّف بطلبك، ويُطبَّق التحديث حين تضغط «متابعة».'
+          : byHand ? 'انتهت جلسة عمل هذا الملف، فلم يُرسل إليها. اضغط «حدّث الملف» ليُعاد في جلسة جديدة من ملفاته.'
+          : us.n === pg.n ? 'أُرسل إلى جلسة العمل لتُعيد الملف به.' : d.status === 'running' ? 'يُرسل حين ينتهي التشغيل الجاري.' : 'يُرسل الآن.');
+      if (byHand && S.canWrite) { const b = el('button', { class: 'btn sm', type: 'button', onclick: () => updateByHand(d, pg, b) }, icon('i-play'), 'حدّث الملف'); line.append(' ', b); }
+      box.append(line);
+    }
     const verdict = (d.package && d.package.verdict) || (d.summary && d.summary.review_verdict);
     if (verdict) box.append(el('div', { class: 'ready ' + verdict, id: 'readiness' }, el('b', { text: 'الجاهزية للتقديم: ' + (VERDICT_AR[verdict] || verdict) }),
       d.package && Array.isArray(d.package.outputs) && d.package.outputs.length
@@ -1295,8 +1302,10 @@ textarea { min-height: 84px; resize: vertical; }
       routes.push(['send_message', Object.assign({ session_id: to.session, message: text },
         to.now ? { priority: 'now' } : to.priority ? { priority: to.priority } : {})]);
     }
-    if (/^trig_[A-Za-z0-9]+$/.test(S.config.trigger_id || '')) routes.push(['fire_trigger', { trigger_id: S.config.trigger_id, text }]);
-    routes.push(['send_message', { session_id: SESSION, message: text }]);
+    if (!to.ownOnly) {                                     // an update sent by itself never starts a new session (a whole run)
+      if (/^trig_[A-Za-z0-9]+$/.test(S.config.trigger_id || '')) routes.push(['fire_trigger', { trigger_id: S.config.trigger_id, text }]);
+      routes.push(['send_message', { session_id: SESSION, message: text }]);
+    }
     let last = null;
     for (const [tool, input] of routes) {
       try { await S.mcp.callTool(LINK, tool, input, { cache: false }); S.linkState = 'ok'; S.lastWhy = []; paintConn(); return true; }
@@ -1326,8 +1335,12 @@ textarea { min-height: 84px; resize: vertical; }
   // kept in it first, so two open pages do not both send it). A running one is sent it when its run ends.
   const newerProgram = (d) => { const pg = S.config && S.config.program;
     return pg && typeof pg.n === 'number' && !d.example && (typeof d.program === 'number' ? d.program : 0) < pg.n ? pg : null; };
-  const AT_REST = new Set(['needs', 'finished', 'stopped', 'failed']);
+  // Sent by itself only to the dossier's own work session (it runs again from where the update says, quickly); a dossier whose
+  // session has ended waits for his tap («حدّث الملف»: a new session runs it again from its files), and one he stopped stays
+  // stopped («متابعة» brings the program up to date anyway).
+  const AT_REST = new Set(['needs', 'finished', 'failed']);
   const sentUpdate = new Set();
+  const updateBody = (pg) => 'البرنامج: ' + pg.n + '\nمن: ' + (pg.from || 'results') + '\nما تغيّر: ' + (pg.note || '');
   async function autoUpdate() {
     if (!S.db || !S.mcp || !S.canWrite) return;
     for (const d of S.dossiers) {
@@ -1335,11 +1348,18 @@ textarea { min-height: 84px; resize: vertical; }
       if (!pg || !AT_REST.has(d.status) || !/^session_[A-Za-z0-9]+$/.test(d.session || '') || (d.update_sent || {}).n === pg.n || sentUpdate.has(key)) continue;
       sentUpdate.add(key);
       try {
-        await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at: new Date().toISOString() } });
-        await request(d, 'تحديث', 'البرنامج: ' + pg.n + '\nمن: ' + (pg.from || 'results') + '\nما تغيّر: ' + (pg.note || ''),
-          { label: 'تحديث البرنامج: ' + (d.name || '') });
+        const at = new Date().toISOString();
+        await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at } });
+        const [full, rid] = withRequestId('[مكتب eBOX] تحديث\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + updateBody(pg));
+        if (await tell(full, { session: d.session, ownOnly: true })) await addMessage('you', 'تحديث البرنامج: ' + (d.name || ''), true, full, d.id, rid);
+        else await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at, reached: false } });
       } catch (e) { sentUpdate.delete(key); }
     }
+  }
+  async function updateByHand(d, pg, btn) {
+    btn.disabled = true;
+    await request(d, 'تحديث', updateBody(pg), { label: 'تحديث البرنامج: ' + (d.name || '') });
+    try { await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at: new Date().toISOString() } }); } catch (e) { btn.disabled = false; }
   }
   async function request(d, kind, text, opts = {}) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
