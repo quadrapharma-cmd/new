@@ -4,8 +4,11 @@ Every PDF of the source folder is one run of pages, numbered across the files in
 own page numbers). For each page: its text as the file carries it (pdftotext, no layout — the headings are read from it), the
 number of characters, its byte signature (content stream and pictures: two pages with the same signature are the same page),
 and a picture of it at 24 dpi in grey (two pages drawn alike at 24 dpi are the same page recompressed). The bookmarks are read
-with the page each opens. Word files (by their content: RTF, Word 97–2003, Word 2007+) are made PDF by LibreOffice and, when a
-combined PDF came with them, kept aside and compared with it: their words against the PDF's blocks.
+with the page each opens. Word files (by their content: RTF, Word 97–2003, Word 2007+) are made PDF by LibreOffice: one whose
+words the received PDFs already hold (half of its five-word runs or more) is kept aside and compared with their blocks; one they do
+not hold is a document of the dossier, read as pages in its place among the files (his dossier of 29/11: validation protocols and
+letters sent only as Word were left out until converted by hand). A photo (JPEG, PNG, TIFF of one page or several, HEIC …) is made
+upright pages the same way. Such a file's record names the PDF made of it (`path`) and what it came as (`received_as`, `source`).
 
 Writes read/files.json, read/pages.json, read/outline.json, read/text.txt and read/thumbs/p00001.png …"""
 import concurrent.futures as cf
@@ -186,16 +189,80 @@ def words(text):
     return re.findall(r'[A-Za-z0-9]+', text.lower())
 
 
+def runs(ws, n=5):
+    """A text's five-word runs: how much of a Word file the received PDFs already hold."""
+    return {tuple(ws[i:i + n]) for i in range(max(0, len(ws) - n + 1))}
+
+
+def image_pdf(src, outdir):
+    """A photo as upright PDF pages (each frame of a TIFF a page; HEIC and the other kinds through imagefiles' PNG), or None."""
+    from PIL import ImageOps, ImageSequence
+    from .. import imagefiles
+    outdir.mkdir(parents=True, exist_ok=True)
+    out = outdir / (src.stem + '.pdf')
+    data = src.read_bytes()
+    try:
+        im = Image.open(src)
+        frames = [ImageOps.exif_transpose(f.copy()).convert('RGB') for f in ImageSequence.Iterator(im)]
+    except Exception:                                   # noqa: BLE001 — a kind PIL does not open: through PNG
+        try:
+            import io
+            frames = [Image.open(io.BytesIO(imagefiles.to_png(data))).convert('RGB')]
+        except Exception:                               # noqa: BLE001
+            return None
+    if not frames:
+        return None
+    frames[0].save(out, 'PDF', resolution=150, save_all=True, append_images=frames[1:])
+    return out
+
+
 def run(src, work, jobs=4):
     w = work if isinstance(work, Work) else Work(work)
     src = Path(src).resolve()
     items = [src] if src.is_file() else sorted((p for p in src.rglob('*') if p.is_file()), key=lambda p: natural(p.relative_to(src)))
+    from .. import imagefiles
+    kinds = {p: kind_of(p) for p in items}
+    for p in items:                                     # a photo, by its bytes
+        if kinds[p] == 'other' and p.stat().st_size and imagefiles.image_format(p.read_bytes()[:64]):
+            kinds[p] = 'image'
+    # Word files made PDF first: one the PDFs do not hold, and a photo, are read as pages in their place
+    made, why_not = {}, {}
+    for p in items:
+        if kinds[p] in ('rtf', 'doc', 'docx'):
+            say(f'تحويل {p.name} إلى PDF')
+            try:
+                made[p] = to_pdf(p, proper_name(p, kinds[p]), w.read / 'word')
+            except Exception as e:                      # noqa: BLE001 — said in the record
+                made[p], why_not[p] = None, str(e)[:200]
+        elif kinds[p] == 'image':
+            say(f'صورة {p.name}: صفحات PDF معدولة')
+            made[p] = image_pdf(p, w.read / 'images')
+    pdf_runs = set()
+    for p in items:
+        if kinds[p] == 'pdf':
+            pdf_runs |= runs(words(' '.join(pdftext(p))))
+    read_as_pages = set()
+    for p, pdf in made.items():
+        if not pdf:
+            continue
+        if kinds[p] == 'image':
+            read_as_pages.add(p)
+            continue
+        mine = runs(words(' '.join(pdftext(pdf))))
+        if not pdf_runs or not mine or len(mine & pdf_runs) / len(mine) < 0.5:
+            read_as_pages.add(p)
     files, texts, pages, outline = [], [], [], []
     n = 0
     for p in items:
-        k = kind_of(p)
+        k = kinds[p]
         rec = {'name': p.name, 'path': str(p), 'kind': k, 'size': p.stat().st_size, 'sha256': sha256_file(p),
-               'keep_as': proper_name(p, k)}
+               'keep_as': proper_name(p, k) if k != 'image' else p.name}
+        if p in read_as_pages:                          # read as pages: the record names the PDF made of it
+            rec.update(kind='pdf', path=str(made[p]), received_as='image' if k == 'image' else 'word', source=str(p),
+                       keep_as=Path(made[p]).name)
+            k, p = 'pdf', Path(made[p])
+        elif p in why_not:
+            rec['convert_error'] = why_not[p]
         if k == 'pdf':
             say(f'قراءة {p.name}')
             pdf = pikepdf.open(p)
@@ -218,18 +285,13 @@ def run(src, work, jobs=4):
         files.append(rec)
     for pg in pages:
         pg['thumb'] = thumb_hash(w.read / 'thumbs' / f"p{pg['n']:05d}.png")
-    # Word files: made PDF; kept aside when a PDF came with them, compared with the PDF's top blocks
+    # Word files the PDFs hold: kept aside, compared with the PDF's top blocks
     has_pdf = any(f['kind'] == 'pdf' for f in files)
     tops = [o for o in outline if o['level'] == 0 and o['page']]
     for f in files:
         if f['kind'] not in ('rtf', 'doc', 'docx'):
             continue
-        say(f'تحويل {f["name"]} إلى PDF')
-        pdf = None
-        try:
-            pdf = to_pdf(Path(f['path']), f['keep_as'], w.read / 'word')
-        except Exception as e:                           # noqa: BLE001 — said in the record
-            f['convert_error'] = str(e)[:200]
+        pdf = made.get(Path(f['path']))
         f['pdf'] = str(pdf) if pdf else None
         f['aside'] = has_pdf
         if pdf and has_pdf:

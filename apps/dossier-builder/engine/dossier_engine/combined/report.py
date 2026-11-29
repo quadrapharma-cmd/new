@@ -163,6 +163,28 @@ REASONS = [   # why a page or a document was left out, as the stages write it (E
 ]
 
 
+
+KINDS = {'pdf': 'PDF', 'rtf': 'RTF', 'doc': 'Word 97–2003', 'docx': 'Word'}
+
+
+def received_row(f):
+    """One received file in section 2: its kind as it came, and what the read stage did with it (read as pages in its place, a
+    Word file the PDFs hold kept aside, a file that could not be converted)."""
+    kind = {'word': 'Word، حُوِّل إلى PDF', 'image': 'صورة، حُوِّلت إلى PDF'}.get(f.get('received_as')) or KINDS.get(f['kind'], f['kind'])
+    if f.get('aside'):
+        note = f"حُفظ جانبًا باسم {f['keep_as']}" + (f"؛ {f['matches']['same_words']:,} من {f.get('words', 0):,} كلمة منه في «{f['matches']['block']}»"
+                                                    if f.get('matches') else '')
+    elif f.get('received_as') == 'word':
+        note = 'لا تحوي ملفات PDF الواردة كلامه، فقُرئ صفحاتٍ من الملف في موضعه'
+    elif f.get('received_as') == 'image':
+        note = 'صورة مستند: جُعلت صفحاتٍ معتدلة وقُرئت في موضعها'
+    elif f.get('convert_error'):
+        note = 'تعذّر تحويله إلى PDF: ' + f['convert_error'][:120]
+    else:
+        note = ''
+    return [f['name'], kind, mb(f['size']), f'{f["pages"]:,}' if f.get('pages') else '—', note]
+
+
 def reason_ar(t):
     for rx, ar in REASONS:
         if re.match(rx, t):
@@ -310,11 +332,7 @@ def ctd_report(w):
         doc.h2('أهم ما يلزم قبل التقديم')
         doc.ul([f'{f["text"]} (الملاحظة {f["n"]})' for f in crit])
     doc.h1('2. ما وصل')
-    doc.table(['الملف', 'النوع', 'الحجم', 'الصفحات', 'ملاحظة'],
-              [[f['name'], {'pdf': 'PDF', 'rtf': 'RTF', 'doc': 'Word 97–2003', 'docx': 'Word'}.get(f['kind'], f['kind']), mb(f['size']),
-                f'{f.get("pages", ""):,}' if f.get('pages') else '—',
-                (f"حُفظ جانبًا باسم {f['keep_as']}" + (f"؛ {f['matches']['same_words']:,} من {f.get('words', 0):,} كلمة منه في «{f['matches']['block']}»" if f.get('matches') else ''))
-                if f.get('aside') else ''] for f in files])
+    doc.table(['الملف', 'النوع', 'الحجم', 'الصفحات', 'ملاحظة'], [received_row(f) for f in files])
     doc.h1('3. الملف المبني')
     mods = defaultdict(lambda: [0, 0])
     for d in docs:
