@@ -140,7 +140,8 @@ the page to fire: firing it starts a new session, not this one (29/11).
   response PDF as an asset and `$W result $D/work 'الرد على خطاب الجهة — التسلسل <seq>' '<note>' --asset <id>`; the
   sequence's zip as the eCTD zip (§4 step 7). Say in the chat what each question got, and what is still needed.
 - **«رد»** → his choice for one of the questions («السؤال: <id> — <item>», «اختيار المالك: <value>»). In `$D/work`:
-  `$W answer $D/work <id> '<value>'`; send. Apply it where the value is used — with the decide tool (`call <task> <tool> …`:
+  `$W answer $D/work <id> '<value>'`; send. A question the build stage asked (`$B ask`): run `build` again — the item is «to do»
+  with his choice — write it with that choice (your other written items as before), `finish`, then `ectd` and `report`. Apply it where the value is used — with the decide tool (`call <task> <tool> …`:
   the product, the envelope, the product information, a document's correction) — then run again from the first stage it
   touches (`fix`, `build`, `ectd`, `report`: quick), sending after each; then `$W applied $D/work <id> '<what changed, one
   line>'`; send. A choice that cannot be applied (it contradicts the dossier's own approved documents): say why in the chat,
@@ -253,6 +254,12 @@ the page to fire: firing it starts a new session, not this one (29/11).
      the document needs. Only what the pages say: never a number, a name, a date, a batch or a result of your own; a fact
      a document needs and the pages lack is `[…]` in it and in its gaps. Who signs: named in the pages, or the lines left
      blank to be signed. Correct every «REFUSED» by its reason.
+   - **A choice that is his, not a document to bring.** An item that waits on a choice only he makes — not a fact the pages
+     give, nor a document someone must issue — is never «cannot»: the S-part option of each substance's maker (DMF, CEP, or
+     full details in 3.2.S), which of two sites, which pack is meant. `$B ask <item> '<the question, formal Arabic>' '<choice>'
+     '<choice>' …` (each choice as the dossier would write it; two to six); send. The page asks him with one tap and lists the
+     item as «قرار منك», not as missing. When he answers («رد», §3) the build stage, run again, gives the item «to do» with his
+     choice in its note: write it with it.
    - **A company document the dossier has, but not valid as it is** — section 7 of the CTD report («Module 1 المصرية: ما
      يلزم») says it of a document received (an old form, the old composition, no stamp the authority asked for, a superseded
      edition), or you find it reading it: when the pages give what a valid one needs, `$B redo <item> '<what in it is not valid,

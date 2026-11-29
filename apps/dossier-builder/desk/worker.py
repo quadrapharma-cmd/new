@@ -256,6 +256,17 @@ def questions(work, st):
         out.append({'id': qid(item), 'item': item, 'value': value, 'why': why, 'options': opts[:6],
                     'state': 'applied' if a.get('applied') else 'answered' if a.get('value') else 'open',
                     'answer': a.get('value'), 'note': a.get('note')})
+    # a choice the build stage asked of him (combined/build.py `ask`): an item written with his choice once he answers
+    for slot, q in (read(Path(work) / 'build_asks.json') or {}).items():
+        key = qid('build:' + slot)
+        a = answers.get(key) or {}
+        t = q.get('title') or {}
+        out.append({'id': key, 'item': q.get('question') or slot, 'value': '',
+                    'why': 'يكتب Claude «' + ((t.get('ar') or t.get('en')) if isinstance(t, dict) else str(t)) + '»'
+                           + (f" ({q['ctd']})" if q.get('ctd') else '') + ' باختيارك.',
+                    'options': [{'value': str(o)[:300], 'where': ''} for o in q.get('options') or []][:6],
+                    'state': 'applied' if a.get('applied') else 'answered' if a.get('value') else 'open',
+                    'answer': a.get('value'), 'note': a.get('note')})
     return out
 
 
@@ -268,12 +279,21 @@ def todo_of(work, st):
     if not rv or not isinstance(rv.get('parties'), list) or not isinstance(rv.get('points'), dict):
         return None
     bd, sup, letters = read(w / 'build.json') or {}, read(w / 'supplied.json') or [], st.get('letters') or {}
+    asks, answers = read(w / 'build_asks.json') or {}, st.get('answers') or {}
     title = lambda t: (t.get('ar') or t.get('en')) if isinstance(t, dict) else t          # noqa: E731
+
+    def decided(i):                                       # a choice of his, asked: not a document to bring
+        q = asks.get(i['slot'])
+        if not q:
+            return None
+        v = (answers.get(qid('build:' + i['slot'])) or {}).get('value')
+        return {'state': 'missing', 'note': f'اخترت: «{v}» — يكتبه Claude.'} if v else \
+            {'state': 'decide', 'note': 'قرار منك لا مستند: ' + q.get('question', '') + ' — اختر في الأسئلة أعلاه.'}
     parties = []
     for p in rv['parties']:
         key = p.get('key') or p.get('kind') or 'other'
         items = [{'id': i['slot'], 'ctd': i.get('ctd'), 'title': i.get('title') or i.get('en') or i['slot'],
-                  'state': 'asked' if i.get('asked') else 'missing', 'note': str(i.get('how') or '')[:300]}
+                  'state': 'asked' if i.get('asked') else 'missing', 'note': str(i.get('how') or '')[:300], **(decided(i) or {})}
                  for i in p.get('items') or [] if i.get('slot')]
         if p.get('kind') == 'company':
             items += [{'id': x['item'], 'ctd': x.get('ctd'), 'title': title(x.get('title')) or x['req'], 'state': 'draft',

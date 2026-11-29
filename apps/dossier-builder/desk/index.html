@@ -178,7 +178,8 @@ details.party > summary .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; 
 @media (max-width: 520px) { .item { grid-template-columns: minmax(0, 1fr); } }
 .chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
 .chip.missing { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
-.chip.draft, .chip.asking { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.chip.draft, .chip.asking, .chip.decide { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.part-h { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--soft); }
 .chip.uploaded, .chip.asked { color: var(--run); background: color-mix(in srgb, var(--run) 14%, transparent); }
 .chip.arrived { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .btn.sm { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
@@ -433,7 +434,7 @@ textarea { min-height: 84px; resize: vertical; }
   const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, canWrite: true,
               loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {}, drafts: {}, folds: {} };
   const STAGE_NAME = Object.fromEntries(STAGES.map(([k, n]) => [k, n]));
-  const ITEM_STATE = { missing: 'ناقص', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يجهّزه Claude',
+  const ITEM_STATE = { missing: 'ناقص', decide: 'قرار منك', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يجهّزه Claude',
                       arrived: 'جُهّز ووُضع في الملف', refused: 'لم يدخل الملف' };
   const INTAKE = { submission: ['نوع التقديم', { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء لملاحظات معامل الهيئة' }],
                    product_class: ['نوع المستحضر', { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' }],
@@ -784,7 +785,10 @@ textarea { min-height: 84px; resize: vertical; }
       el('p', { class: 'small muted', style: 'margin:0', text: 'كل بند مطلوب لم يكتمل، تحت الجهة التي تُصدره. ارفع مستند البند في سطره (PDF أو صورة)، أو عدة مستندات أو مجلدًا مرة واحدة من الزر أدناه: يمرّ كل مستند بمراحل البرنامج (القراءة الضوئية، وفحص الشكل وإصلاحه، والتحقق من أنه المستند المطلوب وساري) قبل أن يدخل مكانه، ثم تُعاد المخرجات. ولكل جهة خطاب طلب واحد تُرسله إليها.' }),
       bulkBox(d));
     if (!t.parties.length) box.append(el('p', { style: 'margin:0', text: 'اكتملت البنود المطلوبة كلها.' }));
+    let part = '';
     t.parties.forEach((g, i) => {
+      const p = g.kind === 'company' ? 'own' : 'others';    // his company's documents first, then each other party's with its letter
+      if (p !== part) { part = p; box.append(el('h3', { class: 'part-h', text: p === 'own' ? 'من شركتك' : 'من جهات أخرى — لكل جهة خطاب طلب واحد تُرسله إليها' })); }
       const left = g.items.filter((x) => x.state !== 'arrived').length;
       const key = d.id + ':party:' + g.key;
       const det = el('details', { class: 'party', 'data-party': g.key },
@@ -804,7 +808,9 @@ textarea { min-height: 84px; resize: vertical; }
     const state = it.state === 'arrived' ? 'arrived' : up && (!it.at || up.at > it.at) ? 'uploaded' : (it.state || 'missing');
     const msg = el('span', { class: 'msg-line', role: 'status' });
     const input = el('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg', hidden: true, 'aria-label': 'مستند ' + (it.title || it.id) });
-    const btn = S.assets && S.db && S.canWrite && state !== 'arrived'
+    const btn = state === 'decide'                         // a choice of his, not a document: its question, one tap
+      ? el('button', { class: 'btn sm', type: 'button', onclick: () => { const q = document.querySelector('#questions'); if (q) q.scrollIntoView({ behavior: 'smooth' }); } }, 'اختر')
+      : S.assets && S.db && S.canWrite && state !== 'arrived'
       ? el('button', { class: 'btn sm', type: 'button', onclick: () => input.click() }, icon('i-up'),
           up || it.state === 'refused' ? 'ارفع غيره' : it.state === 'draft' ? 'ارفع الموقّعة' : 'ارفع') : null;
     input.addEventListener('change', () => { const f = input.files[0]; if (f) upItem(d, g, it, f, msg, btn); });

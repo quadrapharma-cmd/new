@@ -136,6 +136,22 @@ def test_the_missing_items_by_party_with_their_uploads(page):
     assert link_calls(page)[1]['input']['message'].endswith('\nنسخة موقّعة من مسودة كتبها البرنامج.')
 
 
+def test_a_choice_of_his_is_a_question_not_a_document_and_the_list_in_its_parts(page):
+    # his words of 29/11 on the desk's logic: a choice that is his (the S-part option of a maker) is asked with one tap, not
+    # counted as a document to bring; the missing list says first what his company gives, then each other party's, with its letter
+    d = workspace()
+    d['todo']['parties'][0]['items'].append({'id': 'S-15@exampline', 'ctd': '3.2.S (front)', 'title': 'بيان طريقة تقديم المادة الفعالة',
+                                             'state': 'decide', 'note': 'قرار منك لا مستند: ما طريقة تقديم بيانات المادة الفعالة لهذا المصنّع؟'})
+    opened(page, d).locator('.card').first.click()
+    row = page.locator('[data-item="S-15@exampline"]')
+    row.wait_for()
+    assert row.locator('.chip.decide').inner_text() == 'قرار منك'
+    assert row.locator('button', has_text='اختر').count() == 1 and row.locator('button', has_text='ارفع').count() == 0
+    heads = page.locator('#todo .part-h').all_inner_texts()
+    assert heads == ['من شركتك', 'من جهات أخرى — لكل جهة خطاب طلب واحد تُرسله إليها']
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
 def test_a_fault_of_the_program_is_apart_from_his_needs(page):
     opened(page).locator('.card').first.click()
     e = page.locator('#errors')

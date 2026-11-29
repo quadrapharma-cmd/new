@@ -402,6 +402,52 @@ def test_what_the_program_writes_is_not_judged_by_the_kind_rule_and_has_a_title(
     assert not [f for d in docs for f in d['findings'] if f.get('rule') == 'PDF-INFO']
 
 
+def test_a_choice_of_his_is_asked_with_one_tap_and_written_with_his_answer(built, tmp_path):
+    """His dossier of 29/11: the S-part option of each substance's maker (DMF, CEP or full details) is his choice, yet it went
+    to his list as a missing document («cannot»). `build ask` puts it to him in the page as a question with its choices; the
+    item waits, does not stop the build's finish, shows in the missing list as «قرار منك»; once he answers, the build stage
+    run again gives it «to do» with his choice. Made-up dossier, on a copy of the test dossier."""
+    import hashlib
+    import shutil
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    review = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    open_slots = {i['slot'] for g in review['parties'] if g.get('kind') == 'company' for i in g.get('items') or []}
+    it = next(x for x in rec['items'] if x['state'] == 'to do' and x['item'] in open_slots)
+    q = 'ما طريقة تقديم هذه البيانات لهذا المصنّع؟'
+    assert bt(w.root, 'ask', it['item'], 'which way?', 'DMF', 'CEP')[0] == 2                     # in formal Arabic
+    assert bt(w.root, 'ask', it['item'], q, 'DMF', ' ')[0] == 2                                  # two choices at least
+    code, out = bt(w.root, 'ask', it['item'], q, 'DMF', 'CEP', 'كاملة في 3.2.S')
+    assert code == 0 and 'asked:' in out, out
+    code, out = bt(w.root, 'list')
+    assert 'asked of him' in out and ' ask ' in out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    for n, x in enumerate(rec['items'], 1):
+        if x['state'] == 'to do':
+            assert bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')[0] == 0
+    code, out = bt(w.root, 'finish')
+    assert code == 0, out                                                                        # a question does not stop it
+    assert wk('status', w.root, 'needs')[0] == 0
+    p = patch(w.root)
+    qid = 'q' + hashlib.sha1(('build:' + it['item']).encode('utf-8')).hexdigest()[:8]
+    asked = next(x for x in p['questions'] if x['id'] == qid)
+    assert asked['item'] == q and [o['value'] for o in asked['options']] == ['DMF', 'CEP', 'كاملة في 3.2.S'] and asked['state'] == 'open'
+    row = next(i for g in p['todo']['parties'] for i in g['items'] if i['id'] == it['item'])
+    assert row['state'] == 'decide' and q in row['note']
+    assert wk('answer', w.root, qid, 'CEP')[0] == 0
+    p = patch(w.root)
+    row = next(i for g in p['todo']['parties'] for i in g['items'] if i['id'] == it['item'])
+    assert row['state'] == 'missing' and '«CEP»' in row['note']                                   # he chose: Claude writes it
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    again = next(x for x in json.loads((w.root / 'build.json').read_text(encoding='utf-8'))['items'] if x['item'] == it['item'])
+    assert again['state'] == 'to do' and again['choice'] == 'CEP' and 'اختيار المالك: CEP' in again['note']
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter

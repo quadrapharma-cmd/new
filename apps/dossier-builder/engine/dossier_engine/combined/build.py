@@ -30,6 +30,10 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
   python -m dossier_engine.combined.build <work> later <item> '<why, formal Arabic>'     the pages give it, this run does not write it
   python -m dossier_engine.combined.build <work> redo <item> '<why, formal Arabic>'      a company document the dossier has, not valid
                                                                        as it is: on the list to be written again, in its place
+  python -m dossier_engine.combined.build <work> ask <item> '<question, formal Arabic>' '<choice>' '<choice>' …
+                                                                       a choice that is his (not a fact of the pages, not a
+                                                                       document to bring): asked in the page with one tap; the
+                                                                       item is written with his choice when he answers
   python -m dossier_engine.combined.build <work> seal <stamp image> <signature image> '<name>' '<title>' '<the owner's words>'
                                                                        the company's stamp and its signatory's signature
   python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
@@ -54,6 +58,7 @@ whole — no gap left in it — is signed and stamped (the images in its signatu
 printing or scanning; one with a gap stays a draft to sign. Never on another party's document: the program writes none.
 """
 import datetime
+import hashlib
 import json
 import re
 import shutil
@@ -135,6 +140,16 @@ def run(work):
             elif entry.get('draft') == 'generator' and not kind:
                 it.update(state='cannot', by='program', note='لا مولّد لهذا البند في البرنامج.')
             items.append(it)
+    asks = w.load(ASKS, {}) or {}
+    for it in items:                                      # his choice asked here: waited for, or written with
+        q = asks.get(it['item'])
+        if not q or it['state'] == 'later':
+            continue
+        v = answer_of(w, it['item'])
+        if v:
+            it.update(state='to do', note=f'اختيار المالك: {v} — اكتبه به.', choice=v)
+        else:
+            it.update(state='ask', note='سؤال للمالك: ' + q['question'])
     rec = {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'country': m['country'], 'pack': m['meta']['id'],
            'dossier': did, 'store': str(m['root']), 'items': items, 'others': others, 'finished': False}
     w.save('build.json', rec)
@@ -155,6 +170,20 @@ def _rec(w):
     if not rec:
         raise Refused('the build stage has not run here: `python3 -m dossier_engine.combined build <work>` first.')
     return rec
+
+
+ASKS = 'build_asks.json'                                # his choices asked by the build stage: kept across its runs
+
+
+def ask_id(slot):
+    """The page's id for the question on this item (desk/worker.py `qid` of «build:<item>»)."""
+    return 'q' + hashlib.sha1(('build:' + slot).encode('utf-8')).hexdigest()[:8]
+
+
+def answer_of(w, slot):
+    """His choice for the build stage's question on this item, as the desk recorded it (desk/state.json), or None."""
+    st = w.load('desk/state.json', {}) or {}
+    return ((st.get('answers') or {}).get(ask_id(slot)) or {}).get('value')
 
 
 def _item(rec, item):
@@ -187,7 +216,10 @@ def cmd_list(w):
         how = 'generate' if x.get('generator') else 'write' if x['state'] == 'to do' else ''
         lines.append(f"#{n:<3} {x['item']:22} {x['state']:7} {how:9} {x['node'] or x['ctd'] or '':12} {x['title'].get('en', '')[:70]}"
                      + (f"  — {x['note']}" if x['note'] else ''))
-    return '\n'.join(lines) + f"\n\n{sum(1 for x in rec['items'] if x['state'] == 'to do')} to do. Items of other parties (request letters): {rec['others']}."
+    asked = sum(1 for x in rec['items'] if x['state'] == 'ask')
+    return '\n'.join(lines) + (f"\n\n{sum(1 for x in rec['items'] if x['state'] == 'to do')} to do"
+                               + (f" · {asked} asked of him (written when he answers)" if asked else '')
+                               + f". Items of other parties (request letters): {rec['others']}.")
 
 
 def cmd_docs(w):
@@ -686,6 +718,32 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None):
     return f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done}) — run the eCTD stage and the reports again"
 
 
+def cmd_ask(w, item, question, *options):
+    """A choice that is his to make, not a fact the pages give nor a document to bring (his dossier of 29/11: the S-part option of
+    each substance's maker — DMF, CEP or full details — went to his list as a missing document): asked in the page as a question
+    with its choices, one tap; the item waits («ask») and is written with his choice once he answers (the build stage, run again,
+    marks it «to do» with it)."""
+    rec = _rec(w)
+    if rec.get('finished'):
+        raise Refused('the build is finished: ask while the build is open (after the build stage, before finish).')
+    it = _item(rec, item)
+    if it['state'] in ('built', 'later'):
+        raise Refused(f'«{it["item"]}» is {it["state"]}: nothing to ask.')
+    question = (question or '').strip()
+    if not re.search(r'[\u0600-\u06FF]', question):
+        raise Refused('the question in formal Arabic.')
+    opts = list(dict.fromkeys(o.strip()[:120] for o in options if o and o.strip()))
+    if len(opts) < 2:
+        raise Refused('two choices at least, each as the dossier would write it.')
+    asks = w.load(ASKS, {}) or {}
+    asks[it['item']] = {'req': it['req'], 'question': question[:200], 'options': opts[:6],
+                        'title': it['title'], 'ctd': it.get('ctd'), 'at': datetime.datetime.now().isoformat(timespec='seconds')}
+    w.save(ASKS, asks)
+    it.update(state='ask', note='سؤال للمالك: ' + question[:200])
+    w.save('build.json', rec)
+    return f'asked: {it["item"]} — he chooses in the page (question {ask_id(it["item"])}); when he answers, write it with his choice.'
+
+
 def cmd_redo(w, item, why):
     """A company document the dossier HAS, but that is not valid as it is (his dossier of 29/11: the registration form still giving
     the old composition and without the company's stamp EDA asked for — it was neither written again nor counted as missing). It
@@ -748,6 +806,7 @@ def summary(w):
     items = rec.get('items') or []
     return {'built': [x for x in items if x['state'] == 'built'], 'cannot': [x for x in items if x['state'] == 'cannot'],
             'later': [x for x in items if x['state'] == 'later'], 'todo': [x for x in items if x['state'] == 'to do'],
+            'asked': [x for x in items if x['state'] == 'ask'],
             'finished': rec.get('finished', False), 'others': rec.get('others', 0)}
 
 
@@ -787,6 +846,8 @@ def main(argv):
             out = cmd_later(w, args[0], args[1])
         elif cmd == 'redo' and len(args) == 2:
             out = cmd_redo(w, args[0], args[1])
+        elif cmd == 'ask' and len(args) >= 4:
+            out = cmd_ask(w, *args)
         elif cmd == 'seal' and len(args) == 5:
             out = cmd_seal(w, *args)
         elif cmd == 'sign-built':
