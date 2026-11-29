@@ -7,6 +7,7 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py mark    <work> <stage> <state> [<note>]   a stage's state set by the session (the decide stage, a stop)
   python3 desk/worker.py status  <work> <status> [<headline>]
   python3 desk/worker.py need    <work> <text>                     what the owner must give or decide
+  python3 desk/worker.py drop    <work> '<first words>'            a need or a fault of the session's own, settled since, taken off
   python3 desk/worker.py result  <work> <title> <note> [--asset <id> | --url <link>] [--group <group>]
   python3 desk/worker.py results <work> <file.json>                 several at once: [{title, note, asset|url, group}]
   python3 desk/worker.py summary <work>                            the numbers, what is needed, and the files to hand over
@@ -388,6 +389,27 @@ def need(work, text):
     return 0
 
 
+def drop(work, words):
+    """A need or a fault the session recorded and the work has settled since (a fault now fixed in the program, a document now
+    supplied), taken off the page: each one that starts with these words — twelve characters at least, so that a word or
+    two cannot take them all. The program's own needs (its reports) are counted again by `summary`, never dropped here."""
+    words = (words or '').strip()
+    if len(words) < 12:
+        print('Give the first words of the need or the fault (twelve characters at least).')
+        return 1
+    st = load(work)
+    needs = [n for n in st.get('needs_own', []) if not n.startswith(words)]
+    faults = [e for e in st.get('errors_own', []) if not str(e.get('text', '')).startswith(words)]
+    gone = len(st.get('needs_own', [])) - len(needs) + len(st.get('errors_own', [])) - len(faults)
+    if not gone:
+        print('No need or fault of the session starts with these words.')
+        return 1
+    st['needs_own'], st['errors_own'] = needs, faults
+    save(work, st)
+    print(f'dropped {gone}')
+    return 0
+
+
 def result(work, title, note, *opts):
     """One result in the page: a file of the page's asset store (--asset), a link (--url), or neither (where it is said in the
     note); --group puts it under its section (reports, outputs, country, written, pi, review)."""
@@ -698,7 +720,7 @@ def country(work, code):
 
 
 def main(argv):
-    cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2),
+    cmds = {'private': (private, 2, 2), 'start': (start, 2, 3), 'stage': (stage, 2, 3), 'mark': (mark, 3, 4), 'status': (status, 2, 3), 'need': (need, 2, 2), 'drop': (drop, 2, 2),
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3)}

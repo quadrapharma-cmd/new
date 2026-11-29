@@ -174,6 +174,23 @@ def test_a_stop_leaves_no_stage_running(tmp_path):
     assert p['session'] == 'session_y' and p['headline'] == 'استُؤنف إعداد الملف.'
 
 
+def test_a_settled_need_or_fault_taken_off(tmp_path):
+    """His run of 29/11: a fault recorded as a need («the review was not made») stayed in the page after the program was fixed.
+    The session takes off what it recorded and has settled since; the program's own needs are counted again, never dropped."""
+    w = tmp_path / 'w'
+    assert wk('start', w, 'session_x')[0] == 0
+    assert wk('need', w, 'مراجعة المقيّم وخطابات الطلب لم تُنتج: نص مستندين يحوي محرف تحكم.')[0] == 0
+    assert wk('need', w, 'رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.')[0] == 0
+    assert wk('error', w, 'تعذّر تحويل ملف Word المرفق؛ يُصلَح في البرنامج.', 'read')[0] == 0
+    assert wk('drop', w, 'مراجعة')[0] == 1                                       # too few words to say which
+    assert wk('drop', w, 'شيء لم يُسجَّل قط')[0] == 1                             # nothing of the session starts so
+    code, out = wk('drop', w, 'مراجعة المقيّم وخطابات الطلب')
+    assert code == 0 and 'dropped 1' in out
+    assert wk('drop', w, 'تعذّر تحويل ملف Word')[0] == 0
+    p = patch(w)
+    assert p['needs'] == ['رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.'] and not p['errors']
+
+
 def test_a_failed_stage_said_plainly(tmp_path):
     w = tmp_path / 'w'
     assert wk('start', w, 'session_x')[0] == 0

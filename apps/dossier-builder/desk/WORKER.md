@@ -95,8 +95,12 @@ Its first line is «[مكتب eBOX] <kind>», then «المعرّف: <dossier id
   read this runbook again: what changed in it applies from here (new requests, new commands, new fields of the page).
   Keep the slow stages done (read, repeats, ocr, split, assemble, checks) and Claude's decisions; run again from `fix` on
   (`fix`, `build` with your part, `ectd`, `report` — they are quick) so the outputs carry the program as it is now; send
-  after each. If `$D/work` is not here (a new machine): §4 from the start (the program's stages are deterministic), and
-  when the dossier has `kept`, restore Claude's decisions first (§4 step 8).
+  after each; then §4 steps 6–9 (the numbers, every result in the page with the letters, keep, done) — the page shows what
+  the dossier holds, what is missing by party, his questions and every result only after them. A need or a fault you
+  recorded that this run settles (a fault since fixed in the program, a document since supplied): `$W drop $D/work '<its
+  first words>'`; send. If `$D/work` is not here (a
+  new machine): §4 from the start (the program's stages are deterministic), and when the dossier has `kept`, restore
+  Claude's decisions first (§4 step 8).
 - **«إعادة»** → §4 from the start, in this new session, with the latest program; when the dossier has `kept`, restore
   Claude's decisions first (§4 step 8).
 - **«رد على الجهة»** → the authority's letter about this dossier (`responses` in it, the last one): answer it in the next
