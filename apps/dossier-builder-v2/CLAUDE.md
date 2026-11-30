@@ -1148,6 +1148,18 @@ When a part is done or an open item is closed, update «What exists» and «Open
   الملف» for his tap (never a whole run by itself), a stopped one stays stopped. **Releasing a change that reaches dossiers:**
   raise `n` in desk/program.json with `from` and `note`, commit, push, publish the page if it changed, then write the same into
   `config/desk.program` (ArtifactData update) — the page does the rest.
+- **30/11 — his order «الغي كل الملفات و شغلهم و قف كل الشغل العادي» then «صلح كل الكود البايظ».** Every open dossier was
+  cancelled as jn56hf was on 28/11 (status `stopped`, headline «أُلغي العمل على هذا الملف بطلب المالك.», an event; nothing deleted,
+  results kept; a stopped dossier is never sent «تحديث»). No session ran, and nothing starts until he says so. Program n stays 1:
+  no update was released to dossiers. Faults fixed: (1) split.py — a group's own page with text («4.2.3 Toxicology» with a
+  statement under it) crashed `module_doc` with leaf None; it now opens the group's first document (`ctdnames.first_leaf`) with a
+  note, or is dropped with a reason when the group has none (f6ca8d8). (2) pypdf was not in mac/requirements.txt, the list a work
+  session installs: the build of a supplied document and the full program's review failed in fresh sessions (27/11, 30/11).
+  Pinned there, Mac runtime number 2; `tests/test_worker_libraries.py` reruns test_desk_worker.py in a Python that cannot import
+  what the session's list (and the runbook's/setup.sh's pip lines, with what pip brings) does not install — a usercustomize hook
+  through PYTHONUSERBASE, so the stages' own processes are covered too (532814a). **A library the program starts importing goes
+  into mac/requirements.txt (pinned) or that test fails.** (3) the activity line «خطاب الطلب إلى authority/other» names the party
+  (the review's name, or `PARTY_AR` by kind).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
