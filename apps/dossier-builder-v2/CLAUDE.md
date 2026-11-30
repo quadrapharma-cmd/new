@@ -1150,7 +1150,10 @@ When a part is done or an open item is closed, update «What exists» and «Open
   `config/desk.program` (ArtifactData update) — the page does the rest.
 - **30/11 — his order «الغي كل الملفات و شغلهم و قف كل الشغل العادي» then «صلح كل الكود البايظ».** Every open dossier was
   cancelled as jn56hf was on 28/11 (status `stopped`, headline «أُلغي العمل على هذا الملف بطلب المالك.», an event; nothing deleted,
-  results kept; a stopped dossier is never sent «تحديث»). No session ran, and nothing starts until he says so. Program n stays 1:
+  results kept; a stopped dossier is never sent «تحديث»). Then «قلت امسح كل الملفات»: all were DELETED — the 7 dossier records
+  (the example too), their 66 request records (the 11 general conversation messages kept), all 543 stored files of the
+  page's asset store (297 MB; the page itself uses none), the 6 work sessions archived, my local dumps removed; `config/desk`
+  and the scheduled task kept. The big outputs a work session put in his Drive (210e) were left: ask before touching Drive. Program n stays 1:
   no update was released to dossiers. Faults fixed: (1) split.py — a group's own page with text («4.2.3 Toxicology» with a
   statement under it) crashed `module_doc` with leaf None; it now opens the group's first document (`ctdnames.first_leaf`) with a
   note, or is dropped with a reason when the group has none (f6ca8d8). (2) pypdf was not in mac/requirements.txt, the list a work
