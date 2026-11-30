@@ -366,7 +366,14 @@ def test_his_answers_letters_faults_and_what_he_said(run, tmp_path):
     key = patch(work)['todo']['parties'][-1]['key']
     assert wk('letter', work, key, 'not-an-asset')[0] == 1
     assert wk('letter', work, key, 'c' * 32)[0] == 0
-    assert next(g for g in patch(work)['todo']['parties'] if g['key'] == key)['letter'] == 'c' * 32
+    party = next(g for g in patch(work)['todo']['parties'] if g['key'] == key)
+    assert party['letter'] == 'c' * 32
+    said = [e['text'] for e in patch(work)['events'] if e['kind'] == 'result'][-1]   # 30/11: «إلى authority», «إلى other»
+    assert said == f"خطاب الطلب إلى {party['name']} في الصفحة." and party['name'] != key
+    for k in ('authority', 'other'):                                              # a party by its key alone: its Arabic name
+        assert wk('letter', work, k, 'd' * 32)[0] == 0
+        said = [e['text'] for e in patch(work)['events'] if e['kind'] == 'result'][-1]
+        assert k not in said and said.startswith('خطاب الطلب إلى ') and re.search('[\u0600-\u06FF]', said.split('إلى ', 1)[1])
     (work / 'outputs-failed.json').write_text(json.dumps({'review': 'ValueError: All strings must be XML compatible'}), encoding='utf-8')
     assert wk('error', work, 'تعذّرت قراءة ملف Word المرفق؛ يُصلَح في البرنامج.', 'read')[0] == 0
     p = patch(work)

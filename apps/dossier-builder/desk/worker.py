@@ -61,6 +61,8 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
          'decide': 'قرارات Claude', 'fix': 'التصحيحات ومعلومات المستحضر', 'build': 'بناء المستندات الناقصة', 'ectd': 'تسلسل eCTD والتحقق منه',
          'report': 'التقريران والتسليم'}                                     # as the page names them (desk/index.html)
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
+PARTY_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية', 'api': 'مصنّع المادة الفعالة', 'other': 'جهات أخرى'}   # a party without
+#   a name of its own in the review (combined/assess.py KIND_AR, the missing list's «جهات أخرى»)
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
           'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product')
@@ -849,7 +851,10 @@ def letter(work, key, asset):
         return 1
     st = load(work)
     st.setdefault('letters', {})[key] = asset
-    event(st, 'result', f'خطاب الطلب إلى {key.split(":", 1)[-1]} في الصفحة.', plain_text='خطاب طلب جديد في الصفحة.')
+    # the party by the name the missing list gives it (30/11: «إلى authority», «إلى other» — its key, in English)
+    party = next((p for p in (read(Path(work) / 'review.json') or {}).get('parties') or [] if (p.get('key') or p.get('kind')) == key), {})
+    name = party.get('name') or PARTY_AR.get(party.get('kind') or key.split(':', 1)[0]) or 'الجهة المعنية'
+    event(st, 'result', f'خطاب الطلب إلى {name} في الصفحة.', plain_text='خطاب طلب جديد في الصفحة.')
     save(work, st)
     return 0
 
