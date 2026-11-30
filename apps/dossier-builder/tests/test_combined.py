@@ -360,3 +360,33 @@ def test_study_reports_carry_their_study_and_type_and_what_cannot_be_known_is_sa
     su = (Path(r4['sequence']) / 'submissionunit.xml').read_text(encoding='utf-8')
     assert 'ich_4.2.1.1' in su and 'ich_5.3.1.2' in su and 'BE-07' in su and 'ich_document_type_2' in su and 'ich_document_type_1' in su
     ectd40.run(work)                                             # the work folder's own 4.0 sequence again, for what follows
+
+
+def test_a_group_page_with_its_own_text_opens_the_groups_first_document(tmp_path):
+    """His dossier of 30/11: the split stage stopped — a page with a Module 4 group's heading («4.2.3 Toxicology», no item of its
+    own) and text enough not to be a separator reached the document naming with no item. It now opens the group's first document
+    (nothing of it left out), and the next item's page goes on as before. Made-up dossier."""
+    import io
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / 'm4.pdf'), pagesize=A4)
+    combined_fixture.text_page(c, ['MODULE 4', 'NONCLINICAL STUDY REPORTS'], header=False)
+    combined_fixture.text_page(c, ['4.2.1 Pharmacology', 'Primary pharmacodynamics of zentorine in two made-up models.'])
+    combined_fixture.text_page(c, ['4.2.3 Toxicology'] + ['No new toxicology studies were carried out for this made-up', 'product: the known substance is described in the literature.'] * 6)
+    combined_fixture.text_page(c, ['4.2.3.2 Repeat-dose toxicity', 'A made-up 28-day study in rats.'])
+    c.save()
+    pdf = pikepdf.open(tmp_path / 'm4.pdf', allow_overwriting_input=True)
+    with pdf.open_outline() as ol:
+        ol.root.append(pikepdf.OutlineItem('MODULE IV', 0))
+    (tmp_path / 'received').mkdir()
+    pdf.save(tmp_path / 'received' / 'Combined dossier.pdf')
+    w = Work(tmp_path / 'work')
+    read.run(tmp_path / 'received', w)
+    repeats.run(w)
+    ocr.run(w)
+    docs, removed = split.run(w)
+    by = {d['ctd']: d for d in docs}
+    assert by['4.2.1']['pages'] == [2]
+    assert by['4.2.3.1']['pages'] == [3] and '4.2.3' in by['4.2.3.1']['note']       # the group's own page, in its first document
+    assert by['4.2.3.2']['pages'] == [4]
+    assert 3 not in {r['page'] for r in removed}

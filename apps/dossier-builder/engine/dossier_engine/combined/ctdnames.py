@@ -124,5 +124,15 @@ def is_under(key, group):
     return key == group or key.startswith(group + '.')
 
 
+def first_leaf(group):
+    """The first document's number under a group of documents (4.2.3 → 4.2.3.1, 5.3 → 5.3.1), its table of contents aside, or
+    None: a group's own page with text of its own opens it (his dossier of 30/11: «4.2.3 Toxicology» with a statement under it)."""
+    m = (group or '').split('.')[0]
+    table = {'1': M1EU_TITLES, '2': M2_TITLES, '4': M4_TITLES, '5': M5_TITLES}.get(m) or {}
+    toc = (TOC.get(m) or ('',))[0]
+    keys = [k for k in table if is_under(k, group) and k != toc and doc_key(k) == k]
+    return min(keys, key=order) if keys else None
+
+
 def norm_words(s):
     return [w for w in re.findall(r'[a-z]+', s.lower()) if w not in ('the', 'of', 'and', 'or', 's', 'a', 'an')]

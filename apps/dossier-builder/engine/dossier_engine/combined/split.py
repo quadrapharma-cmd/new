@@ -527,6 +527,7 @@ class Planner:
             if key is None and mod == '1' and cur_key == '1.3.1' and self.m1_pi_start(p):
                 key = '1.3.1'
             leaf = N.doc_key(key) if key else None
+            opens = None
             if key and leaf is None:                                        # a group's own page
                 if N.is_under(cur_key or '', key):
                     key = None                                              # «1.4 2 Non Clinical» after 1.4.2: the same document
@@ -535,6 +536,12 @@ class Planner:
                     cur_key = key
                     cur_doc = None
                     continue
+                else:                                                       # its own text (his dossier of 30/11: «4.2.3 Toxicology»
+                    opens, leaf = key, N.first_leaf(key)                    # with a statement): it opens the group's first document
+                    if leaf is None:
+                        self.drop([p], f'page of the group {key}, which has no document of its own')
+                        cur_key, cur_doc = key, None
+                        continue
             if key is None:
                 if cur_doc:
                     self.put(cur_doc, [p])
@@ -547,6 +554,8 @@ class Planner:
                 continue
             cur_key = leaf
             cur_doc = self.module_doc(mod, leaf, p, title)
+            if opens:
+                self.docs[cur_doc]['note'] = (self.docs[cur_doc].get('note', '') + f' Opens with the page of the group {opens}.').strip()
             self.put(cur_doc, [p])
 
     def m1_by_title(self, p):
