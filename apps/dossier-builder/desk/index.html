@@ -130,6 +130,18 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto;
 .now .ready { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
 .now .ready.not_ready b { color: var(--bad); } .now .ready.ready b { color: var(--ok); } .now .ready.ready_with_risks b { color: var(--warn); }
 .now .ready a { color: var(--accent); font-weight: 600; }
+/* the home: what runs now, what waits for him, the packages, everything happening — before the list of dossiers */
+.now-row { display: grid; gap: 2px; width: 100%; text-align: start; background: none; border: 0; border-top: 1px solid var(--line);
+  padding: 8px 0 2px; cursor: pointer; color: inherit; font: inherit; }
+.now-row:focus-visible, .linkish:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.wait { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); min-width: 0; }
+.wait.bad { border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--card)); }
+.wait .t { font-weight: 700; overflow-wrap: anywhere; } .wait .s { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.wait > .btn { grid-column: 2; grid-row: 1 / span 2; }
+.wait-q { display: grid; gap: 4px; min-width: 0; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-align: start; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .waits { display: flex; gap: 6px; flex-wrap: wrap; }
 .waits a { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 14%, var(--card));
   color: var(--ink); text-decoration: none; border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); }
@@ -474,7 +486,7 @@ textarea { min-height: 84px; resize: vertical; }
   function drawFiles() {
     const v = $('#view-files'); v.replaceChildren();
     if (S.open) return renderDossier(v, S.dossiers.find((x) => x.id === S.open));
-    v.append(el('div', { class: 'row' }, el('h2', { class: 'sec-h grow' }, icon('i-folder'), 'الملفات'),
+    v.append(el('div', { class: 'row' }, el('h2', { class: 'sec-h grow' }, icon('i-folder'), 'مكتبك'),
       el('button', { class: 'btn', type: 'button', onclick: () => setTab('new') }, icon('i-plus'), 'ملف جديد')));
     if (!S.db) {
       v.append(el('div', { class: 'empty' }, el('h3', { text: 'لا يُقرأ سجل الملفات في هذا العرض' }),
@@ -488,11 +500,14 @@ textarea { min-height: 84px; resize: vertical; }
         el('button', { class: 'btn primary', type: 'button', onclick: () => setTab('new') }, icon('i-plus'), 'ملف جديد')));
       return;
     }
+    v.append(homeNow());
+    for (const part of [homeWaits(), homeReady(), homeFeed()]) if (part) v.append(part);
+    v.append(el('h2', { class: 'sec-h', id: 'all-files' }, icon('i-folder'), 'كل الملفات (' + arNum(S.dossiers.length) + ')'));
     const cards = el('div', { class: 'cards' });
     for (const d of S.dossiers) {
       const cur = STAGES.find(([k]) => stageState(d, k) === 'running');
       cards.append(el('button', { class: 'card', type: 'button', onclick: () => { S.open = d.id; render(); window.scrollTo({ top: 0 }); } },
-        el('div', { class: 'row' }, el('h3', { class: 'grow', text: d.name || 'ملف بلا اسم' }), pill(d)),
+        el('div', { class: 'row' }, el('h3', { class: 'grow', text: titleOf(d) }), pill(d)),
         d.example ? el('span', { class: 'example', text: 'مثال من ملف مصطنع للتجربة، لا من ملفاتك' }) : null,
         rail(d),
         cardCounts(d),
@@ -507,20 +522,20 @@ textarea { min-height: 84px; resize: vertical; }
     v.append(el('button', { class: 'back', type: 'button', onclick: () => { S.open = null; render(); } }, icon('i-chev'), 'كل الملفات'));
     if (!d) { v.append(el('p', { class: 'muted', text: 'لم يعد هذا الملف موجودًا.' })); return; }
     const head = el('div', { class: 'panel pad stack' },
-      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0;font-size:18px', text: d.name || 'ملف بلا اسم' }), pill(d)),
+      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0;font-size:18px', text: titleOf(d) }), pill(d)),
       d.example ? el('span', { class: 'example', text: 'مثال من ملف مصطنع للتجربة، لا من ملفاتك' }) : null,
-      d.headline ? el('p', { style: 'margin:0', text: d.headline }) : null,
+      d.headline ? el('p', { class: 'clamp', style: 'margin:0', text: d.headline }) : null,
       el('p', { class: 'small muted', style: 'margin:0' }, 'بدأ ', when(d.created), d.updated ? ' · آخر تحديث ' + when(d.updated) : ''),
       el('div', { class: 'row' },
-        el('button', { class: 'btn', type: 'button', onclick: () => askAbout(d) }, icon('i-chat'), 'اسأل Claude عن هذا الملف'),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => askAbout(d) }, icon('i-chat'), 'اسأل Claude'),
         /^session_[A-Za-z0-9]+$/.test(d.session || '')
-          ? el('a', { class: 'btn', href: 'https://claude.ai/code/' + d.session, target: '_blank', rel: 'noopener' }, icon('i-open'), 'جلسة العمل') : null,
+          ? el('a', { class: 'btn sm', href: 'https://claude.ai/code/' + d.session, target: '_blank', rel: 'noopener' }, icon('i-open'), 'جلسة العمل') : null,
         (d.status === 'running' || d.status === 'queued') && S.canWrite
-          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إيقاف', 'أوقف إعداد هذا الملف.') }, icon('i-stop'), 'إيقاف') : null,
+          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'إيقاف', 'أوقف إعداد هذا الملف.') }, icon('i-stop'), 'إيقاف') : null,
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs') && S.canWrite
-          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة من حيث توقّف') : null,
+          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة') : null,
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
-          ? el('button', { class: 'btn', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'ابدأ من جديد بأحدث برنامج') : null));
+          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'من البداية') : null));
     v.append(head);
     v.append(nowPanel(d));
     v.append(happeningPanel(d));
@@ -604,7 +619,7 @@ textarea { min-height: 84px; resize: vertical; }
     const waits = [], q = openQuestions(d).length, miss = missingCount(d), sign = (d.summary && d.summary.built_to_sign) || 0;
     if (q) waits.push(['#questions', arNum(q) + (q === 1 ? ' سؤال ينتظر اختيارك' : ' أسئلة تنتظر اختيارك')]);
     if (miss) waits.push(['#todo', arNum(miss) + ' بندًا ناقصًا']);
-    if (sign) waits.push(['#signed', arNum(sign) + ' مسودة تنتظر توقيعك']);
+    if (sign) waits.push(['#signed-panel', arNum(sign) + ' مسودة تنتظر توقيعك']);
     const go = (h) => (ev) => { ev.preventDefault(); const t0 = document.querySelector(h); if (t0) t0.scrollIntoView({ behavior: 'smooth' }); };
     if (waits.length) box.append(el('div', { class: 'waits' }, el('span', { class: 'small muted', text: 'ينتظرك:' }),
       waits.map(([h, t]) => el('a', { href: h, onclick: go(h) }, t))));
@@ -918,6 +933,107 @@ textarea { min-height: 84px; resize: vertical; }
     }
   }
 
+  // ------------------------------------------------------------------ the home (his words of 30/11: «انا لسه شايف ان واجهة البرنامج زي
+  // ما هي»; agreed on 29/11: «أعلى الصفحة يرد على ٣ أسئلة على طول: شغال دلوقتي، مستني منك، جاهز للتقديم»): what runs now in every
+  // dossier, what waits for him (a fault of the program, his questions answered here with one tap, the documents, the drafts), the
+  // packages, and everything that happens in all of them — live — before the list of dossiers. The made-up examples stay out.
+  const real = () => S.dossiers.filter((d) => !d.example);
+  const titleOf = (d) => { const n = d.name || 'ملف بلا اسم', p = String(d.product || '').trim();
+    return p && !n.toLowerCase().includes(p.toLowerCase()) ? n + ' — ' + p : n; };
+  function openAt(id, sel) {
+    S.open = id; render(); window.scrollTo({ top: 0 });
+    if (sel) setTimeout(() => { const t = document.querySelector(sel); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  }
+  function homeNow() {
+    const running = real().filter((d) => (d.now && d.now.state === 'running') || d.status === 'running');
+    const box = el('section', { class: 'now' + (running.length ? ' running' : ''), id: 'home-now', 'aria-live': 'polite' });
+    if (running.length) {
+      box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), running.length === 1 ? 'يعمل الآن' : 'يعمل الآن في ' + arNum(running.length) + ' ملفات'));
+      for (const d of running) {
+        const n = d.now || {}, stage = n.stage || (STAGES.find(([k]) => stageState(d, k) === 'running') || [])[0];
+        const idx = STAGES.findIndex(([k]) => k === stage), since = n.since || (((d.progress || {}).times || {})[stage] || {}).start;
+        const e = (d.events || []).slice(-1)[0], last = lastOf(d);
+        box.append(el('button', { class: 'now-row', type: 'button', 'data-run': d.id, onclick: () => openAt(d.id, '#now') },
+          el('div', { class: 'what' }, '«' + titleOf(d) + '» — ',
+            idx >= 0 ? 'المرحلة ' + arNum(idx + 1) + ' من ' + arNum(STAGES.length) + ': ' + STAGE_NAME[stage] : (n.what || 'يعمل'),
+            since ? el('span', { class: 'small muted' }, ' — منذ ', tick(since, 'clock')) : null),
+          e ? el('div', { class: 'sub' }, e.text, ' — ', tick(e.at, 'ago')) : null,
+          el('div', { class: 'stale', 'data-stale': last || '', hidden: true }, 'لم يصل منه شيء منذ ', tick(last, 'ago'), '.')));
+      }
+    } else {
+      const d = real().slice().sort((a, b) => (Date.parse(lastOf(b)) || 0) - (Date.parse(lastOf(a)) || 0))[0];
+      box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), 'لا شيء يعمل الآن'));
+      if (d && lastOf(d)) { const e = (d.events || []).slice(-1)[0];
+        box.append(el('div', { class: 'sub' }, 'آخر نشاط ', tick(lastOf(d), 'ago'), ' في «' + titleOf(d) + '»' + (e ? ': ' + e.text : '.'))); }
+    }
+    return box;
+  }
+  function homeWaits() {
+    const items = [];
+    for (const d of real().filter((x) => x.status === 'failed')) {           // a fault of the program: resumes by itself once fixed
+      const err = (d.errors || []).slice(-1)[0], bad = STAGES.find(([k]) => stageState(d, k) === 'failed');
+      const where = (err && STAGE_NAME[err.stage]) || (bad && bad[1]);
+      items.push(el('div', { class: 'wait bad', 'data-wait': 'failed:' + d.id },
+        el('div', { class: 't' }, 'تعذّر «' + titleOf(d) + '»' + (where ? ' في «' + where + '»' : '')),
+        el('div', { class: 's clamp', text: (err ? err.text : d.headline || '') + (err ? ' — عطل في البرنامج لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم يُستأنف الملف وحده من حيث توقّف.' : '') }),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, err ? '#errors' : '#now') }, 'التفاصيل')));
+    }
+    const qs = real().flatMap((d) => openQuestions(d).map((q) => [d, q]));     // his choices, here with one tap
+    for (const [d, q] of qs.slice(0, 3)) items.push(el('div', { class: 'wait-q', 'data-wait': 'q:' + d.id },
+      el('button', { class: 'linkish small', type: 'button', onclick: () => openAt(d.id, '#questions') }, '«' + titleOf(d) + '»'),
+      questionCard(d, q, (d.answers || {})[q.id])));
+    if (qs.length > 3) items.push(el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(qs[3][0].id, '#questions') },
+      'وأسئلة أخرى: ' + arNum(qs.length - 3)));
+    for (const d of real()) {
+      const miss = missingCount(d), sign = (d.summary && d.summary.built_to_sign) || 0;
+      if (miss) items.push(el('div', { class: 'wait', 'data-wait': 'todo:' + d.id },
+        el('div', { class: 't', text: arNum(miss) + ' بندًا ناقصًا في «' + titleOf(d) + '»' }),
+        el('div', { class: 's', text: 'كل بند تحت الجهة التي تُصدره، بزر رفع، ولكل جهة خطاب طلب واحد.' }),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, '#todo') }, 'افتح')));
+      if (sign) items.push(el('div', { class: 'wait', 'data-wait': 'sign:' + d.id },
+        el('div', { class: 't', text: arNum(sign) + ' مسودة تنتظر توقيعك في «' + titleOf(d) + '»' }),
+        el('div', { class: 's', text: 'اطبعها ووقّعها واختمها، ثم ارفع النسخة الموقّعة.' }),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, '#signed-panel') }, 'افتح')));
+    }
+    if (!items.length) return null;
+    return el('section', { class: 'panel pad stack', id: 'home-waits' }, el('h2', {}, icon('i-alert'), 'ينتظرك'), items);
+  }
+  function homeReady() {
+    const ds = real().filter((d) => d.package && Array.isArray(d.package.outputs) && d.package.outputs.length);
+    if (!ds.length) return null;
+    const box = el('section', { class: 'panel pad stack', id: 'home-ready' }, el('h2', {}, icon('i-box'), 'حزمة التقديم'));
+    for (const d of ds) {
+      const pk = d.package;
+      box.append(el('div', { class: 'stack', 'data-ready': d.id },
+        el('div', { class: 'row' }, el('button', { class: 'linkish grow', type: 'button', onclick: () => openAt(d.id, '#package') }, '«' + titleOf(d) + '»'),
+          pk.verdict ? el('span', { class: 'chip ' + (pk.verdict === 'ready' ? 'arrived' : pk.verdict === 'not_ready' ? 'missing' : 'draft'),
+            text: VERDICT_AR[pk.verdict] || pk.verdict }) : null),
+        pk.verdict !== 'ready' && pk.why ? el('div', { class: 'small muted', text: 'نسخة عمل؛ لم يكتمل الملف بعد: ' + pk.why }) : null,
+        el('ul', { class: 'results' }, pk.outputs.map(outputRow))));
+    }
+    return box;
+  }
+  function homeFeed() {
+    const rows = [];
+    for (const d of real()) for (const e of Array.isArray(d.events) ? d.events : []) rows.push({ at: e.at, kind: e.kind, text: e.text, d });
+    for (const m of S.messages) { const d = m.dossier && real().find((x) => x.id === m.dossier);
+      if (d) rows.push({ at: m.at, kind: m.from === 'claude' ? 'reply' : 'you', text: m.text, d }); }
+    if (!rows.length) return null;
+    rows.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    const key = 'home:all', all = !!S.folds[key], shown = rows.slice(0, all ? 80 : 12);
+    const list = el('ol', { class: 'tl' });
+    let day = '';
+    for (const r of shown) {
+      const dd = dayOf(r.at);
+      if (dd && dd !== day) { day = dd; list.append(el('li', { class: 'day', text: dd })); }
+      list.append(el('li', { class: r.kind }, el('time', { datetime: r.at || '', text: hm(r.at) }), el('span', { class: 'k' }),
+        el('div', {}, el('div', { class: 't' }, el('button', { class: 'linkish', type: 'button', onclick: () => openAt(r.d.id, '#happening') }, '«' + titleOf(r.d) + '»'),
+          ' ', KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, r.text || ''))));
+    }
+    return el('section', { class: 'panel pad stack', id: 'home-feed' }, el('h2', {}, icon('i-read'), 'كل ما يحدث في ملفاتك'), list,
+      rows.length > 12 ? el('button', { class: 'btn sm', type: 'button', onclick: () => { S.folds[key] = !all; renderFiles(); } }, all ? 'أقل' : 'المزيد') : null);
+  }
+
   // ------------------------------------------------------------------ «حزمة التقديم» (his words of 29/11: «حزمة التقديم الأول»): the
   // three outputs, what the authority receives today first. Each zip comes in parts (dossiers/<id>.package — desk/worker.py
   // `package`), each part a PDF in the asset store carrying it as an attachment at a known place; the page fetches the parts,
@@ -934,18 +1050,19 @@ textarea { min-height: 84px; resize: vertical; }
       el('p', { class: 'small muted', style: 'margin:0', text: pk.verdict === 'ready'
         ? 'الملف جاهز للتقديم. نزّل ما تقدّمه منها.'
         : 'نسخة عمل من آخر تشغيل، تُجدَّد مع كل تشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }));
-    box.append(el('ul', { class: 'results' }, pk.outputs.map((o) => {
-      const msg = el('span', { class: 'msg-line', role: 'status' });
-      const btn = el('button', { class: 'btn', type: 'button', onclick: () => savePackage(o, btn, msg) }, icon('i-down'), 'تنزيل');
-      return el('li', { 'data-output': o.key }, icon('i-box'),
-        el('div', { class: 'grow' }, el('div', { style: 'font-weight:600', text: o.title }),
-          el('div', { class: 'small muted', text: (o.note ? o.note + ' — ' : '') + mb(o.bytes || 0) }), msg),
-        S.downloads ? btn : null);
-    })));
+    box.append(el('ul', { class: 'results' }, pk.outputs.map(outputRow)));
     if (!S.downloads) box.append(el('p', { class: 'small muted', style: 'margin:0', text: 'التنزيل لا يتاح في هذا العرض: افتح المكتب من حسابك على claude.ai في المتصفح.' }));
     if (Array.isArray(pk.out_of_room) && pk.out_of_room.length) box.append(el('p', { class: 'small muted', style: 'margin:0',
       text: 'لم تتسع مساحة الصفحة لـ: ' + pk.out_of_room.join('، ') + '؛ وهي في جلسة العمل.' }));
     return box;
+  }
+  function outputRow(o) {
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const btn = el('button', { class: 'btn', type: 'button', onclick: () => savePackage(o, btn, msg) }, icon('i-down'), 'تنزيل');
+    return el('li', { 'data-output': o.key }, icon('i-box'),
+      el('div', { class: 'grow' }, el('div', { style: 'font-weight:600', text: o.title }),
+        el('div', { class: 'small muted', text: (o.note ? o.note + ' — ' : '') + mb(o.bytes || 0) }), msg),
+      S.downloads ? btn : null);
   }
   async function savePackage(o, btn, msg) {
     if (!S.downloads) return;

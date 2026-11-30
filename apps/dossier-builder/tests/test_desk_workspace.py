@@ -392,3 +392,55 @@ def test_a_program_update_reaches_a_dossier_by_itself(page):
     page.wait_for_function("window.__calls.some((c) => c.tool === 'fire_trigger')")
     fired = [c for c in link_calls(page) if c['tool'] == 'fire_trigger'][0]['input']
     assert fired['trigger_id'] == 'trig_0DeskTest1' and fired['text'].startswith('[مكتب eBOX] تحديث\nالمعرّف: d-4\n')
+
+
+def test_the_home_says_what_runs_what_waits_and_everything_that_happens(page):
+    """His words of 30/11: «انا لسه شايف ان واجهة البرنامج زي ما هي ؟ فين اللي اتفقنا عليه من تغيير المنطق و التفاعليه للواجهة».
+    Agreed on 29/11: «أعلى الصفحة يرد على ٣ أسئلة على طول: شغال دلوقتي، مستني منك، جاهز للتقديم». The home, before the list of
+    dossiers: what runs now in every dossier (its stage, its clock, the last thing said); what waits for him — a fault of the
+    program with its reason, his questions answered there with one tap, the documents, the drafts; the packages; and everything
+    that happens in all of them. A dossier's title carries its product; the made-up examples stay out. Made-up dossiers."""
+    page.open()
+    run = workspace()
+    run.update(name='ملف أ', product='Exampline 5 mg tablets', questions=[], created=ago(40),
+               now={'state': 'running', 'stage': 'decide', 'since': ago(3), 'last': ago(1)},
+               events=[{'at': ago(1), 'kind': 'say', 'text': 'أقرأ صفحات شهادة التحليل.'}])
+    wait = workspace()
+    wait.update(name='ملف ب', status='needs', session='session_0WorkerTest2', created=ago(30), now={'state': 'needs'}, errors=[],
+                stages={k: 'done' for k in ('read', 'repeats', 'ocr', 'split', 'assemble', 'checks', 'decide', 'fix', 'build', 'ectd', 'report')},
+                events=[{'at': ago(20), 'kind': 'status', 'text': 'اكتمل الإعداد وينتظر اختيارك.'}], summary={'built_to_sign': 1},
+                package={'verdict': 'not_ready', 'why': 'ملاحظة حرجة.', 'outputs': [{'key': 'ctd_zip', 'title': 'ملف CTD للتقديم (ctd.zip)',
+                         'note': '', 'filename': 'ctd.zip', 'bytes': 1000, 'sha256': '0' * 64, 'parts': []}]})
+    bad = workspace()
+    bad.update(name='ملف ج', status='failed', session='session_0WorkerTest3', questions=[], todo=None, created=ago(20), now={'state': 'failed'},
+               errors=[{'stage': 'split', 'text': 'توقفت مرحلة التقسيم بخطأ في البرنامج.', 'at': ago(15)}],
+               stages={'read': 'done', 'repeats': 'done', 'ocr': 'done', 'split': 'failed'},
+               events=[{'at': ago(15), 'kind': 'error', 'text': 'تعذّرت مرحلة «تقسيم الملف إلى مستندات CTD».'}])
+    made_up = workspace()
+    made_up.update(name='مثال مصطنع', example=True, created=ago(10), events=[{'at': ago(0), 'kind': 'say', 'text': 'سطر من المثال.'}])
+    for k, d in (('d-1', run), ('d-2', wait), ('d-3', bad), ('d-4', made_up)):
+        seed(page, 'dossiers/' + k, d)
+    page.locator('#home-feed').wait_for()
+    order = page.evaluate("""() => ['#home-now', '#home-waits', '#home-ready', '#home-feed', '#all-files'].map((s) => document.querySelector(s))
+      .every((x, i, a) => x && (!i || (a[i - 1].compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING)))""")
+    assert order                                                                     # all of it before the list of dossiers
+    now = page.locator('#home-now').inner_text()
+    assert 'يعمل الآن' in now and '«ملف أ — Exampline 5 mg tablets» — المرحلة ٧ من ١١: قرارات Claude' in now and 'أقرأ صفحات شهادة التحليل.' in now
+    waits = page.locator('#home-waits')
+    t = waits.inner_text()
+    assert 'تعذّر «ملف ج» في «تقسيم الملف إلى مستندات CTD»' in t and 'توقفت مرحلة التقسيم بخطأ في البرنامج.' in t and 'يُستأنف الملف وحده' in t
+    assert 'بندًا ناقصًا في «ملف ب»' in t and '١ مسودة تنتظر توقيعك في «ملف ب»' in t and 'مثال مصطنع' not in t
+    ready = page.locator('#home-ready').inner_text()
+    assert '«ملف ب»' in ready and 'غير جاهز' in ready and 'ملف CTD للتقديم (ctd.zip)' in ready
+    feed = page.locator('#home-feed').inner_text()
+    assert '«ملف أ — Exampline 5 mg tablets»' in feed and 'اكتمل الإعداد وينتظر اختيارك.' in feed and 'سطر من المثال.' not in feed
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    waits.locator('[data-q="q1a2b3c4d"] .opt', has_text='سنتان').click()           # his choice, from the home, one tap
+    page.wait_for_function("window.__calls.some((c) => c.tool === 'send_message' && c.input.message.startsWith('[مكتب eBOX] رد'))")
+    c = [x for x in link_calls(page) if x['tool'] == 'send_message'][0]['input']
+    assert c['session_id'] == 'session_0WorkerTest2' and '\nاختيار المالك: سنتان' in c['message']
+    assert doc(page, 'dossiers/d-2')['answers']['q1a2b3c4d']['value'] == 'سنتان'
+    page.locator('[data-wait="todo:d-2"] button', has_text='افتح').click()           # straight to that dossier's list
+    page.locator('.back').wait_for()
+    page.wait_for_function("(() => { const r = document.querySelector('#todo').getBoundingClientRect(); return r.top < innerHeight; })()")
+

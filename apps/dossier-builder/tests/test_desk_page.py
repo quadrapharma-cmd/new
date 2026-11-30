@@ -3,6 +3,7 @@ Code Remote» connector, the asset store): where each request goes — a dossier
 task (a new session) next, the session the desk was made in last — and what the page shows when none is reachable; the work
 session's link; the note while reading Drive folders is not allowed; no error and no sideways scroll on a phone."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -280,7 +281,7 @@ def test_a_dossiers_requests_go_to_its_session(page):
     assert c['input']['message'].startswith('[مكتب eBOX] إيقاف\nالمعرّف: d-1')
     page.click('nav.tabs button[data-tab="files"]')
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='اسأل Claude عن هذا الملف').click()
+    page.locator('button.btn', has_text=re.compile('^اسأل Claude$')).click()
     page.fill('#chat-in', 'عن ملف «ملف للتجربة»: أين وصل؟')
     page.click('#chat-go')
     page.wait_for_function('window.__calls.length >= 2')
@@ -297,7 +298,7 @@ def test_resume_goes_on_in_its_session_and_restart_starts_a_new_one(page):
     seed(page, 'config/desk', {'trigger_id': 'trig_0DeskTest1'})
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.locator('button.btn', has_text=re.compile('^متابعة$')).click()
     page.wait_for_function('window.__calls.length >= 1')
     page.wait_for_timeout(300)
     c = calls(page)
@@ -305,7 +306,7 @@ def test_resume_goes_on_in_its_session_and_restart_starts_a_new_one(page):
     assert c[0]['input']['message'].startswith('[مكتب eBOX] متابعة\nالمعرّف: d-1')
     page.click('nav.tabs button[data-tab="files"]')                                   # a phone: the request opened the chat
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='ابدأ من جديد بأحدث برنامج').click()
+    page.locator('button.btn', has_text=re.compile('^من البداية$')).click()
     page.wait_for_function('window.__calls.length >= 2')
     c = calls(page)
     assert c[1]['tool'] == 'fire_trigger' and c[1]['input']['trigger_id'] == 'trig_0DeskTest1'
@@ -318,7 +319,7 @@ def test_resume_with_its_session_gone_starts_a_new_one(page):
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
     page.evaluate("window.__fail['send_message:session_0WorkerTest1'] = 'not_found'")
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.locator('button.btn', has_text=re.compile('^متابعة$')).click()
     page.wait_for_function("window.__calls.some((c) => c.tool === 'fire_trigger')")
     assert [x['tool'] for x in calls(page)] == ['send_message', 'fire_trigger']
 
@@ -329,7 +330,7 @@ def test_a_session_gone_hands_the_request_to_a_new_one(page):
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
     page.evaluate("window.__fail['send_message:session_0WorkerTest1'] = 'tool_error'")
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='اسأل Claude عن هذا الملف').click()
+    page.locator('button.btn', has_text=re.compile('^اسأل Claude$')).click()
     page.fill('#chat-in', 'عن ملف «ملف للتجربة»: أين وصل؟')
     page.click('#chat-go')
     page.wait_for_function('window.__calls.length >= 2')
@@ -384,7 +385,7 @@ def test_a_request_that_did_not_arrive_is_said_on_the_dossier_and_sent_again(pag
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
     page.evaluate("window.__fail['fire_trigger'] = 'blocked_by_policy'; window.__fail['send_message'] = 'blocked_by_policy'")
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.locator('button.btn', has_text=re.compile('^متابعة$')).click()
     page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
     assert [x['tool'] for x in calls(page)] == ['send_message', 'fire_trigger', 'send_message']
     m = messages(page)[0]
@@ -412,7 +413,7 @@ def test_his_no_to_a_send_is_not_asked_again_in_a_row(page):
     seed(page, 'dossiers/d-1', {**RUNNING, 'status': 'stopped'})
     page.evaluate("window.__fail['send_message'] = 'approval_required'")
     page.locator('button.card').first.click()
-    page.locator('button.btn', has_text='متابعة من حيث توقّف').click()
+    page.locator('button.btn', has_text=re.compile('^متابعة$')).click()
     page.wait_for_function("[...window.__docs.keys()].some((p) => p.startsWith('messages/'))")
     assert [x['tool'] for x in calls(page)] == ['send_message']                   # his «no»: no second prompt in a row
     assert messages(page)[0]['why'] == 'send_message: approval_required'

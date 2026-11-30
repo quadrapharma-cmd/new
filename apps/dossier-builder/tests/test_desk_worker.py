@@ -30,7 +30,7 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product'}
 
 
 def wk(*args):
@@ -341,6 +341,7 @@ def test_the_workspace_the_page_shows(run):
     listed = {i['ctd'] for g in t['parties'] for i in g['items']}
     assert not any(c and f' {c}' in n for n in last['needs'] for c in listed)     # an item of the list is not a need again
     assert last['errors'] == []
+    assert last['product'] and len(last['product']) <= 80                           # beside his name of the dossier in the page
     assert handed['letters'] and all(Path(x['file']).exists() and x['party'] for x in handed['letters'])
     assert {x['party'] for x in handed['letters']} <= {g['key'] for g in t['parties']}
 

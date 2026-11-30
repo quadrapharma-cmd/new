@@ -63,7 +63,7 @@ NAMES = {'read': 'قراءة الملفات الواردة صفحةً صفحة',
 STATUSES = ('requested', 'queued', 'running', 'needs', 'finished', 'stopped', 'failed')
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product')
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -134,10 +134,14 @@ def save(work, st):
     st['events_plain'] = st.setdefault('events_plain', [])[-EVENTS_MOST:]
     st['now'] = now_of(st)
     st.setdefault('requests', {})
+    dj = read(Path(work) / 'dossier.json') or {}                 # the product's name, beside his name of the dossier in the page
+    prod = ((dj.get('names') or {}).get('product') or ((dj.get('ectd') or {}).get('product') or {}).get('product-name') or '').strip()
+    if prod:
+        st['product'] = prod[:80]
     out = {k: st[k] for k in FIELDS if k in st}
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
-        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None,
+        out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None, 'product': None,
                     'contents': None, 'events': st['events_plain'],
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
