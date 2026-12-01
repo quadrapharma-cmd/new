@@ -303,3 +303,62 @@ def test_the_authoritys_letter_its_points_and_the_questions_learned(built, tmp_p
     view = json.loads((other / 'model-page.json').read_text(encoding='utf-8'))
     assert view['anticipated'] == 2 and next(i for g in view['modules'] for i in g['items'] if i['slot'] == 'P-09')['expect'] == [
         'Provide the end-of-shelf-life specification of the finished product.']
+
+
+def test_the_first_assessment_each_item_its_word_and_who_gives_it(built):
+    """His words of 1/12: at the start, the dossier's type, what it is exempt from and why, and for every item — in the file, prepared
+    by the program, or to be provided and by whom; the build stage's own outcome where it ran (what it cannot write, his company gives)."""
+    _, w, m, _, _ = built
+    a, by = m['assessment'], m['counts']['by_state']
+    assert sum(a['counts'].values()) == len(m['requirements']) and a['state'] is None and a['claimed'] == 0
+    assert a['counts']['have'] == by.get('present', 0) + by.get('issue', 0) and a['counts']['exempt'] == by['not_applicable']
+    assert a['counts']['optional'] == by.get('optional', 0) and len(a['exempt']) == a['counts']['exempt'] and all(e['why'] for e in a['exempt'])
+    assert [x['label'] for x in a['type']][:3] == ['الدولة', 'نوع الطلب', 'نوع التسجيل']
+    req = {x['slot']: x for x in m['requirements']}
+    for r in m['requirements']:
+        if r['state'] == 'missing' and r['issuer']['kind'] != 'company':          # another party's document: never written, asked of it
+            assert r['tri']['word'] == 'provide' and r['tri']['from'] == r['issuer'], r['slot']
+    states = {}
+    for x in json.loads((w.root / 'build.json').read_text(encoding='utf-8'))['items']:
+        r = req[x['item']]
+        states[x['state']] = states.get(x['state'], 0) + 1
+        if r['state'] == 'missing':
+            assert r['tri']['word'] == ('provide' if x['state'] == 'cannot' else 'make'), x['item']
+    assert states == {'to do': 28, 'cannot': 7, 'later': 2}                       # the made-up run: its build stage listed, not written
+    assert a['counts'] == {'have': 14, 'make': 31, 'provide': 26, 'exempt': 26, 'optional': 4}
+    assert [(g['kind'], g['n']) for g in a['provide_by']] == [('company', 7), ('authority', 5), ('api', 2), ('other', 12)]
+    assert sum(g['n'] for g in a['provide_by']) == a['counts']['provide'] and not [t for t in strings(a) if colloquial(t)]
+    view = json.loads((w.root / 'model-page.json').read_text(encoding='utf-8'))
+    row = next(i for g in view['modules'] for i in g['items'] if i['slot'] == 'M1-02')
+    assert (row['tri'], row['party_kind'], row['from']) == ('provide', 'other', 'جهات أخرى')
+    assert view['assessment']['counts'] == a['counts'] and len(view['assessment']['exempt']) == 26
+
+
+def test_the_assessment_waits_for_his_review_and_his_word_on_its_items(built, tmp_path):
+    """The work waits for his review of the first assessment (assess), his word on its items comes one by one — «موجود في الملف» (with
+    where), «تستطيع إعداده», «سأوفّره» — and his approval lets the work go on (assessed)."""
+    _, w, _, _, _ = built
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    wk = lambda *a: subprocess.run([sys.executable, str(APP / 'desk' / 'worker.py'), *map(str, a)], capture_output=True, text=True,  # noqa: E731
+                                   timeout=900)
+    st = lambda: json.loads((copy / 'desk' / 'state.json').read_text(encoding='utf-8'))                                  # noqa: E731
+    r = wk('assess', copy)
+    assert r.returncode == 0, r.stdout + r.stderr
+    s = st()
+    assert s['assessment']['state'] == 'waiting' and s['status'] == 'needs' and any(n.startswith('راجع التقييم الأولي') for n in s['needs_own'])
+    assert s['model']['assessment']['state'] == 'waiting' and 'ينتظر مراجعتك' in s['headline']
+    assert wk('choice', copy, 'M1-02', 'have', 'في الملف المجمّع ص 12').returncode == 0         # an item he says is in the file
+    assert wk('choice', copy, 'M1-15', 'write').returncode == 0                                  # one the program may write
+    assert wk('choice', copy, 'M1-01', 'request').returncode == 0                                # one his company gives
+    assert wk('assessed', copy, 'راجعتُ البنود').returncode == 0
+    s = st()
+    assert s['assessment']['state'] == 'done' and s['assessment']['note'] == 'راجعتُ البنود' and s['assessment']['done_at']
+    assert s['status'] != 'needs' and not any(n.startswith('راجع التقييم الأولي') for n in s.get('needs_own', []))
+    m = json.loads((copy / 'model.json').read_text(encoding='utf-8'))
+    req = {x['slot']: x for x in m['requirements']}
+    assert req['M1-02']['state'] == 'missing' and req['M1-02']['tri']['word'] == 'have' and req['M1-02']['tri']['claimed']
+    assert 'في الملف المجمّع ص 12' in req['M1-02']['tri']['note'] and m['assessment']['claimed'] == 1
+    assert req['M1-15']['tri']['word'] == 'make' and req['M1-15']['tri']['note'].startswith('بقرارك')
+    assert req['M1-01']['tri']['word'] == 'provide' and req['M1-01']['tri']['from']['kind'] == 'company'
+    assert m['assessment']['state'] == 'done' and s['model']['assessment']['state'] == 'done'

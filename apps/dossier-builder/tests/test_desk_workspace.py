@@ -488,7 +488,7 @@ def test_the_dossier_screen_the_case_readiness_and_the_list(page):
     assert 'المغطّى ٢١٪ من ٧١ بندًا مطلوبًا' in lst.inner_text()
     assert 'تعارض: كمية «Magnesium stearate» في الوحدة: 1.25 mcg أم 1.25 mg؟ (المرجع في 3.2.P.1: 1.25 mg)' in lst.inner_text()
     m1 = page.locator('[data-req="M1-02"]')
-    assert 'ناقص' in m1.inner_text() and 'يُستكمل: لا يكتبه البرنامج: يُطلب من مُصدره' in m1.inner_text() and m1.locator('.opt').count() == 3
+    assert 'ناقص' in m1.inner_text() and 'يُستكمل: لا يكتبه البرنامج: يُطلب من مُصدره' in m1.inner_text() and m1.locator('.opt').count() == 4
     spc = page.locator('[data-req="M1-09"]')
     assert 'الدليل: SPC (ص 46)' in spc.inner_text() and 'ومستندات أخرى: ٢' in spc.inner_text()
     assert 'مهمة: Module 1 الواردة على نموذج الاتحاد الأوروبي. (وملاحظات أخرى: ٢)' in spc.inner_text() and spc.locator('.opt').count() == 0
@@ -688,3 +688,106 @@ def test_a_ctd_number_keeps_its_order_in_an_arabic_line(page):
     assert page.locator('#needs bdi[dir=ltr]').all_inner_texts() == ['3.2.P.5.1']
     page.wait_for_function("[...document.querySelectorAll('#chat-list .bubble bdi[dir=ltr]')].some((b) => b.textContent === '3.2.S.4.1')")
     assert not page.errors
+
+
+def with_assessment(state='waiting'):
+    """The dossier screen with the first assessment (his words of 1/12): the type, each item in the file, prepared by the program, to be
+    provided and by whom, or exempt and why — waiting for his review, or done."""
+    d = with_model()
+    m = d['model']
+    for g in m['modules']:
+        for i in g['items']:
+            i.update({'tri': 'provide' if i['state'] == 'missing' else 'have', 'from': 'جهات أخرى' if i['state'] == 'missing' else None,
+                      'tnote': None, 'claimed': False, 'party_kind': 'other' if i['state'] == 'missing' else 'company'})
+    row = {'sub': None, 'state': 'missing', 'level': 'R', 'ev': [], 'more': 0, 'issue': None, 'issues': 0, 'act': None, 'party': None,
+           'choice': None, 'claimed': False}
+    m['modules'][0]['items'] += [
+        {**row, 'slot': 'M1-31', 'ctd': '1.5.1', 'title': 'شهادة التركيب', 'tri': 'make', 'from': None, 'party_kind': 'company',
+         'tnote': 'من صفحات الملف، وما لا تذكره الصفحات يبقى فراغًا تكمله أنت.'},
+        {**row, 'slot': 'M1-13@exampline', 'ctd': '1.2.4.2', 'title': 'شهادة GMP لمصنّع المادة الفعالة', 'tri': 'provide',
+         'from': 'Example API Co. — Exampline', 'party_kind': 'api', 'tnote': None}]
+    m['assessment'] = {
+        'state': state, 'at': ago(1), 'done_at': ago(0) if state == 'done' else None, 'note': None, 'claimed': 0, 'exempt_more': 0,
+        'type': [{'label': 'الدولة', 'value': 'مصر (EG)'}, {'label': 'نوع الطلب', 'value': 'طلب تسجيل جديد'},
+                 {'label': 'نوع التسجيل', 'value': 'مستورد تام الصنع'}],
+        'counts': {'have': 2, 'make': 1, 'provide': 2, 'exempt': 1, 'optional': 0},
+        'provide_by': [{'key': 'api:example api co.', 'kind': 'api', 'name': 'Example API Co. — Exampline', 'n': 1},
+                       {'key': 'other', 'kind': 'other', 'name': 'جهات أخرى', 'n': 1}],
+        'exempt': [{'slot': 'M1-07', 'ctd': '1.1.7', 'title': 'موافقات التغييرات', 'sub': None,
+                    'why': 'لا ينطبق على هذا المنتج — الشرط: Re-registration only.'}]}
+    return d
+
+
+def test_the_first_assessment_waits_for_his_review(page):
+    """At the start (his words of 1/12): the dossier's type, what it is exempt from and why, and each item — in the file, prepared by the
+    program, or to be provided and by whom — first on the screen, on the dossier's card and in «ينتظرك», until he reviews it."""
+    opened(page, with_assessment())
+    assert 'التقييم الأولي ينتظر مراجعتك' in page.locator('.card').first.inner_text()
+    assert page.locator('[data-wait="assess:d-1"]').count() == 1
+    page.locator('[data-wait="assess:d-1"] button', has_text='راجِعه').click()
+    box = page.locator('#assess')
+    box.wait_for()
+    assert page.evaluate("document.querySelector('#assess').compareDocumentPosition(document.querySelector('#case')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    t = box.inner_text()
+    assert 'ينتظر مراجعتك' in t and 'مستورد تام الصنع' in t and 'يلزم أن توفّره: ٢' in t and 'مُعفى منه: ١' in t and 'يُعِدّه البرنامج: ١' in t
+    give = page.locator('#assess details[data-tri="provide"]')
+    assert give.evaluate('(e) => e.open') and 'Example API Co. — Exampline (١)' in give.inner_text() and 'جهات أخرى (١)' in give.inner_text()
+    assert page.locator('[data-assess="M1-13@exampline"] .opt').all_inner_texts() == ['هو موجود في الملف', 'غير منطبق']
+    assert page.locator('[data-assess="M1-02"] .opt').all_inner_texts() == ['هو موجود في الملف', 'تستطيع إعداده', 'غير منطبق']
+    assert not page.locator('#assess details[data-tri="make"]').evaluate('(e) => e.open')
+    page.locator('#assess details[data-tri="make"] > summary').click()
+    assert page.locator('[data-assess="M1-31"] .opt').all_inner_texts() == ['هو موجود في الملف', 'سأوفّره', 'غير منطبق']
+    page.locator('#assess details[data-tri="exempt"] > summary').click()
+    assert 'السبب: لا ينطبق على هذا المنتج — الشرط: Re-registration only.' in page.locator('[data-exempt="M1-07"]').inner_text()
+    assert page.locator('[data-exempt="M1-07"] .s bdi[dir=ltr]').all_inner_texts() == ['Re-registration only.']   # its full stop at its end
+    assert page.locator('#now .waits a').first.inner_text() == 'التقييم الأولي ينتظر مراجعتك'          # first of what waits for him
+    assert page.locator('#assess h2').evaluate('(h) => getComputedStyle(h).fontSize') == '15px'
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
+
+
+def test_his_word_on_the_assessments_items_and_his_approval(page):
+    """«ده عندك» with where it is, «سأوفّره» on what the program would write, each to the dossier's session; then «راجعتُ التقييم —
+    تابِع» lets the work go on, and the assessment steps back below the case."""
+    opened(page, with_assessment()).locator('.card').first.click()
+    row = page.locator('[data-assess="M1-02"]')
+    row.wait_for()
+    row.locator('.opt', has_text='هو موجود في الملف').click()
+    assert 'اكتب أين هو' in row.locator('.msg-line').inner_text() and not link_calls(page)
+    row.locator('input[type=text]').fill('الملف المجمّع ص 12')
+    row.locator('.opt', has_text='هو موجود في الملف').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert doc(page)['item_choices']['M1-02']['choice'] == 'have' and doc(page)['item_choices']['M1-02']['reason'] == 'الملف المجمّع ص 12'
+    m = link_calls(page)[0]['input']['message']
+    assert m.startswith('[مكتب eBOX] بند\nالمعرّف: d-1\nالطلب: m-') and m.endswith('\nاختيار المالك: موجود في الملف\nالمكان: الملف المجمّع ص 12')
+    page.wait_for_function("document.querySelector('[data-assess=\"M1-02\"]').innerText.includes('اخترت: موجود في الملف — الملف المجمّع ص 12')")
+    assert [x['text'] for x in messages(page)][-1] == 'اخترت للبند 1.1.2 «توكيل ممثل الشركة»: هو موجود في الملف — الملف المجمّع ص 12'
+    page.locator('#assess details[data-tri="make"] > summary').click()
+    page.locator('[data-assess="M1-31"] .opt', has_text='سأوفّره').click()
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 2")
+    assert doc(page)['item_choices']['M1-31']['choice'] == 'request' and link_calls(page)[1]['input']['message'].endswith('\nاختيار المالك: نطلبه')
+    page.locator('#assess input[aria-label="ملاحظة مع اعتماد التقييم"]').fill('الشهادة الناقصة تصل الأسبوع القادم')
+    page.locator('#assess button', has_text='راجعتُ التقييم — تابِع').click()
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 3")
+    m = link_calls(page)[2]['input']['message']
+    assert m.startswith('[مكتب eBOX] التقييم\nالمعرّف: d-1\nالطلب: m-')
+    assert m.endswith('\nرأي المالك: راجعتُ التقييم — تابِع\nملاحظة: الشهادة الناقصة تصل الأسبوع القادم')
+    assert doc(page)['assessment_ok']['note'] == 'الشهادة الناقصة تصل الأسبوع القادم'
+    page.wait_for_function("document.querySelector('#assess').innerText.includes('اعتمدتَه')")
+    assert page.evaluate("document.querySelector('#case').compareDocumentPosition(document.querySelector('#assess')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    assert 'اعتمدتَ التقييم' in page.locator('#assess').inner_text() and 'الشهادة الناقصة تصل الأسبوع القادم' in page.locator('#assess').inner_text()
+    assert page.locator('#assess button', has_text='راجعتُ التقييم — تابِع').count() == 0
+    page.locator('.back').click()
+    page.locator('.card').first.wait_for()
+    assert page.locator('[data-wait="assess:d-1"]').count() == 0 and 'التقييم الأولي ينتظر' not in page.locator('.card').first.inner_text()
+    assert not page.errors
+
+
+def test_an_assessment_done_stays_short_below_the_case(page):
+    opened(page, with_assessment('done')).locator('.card').first.click()
+    box = page.locator('#assess')
+    box.wait_for()
+    assert 'اعتمدتَه' in box.inner_text() and page.locator('#assess details.stages-box').evaluate('(e) => !e.open')
+    assert page.evaluate("document.querySelector('#case').compareDocumentPosition(document.querySelector('#assess')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    row = page.locator('[data-req="M1-02"]')
+    assert 'التقييم: يلزم أن توفّره، ويُصدره جهات أخرى' in row.inner_text() and row.locator('.opt').count() == 4
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors

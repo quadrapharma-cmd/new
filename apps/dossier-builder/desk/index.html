@@ -166,6 +166,7 @@ form.talk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
 form.talk textarea { resize: vertical; min-height: 44px; }
 /* the workspace: where the work is, the questions, what is missing */
 .prog-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.prog-h > h2 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .bar { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 details.stages-box > summary, details.party > summary { cursor: pointer; }
@@ -459,7 +460,7 @@ textarea { min-height: 84px; resize: vertical; }
   };
   // a CTD number with a letter in it (3.2.S.1, 3.2.P.5.1, 3.2.R) kept in its own order inside an Arabic line: without its own
   // isolate the browser's bidi shows 3.2.S.1 as «S.1.3.2». The texts the program and the work session write go through it.
-  const CTD_NO = /\d+(?:\.\d+)*\.[A-Z](?:\.[0-9A-Z]+)*/g;
+  const CTD_NO = /\d+(?:\.\d+)*\.[A-Z](?:\.[0-9A-Z]+)*|[A-Za-z][A-Za-z0-9 .,;:'"\/&%+\-]*[A-Za-z0-9.%]/g;   // and an English run
   const mixed = (t) => { const s = String(t ?? ''), out = []; let at = 0;
     for (const m of s.matchAll(CTD_NO)) { if (m.index > at) out.push(s.slice(at, m.index)); out.push(el('bdi', { dir: 'ltr', text: m[0] })); at = m.index + m[0].length; }
     if (at < s.length) out.push(s.slice(at)); return out; };
@@ -567,7 +568,8 @@ textarea { min-height: 84px; resize: vertical; }
     if (!model) v.append(happeningPanel(d));
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
-    if (model) [lettersPanel(d), casePanel(d), readyPanel(d), changesPanel(d)].forEach((x) => { if (x) v.append(x); });
+    if (model) [assessWaiting(d) ? assessPanel(d) : null, lettersPanel(d), casePanel(d), assessWaiting(d) ? null : assessPanel(d), readyPanel(d),
+      changesPanel(d)].forEach((x) => { if (x) v.append(x); });
     if (!model) v.append(progressPanel(d));
     const pack = packagePanel(d);
     if (pack && !model) v.append(pack);
@@ -646,6 +648,7 @@ textarea { min-height: 84px; resize: vertical; }
       box.append(el('div', { class: 'sub' }, 'طلبك «' + m.kind + '»:', reqSteps(d, m)));
     }
     const waits = [], q = openQuestions(d).length, miss = missingCount(d), sign = (d.summary && d.summary.built_to_sign) || 0;
+    if (assessWaiting(d)) waits.push(['#assess', 'التقييم الأولي ينتظر مراجعتك']);
     if (q) waits.push(['#questions', arNum(q) + (q === 1 ? ' سؤال ينتظر اختيارك' : ' أسئلة تنتظر اختيارك')]);
     if (miss) waits.push(['#todo', arNum(miss) + ' بندًا ناقصًا']);
     if (sign) waits.push(['#signed-panel', arNum(sign) + ' مسودة تنتظر توقيعك']);
@@ -791,7 +794,119 @@ textarea { min-height: 84px; resize: vertical; }
   // item its state, its evidence, its first problem or how it is obtained, and his choice for an item still to come
   const REQ_STATE = { present: 'موجود سليم', issue: 'موجود وفيه مشكلة', missing: 'ناقص', optional: 'اختياري لم يُقدَّم', auto: 'يُبنى عند التصدير',
                       not_applicable: 'لا ينطبق' };
-  const CHOICE = { write: 'نكتبه', request: 'نطلبه', na: 'غير منطبق' };
+  const CHOICE = { write: 'نكتبه', request: 'نطلبه', na: 'غير منطبق', have: 'موجود في الملف' };
+  // the first assessment (his words of 1/12: «في أول الموضوع يحصل تقييم للملف»): each item in the file, prepared by the program, to be
+  // provided — and by whom — or exempt and why; the work waits for his review before anything is written or asked of anyone
+  const TRI_AR = { have: 'موجود في الملف', make: 'يُعِدّه البرنامج', provide: 'يلزم أن توفّره', exempt: 'مُعفى منه', optional: 'اختياري' };
+  const TRI_CHIP = { have: 'present', make: 'asked', provide: 'draft', exempt: 'not_applicable', optional: 'optional' };
+  const assessWaiting = (d) => !!(d.model && d.model.assessment && d.model.assessment.state === 'waiting' && !d.assessment_ok);
+  function choiceBox(d, it, keys, labels, where) {        // his word on one item: the buttons, and the line he writes for two of them —
+    const mine = (d.item_choices || {})[it.slot] || it.choice;   // kept while the screen is drawn again as the work goes on
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const dk = d.id + ':' + where + ':' + it.slot, kept = S.drafts[dk] || {};
+    const line = el('input', { type: 'text', maxlength: '300', hidden: true, 'data-keep': dk });
+    const show = (c) => {
+      line.hidden = false; line.placeholder = c === 'na' ? 'سبب عدم الانطباق' : 'أين هو؟ اسم الملف أو صفحاته (اختياري)';
+      line.setAttribute('aria-label', line.placeholder + ' — ' + it.title);
+    };
+    if (kept.asked) { show(kept.asked); line.value = kept.value || ''; }
+    line.addEventListener('input', () => { S.drafts[dk] = { asked: (S.drafts[dk] || {}).asked, value: line.value }; });
+    const pick = (c) => {
+      if (c === 'na' || c === 'have') {
+        if (line.hidden || (S.drafts[dk] || {}).asked !== c) {
+          S.drafts[dk] = { asked: c, value: line.value }; show(c); line.focus(); msg.className = 'msg-line';
+          msg.textContent = c === 'na' ? 'اكتب السبب، ثم اضغط «' + labels.na + '» مرة أخرى.' : 'اكتب أين هو إن عرفت، ثم اضغط «' + labels.have + '» مرة أخرى.';
+          return;
+        }
+        if (c === 'na' && !line.value.trim()) { msg.className = 'msg-line bad'; msg.textContent = 'اكتب السبب أولًا.'; return; }
+        const v = line.value.trim();
+        delete S.drafts[dk];
+        return itemChoice(d, it, c, v, msg, labels[c]);
+      }
+      delete S.drafts[dk];
+      itemChoice(d, it, c, '', msg, labels[c]);
+    };
+    return { msg, line, buttons: el('div', { class: 'opts' }, keys.map((k) => el('button', { class: 'opt', type: 'button',
+      'aria-pressed': String(!!mine && mine.choice === k), onclick: () => pick(k) }, labels[k]))) };
+  }
+  function assessRow(d, it) {
+    const mine = (d.item_choices || {})[it.slot] || it.choice;
+    const open = it.state === 'missing' || it.state === 'optional';
+    const keys = it.tri === 'provide' ? (it.party_kind === 'authority' || it.party_kind === 'api' ? ['have', 'na'] : ['have', 'write', 'na'])
+      : ['have', 'request', 'na'];
+    const labels = { have: 'هو موجود في الملف', write: 'تستطيع إعداده', request: 'سأوفّره', na: 'غير منطبق' };
+    const c = S.canWrite && S.db && open && (it.tri === 'provide' || it.tri === 'make') ? choiceBox(d, it, keys, labels, 'assess') : null;
+    return el('li', { class: 'item', 'data-assess': it.slot },
+      el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
+        it.tri === 'provide' && it.from ? el('div', { class: 's' }, 'يُصدره: ', el('bdi', { text: it.from })) : null,
+        it.tnote ? el('div', { class: 's' }, mixed(it.tnote)) : null,
+        mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
+        c ? [c.buttons, c.line, c.msg] : null),
+      el('div', { class: 'row' }, el('span', { class: 'chip ' + TRI_CHIP[it.tri], text: TRI_AR[it.tri] })));
+  }
+  function assessPanel(d) {
+    const m = d.model, A = m && m.assessment;
+    if (!A || !A.state) return null;
+    const waiting = assessWaiting(d), k = A.counts || {}, items = (m.modules || []).flatMap((g) => g.items);
+    const group = (word, title, open, rows) => {
+      if (!rows.length) return null;
+      const key = d.id + ':assess:' + word;
+      const det = el('details', { class: 'party', 'data-tri': word }, el('summary', {}, el('span', { class: 'grow', text: title }),
+        el('span', { class: 'chip ' + TRI_CHIP[word], text: arNum(k[word] || rows.length) })), el('ul', { class: 'items' }, rows));
+      det.open = key in S.folds ? S.folds[key] : open;
+      det.addEventListener('toggle', () => { S.folds[key] = det.open; });
+      return det;
+    };
+    const give = items.filter((x) => x.tri === 'provide'), names = (A.provide_by || []).map((g) => g.name);
+    const byParty = names.concat([...new Set(give.map((x) => x.from || ''))].filter((n) => !names.includes(n))).flatMap((n) => {
+      const rows = give.filter((x) => (x.from || '') === n);
+      return rows.length ? [el('li', { class: 'part-h', text: (n || 'جهة لم تُسمَّ') + ' (' + arNum(rows.length) + ')' }), ...rows.map((x) => assessRow(d, x))] : [];
+    });
+    const exempt = (A.exempt || []).map((x) => el('li', { class: 'item', 'data-exempt': x.slot },
+      el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: x.ctd }), ' — ', x.title + (x.sub ? ' — ' + x.sub : '')),
+        x.why ? el('div', { class: 's' }, 'السبب: ', mixed(x.why)) : null),
+      el('div', { class: 'row' }, el('span', { class: 'chip not_applicable', text: TRI_AR.exempt }))));
+    const groups = [
+      group('provide', 'يلزم أن توفّره، ومن يُصدره', waiting, byParty),
+      group('make', 'يُعِدّه البرنامج', false, items.filter((x) => x.tri === 'make').map((x) => assessRow(d, x))),
+      group('have', 'موجود في الملف', false, items.filter((x) => x.tri === 'have').map((x) => assessRow(d, x))),
+      group('exempt', 'مُعفى منه في هذه الحالة، وسببه', false, exempt.concat(A.exempt_more ? [el('li', { class: 's', text: 'وبنود أخرى: ' + arNum(A.exempt_more) })] : [])),
+      group('optional', 'اختياري', false, items.filter((x) => x.tri === 'optional').map((x) => assessRow(d, x)))].filter(Boolean);
+    const ok = d.assessment_ok || {}, when_ = ok.at || A.done_at, said = ok.note || A.note;
+    const nk = d.id + ':assess-note';
+    const note = el('input', { type: 'text', maxlength: '400', placeholder: 'ملاحظة لـ Claude مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم',
+                               'data-keep': nk });
+    note.value = S.drafts[nk] || '';
+    note.addEventListener('input', () => { S.drafts[nk] = note.value; });
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    return el('div', { class: 'panel pad stack', id: 'assess' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-check'), 'التقييم الأولي'),
+        el('span', { class: 'chip ' + (waiting ? 'draft' : 'present'), text: waiting ? 'ينتظر مراجعتك' : 'اعتمدتَه' })),
+      waiting ? el('p', { class: 'small', style: 'margin:0', text: 'قبل أن يكتب البرنامج شيئًا أو يطلب شيئًا من أحد: هذا نوع الملف، وما هو موجود فيه، وما يُعِدّه البرنامج، وما يلزم أن توفّره ومن يُصدره، وما أنت مُعفى منه وسببه. صحّح ما تراه في أي بند، ثم اضغط «راجعتُ التقييم — تابِع».' })
+        : el('p', { class: 'small muted', style: 'margin:0', text: 'اعتمدتَ التقييم' + (when_ ? ' ' + when(when_) : '') + (said ? ': ' + said : '.') }),
+      (A.type || []).length ? el('dl', { class: 'casegrid' }, A.type.flatMap((v) => [el('dt', { text: v.label }), el('dd', {}, el('bdi', { text: v.value }))])) : null,
+      waiting ? el('p', { class: 'small muted', style: 'margin:0', text: 'إن كان في نوع الملف خطأ فصحّحه في «الحالة»؛ فالقائمة كلها تُبنى عليه.' }) : null,
+      el('div', { class: 'row small' }, ['have', 'make', 'provide', 'exempt', 'optional'].filter((w) => k[w])
+        .map((w) => el('span', { class: 'chip ' + TRI_CHIP[w], text: TRI_AR[w] + ': ' + arNum(k[w]) }))),
+      A.claimed ? el('p', { class: 'small', style: 'margin:0', text: 'قلتَ إن ' + arNum(A.claimed) + ' منها موجود في الملف: يبحث عنه Claude فيما ورد ويضعه في مكانه.' }) : null,
+      waiting ? groups : el('details', { class: 'stages-box' }, el('summary', {}, 'تفاصيل التقييم'), el('div', { class: 'stack' }, groups)),
+      waiting && S.canWrite && S.db ? el('div', { class: 'row' }, el('div', { class: 'grow' }, note),
+        el('button', { class: 'btn primary', type: 'button', onclick: () => { delete S.drafts[nk]; assessDone(d, note.value.trim(), msg); } },
+          icon('i-play'), 'راجعتُ التقييم — تابِع')) : null,
+      msg);
+  }
+  async function assessDone(d, note, msg) {
+    if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا تُحفظ مراجعتك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ assessment_ok: { at, note: note || null }, updated: at });
+      const text = ['[مكتب eBOX] التقييم', 'المعرّف: ' + d.id, 'رأي المالك: راجعتُ التقييم — تابِع', note ? 'ملاحظة: ' + note : null].filter(Boolean).join('\n');
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'راجعتُ التقييم الأولي، فتابِع.' + (note ? ' — ' + note : ''), sent, textSent, d.id, rid);
+      if (!sent) { const x = document.querySelector('#assess .msg-line') || msg; x.className = 'msg-line bad';
+        x.textContent = 'حُفظت مراجعتك، لكنها لم تصل إلى Claude: انسخها من «Claude» والصقها في المحادثة.'; }
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
   function casePanel(d) {
     const m = d.model;
     if (!m || !Array.isArray(m.case) || !m.case.length) return null;
@@ -939,15 +1054,8 @@ textarea { min-height: 84px; resize: vertical; }
   }
   function reqRow(d, it) {
     const mine = (d.item_choices || {})[it.slot] || it.choice;
-    const msg = el('span', { class: 'msg-line', role: 'status' });
     const waiting = it.state === 'missing' || it.state === 'optional' || (!!mine && mine.choice === 'na');
-    const can = S.canWrite && !!S.db && waiting;
-    const reason = el('input', { type: 'text', maxlength: '300', placeholder: 'سبب عدم الانطباق', 'aria-label': 'سبب عدم انطباق ' + it.title, hidden: true });
-    const pick = (c) => {
-      if (c === 'na' && reason.hidden) { reason.hidden = false; reason.focus(); msg.className = 'msg-line'; msg.textContent = 'اكتب السبب، ثم اضغط «غير منطبق» مرة أخرى.'; return; }
-      if (c === 'na' && !reason.value.trim()) { msg.className = 'msg-line bad'; msg.textContent = 'اكتب السبب أولًا.'; return; }
-      itemChoice(d, it, c, c === 'na' ? reason.value.trim() : '', msg);
-    };
+    const c = S.canWrite && !!S.db && waiting ? choiceBox(d, it, Object.keys(CHOICE), CHOICE, 'list') : null;
     return el('li', { class: 'item', 'data-req': it.slot },
       el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
         (it.ev || []).map((x) => el('div', { class: 's' }, 'الدليل: ', mixed(x))),
@@ -955,21 +1063,21 @@ textarea { min-height: 84px; resize: vertical; }
         it.issue ? el('div', { class: 's bad-t' }, mixed(it.issue), it.issues > 1 ? ' (وملاحظات أخرى: ' + arNum(it.issues - 1) + ')' : '') : null,
         it.act ? el('div', { class: 's' }, 'يُستكمل: ', mixed(it.act)) : null,
         (it.expect || []).map((x) => el('div', { class: 's' }, 'سؤال متوقع (سألته الهيئة في ملف سابق): ', el('bdi', { text: x }))),
+        it.tri && it.state === 'missing' ? el('div', { class: 's' }, 'التقييم: ' + TRI_AR[it.tri] + (it.tri === 'provide' && it.from ? '، ويُصدره ' : ''),
+          it.tri === 'provide' && it.from ? el('bdi', { text: it.from }) : null) : null,
         mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
-        can ? el('div', { class: 'opts' }, Object.entries(CHOICE).map(([k, t]) => el('button', { class: 'opt', type: 'button',
-          'aria-pressed': String(!!mine && mine.choice === k), onclick: () => pick(k) }, t))) : null,
-        can ? reason : null, msg),
+        c ? [c.buttons, c.line, c.msg] : el('span', { class: 'msg-line', role: 'status' })),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + it.state, text: REQ_STATE[it.state] || it.state })));
   }
-  async function itemChoice(d, it, choice, reason, msg) {
+  async function itemChoice(d, it, choice, reason, msg, label) {     // label: the button's own words, in his chat
     if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ اختيارك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
     const at = new Date().toISOString();
     try {
       await S.db.doc('dossiers/' + d.id).update({ item_choices: Object.assign({}, d.item_choices || {}, { [it.slot]: { choice, reason: reason || null, at } }), updated: at });
       const text = ['[مكتب eBOX] بند', 'المعرّف: ' + d.id, 'البند: ' + it.slot + ' — ' + it.ctd + ' — ' + it.title, 'اختيار المالك: ' + CHOICE[choice],
-        reason ? 'السبب: ' + reason : null].filter(Boolean).join('\n');
+        reason ? (choice === 'have' ? 'المكان: ' : 'السبب: ') + reason : null].filter(Boolean).join('\n');
       const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
-      await addMessage('you', 'اخترت للبند ' + it.ctd + ' «' + it.title + '»: ' + CHOICE[choice] + (reason ? ' — ' + reason : ''), sent, textSent, d.id, rid);
+      await addMessage('you', 'اخترت للبند ' + it.ctd + ' «' + it.title + '»: ' + (label || CHOICE[choice]) + (reason ? ' — ' + reason : ''), sent, textSent, d.id, rid);
       if (!sent) { const x = document.querySelector('[data-req="' + CSS.escape(it.slot) + '"] .msg-line') || msg; x.className = 'msg-line bad';
         x.textContent = 'حُفظ اختيارك، لكنه لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.'; }
     } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
@@ -1048,9 +1156,10 @@ textarea { min-height: 84px; resize: vertical; }
     .reduce((n, g) => n + (g.items || []).filter((x) => x.state === 'decide').length, 0);
   const missingCount = (d) => (d.todo && d.todo.points && typeof d.todo.points.open === 'number' ? Math.max(0, d.todo.points.open - decideCount(d)) : 0);
   function cardCounts(d) {
-    const q = openQuestions(d).length, m = missingCount(d);
-    if (!q && !m) return null;
-    return el('div', { class: 'row small' }, q ? el('span', { class: 'chip asking', text: 'أسئلة لك: ' + arNum(q) }) : null,
+    const q = openQuestions(d).length, m = missingCount(d), a = assessWaiting(d);
+    if (!q && !m && !a) return null;
+    return el('div', { class: 'row small' }, a ? el('span', { class: 'chip draft', text: 'التقييم الأولي ينتظر مراجعتك' }) : null,
+      q ? el('span', { class: 'chip asking', text: 'أسئلة لك: ' + arNum(q) }) : null,
       m ? el('span', { class: 'chip missing', text: 'بنود ناقصة: ' + arNum(m) }) : null);
   }
   function questionsPanel(d) {
@@ -1263,6 +1372,10 @@ textarea { min-height: 84px; resize: vertical; }
         el('div', { class: 's clamp' }, mixed((err ? err.text : d.headline || '') + (err ? ' — عطل في البرنامج لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم يُستأنف الملف وحده من حيث توقّف.' : ''))),
         el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, err ? '#errors' : '#now') }, 'التفاصيل')));
     }
+    for (const d of real().filter(assessWaiting)) items.push(el('div', { class: 'wait', 'data-wait': 'assess:' + d.id },   // the work waits on it
+      el('div', { class: 't', text: 'التقييم الأولي لـ «' + titleOf(d) + '» ينتظر مراجعتك' }),
+      el('div', { class: 's', text: 'نوع الملف وما يلزم لكل بند: راجعه واعتمده ليكمل البرنامج.' }),
+      el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, '#assess') }, 'راجِعه')));
     const qs = real().flatMap((d) => openQuestions(d).map((q) => [d, q]));     // his choices, here with one tap
     for (const [d, q] of qs.slice(0, 3)) items.push(el('div', { class: 'wait-q', 'data-wait': 'q:' + d.id },
       el('button', { class: 'linkish small', type: 'button', onclick: () => openAt(d.id, '#questions') }, '«' + titleOf(d) + '»'),

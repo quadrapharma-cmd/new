@@ -47,7 +47,9 @@ sys.path.insert(0, str(HERE))
 from dossier_engine import arabic, conditions, extract, vocab, yamlfast  # noqa: E402
 from dossier_engine.combined import common, ebox  # noqa: E402
 from dossier_engine.combined.checks import MASS, QTY, STOP, Checker  # noqa: E402
+from dossier_engine.combined.build import LATER, NOT_WRITTEN, _gen_kind  # noqa: E402
 from dossier_engine.combined.common import Work, parse_ranges, pdftext, ranges  # noqa: E402
+from dossier_engine.generate import draft  # noqa: E402
 
 import changes as CH  # noqa: E402   desk/changes.py: what changed since the last whole model
 
@@ -71,6 +73,14 @@ TASK_AR = {'documents': 'المستندات والتقسيم', 'product': 'بي�
 KIND_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية', 'api': 'مصنّع المادة الفعالة', 'other': 'جهات أخرى'}
 VERDICT_AR = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر (جولة استيفاء متوقعة)', 'not_ready': 'غير جاهز'}
 BUILD_AR = {'to do': 'يكتبه البرنامج', 'built': 'كتبه البرنامج', 'cannot': 'لا يكتبه البرنامج: يُطلب من مُصدره', 'later': 'يُكتب لاحقًا'}
+# the first assessment of each item (his words of 1/12: «هتقول عندي، لو معندكش هتقول أنا هعمله أو لازم توفره»), in the program's words
+TRI = ('have', 'make', 'provide', 'exempt', 'optional')
+TRI_AR = {'have': 'موجود في الملف', 'make': 'يُعِدّه البرنامج', 'provide': 'يلزم أن توفّره', 'exempt': 'مُعفى منه في هذه الحالة',
+          'optional': 'اختياري'}
+CLASS_AR = {'human': 'مستحضر بشري غير حيوي', 'biological': 'مستحضر حيوي'}
+BIO_AR = {'vaccine': 'لقاح', 'plasma_derived': 'مشتق من البلازما', 'recombinant': 'تقنية حيوية', 'biosimilar': 'مثيل حيوي',
+          'other': 'منتج حيوي آخر'}
+TYPE_KEYS = ('country', 'submission_type', 'product_class', 'registration', 'marketing', 'dosage_form')   # what decides the list
 for _noun, _forms in (('شهر', ('شهر', 'شهران', 'أشهر', 'شهرًا')), ('بند', ('بند', 'بندان', 'بنود', 'بندًا')),
                       ('حقيقة', ('حقيقة', 'حقيقتان', 'حقائق', 'حقيقةً')), ('تعارض', ('تعارض', 'تعارضان', 'تعارضات', 'تعارضًا')),
                       ('جهة', ('جهة', 'جهتان', 'جهات', 'جهةً')), ('سؤال', ('سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')),
@@ -212,6 +222,10 @@ def case_of(w, made, country, chose):
     add('pack', 'قواعد الجهة (حزمة القواعد)', made['meta']['id'], {'kind': 'pack', 'by': 'program'})
     st = env.get('submission_type')
     add('submission_type', 'نوع الطلب', SUBMISSION_AR.get(st, st), decided, st)
+    pc = E.get('product_class') or {}
+    if pc.get('class'):
+        add('product_class', 'نوع المستحضر', CLASS_AR.get(pc['class'], pc['class'])
+            + (f" — {BIO_AR.get(pc.get('bio_type'), pc.get('bio_type'))}" if pc.get('bio_type') else ''), decided)
     add('registration', 'نوع التسجيل', REG_AR.get(env.get('registration'), env.get('registration')), decided, env.get('registration'))
     add('marketing', 'التسويق', MARKETING_AR.get(env.get('marketing'), env.get('marketing')), decided, env.get('marketing'))
     add('applicant', 'المتقدم', env.get('applicant'), decided)
@@ -634,7 +648,36 @@ def document_issues(docs, findings, facts):
         d['worst'] = worst(i['severity'] for i in iss if open_issue(i))
 
 
-def requirements_of(board, docs, review, lib, rv, bd):
+def issuer_of(x, authority=None):
+    """Who issues an item's document, by the engine's own rule (app/api.py, the missing list by party): the authority, one drug
+    substance's manufacturer, another party, or the company itself."""
+    cls = x.get('doc_class')
+    if cls == 'eda_document':
+        return {'kind': 'authority', 'key': 'authority', 'name': authority or KIND_AR['authority']}
+    if cls == 'third_party_certificate':
+        it = x.get('item') or {}
+        if it.get('manufacturer'):
+            nm = f"{it['manufacturer']} — {it.get('name') or ''}".rstrip(' —')
+            return {'kind': 'api', 'key': 'api:' + it['manufacturer'].strip().lower(), 'name': nm}
+        return {'kind': 'other', 'key': 'other', 'name': 'جهات أخرى'}
+    return {'kind': 'company', 'key': 'company', 'name': 'شركتك'}
+
+
+def program_writes(req):
+    """Whether the program writes a company item that is missing, as its build stage decides (combined/build.py): elsewhere (the
+    cover letter, the product information), from a template or a generator — or not at all (a study report, a batch record, an item
+    with no template), and then the company gives it. → (True/False, why)."""
+    if req in LATER:
+        return True, LATER[req]
+    entry = draft.template(req) or {}
+    if not entry or entry.get('draft') == 'none':
+        return False, NOT_WRITTEN if entry.get('draft') == 'none' else 'لا قالب لهذا البند في البرنامج.'
+    if entry.get('draft') == 'generator' and not _gen_kind(req):
+        return False, 'لا مولّد لهذا البند في البرنامج.'
+    return True, None
+
+
+def requirements_of(board, docs, review, lib, rv, bd, authority=None):
     by_slot = defaultdict(list)
     for d in docs:
         if d.get('slot'):
@@ -672,7 +715,8 @@ def requirements_of(board, docs, review, lib, rv, bd):
             'why': [{k: r.get(k) for k in ('ar', 'en', 'source', 'rule') if r.get(k)} for r in x.get('reasons') or []],
             'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'produced_by': x.get('produced_by'),
             'how': x.get('how_ar') or x.get('how'), 'how_en': x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
-            'party': party_of.get(x['slot_id']), 'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}
+            'party': party_of.get(x['slot_id']), 'issuer': issuer_of(x, authority), 'doc_class': x.get('doc_class'),
+            'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}
                                                             if b and not mine else None),
             'library': x.get('library'), 'record_status': lib.record_status(x.get('library')),
             'reference': lib.reference(x.get('library')), 'pack_sources': list(x.get('sources') or []), 'provenance': x.get('provenance'),
@@ -680,7 +724,7 @@ def requirements_of(board, docs, review, lib, rv, bd):
     return out
 
 
-CHOICE_AR = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق'}
+CHOICE_AR = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق', 'have': 'موجود في الملف'}
 
 
 def apply_choices(reqs, st_desk):
@@ -694,6 +738,70 @@ def apply_choices(reqs, st_desk):
         if c['choice'] == 'na' and r['state'] in ('missing', 'optional'):
             r['state'] = 'not_applicable'
             r['why'].insert(0, {'ar': 'غير منطبق بقرارك' + (f": {c['reason']}" if c.get('reason') else '.'), 'source': 'owner'})
+
+
+MAKE_NOTE = 'من صفحات الملف، وما لا تذكره الصفحات يبقى فراغًا تكمله أنت.'
+
+
+def triage(reqs):
+    """The first assessment of each item (his words of 1/12: «هتقول عندي، لو معندكش هتقول أنا هعمله أو لازم توفره»): in the file;
+    prepared by the program (from the dossier's own pages, a gap left for what they do not say); to be given — by him, or by its
+    issuer, named; exempt in this case, and why; optional. His word on an item comes first: «نكتبه», «نطلبه», «غير منطبق», or
+    «موجود في الملف» (Claude then looks for it in what was received and places it; until then it is still missing)."""
+    for r in reqs:
+        st, iss, c = r['state'], r['issuer'], r.get('choice') or {}
+        ch = c.get('choice')
+        if st in ('present', 'issue'):
+            t = {'word': 'have'}
+        elif st == 'not_applicable':
+            w = (r['why'] or [{}])[0]
+            t = {'word': 'exempt', 'note': w.get('ar') or w.get('en') or 'لا ينطبق على هذه الحالة بقواعد الجهة.'}
+        elif st == 'optional':
+            t = {'word': 'optional'}
+        elif st == 'auto':
+            t = {'word': 'make', 'note': 'يُولَّد عند التصدير.'}
+        elif ch == 'have':
+            t = {'word': 'have', 'claimed': True, 'note': 'قلتَ إنه موجود في الملف' + (f" ({c['reason']})" if c.get('reason') else '')
+                 + '؛ يبحث عنه Claude فيما ورد ويضعه في مكانه.'}
+        elif ch == 'write':
+            t = {'word': 'make', 'note': 'بقرارك: ' + MAKE_NOTE}
+        elif ch == 'request':
+            t = {'word': 'provide', 'from': iss, 'note': 'بقرارك.'}
+        elif iss['kind'] == 'company':
+            o = r.get('obtain') or {}                     # after the build stage, what it did is what is so; before it, what it will do
+            if o.get('state') == 'cannot':
+                t = {'word': 'provide', 'from': iss, 'note': o.get('note') or NOT_WRITTEN}
+            elif o.get('state') == 'ask':
+                t = {'word': 'make', 'note': 'ينتظر اختيارك في الأسئلة، ثم يكتبه البرنامج به.'}
+            else:
+                ok, why = program_writes(r['req'])
+                t = {'word': 'make', 'note': why or MAKE_NOTE} if ok else {'word': 'provide', 'from': iss, 'note': why}
+        else:
+            t = {'word': 'provide', 'from': iss}
+        r['tri'] = {'word': t['word'], 'from': t.get('from'), 'note': t.get('note'), 'claimed': bool(t.get('claimed'))}
+
+
+def assessment_of(reqs, case, st_desk):
+    """The first assessment as a whole (his words of 1/12: «في أول الموضوع يحصل تقييم للملف نوعه إيه، اللي يعفي منه، واللي لازم يوجد
+    عندك»): the type of the dossier (the case's values the list turns on), the counts by word, who must give what, every exemption
+    with its reason, and his review — waiting for it, or done and when (desk/state.json → assessment, the worker's assess/assessed)."""
+    a = st_desk.get('assessment') or {}
+    counts = {k: 0 for k in TRI}
+    by, exempt = {}, []
+    for r in reqs:
+        t = r['tri']
+        counts[t['word']] += 1
+        if t['word'] == 'provide':
+            f = t['from']
+            by.setdefault(f['key'], {'key': f['key'], 'kind': f['kind'], 'name': f['name'], 'n': 0})['n'] += 1
+        elif t['word'] == 'exempt':
+            exempt.append({'slot': r['slot'], 'ctd': r['ctd'], 'title': r['title'].get('ar') or r['title'].get('en'),
+                           'sub': r.get('substance'), 'why': t['note']})
+    order = ('company', 'authority', 'api', 'other')
+    return {'state': a.get('state'), 'at': a.get('at'), 'done_at': a.get('done_at'), 'note': a.get('note'),
+            'type': [{'label': v['label'], 'value': str(v['value'])} for v in case['values'] if v['key'] in TYPE_KEYS],
+            'counts': counts, 'claimed': sum(1 for r in reqs if r['tri']['claimed']),
+            'provide_by': sorted(by.values(), key=lambda g: (order.index(g['kind']), g['key'])), 'exempt': exempt}
 
 
 def decisions_of(w, docs, st_desk):
@@ -973,15 +1081,18 @@ def build(work, country=None, at=None):
         lib = Library()
         bd = w.load('build.json', {}) or {}
         document_issues(docs, findings, facts)
-        reqs = requirements_of(board, docs, review, lib, rv, bd)
+        au = made['pk'].authority.get('name') if isinstance(made['pk'].authority.get('name'), dict) else {}
+        reqs = requirements_of(board, docs, review, lib, rv, bd, au.get('ar') or au.get('en'))
         st_desk = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8')) if (w.root / 'desk' / 'state.json').exists() else {}
         apply_choices(reqs, st_desk)
+        triage(reqs)
         made_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')      # as the worker writes its times
         letters = after_submission(w, reqs, slots, made_at)
         expected_q = anticipated_of(w, reqs, slots, code)
         case = case_of(w, made, code, chose)
         case['check'] = st_desk.get('case_check')
         case['first'] = bool(first)                        # a first list, before the case is decided
+        assessment = assessment_of(reqs, case, st_desk)
     finally:
         extract.READ_DIR = kept_readings
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1010,7 +1121,7 @@ def build(work, country=None, at=None):
     req_n = ready['administrative']['required']
     model = {
         'version': VERSION, 'made': {'at': made_at, 'program': program_now(), 'stage': at},
-        'case': case, 'readiness': ready, 'schedule': schedule, 'submission': submission, 'letters': letters, 'anticipated': expected_q,
+        'case': case, 'assessment': assessment, 'readiness': ready, 'schedule': schedule, 'submission': submission, 'letters': letters, 'anticipated': expected_q,
         'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
         'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
         'decisions': decisions, 'parties': parties, 'pages': pages,
@@ -1085,6 +1196,32 @@ def report(work, model=None):
             f"التعارضات بين المستندات: {count(c['conflicts'], 'تعارض')}؛ والأسئلة التي تنتظر قرارك: {count(c['questions'], 'سؤال')}.",
             f"الصفحات الواردة: {count(c['pages'], 'صفحة')}، بلا مكان: {c['pages_without_place']}.",
             f"المستندات: {count(c['documents'], 'مستند')}، منها {c['not_placed']} خارج بنود الجهة (السبب في جدول المستندات)."])
+    A = m.get('assessment')
+    if A:
+        doc.h1('التقييم الأولي')
+        doc.p('نوع الملف: ' + ' · '.join(x['value'] for x in A['type']) + '.' if A['type'] else 'لم يُحدَّد نوع الملف بعد.')
+        if A.get('state') == 'waiting':
+            doc.p('ينتظر التقييم مراجعتك قبل أن يكتب البرنامج شيئًا أو يطلب شيئًا من أحد.')
+        elif A.get('state') == 'done':
+            doc.p('راجعتَ التقييم واعتمدته' + (f" يوم {date_ar(A['done_at'][:10])}" if A.get('done_at') else '') + (f": {A['note']}" if A.get('note') else '.'))
+        k = A['counts']
+        doc.table(['البنود', 'عددها', 'التفصيل'], [
+            [TRI_AR['have'], k['have'], f"منها ما قلتَ إنه موجود ولم يوضع بعد: {A['claimed']}" if A['claimed'] else '—'],
+            [TRI_AR['make'], k['make'], 'من صفحات الملف؛ وما لا تذكره الصفحات يبقى فراغًا تكمله أنت.'],
+            [TRI_AR['provide'], k['provide'], '، '.join(f"{g['name']}: {g['n']}" for g in A['provide_by']) or '—'],
+            [TRI_AR['exempt'], k['exempt'], 'أسبابها في «ما لا ينطبق على هذه الحالة».'],
+            [TRI_AR['optional'], k['optional'], '—']])
+        give = [r for r in m['requirements'] if r['tri']['word'] == 'provide']
+        if give:
+            doc.h2('ما يلزم أن توفّره، ومن يُصدره')
+            doc.table(['البند', 'المتطلب', 'يُصدره', 'ملاحظة'], [[r['ctd'], (r['title'].get('ar') or r['title'].get('en'))
+                                                                + (f" — {r['substance']}" if r.get('substance') else ''),
+                                                                r['tri']['from']['name'], r['tri']['note'] or '—'] for r in give])
+        make = [r for r in m['requirements'] if r['tri']['word'] == 'make']
+        if make:
+            doc.h2('ما يُعِدّه البرنامج')
+            doc.table(['البند', 'المتطلب', 'كيف'], [[r['ctd'], (r['title'].get('ar') or r['title'].get('en'))
+                                                    + (f" — {r['substance']}" if r.get('substance') else ''), r['tri']['note'] or '—'] for r in make])
     doc.h1('الجاهزية بثلاثة مستويات')
     t, a, s = r3['technical'], r3['administrative'], r3['scientific']
     doc.table(['المستوى', 'الحكم', 'التفاصيل'], [
@@ -1289,7 +1426,9 @@ def page_view(m, at=None):
             'state': r['state'], 'level': r['level'], 'ev': ev, 'more': max(0, len(r['documents']) - 2),
             'issue': f"{SEV_AR[open_[0]['severity']]}: {open_[0]['text']}"[:400] if open_ else None, 'issues': len(open_),
             'act': act[:300] if r['state'] in ('missing', 'optional') else None, 'party': r.get('party'), 'choice': r.get('choice'),
-            'due': (r.get('due') or {}).get('date'), 'expect': (r.get('expect') or [])[:2]})
+            'due': (r.get('due') or {}).get('date'), 'expect': (r.get('expect') or [])[:2],
+            'tri': r['tri']['word'], 'from': (r['tri'].get('from') or {}).get('name'), 'tnote': (r['tri'].get('note') or '')[:300] or None,
+            'claimed': r['tri']['claimed'], 'party_kind': r['issuer']['kind']})
     c = m['counts']
     r3 = m['readiness']
     return {
@@ -1297,6 +1436,7 @@ def page_view(m, at=None):
         'case': [{'label': v['label'], 'value': str(v['value']) + (f" ({v['code']})" if v.get('code') and v['code'] != v['value'] else ''),
                   'source': source_label(v['source'])} for v in m['case']['values']],
         'case_check': m['case'].get('check'), 'first': bool(m['case'].get('first')),
+        'assessment': {**m['assessment'], 'exempt': m['assessment']['exempt'][:120], 'exempt_more': max(0, len(m['assessment']['exempt']) - 120)},
         'readiness': {'technical': {k: r3['technical'][k] for k in ('ok', 'ran', 'failed')} | {'rules': r3['technical']['ectd32_failed'][:6]},
                       'administrative': {k: r3['administrative'][k] for k in ('ok', 'required', 'covered')}
                       | {'missing': len(r3['administrative']['missing']), 'with_issue': len(r3['administrative']['with_issue'])},

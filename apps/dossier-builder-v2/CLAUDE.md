@@ -1227,6 +1227,18 @@ When a part is done or an open item is closed, update «What exists» and «Open
   `learned` collection (country, CTD, text, dosage form, letter date — no product, company or person; doc id = sha of
   country|ctd|text), the session writes them with ArtifactData; at a new dossier's start it reads `learned` back
   (`learned` command → `learned.json`) and the model shows each, same country, as «سؤال متوقع» on its item.
+- **1/12 — the first assessment (his «لازم في أول الموضوع يحصل تقييم للملف نوعه إيه، اللي يعفي منه، واللي لازم يوجد عندك …
+  وتدي اليوزر فرصه يراجعك»).** desk/model.py gives every item `issuer` (the engine's own party rule: doc_class eda_document →
+  the authority, third_party_certificate → the substance's maker or other parties, else the company) and `tri`: have (present
+  or with an issue), make (the company's, and the build stage writes it: its template or generator, LATER — or, once the
+  build stage ran, its own outcome), provide (another party's, or the company's the program cannot write: study reports,
+  batch records, no template — `from` names who), exempt (not applicable, the pack's reason), optional; his word first
+  (choices write, request, na, and have — «موجود في الملف», with where, still missing until placed). `assessment` in the
+  model: the type (the case's values the list turns on), counts, provide_by, exemptions, the gate's state from
+  desk/state.json. The gate: after Claude's product task the session runs `worker.py assess` (status needs, the decide stage
+  «needs», his line in the needs) and ends its turn; the page shows «التقييم الأولي» first, with each item's buttons and
+  «راجعتُ التقييم — تابِع» (`assessment_ok` in the dossier, the «التقييم» request); the session then runs `assessed` and
+  goes on with the third task. The page's typed lines are kept across redraws (S.drafts, data-keep).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need

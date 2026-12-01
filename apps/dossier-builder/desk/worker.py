@@ -31,7 +31,10 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py updated <work>                             the dossier is up to date with the program (desk/program.json)
   python3 desk/worker.py model   <work> [<stage>]                   the one model made again now (it is, by itself, after checks,
                                                                     Claude's decisions and the reports): the page's dossier screen
-  python3 desk/worker.py choice  <work> <item> write|request|na ['<reason>']   his choice for an item still to come (na: his reason)
+  python3 desk/worker.py choice  <work> <item> write|request|na|have ['<reason>']   his choice for an item still to come (na: his
+                                                                    reason; have: it is in the file — where he says it is)
+  python3 desk/worker.py assess  <work>                     the first assessment ready: the work waits for his review
+  python3 desk/worker.py assessed <work> ['<note>']         he reviewed it and let the work go on
   python3 desk/worker.py case    <work> ok|wrong ['<what is wrong>']            his word on the case
   python3 desk/worker.py sent    <work> <party key> [<YYYY-MM-DD>]               he sent that party its request (that day)
   python3 desk/worker.py submit  <work> go|wait ['<note>']                      his word at the last gate («نقدّم؟»)
@@ -78,7 +81,8 @@ STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
           'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model')
 MODEL_AFTER = ('checks', 'report')          # the one model (desk/model.py) made again after these stages, and after Claude's decisions
-CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق'}       # his choice for an item still to come (the list's gate)
+CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق', 'have': 'موجود في الملف'}   # his choice for an item still to come
+ASSESS_NEED = 'راجع التقييم الأولي واعتمده: بعده يكتب البرنامج ما ينقص ويطلب ما يلزم من الجهات.'
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -564,9 +568,51 @@ def model(work, at=None):
     return 0 if ok else 2
 
 
+def assess(work):
+    """The first assessment is ready — the case decided (Claude's product task), every item in the file, prepared by the program, to be
+    provided and by whom, or exempt and why — and the work waits for his review before anything is written or asked of anyone (his
+    words of 1/12: «تدي اليوزر فرصه يراجعك»): the model again, the dossier «needs» him, the line in his needs."""
+    st = load(work)
+    st['assessment'] = {'state': 'waiting', 'at': now(), 'done_at': None, 'note': None}
+    if st['stages'].get('decide') == 'running':
+        st['stages']['decide'] = 'needs'
+    st['status'] = 'needs'
+    st['headline'] = 'التقييم الأولي جاهز، وينتظر مراجعتك قبل أن يكمل البرنامج.'
+    plain(st, st['headline'], kind='status')
+    if ASSESS_NEED not in st.setdefault('needs_own', []):
+        st['needs_own'].append(ASSESS_NEED)
+    event(st, 'need', 'التقييم الأولي جاهز: نوع الملف، وما هو موجود، وما يُعِدّه البرنامج، وما يلزم أن توفّره، وما أنت مُعفى منه.',
+          plain_text='التقييم الأولي ينتظر مراجعتك.')
+    save(work, st)                                         # the model reads the dossier's state from its file
+    ok = refresh_model(Path(work).resolve(), st, 'decide')
+    save(work, st)
+    return 0 if ok else 2
+
+
+def assessed(work, note=None):
+    """He reviewed the first assessment and let the work go on («راجعتُ التقييم — تابِع»): his word on each item came before it, one
+    by one (choice); the dossier runs again from where it waited."""
+    st = load(work)
+    st['assessment'] = {**(st.get('assessment') or {}), 'state': 'done', 'done_at': now(), 'note': (note or '').strip()[:400] or None}
+    st['needs_own'] = [n for n in st.get('needs_own', []) if n != ASSESS_NEED]
+    if st['stages'].get('decide') == 'needs':
+        st['stages']['decide'] = 'running'
+    if st.get('status') == 'needs':
+        st['status'] = 'running'
+    st['headline'] = 'اعتمدتَ التقييم الأولي، ويكمل البرنامج.'
+    plain(st, st['headline'], kind='status')
+    event(st, 'question', 'اعتمدتَ التقييم الأولي' + (f': {note.strip()}' if (note or '').strip() else '.'),
+          plain_text='وصلت مراجعتك للتقييم الأولي.')
+    save(work, st)
+    ok = refresh_model(Path(work).resolve(), st, 'decide')
+    save(work, st)
+    return 0 if ok else 2
+
+
 def choice(work, slot, value, reason=None):
-    """His choice for an item still to come: write (the program writes it), request (asked of its issuer), na (not applicable, with
-    his reason). Kept in the dossier's state; the model applies it."""
+    """His choice for an item still to come: write (the program writes it), request (asked of its issuer — of him, for his company's
+    own), na (not applicable, with his reason), have (it is in what was received: Claude looks for it there and places it; where he
+    says it is, in his words). Kept in the dossier's state; the model applies it."""
     if value not in CHOICES:
         print('A choice: ' + ', '.join(CHOICES))
         return 1
@@ -1321,7 +1367,7 @@ def main(argv):
             'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
             'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
             'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2), 'points': (points, 2, 2), 'answered': (answered, 2, 2),
-            'learn': (learn, 1, 1), 'learned': (learned, 2, 2)}
+            'learn': (learn, 1, 1), 'learned': (learned, 2, 2), 'assess': (assess, 1, 1), 'assessed': (assessed, 1, 2)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1
