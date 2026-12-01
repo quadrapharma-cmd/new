@@ -572,6 +572,7 @@ def test_the_expected_date_and_the_validity_alerts(page):
     assert page.locator('#ready [data-expected]').get_attribute('data-expected') == '2027-01-01'      # the latest party's date
     t = ready.inner_text()
     assert '(تقدير)' in t and 'يحدده أبطأ ناقص: 3.2.S.1 المعلومات العامة' in t
+    assert page.locator('#ready [data-expected] bdi[dir=ltr]').inner_text() == '3.2.S.1'          # its own island, not «S.1.3.2»
     assert 'GMP certificate' in page.locator('#validity').inner_text() and 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم' in t
     assert 'وتطلب الهيئة سريانه يوم التقديم' in t
 
@@ -664,8 +665,26 @@ def test_the_authoritys_letter_and_the_anticipated_questions(page):
     assert 'خطاب' in t and 'رقم EX-123' in t and 'مفتوحة: ١' in t and 'والباقي ٨٩ يومًا' in t
     assert 'الرد: Provided in 3.2.P.5.1.' in page.locator('[data-point="1"]').inner_text() and 'أُجيب' in page.locator('[data-point="1"]').inner_text()
     assert 'مفتوحة' in page.locator('[data-point="2"]').inner_text()
+    assert page.locator('[data-point="1"] .s bdi').all_inner_texts() == ['Provide the end-of-shelf-life specification.', 'Provided in 3.2.P.5.1.']
     assert page.evaluate("document.querySelector('#letters').compareDocumentPosition(document.querySelector('#case')) & Node.DOCUMENT_POSITION_FOLLOWING")
     assert 'أسئلة متوقعة: ١' in page.locator('#list').inner_text()
     page.locator('details[data-module="3"] > summary').click()
     assert 'سؤال متوقع (سألته الهيئة في ملف سابق): Provide the end-of-shelf-life specification.' in page.locator('[data-req="P-01"]').inner_text()
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
+
+
+def test_a_ctd_number_keeps_its_order_in_an_arabic_line(page):
+    """3.2.S.4.1 written by the work session inside an Arabic line is its own left-to-right island (without it the browser shows
+    «S.4.1.3.2»): in everything that happens, in what needs him and in Claude's reply."""
+    d = workspace()
+    d['events'] = [{'at': ago(1), 'kind': 'stage', 'text': 'بُني 3.2.S.4.1 من دستور الأدوية الوارد في الملف'}]
+    d['needs'] = ['ارفع 3.2.P.5.1 الموقّع']
+    opened(page, d)
+    seed(page, 'messages/m-1', {'dossier': 'd-1', 'from': 'claude', 'text': 'أُضيف 3.2.S.4.1 إلى الملف.', 'at': ago(1)})
+    page.locator('.card').first.click()
+    page.locator('#happening').wait_for()
+    assert '3.2.S.4.1' in page.locator('#happening bdi[dir=ltr]').all_inner_texts()
+    assert 'بُني 3.2.S.4.1 من دستور الأدوية الوارد في الملف' in page.locator('#happening').inner_text()
+    assert page.locator('#needs bdi[dir=ltr]').all_inner_texts() == ['3.2.P.5.1']
+    page.wait_for_function("[...document.querySelectorAll('#chat-list .bubble bdi[dir=ltr]')].some((b) => b.textContent === '3.2.S.4.1')")
+    assert not page.errors

@@ -457,6 +457,12 @@ textarea { min-height: 84px; resize: vertical; }
     for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
     return n;
   };
+  // a CTD number with a letter in it (3.2.S.1, 3.2.P.5.1, 3.2.R) kept in its own order inside an Arabic line: without its own
+  // isolate the browser's bidi shows 3.2.S.1 as «S.1.3.2». The texts the program and the work session write go through it.
+  const CTD_NO = /\d+(?:\.\d+)*\.[A-Z](?:\.[0-9A-Z]+)*/g;
+  const mixed = (t) => { const s = String(t ?? ''), out = []; let at = 0;
+    for (const m of s.matchAll(CTD_NO)) { if (m.index > at) out.push(s.slice(at, m.index)); out.push(el('bdi', { dir: 'ltr', text: m[0] })); at = m.index + m[0].length; }
+    if (at < s.length) out.push(s.slice(at)); return out; };
   const icon = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i');
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.append(u); return s; };
   const when = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return '';
@@ -532,7 +538,7 @@ textarea { min-height: 84px; resize: vertical; }
         cardCounts(d),
         el('div', { class: 'row small muted' }, el('span', { class: 'grow' }, cur && d.status === 'running'
           ? ['يعمل الآن: ' + cur[1], (d.now && d.now.since) ? ' — منذ ' : '', (d.now && d.now.since) ? tick(d.now.since, 'clock') : '']
-          : (d.headline || '')), el('span', { text: when(d.updated || d.created) }))));
+          : mixed(d.headline)), el('span', { text: when(d.updated || d.created) }))));
     }
     v.append(cards);
   }
@@ -543,7 +549,7 @@ textarea { min-height: 84px; resize: vertical; }
     const head = el('div', { class: 'panel pad stack' },
       el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0;font-size:18px', text: titleOf(d) }), pill(d)),
       d.example ? el('span', { class: 'example', text: 'مثال من ملف مصطنع للتجربة، لا من ملفاتك' }) : null,
-      d.headline ? el('p', { class: 'clamp', style: 'margin:0', text: d.headline }) : null,
+      d.headline ? el('p', { class: 'clamp', style: 'margin:0' }, mixed(d.headline)) : null,
       el('p', { class: 'small muted', style: 'margin:0' }, 'بدأ ', when(d.created), d.updated ? ' · آخر تحديث ' + when(d.updated) : ''),
       el('div', { class: 'row' },
         el('button', { class: 'btn sm', type: 'button', onclick: () => askAbout(d) }, icon('i-chat'), 'اسأل Claude'),
@@ -574,7 +580,7 @@ textarea { min-height: 84px; resize: vertical; }
     if ((d.status === 'finished' || d.status === 'needs' || d.status === 'stopped') && S.assets && S.canWrite && S.db) v.append(responsePanel(d));
     if (Array.isArray(d.needs) && d.needs.length) {
       v.append(el('div', { class: 'panel pad stack', id: 'needs' }, el('h2', {}, icon('i-alert'), asks || todo ? 'ملاحظات أخرى تحتاج إليك' : 'ما يحتاج إليك'),
-        el('ul', { class: 'needs-list' }, d.needs.map((n) => el('li', { text: n })))));
+        el('ul', { class: 'needs-list' }, d.needs.map((n) => el('li', {}, mixed(n))))));
     }
     const faults = errorsPanel(d);
     if (faults) v.append(faults);
@@ -626,9 +632,9 @@ textarea { min-height: 84px; resize: vertical; }
     if (st === 'running') {
       box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), 'يعمل الآن',
         n.since ? el('span', { class: 'small muted' }, '— منذ ', tick(n.since, 'clock')) : null));
-      box.append(el('div', { class: 'what', text: (idx >= 0 ? 'المرحلة ' + arNum(idx + 1) + ' من ' + arNum(STAGES.length) + ': ' : '') + (n.what || '') }));
+      box.append(el('div', { class: 'what' }, mixed((idx >= 0 ? 'المرحلة ' + arNum(idx + 1) + ' من ' + arNum(STAGES.length) + ': ' : '') + (n.what || ''))));
       const e = (d.events || []).slice(-1)[0];
-      if (e) box.append(el('div', { class: 'sub' }, e.text, ' — ', tick(e.at, 'ago')));
+      if (e) box.append(el('div', { class: 'sub' }, mixed(e.text), ' — ', tick(e.at, 'ago')));
       box.append(el('div', { class: 'stale', 'data-stale': last || '', hidden: true },
         'لم يصل من جلسة العمل شيء منذ ', tick(last, 'ago'), '. إن طال ذلك فاكتب لـ Claude أدناه، أو اضغط «متابعة».'));
     } else {
@@ -676,7 +682,7 @@ textarea { min-height: 84px; resize: vertical; }
       if (dd && dd !== day) { day = dd; list.append(el('li', { class: 'day', text: dd })); }
       list.append(el('li', { class: r.kind },
         el('time', { datetime: r.at || '', text: hm(r.at) }), el('span', { class: 'k' }),
-        el('div', {}, el('div', { class: 't' }, KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, r.text || ''),
+        el('div', {}, el('div', { class: 't' }, KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, mixed(r.text)),
           r.m && r.kind === 'you' && r.m.kind ? reqSteps(d, r.m) : null)));
     }
     if (!rows.length) list.append(el('li', { class: 'say' }, el('time', { text: '' }), el('span', { class: 'k' }),
@@ -732,7 +738,7 @@ textarea { min-height: 84px; resize: vertical; }
         const copy = el('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
           try { await navigator.clipboard.writeText(m.carried); e.currentTarget.lastChild.textContent = 'نُسخ: الصقه في المحادثة'; }
           catch (x) { msg.className = 'msg-line'; msg.textContent = m.carried; } } }, icon('i-copy'), el('span', { text: 'انسخه' }));
-        return el('li', { 'data-m': m.id }, el('div', { class: 't', text: m.text }),
+        return el('li', { 'data-m': m.id }, el('div', { class: 't' }, mixed(m.text)),
           el('div', { class: 'small muted', text: when(m.at) + (m.why ? ' · ' + whyAr(m.why) : '') }), el('div', { class: 'row' }, go, copy), msg);
       })));
   }
@@ -810,9 +816,9 @@ textarea { min-height: 84px; resize: vertical; }
       detail ? el('span', { class: 's', text: detail }) : null);
     const dt = d.model.dates || {}, exp = expectedOf(d), alerts = d.model.validity || [];
     return el('div', { class: 'panel pad stack', id: 'ready' }, el('h2', {}, icon('i-check'), 'الجاهزية بثلاثة مستويات'),
-      exp ? el('p', { class: 'small', style: 'margin:0', 'data-expected': exp, text: 'الموعد المتوقع للتقديم: ' + dateAr(exp) + ' (تقدير)'
-        + (dt.slowest ? '، يحدده أبطأ ناقص: ' + dt.slowest.ctd + ' ' + dt.slowest.title : '')
-        + (dt.review_end ? '؛ وتنتهي المراجعة المتوقعة نحو ' + dateAr(dt.review_end) : '') + '.' }) : null,
+      exp ? el('p', { class: 'small', style: 'margin:0', 'data-expected': exp }, 'الموعد المتوقع للتقديم: ' + dateAr(exp) + ' (تقدير)',
+        dt.slowest ? ['، يحدده أبطأ ناقص: ', el('bdi', { dir: 'ltr', text: dt.slowest.ctd || '' }), ' ' + (dt.slowest.title || '')] : null,
+        (dt.review_end ? '؛ وتنتهي المراجعة المتوقعة نحو ' + dateAr(dt.review_end) : '') + '.') : null,
       alerts.length ? el('ul', { class: 'alerts', id: 'validity' }, alerts.map((v) => el('li', {}, v.ctd ? [el('bdi', { dir: 'ltr', text: v.ctd }), ' '] : null,
         el('bdi', { text: v.title }), ' — صالح حتى ' + dateAr(v.until) + ': ' + (v.when === 'before' ? 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم'
         : 'تنتهي صلاحيته أثناء المراجعة المتوقعة') + (v.must_be_valid ? '، وتطلب الهيئة سريانه يوم التقديم' : '') + '.'))) : null,
@@ -854,7 +860,7 @@ textarea { min-height: 84px; resize: vertical; }
           + arNum(L.days_left) + ' يومًا' : '') + '.' : 'لم يذكر الخطاب موعدًا للرد.' })),
         el('ul', { class: 'items' }, L.points.map((q) => el('li', { class: 'item', 'data-point': q.no },
           el('div', {}, el('div', { class: 't' }, 'النقطة ' + q.no + (q.ctd ? ' — ' : ''), q.ctd ? el('bdi', { dir: 'ltr', text: q.ctd }) : null),
-            el('div', { class: 's', text: q.text }), q.answer ? el('div', { class: 's', text: 'الرد: ' + q.answer }) : null),
+            el('div', { class: 's' }, el('bdi', { text: q.text })), q.answer ? el('div', { class: 's' }, 'الرد: ', el('bdi', { text: q.answer })) : null),
           el('span', { class: 'chip ' + (q.state === 'answered' ? 'present' : 'missing'), text: q.state === 'answered' ? 'أُجيب' : 'مفتوحة' })))))));
   }
   function submitPanel(d) {                                // the last gate and what the submission needs (step 5)
@@ -944,11 +950,11 @@ textarea { min-height: 84px; resize: vertical; }
     };
     return el('li', { class: 'item', 'data-req': it.slot },
       el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
-        (it.ev || []).map((x) => el('div', { class: 's', text: 'الدليل: ' + x })),
+        (it.ev || []).map((x) => el('div', { class: 's' }, 'الدليل: ', mixed(x))),
         it.more ? el('div', { class: 's', text: 'ومستندات أخرى: ' + arNum(it.more) }) : null,
-        it.issue ? el('div', { class: 's bad-t', text: it.issue + (it.issues > 1 ? ' (وملاحظات أخرى: ' + arNum(it.issues - 1) + ')' : '') }) : null,
-        it.act ? el('div', { class: 's', text: 'يُستكمل: ' + it.act }) : null,
-        (it.expect || []).map((x) => el('div', { class: 's', text: 'سؤال متوقع (سألته الهيئة في ملف سابق): ' + x })),
+        it.issue ? el('div', { class: 's bad-t' }, mixed(it.issue), it.issues > 1 ? ' (وملاحظات أخرى: ' + arNum(it.issues - 1) + ')' : '') : null,
+        it.act ? el('div', { class: 's' }, 'يُستكمل: ', mixed(it.act)) : null,
+        (it.expect || []).map((x) => el('div', { class: 's' }, 'سؤال متوقع (سألته الهيئة في ملف سابق): ', el('bdi', { text: x }))),
         mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
         can ? el('div', { class: 'opts' }, Object.entries(CHOICE).map(([k, t]) => el('button', { class: 'opt', type: 'button',
           'aria-pressed': String(!!mine && mine.choice === k), onclick: () => pick(k) }, t))) : null,
@@ -1071,7 +1077,7 @@ textarea { min-height: 84px; resize: vertical; }
     const send = el('button', { class: 'btn sm', type: 'button', disabled: !can, onclick: () => { const v = other.value.trim(); if (v) { delete S.drafts[dk]; pick(v); } } }, 'أرسل');
     const state = applied ? 'طُبِّق: «' + q.answer + '»' + (q.note ? ' — ' + q.note : '') : a ? 'اخترت: «' + a.value + '» — يطبّقه Claude.' : '';
     return el('div', { class: 'q' + (chosen != null ? ' done' : ''), 'data-q': q.id }, el('h3', { text: q.item }),
-      q.why ? el('div', { class: 'why', text: q.why }) : null, buttons,
+      q.why ? el('div', { class: 'why' }, mixed(q.why)) : null, buttons,
       can ? el('div', { class: 'row' }, el('div', { class: 'grow' }, other), send) : null,
       state ? el('div', { class: 'small', text: state }) : null, msg);
   }
@@ -1137,7 +1143,7 @@ textarea { min-height: 84px; resize: vertical; }
     input.addEventListener('change', () => { const f = input.files[0]; if (f) upItem(d, g, it, f, msg, btn); });
     return el('li', { class: 'item', 'data-item': it.id },
       el('div', {}, el('div', { class: 't' }, it.ctd ? el('bdi', { dir: 'ltr', text: it.ctd }) : null, it.ctd ? ' — ' : null, it.title || it.id),
-        it.note ? el('div', { class: 's', text: it.note }) : null,
+        it.note ? el('div', { class: 's' }, mixed(it.note)) : null,
         Array.isArray(it.done) && it.done.length ? el('ul', { class: 'done-list' }, it.done.map((x) => el('li', { text: x }))) : null,
         up && state === 'uploaded' ? el('div', { class: 's', text: 'رفعت: ' + up.name }) : null, msg),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + state, text: ITEM_STATE[state] || state }), btn, input));
@@ -1236,14 +1242,14 @@ textarea { min-height: 84px; resize: vertical; }
           el('div', { class: 'what' }, '«' + titleOf(d) + '» — ',
             idx >= 0 ? 'المرحلة ' + arNum(idx + 1) + ' من ' + arNum(STAGES.length) + ': ' + STAGE_NAME[stage] : (n.what || 'يعمل'),
             since ? el('span', { class: 'small muted' }, ' — منذ ', tick(since, 'clock')) : null),
-          e ? el('div', { class: 'sub' }, e.text, ' — ', tick(e.at, 'ago')) : null,
+          e ? el('div', { class: 'sub' }, mixed(e.text), ' — ', tick(e.at, 'ago')) : null,
           el('div', { class: 'stale', 'data-stale': last || '', hidden: true }, 'لم يصل منه شيء منذ ', tick(last, 'ago'), '.')));
       }
     } else {
       const d = real().slice().sort((a, b) => (Date.parse(lastOf(b)) || 0) - (Date.parse(lastOf(a)) || 0))[0];
       box.append(el('div', { class: 'head' }, el('span', { class: 'live-dot' }), 'لا شيء يعمل الآن'));
       if (d && lastOf(d)) { const e = (d.events || []).slice(-1)[0];
-        box.append(el('div', { class: 'sub' }, 'آخر نشاط ', tick(lastOf(d), 'ago'), ' في «' + titleOf(d) + '»' + (e ? ': ' + e.text : '.'))); }
+        box.append(el('div', { class: 'sub' }, 'آخر نشاط ', tick(lastOf(d), 'ago'), ' في «' + titleOf(d) + '»' + (e ? ': ' : '.'), e ? mixed(e.text) : null)); }
     }
     return box;
   }
@@ -1254,7 +1260,7 @@ textarea { min-height: 84px; resize: vertical; }
       const where = (err && STAGE_NAME[err.stage]) || (bad && bad[1]);
       items.push(el('div', { class: 'wait bad', 'data-wait': 'failed:' + d.id },
         el('div', { class: 't' }, 'تعذّر «' + titleOf(d) + '»' + (where ? ' في «' + where + '»' : '')),
-        el('div', { class: 's clamp', text: (err ? err.text : d.headline || '') + (err ? ' — عطل في البرنامج لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم يُستأنف الملف وحده من حيث توقّف.' : '') }),
+        el('div', { class: 's clamp' }, mixed((err ? err.text : d.headline || '') + (err ? ' — عطل في البرنامج لا في ملفك، ولا يُطلب منك فيه شيء: يُصلَح في البرنامج، ثم يُستأنف الملف وحده من حيث توقّف.' : ''))),
         el('button', { class: 'btn sm', type: 'button', onclick: () => openAt(d.id, err ? '#errors' : '#now') }, 'التفاصيل')));
     }
     const qs = real().flatMap((d) => openQuestions(d).map((q) => [d, q]));     // his choices, here with one tap
@@ -1307,7 +1313,7 @@ textarea { min-height: 84px; resize: vertical; }
       if (dd && dd !== day) { day = dd; list.append(el('li', { class: 'day', text: dd })); }
       list.append(el('li', { class: r.kind }, el('time', { datetime: r.at || '', text: hm(r.at) }), el('span', { class: 'k' }),
         el('div', {}, el('div', { class: 't' }, el('button', { class: 'linkish', type: 'button', onclick: () => openAt(r.d.id, '#happening') }, '«' + titleOf(r.d) + '»'),
-          ' ', KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, r.text || ''))));
+          ' ', KIND_AR[r.kind] ? el('b', { text: KIND_AR[r.kind] + ': ' }) : null, mixed(r.text)))));
     }
     return el('section', { class: 'panel pad stack', id: 'home-feed' }, el('h2', {}, icon('i-read'), 'كل ما يحدث في ملفاتك'), list,
       rows.length > 12 ? el('button', { class: 'btn sm', type: 'button', onclick: () => { S.folds[key] = !all; renderFiles(); } }, all ? 'أقل' : 'المزيد') : null);
@@ -1790,7 +1796,7 @@ textarea { min-height: 84px; resize: vertical; }
     const list = $('#chat-list'); const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40; list.replaceChildren();
     if (!S.messages.length) list.append(el('p', { class: 'muted small', text: S.db ? 'لا رسائل بعد. اسأل Claude عن أي ملف، أو اطلب منه شيئًا في ملف يعمل.' : 'لا تُحفظ الرسائل في هذا العرض.' }));
     for (const m of S.messages) {
-      const b = el('div', { class: 'bubble ' + (m.from === 'claude' ? 'claude' : 'you') }, m.text || '');
+      const b = el('div', { class: 'bubble ' + (m.from === 'claude' ? 'claude' : 'you') }, mixed(m.text));
       const meta = el('span', { class: 'meta' }, when(m.at));
       if (m.from !== 'claude' && m.delivered === false) {
         meta.append(' · لم تصل إلى Claude · ', el('button', { type: 'button', onclick: async (e) => {
