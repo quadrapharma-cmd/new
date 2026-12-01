@@ -597,6 +597,25 @@ def test_a_ready_message_for_each_party_and_the_day_it_was_sent(page):
     m = link_calls(page)[0]['input']['message']
     assert m.startswith('[مكتب eBOX] طلب أُرسل\nالمعرّف: d-1\nالطلب: m-') and m.endswith(f'\nالجهة: api:example api co. — Example API Co. — Exampline\nيوم: {today}')
     later = page.evaluate("(t) => { const x = new Date(t + 'T12:00:00'); x.setDate(x.getDate() + 30); return x.toISOString().slice(0, 10); }", today)
-    page.wait_for_function("(v) => document.querySelector('#ready [data-expected]').dataset.expected === v", arg=max(later, '2027-01-01'))
+    # the supplier's date now counts from today: the latest of the parties' dates (his company's 4 December, the supplier's today + 30)
+    page.wait_for_function("(v) => document.querySelector('#ready [data-expected]').dataset.expected === v", arg=max(later, '2026-12-04'))
     assert 'أُرسل الطلب' in page.locator('[data-mail="api:example api co."]').inner_text()
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
+
+
+def test_what_changed_since_the_last_whole_model(page):
+    """Step 4: a change (his choice, a document) reruns only what it touches; the screen says what changed and what ran again."""
+    d = with_parties()
+    d['model']['changes'] = {'since': ago(20), 'coverage': [21, 23], 'count': 3,
+                             'items': [{'slot': 'M1-02', 'ctd': '1.1.2', 'title': 'توكيل ممثل الشركة', 'before': 'missing', 'after': 'not_applicable'}],
+                             'documents': {'added': [{'ctd': '1.2.4.2', 'title': 'GMP certificate', 'origin': 'supplied'}], 'removed': [], 'changed': []},
+                             'facts': [], 'decisions': [{'what': 'بند لم يكتمل', 'subject': 'M1-02', 'choice': 'غير منطبق', 'by': 'you'}], 'readiness': [],
+                             'ran': [{'stage': 'ectd', 'name': 'تسلسل eCTD والتحقق منه', 'minutes': 2.4}, {'stage': 'report', 'name': 'التقريران والتسليم', 'minutes': 0.3}]}
+    opened(page, d).locator('.card').first.click()
+    ch = page.locator('#changes')
+    ch.wait_for()
+    t = ch.inner_text()
+    assert '1.1.2 توكيل ممثل الشركة: ناقص ← لا ينطبق' in t and 'مستند جديد: 1.2.4.2 GMP certificate' in t
+    assert 'قرار: بند لم يكتمل — M1-02: غير منطبق' in t and 'المغطّى من المطلوب ٢١٪ ثم ٢٣٪' in t
+    assert 'أُعيد ما يتأثر فقط: تسلسل eCTD والتحقق منه (٢ د)، التقريران والتسليم (أقل من دقيقة)' in t
+    assert page.evaluate("document.querySelector('#ready').compareDocumentPosition(document.querySelector('#changes')) & Node.DOCUMENT_POSITION_FOLLOWING")

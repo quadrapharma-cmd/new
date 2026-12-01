@@ -42,11 +42,14 @@ KNOWLEDGE = APP.parent / 'dossier-builder-v2' / 'knowledge'
 PROGRAM = HERE / 'program.json'
 LEAD = HERE / 'lead-times.yaml'                 # how long each kind of document takes to come: estimates, his to correct
 sys.path.insert(0, str(ENGINE))
+sys.path.insert(0, str(HERE))
 
 from dossier_engine import arabic, conditions, extract, vocab, yamlfast  # noqa: E402
 from dossier_engine.combined import common, ebox  # noqa: E402
 from dossier_engine.combined.checks import MASS, QTY, STOP, Checker  # noqa: E402
 from dossier_engine.combined.common import Work, parse_ranges, pdftext, ranges  # noqa: E402
+
+import changes as CH  # noqa: E402   desk/changes.py: what changed since the last whole model
 
 VERSION = 1
 
@@ -301,7 +304,8 @@ def documents_of(w, made, page):
     out, texts = [], {}
     for i, d in enumerate(ebox.documents(w, built=True), 1):
         rec = {'id': f'D{i:03d}', 'title': d['title'], 'ctd': d['node'], 'substance': d.get('substance'), 'file': rel(w, d['file']),
-               'bytes': Path(d['file']).stat().st_size if Path(d['file']).exists() else None}
+               'bytes': Path(d['file']).stat().st_size if Path(d['file']).exists() else None,
+               'sha': CH.sha_of(d['file']) if Path(d['file']).exists() else None}
         meta = d.get('meta') or {}
         p = plan.get(d['path'])
         if p:
@@ -702,7 +706,7 @@ def readiness_of(w, reqs, rv):
     bp = [r['rule'] for r in val if not r['ok'] and r.get('kind') == 'BP']
     layers = {k: v.get('counts') for k, v in (g.get('layers') or {}).items()}
     tech_fail = len(pf) + ((e4.get('validation') or {}).get('fail') or 0) + sum((c or {}).get('fail', 0) for c in layers.values())
-    required = [r for r in reqs if r['level'] == 'R']
+    required = [r for r in reqs if r['level'] == 'R' and r['state'] != 'not_applicable']      # his «غير منطبق» leaves the list
     missing = [r['slot'] for r in required if r['state'] == 'missing']
     issues = [r['slot'] for r in required if r['state'] == 'issue']
     cn = rv.get('counts') or {}
@@ -852,8 +856,9 @@ def provisional(w):
     return {**dec, 'ectd': {**E, 'substances': {n: {} for n in names or ['المادة الفعالة']}}}
 
 
-def build(work, country=None):
-    """The model of the dossier in <work>, saved as model.json; returned."""
+def build(work, country=None, at=None):
+    """The model of the dossier in <work>, saved as model.json; returned. `at`: the stage it follows; after the reports it is
+    the dossier's whole model, kept (model-full.json) for the next one to say what changed since."""
     w = Work(work)
     if not w.load('plan.json'):
         raise SystemExit('لم يُقسَّم الملف بعد: النموذج يُبنى من نتائج المحرك بعد مرحلة التقسيم والتجميع.')
@@ -888,7 +893,7 @@ def build(work, country=None):
         extract.READ_DIR = kept_readings
         shutil.rmtree(tmp, ignore_errors=True)
     pages = pages_of(w)
-    made_at = datetime.datetime.now().isoformat(timespec='seconds')
+    made_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')      # as the worker writes its times
     schedule = schedule_of(w, made, reqs, docs, rv, st_desk, made_at)
     questions = []
     for f in facts:
@@ -911,7 +916,7 @@ def build(work, country=None):
         st_count[r['state']] += 1
     req_n = ready['administrative']['required']
     model = {
-        'version': VERSION, 'made': {'at': made_at, 'program': program_now()},
+        'version': VERSION, 'made': {'at': made_at, 'program': program_now(), 'stage': at},
         'case': case, 'readiness': ready, 'schedule': schedule, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
         'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
         'decisions': decisions, 'parties': parties, 'pages': pages,
@@ -928,7 +933,10 @@ def build(work, country=None):
                    'questions': sum(1 for q in questions if q['open']), 'decisions': len(decisions), 'pages': pages['total'],
                    'pages_without_place': len(pages['without_place'])},
     }
+    model['changes'] = CH.compare(CH.kept(w.root), model)
     w.save('model.json', model)
+    if at == 'report':
+        w.save('model-full.json', model)
     return model
 
 
@@ -1113,6 +1121,21 @@ def report(work, model=None):
     doc.table(['الصفحات', 'مكانها', 'التفصيل'], [[x['pages'], kind_ar[x['kind']],
                                                   (f"نسخة من الصفحات {x['what']}" if x['kind'] == 'repeated' else x['what']) or '—']
                                                  for x in pg['map']])
+    ch = m.get('changes')
+    if ch and ch.get('count'):
+        doc.h1('ما تغيّر منذ آخر نموذج كامل')
+        doc.p(f"منذ {ch['since'][:16].replace('T', ' ')}: المغطّى من المطلوب {ch['coverage'][0]}٪ ثم {ch['coverage'][1]}٪.")
+        rows = [[x['ctd'], x['title'], STATE_AR.get(x['before'], 'لم يكن في القائمة'), STATE_AR.get(x['after'], 'خرج من القائمة')] for x in ch['items']]
+        if rows:
+            doc.table(['البند', 'المتطلب', 'كان', 'صار'], rows)
+        dd = ch['documents']
+        lines = ([f"مستند جديد: {x['ctd']} {x['title']}" for x in dd['added']] + [f"مستند تغيّر: {x['ctd']} {x['title']}" for x in dd['changed']]
+                 + [f"مستند خرج: {x['ctd']} {x['title']}" for x in dd['removed']]
+                 + [f"{x['name']}: {'، '.join(x['before']) or '—'} ← {'، '.join(x['after']) or '—'}" for x in ch['facts']]
+                 + [f"قرار: {x['what']}{(' — ' + x['subject']) if x.get('subject') else ''}: {x.get('choice') or ''} ({OWNER_AR.get(x['by'], x['by'])})"
+                    for x in ch['decisions']])
+        if lines:
+            doc.ul(lines)
     doc.h1('حدود هذه النسخة من النموذج')
     doc.ul(['درجة الثقة في كل قرار لا يسجّلها المحرك اليوم؛ فلا تُذكر، ولا تُخمَّن.',
             'المواقع (التصنيع والتعبئة والفحص والإفراج) كيانات مستقلة بشهاداتها لم تُبنَ بعد؛ تظهر شهاداتها اليوم مستنداتٍ في بنودها.',
@@ -1173,6 +1196,7 @@ def page_view(m, at=None):
                                                     for r in (by_slot[x] for x in p['items'] if x in by_slot)]}
                     for p in (m.get('schedule') or {}).get('parties') or []],
         'validity': (m.get('schedule') or {}).get('validity') or [],
+        'changes': CH.trimmed(m.get('changes')),
     }
 
 
@@ -1183,7 +1207,7 @@ def main(argv=None):
     ap.add_argument('--no-report', action='store_true')
     ap.add_argument('--at', help='the stage the model follows (checks, decide, report): said with it in the page')
     a = ap.parse_args(argv)
-    m = build(a.work, a.country)
+    m = build(a.work, a.country, a.at)
     files = None if a.no_report else report(a.work, m)
     w = Work(a.work)
     w.save('model-page.json', page_view(m, a.at))

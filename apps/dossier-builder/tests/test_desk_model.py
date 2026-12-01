@@ -33,7 +33,7 @@ STATES = {'present', 'issue', 'missing', 'optional', 'auto', 'not_applicable'}
 def digest(root):
     """Every file the engine wrote in the work folder (the model's own files and the scratch folder aside), by its bytes."""
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob('*'))
-            if p.is_file() and p.name not in ('model.json', 'model-page.json') and not p.name.startswith('model-report.')
+            if p.is_file() and p.name not in ('model.json', 'model-page.json', 'model-full.json') and not p.name.startswith('model-report.')
             and 'tmp' not in p.relative_to(root).parts}
 
 
@@ -206,12 +206,17 @@ def test_his_choices_and_his_word_on_the_case(built, tmp_path):
     req = {x['slot']: x for x in m['requirements']}
     assert req['M1-02']['state'] == 'not_applicable' and req['M1-02']['why'][0]['ar'] == 'غير منطبق بقرارك: الشركة هي المتقدم نفسه'
     assert req['M1-15']['state'] == 'missing' and req['M1-15']['choice']['choice'] == 'request'
-    assert m['counts']['by_state']['missing'] == 55 and m['case']['check']['ok'] is True
+    assert m['counts']['by_state']['missing'] == 55 and m['case']['check']['ok'] is True and m['made']['stage'] == 'report'
     mine = [d for d in m['decisions'] if d['by'] == 'you']
     assert {(d['what'], d['choice']) for d in mine} == {('بند لم يكتمل', 'غير منطبق'), ('بند لم يكتمل', 'نطلبه'), ('الحالة', 'صحيحة')}
     assert req['M1-14']['due'] == {'days': 66, 'from': 'sent', 'date': '2027-02-14', 'estimate': True}       # 45 + 21 from that day
     view = json.loads((copy / 'desk' / 'patch.json').read_text(encoding='utf-8'))['model']
     assert next(x for x in view['parties'] if x['key'] == 'other')['sent'] == '2026-12-10'
+    ch = view['changes']                                  # step 4: since the whole model the reports made (model-full.json)
+    assert {x['slot']: (x['before'], x['after']) for x in ch['items']} == {'M1-02': ('missing', 'not_applicable')}
+    assert ch['coverage'] == [21, 21] and not any(ch['documents'].values()) and ch['ran'] == []
+    assert {(x['what'], x['choice']) for x in ch['decisions']} >= {('بند لم يكتمل', 'غير منطبق'), ('الحالة', 'صحيحة')}
+    assert m['readiness']['administrative']['required'] == 70           # his «غير منطبق» leaves the required list
     row = next(i for g in view['modules'] for i in g['items'] if i['slot'] == 'M1-02')
     assert row['state'] == 'not_applicable' and row['choice']['reason'] == 'الشركة هي المتقدم نفسه' and view['case_check']['ok'] is True
 

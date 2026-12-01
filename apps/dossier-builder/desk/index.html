@@ -561,7 +561,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (!model) v.append(happeningPanel(d));
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
-    if (model) [casePanel(d), readyPanel(d)].forEach((x) => { if (x) v.append(x); });
+    if (model) [casePanel(d), readyPanel(d), changesPanel(d)].forEach((x) => { if (x) v.append(x); });
     if (!model) v.append(progressPanel(d));
     const pack = packagePanel(d);
     if (pack && !model) v.append(pack);
@@ -823,6 +823,25 @@ textarea { min-height: 84px; resize: vertical; }
           'المغطّى ' + arNum(a.covered) + ' من ' + arNum(a.required) + ' · ناقص ' + arNum(a.missing) + ' · فيه مشكلة ' + arNum(a.with_issue)),
         line('سليم علميًا — المراجعة كمقيّم الهيئة', s.ok, s.ran, s.ran ? (s.verdict_ar || s.verdict) : 'لم يُراجع بعد',
           s.ran ? 'حرجة ' + arNum(s.critical) + ' · مهمة ' + arNum(s.major) + (s.why ? ' — ' + s.why : '') : '')));
+  }
+  function changesPanel(d) {                              // what changed since the last whole model (step 4)
+    const ch = d.model && d.model.changes;
+    if (!ch || !ch.count) return null;
+    const dd = ch.documents || {}, lines = [];
+    (ch.items || []).forEach((x) => lines.push(x.ctd + ' ' + x.title + ': ' + (REQ_STATE[x.before] || 'لم يكن في القائمة') + ' ← ' + (REQ_STATE[x.after] || 'خرج من القائمة')));
+    (dd.added || []).forEach((x) => lines.push('مستند جديد: ' + (x.ctd || '') + ' ' + x.title));
+    (dd.changed || []).forEach((x) => lines.push('مستند تغيّر: ' + (x.ctd || '') + ' ' + x.title));
+    (dd.removed || []).forEach((x) => lines.push('مستند خرج: ' + (x.ctd || '') + ' ' + x.title));
+    (ch.facts || []).forEach((x) => lines.push(x.name + ': ' + ((x.before || []).join('، ') || '—') + ' ← ' + ((x.after || []).join('، ') || '—')));
+    (ch.decisions || []).forEach((x) => lines.push('قرار: ' + x.what + (x.subject ? ' — ' + x.subject : '') + (x.choice ? ': ' + x.choice : '')));
+    const cov = ch.coverage || [];
+    return el('div', { class: 'panel pad stack', id: 'changes' },
+      el('h2', {}, icon('i-check'), 'ما تغيّر منذ آخر تحديث كامل'),
+      el('p', { class: 'small muted', style: 'margin:0', text: (ch.since ? 'منذ ' + when(ch.since) : '') + (cov.length === 2 && cov[0] != null
+        ? ' · المغطّى من المطلوب ' + arNum(cov[0]) + '٪ ثم ' + arNum(cov[1]) + '٪' : '') }),
+      el('ul', { class: 'needs-list' }, lines.map((t) => el('li', { text: t }))),
+      Array.isArray(ch.ran) && ch.ran.length ? el('p', { class: 'small', style: 'margin:0', text: 'أُعيد ما يتأثر فقط: ' + ch.ran.map((r) => r.name
+        + ' (' + (r.minutes >= 1 ? arNum(Math.round(r.minutes)) + ' د' : 'أقل من دقيقة') + ')').join('، ') }) : null);
   }
   function listPanel(d) {
     const m = d.model;

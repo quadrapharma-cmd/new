@@ -527,6 +527,7 @@ def mark(work, name, state, note=None):
 def refresh_model(w, st, at, report=False):
     """The one model of the dossier made again (desk/model.py, in its own process: a fault of it never stops the stage that ran) and
     its view put in the page (`model`); after the reports, its own report «نموذج الملف» too. A fault is the program's, said apart."""
+    since = ((read(Path(w) / 'model-full.json') or {}).get('made') or {}).get('at')       # the last whole model, before this one
     p = subprocess.run([sys.executable, str(HERE / 'model.py'), str(w), '--at', at] + ([] if report else ['--no-report']),
                        capture_output=True, text=True)
     st['errors_own'] = [x for x in st.get('errors_own') or [] if x.get('what') != 'model']
@@ -537,6 +538,10 @@ def refresh_model(w, st, at, report=False):
                                  'text': f'تعذّر بناء نموذج الملف (قائمة المطلوب وحقائقه): {why}'})
         (where(w) / 'model.log').write_text(p.stdout + '\n--- stderr ---\n' + p.stderr, encoding='utf-8')
         return False
+    if view.get('changes') and since:                         # the stages that ran again since, each with its minutes
+        times = st.get('times') or {}
+        view['changes']['ran'] = [{'stage': s, 'name': NAMES[s], 'minutes': round(minutes(times[s]['start'], times[s].get('end')) or 0, 1)}
+                                  for s in STAGES if (times.get(s) or {}).get('start') and times[s]['start'] >= since]
     st['model'] = view
     c = view.get('counts') or {}
     event(st, 'result', f"نموذج الملف ({view.get('stage_ar') or at}): المطلوب {c.get('required')} بندًا، المغطّى {c.get('coverage')}٪"
