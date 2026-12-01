@@ -210,7 +210,7 @@ def test_his_choices_and_his_word_on_the_case(built, tmp_path):
     mine = [d for d in m['decisions'] if d['by'] == 'you']
     assert {(d['what'], d['choice']) for d in mine} == {('بند لم يكتمل', 'غير منطبق'), ('بند لم يكتمل', 'نطلبه'), ('الحالة', 'صحيحة')}
     assert req['M1-14']['due'] == {'days': 66, 'from': 'sent', 'date': '2027-02-14', 'estimate': True}       # 45 + 21 from that day
-    view = json.loads((copy / 'desk' / 'patch.json').read_text(encoding='utf-8'))['model']
+    view = json.loads((copy / 'desk' / 'record.json').read_text(encoding='utf-8'))['model']
     assert next(x for x in view['parties'] if x['key'] == 'other')['sent'] == '2026-12-10'
     ch = view['changes']                                  # step 4: since the whole model the reports made (model-full.json)
     assert {x['slot']: (x['before'], x['after']) for x in ch['items']} == {'M1-02': ('missing', 'not_applicable')}

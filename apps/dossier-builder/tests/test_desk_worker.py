@@ -39,7 +39,7 @@ def wk(*args):
 
 
 def patch(w):
-    return json.loads((Path(w) / 'desk' / 'patch.json').read_text(encoding='utf-8'))
+    return json.loads((Path(w) / 'desk' / 'record.json').read_text(encoding='utf-8'))      # patch.json once merged
 
 
 def decisions_by_session(w):
@@ -613,7 +613,7 @@ def test_the_model_after_the_checks_the_decisions_and_the_reports(run):
     """The one model (desk/model.py) made again by the worker itself: a first list after the checks, the case's list after
     Claude's decisions, the whole after the reports — its view in the page («model»), never a machine's path."""
     root, w, seen, _ = run
-    assert 'model' not in seen['assemble'] and seen['checks']['model']['stage'] == 'checks'
+    assert seen['assemble']['model'] is None and seen['checks']['model']['stage'] == 'checks'      # every field, null until it has one
     assert seen['decide']['model']['stage'] == 'decide' and seen['summary']['model']['stage'] == 'report'
     m = seen['summary']['model']
     assert m['stage_ar'] == 'بعد البناء والمراجعة' and m['counts']['required'] == 71 and m['readiness']['scientific']['ran']
@@ -624,3 +624,42 @@ def test_the_model_after_the_checks_the_decisions_and_the_reports(run):
     assert any(s.startswith('S-01@Zentorine|') for s in first)                               # for the substance the cut named
     assert not (w.root / 'desk' / 'model.log').exists() and not [x for x in patch(w.root)['errors'] if 'نموذج' in x['text']]
     assert any('نموذج الملف' in e.get('text', '') for e in seen['summary']['events'])
+
+
+def test_the_record_handed_to_the_page_after_a_merge_is_the_record(tmp_path):
+    """The page's database merges an update's nested objects (it never replaces one): each key gone since the last record goes
+    marked for removal — «الآن» of a stage that ended, a count gone to nothing — and a work folder's first record empties the nested
+    objects a run before it may have left (the last run's «الآن», results and package after «من البداية»). A record too large for
+    one document of the database is cut, the longest lists first, and the dossier's state is not."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('worker_mod', WORKER)
+    W = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(W)
+    prev = {'now': {'state': 'running', 'stage': 'ocr', 'what': 'التعرف الضوئي', 'since': 'a', 'last': 'b'}, 'results': [{'title': 'x'}],
+            'model': {'counts': {'by_state': {'issue': 12, 'missing': 3}}, 'case_check': {'ok': True}}}
+    new = {'now': {'state': 'needs', 'since': 'c', 'last': 'd'}, 'results': None,
+           'model': {'counts': {'by_state': {'missing': 2}}, 'case_check': None}}
+    out = W.handed(prev, new)
+    assert out['now'] == {'state': 'needs', 'since': 'c', 'last': 'd', 'stage': W.GONE, 'what': W.GONE}
+    assert out['model'] == {'counts': {'by_state': {'missing': 2, 'issue': W.GONE}}, 'case_check': None} and out['results'] is None
+    assert W.handed(None, new) == {'now': None, 'results': None, 'model': None}               # a work folder's first record
+    items = [{'slot': f'S-{n}', 'ev': ['a' * 400, 'b' * 400], 'expect': ['q' * 300, 'r' * 300], 'more': 0} for n in range(200)]
+    big = {'model': {'modules': [{'module': '3', 'items': items}], 'assessment': {'exempt': [{'why': 'w' * 200}] * 80, 'exempt_more': 0}},
+           'events': [{'text': 'e' * 280}] * 160, 'log': ['l' * 200] * 60}
+    kept = json.loads(json.dumps(big))
+    cut = W.fit(big)
+    assert len(json.dumps(big, ensure_ascii=False).encode('utf-8')) <= W.PATCH_MOST and 'model' in cut
+    assert big['model']['assessment']['exempt_more'] == 50 and big['model']['modules'][0]['items'][0]['more'] == 1
+    assert kept['model']['modules'][0]['items'][0]['ev'] == items[0]['ev']                    # the dossier's own state left whole
+    w = tmp_path / 'work'
+    (w / 'desk').mkdir(parents=True)
+    assert wk('start', w, 'session_0WorkerTest9')[0] == 0
+    first = patch_file(w)
+    assert first['stages'] is None and first['now'] is None and first['status'] == 'running'   # nested objects start empty
+    assert wk('status', w, 'needs', 'ينتظر')[0] == 0
+    second = patch_file(w)
+    assert isinstance(second['stages'], dict) and second['now']['state'] == 'needs' and patch(w)['now']['state'] == 'needs'
+
+
+def patch_file(w):
+    return json.loads((Path(w) / 'desk' / 'patch.json').read_text(encoding='utf-8'))

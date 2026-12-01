@@ -392,6 +392,10 @@ def test_a_program_update_reaches_a_dossier_by_itself(page):
     page.wait_for_function("window.__calls.some((c) => c.tool === 'fire_trigger')")
     fired = [c for c in link_calls(page) if c['tool'] == 'fire_trigger'][0]['input']
     assert fired['trigger_id'] == 'trig_0DeskTest1' and fired['text'].startswith('[مكتب eBOX] تحديث\nالمعرّف: d-4\n')
+    # the database merges what a write leaves out: his tap's write clears «not reached», and the button goes
+    page.wait_for_function("window.__docs.get('dossiers/d-4').update_sent.reached === null")
+    page.wait_for_function("!document.querySelector('#program-update button')")
+    assert 'أُرسل إلى جلسة العمل لتُعيد الملف به.' in page.locator('#program-update').inner_text()
 
 
 def test_the_home_says_what_runs_what_waits_and_everything_that_happens(page):
@@ -706,6 +710,7 @@ def with_assessment(state='waiting'):
          'tnote': 'من صفحات الملف، وما لا تذكره الصفحات يبقى فراغًا تكمله أنت.'},
         {**row, 'slot': 'M1-13@exampline', 'ctd': '1.2.4.2', 'title': 'شهادة GMP لمصنّع المادة الفعالة', 'tri': 'provide',
          'from': 'Example API Co. — Exampline', 'party_kind': 'api', 'tnote': None}]
+    d['status'] = 'needs' if state == 'waiting' else d['status']
     m['assessment'] = {
         'state': state, 'at': ago(1), 'done_at': ago(0) if state == 'done' else None, 'note': None, 'claimed': 0, 'exempt_more': 0,
         'type': [{'label': 'الدولة', 'value': 'مصر (EG)'}, {'label': 'نوع الطلب', 'value': 'طلب تسجيل جديد'},
@@ -728,6 +733,7 @@ def test_the_first_assessment_waits_for_his_review(page):
     box = page.locator('#assess')
     box.wait_for()
     assert page.evaluate("document.querySelector('#assess').compareDocumentPosition(document.querySelector('#case')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    assert page.locator('button', has_text='متابعة').count() == 0              # the way on is his review, not «متابعة»
     t = box.inner_text()
     assert 'ينتظر مراجعتك' in t and 'مستورد تام الصنع' in t and 'يلزم أن توفّره: ٢' in t and 'مُعفى منه: ١' in t and 'يُعِدّه البرنامج: ١' in t
     give = page.locator('#assess details[data-tri="provide"]')
@@ -791,3 +797,31 @@ def test_an_assessment_done_stays_short_below_the_case(page):
     row = page.locator('[data-req="M1-02"]')
     assert 'التقييم: يلزم أن توفّره، ويُصدره جهات أخرى' in row.inner_text() and row.locator('.opt').count() == 4
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
+
+
+def test_two_quick_choices_keep_each_its_own_value(page):
+    """The database merges nested objects: each choice writes its own item only. Writing the whole list from the screen's copy put
+    an older value back when he chose twice before the screen was drawn again (his «نكتبه» on one item, then a tap on another)."""
+    d = with_assessment('done')
+    d['item_choices'] = {'M1-31': {'choice': 'request', 'reason': None, 'at': ago(5)}}
+    opened(page, d).locator('.card').first.click()
+    page.locator('[data-req="M1-31"]').wait_for()
+    page.evaluate("""() => {                                      // both taps in one moment, before the first one comes back
+      const tap = (row, word) => [...document.querySelectorAll('[data-req="' + row + '"] .opt')].find((b) => b.textContent === word).click();
+      tap('M1-31', 'نكتبه'); tap('M1-13@exampline', 'نطلبه'); }""")
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 2")
+    page.wait_for_timeout(100)
+    got = doc(page)['item_choices']
+    assert got['M1-31']['choice'] == 'write' and got['M1-13@exampline']['choice'] == 'request'
+    assert not page.errors
+
+
+def test_from_the_start_asks_for_his_review_again(page):
+    """«من البداية» is a new run: his approval of the last run's first assessment is cleared, so the new one waits for him."""
+    d = with_assessment('done')
+    d.update(status='finished', assessment_ok={'at': ago(30), 'note': None})
+    opened(page, d).locator('.card').first.click()
+    page.locator('button', has_text='من البداية').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert doc(page)['assessment_ok'] is None
+    assert not page.errors

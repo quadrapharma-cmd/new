@@ -17,12 +17,15 @@ STAND_IN = r"""
   window.__calls = []; window.__fail = {}; window.__docs = new Map();
   const docs = window.__docs, listeners = [];
   const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const plainObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  const merge = (a, b) => { const o = Object.assign({}, a);           // update(): nested objects merge, anything else replaces
+    for (const [k, v] of Object.entries(b)) o[k] = plainObj(v) && plainObj(o[k]) ? merge(o[k], v) : v; return o; };
   const snap = (path) => ({ id: path.split('/').pop(), exists: docs.has(path), data: () => copy(docs.get(path)), metadata: { fromCache: false } });
   const emit = () => setTimeout(() => listeners.forEach((l) => l()), 0);
   window.__seed = (path, data) => { docs.set(path, data); emit(); };
   const doc = (path) => ({
     set: async (data) => { docs.set(path, copy(data)); emit(); },
-    update: async (data) => { docs.set(path, Object.assign({}, docs.get(path) || {}, copy(data))); emit(); },
+    update: async (data) => { docs.set(path, merge(docs.get(path) || {}, copy(data))); emit(); },   // nested objects merge, as the database's
     get: async () => snap(path),
     onSnapshot(cb) { const l = () => cb(snap(path)); listeners.push(l); setTimeout(l, 0); return () => {}; },
   });

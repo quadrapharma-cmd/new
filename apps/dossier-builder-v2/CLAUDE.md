@@ -1239,6 +1239,14 @@ When a part is done or an open item is closed, update «What exists» and «Open
   «needs», his line in the needs) and ends its turn; the page shows «التقييم الأولي» first, with each item's buttons and
   «راجعتُ التقييم — تابِع» (`assessment_ok` in the dossier, the «التقييم» request); the session then runs `assessed` and
   goes on with the third task. The page's typed lines are kept across redraws (S.drafts, data-keep).
+- **1/12 — the page's database MERGES an update's nested objects (it never replaces one; arrays and null replace).** Found in
+  the last review before his first real dossier: a key a record no longer had kept its old value in the page («الآن» of a
+  stage that ended, a count gone to nothing, the last run's results after «من البداية»), and a choice written as the whole
+  map from the screen's copy put an older value back. Now worker.py `save` hands every FIELD (null when empty), marks each
+  key gone since the last record `{"__delete__": true}` (`handed`, sent.json = what was handed; record.json = the clean
+  record, which the tests read), empties the nested objects in a work folder's first record, and keeps the record under
+  170 KB (`fit`). The page writes one key per choice (item_choices, answers, contacts, parties_sent). The tests' stand-in
+  merges as the database does. While the first assessment waits: no «متابعة» button, no program update sent.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need

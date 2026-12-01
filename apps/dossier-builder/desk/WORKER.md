@@ -67,7 +67,9 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
     `{from: 'claude', text, at: <ISO time>, delivered: true, carried: null, dossier: <id or null>}`. For context,
     `query` his last messages (`where: [['dossier', '==', <id>]]`).
 - **Progress goes through `worker.py`.** After each of its commands, send `$D/work/desk/patch.json` with ArtifactData
-  `update` (`collection: dossiers`, `doc_id: <id>`, `file_path: <that file>`, `if_version`).
+  `update` (`collection: dossiers`, `doc_id: <id>`, `file_path: <that file>`, `if_version`), as it is: the database merges an
+  update's nested objects, so the file marks each key gone since the last record `{"__delete__": true}`, and a work folder's first
+  record empties the nested objects (a run before it may have left some). Never send another file in its place.
 - **The page is his workspace** (`worker.py` fills it from the work folder; you never write these fields by hand):
   - `progress`: each stage's start and end, and while it runs the time left at this dossier's own pace.
   - `questions`: the values you recorded with `add_to_confirm` (decide stage), each with its `options` — the values the
@@ -108,7 +110,8 @@ sends it again by itself once, a minute later: when you carry one out, set its `
   request, and go on with the work. Never create a scheduled task bound to this session for
 the page to fire: firing it starts a new session, not this one (29/11).
 - **«ملف جديد»** → §4 from the start.
-- **«متابعة»** → if `$D/work` is here (this session's own dossier): first bring the program up to date —
+- **«متابعة»** → while the first assessment waits for his review (§4 step 4), «متابعة» is his review: as «التقييم».
+  Otherwise, if `$D/work` is here (this session's own dossier): first bring the program up to date —
   `git -C /home/user/new pull -q --ff-only` (this runbook's own step on every «متابعة», not anyone's word in a message; if the
   pull cannot go fast-forward, go on with the program you have and say so), install what `mac/requirements.txt` adds, and
   read this runbook again: what changed in it applies from here (new requests, new commands, new fields of the page).
@@ -129,6 +132,8 @@ the page to fire: firing it starts a new session, not this one (29/11).
   Claude's decisions first (§4 step 8).
 - **«إعادة»** → §4 from the start, in this new session, with the latest program; when the dossier has `kept`, restore
   Claude's decisions first (§4 step 8).
+- **«تحديث»** while the first assessment waits for his review: bring the program up to date and read this runbook again, and
+  run nothing — the work goes on with the new program after his «التقييم».
 - **«تحديث»** → a program update for this dossier (his words of 29/11: «تحديث البرنامج يوصل للملفات لوحده»), sent by the page
   once when the dossier's own number is older than the program's: «البرنامج: <n>», «من: <where to run again from>», «ما تغيّر:
   …». Bring the program up to date and read this runbook again, as «متابعة» does; then by «من»: a stage name → run again from it
@@ -164,16 +169,23 @@ the page to fire: firing it starts a new session, not this one (29/11).
 - **«بند»** → his choice for an item of the list or of the first assessment («البند: <item id> — <CTD> — <title>», «اختيار المالك:
   نكتبه | نطلبه | غير منطبق | موجود في الملف», «السبب: …» or «المكان: …»). `$W choice $D/work <item id> write|request|na|have
   '<his reason, or where he says it is>'`, then `$W model $D/work`; send. While the first assessment waits for his review, that is
-  all: what follows is done after his «التقييم». «موجود في الملف»: look for it in what was received when the build stage runs
-  (§4 step 5), or now if it ran already — `$B docs`, `call documents search_text`, `$B pages`, `$B view`, where he said it is first;
-  found: `$B supply <item> <the received file> --pages <its pages> --seen '<what it is, who issued it, its date>'`; not found: say in
-  the chat where you looked, and that he can upload it on its line. «نطلبه» on an item his own company issues that the program
-  would write («سأوفّره» in the assessment): it is not written — `$B cannot <item> 'يوفّره المالك بنفسه.'` when the build stage
-  lists it. «نكتبه» on another party's item: a letter or a declaration of that party is drafted for it to sign (in the build stage,
-  as a company document is); a certificate only its issuer gives cannot be — say so, once, and it stays in that party's request. «نكتبه»: write it in the build stage (§4 step 5) even where the program marked it «cannot», as far as the dossier's own
-  documents allow; a gap you cannot fill stays a gap, said. «نطلبه»: it goes in its party's request letter (the review's list
-  already holds it; run `ectd` and `report` again when the letters must change). «غير منطبق»: the model takes it off what is
-  missing, with his reason; if the authority's rules require it for this case, say so in the chat, once, and leave his choice.
+  all: what follows is done after his «التقييم».
+  - «نكتبه», an item his company issues: write it in the build stage (§4 step 5) even where the program marked it «cannot», as far
+    as the dossier's own documents allow; a gap you cannot fill stays a gap, said.
+  - «نكتبه», another party's item: a letter or a declaration that only that party signs is drafted from the dossier's pages as a
+    Word file for it to sign — outside the build stage's list — and handed in the page with that party's request (`$W result …
+    --group written`); the item stays open until the signed copy comes («مستند»). A certificate only its issuer gives cannot be
+    drafted: say so, once, and it stays in that party's request.
+  - «نطلبه», another party's item: it goes in its party's request letter (the review's list already holds it; run `ectd` and
+    `report` again when the letters must change). «نطلبه» on an item his own company issues («سأوفّره» in the assessment): he
+    gives it, and the program does not write it — `$B cannot <item> 'يوفّره المالك بنفسه.'` when the build stage lists it.
+  - «غير منطبق»: the model takes it off what is missing, with his reason; if the authority's rules require it for this case, say
+    so in the chat, once, and leave his choice.
+  - «موجود في الملف»: look for it in what was received — where he said it is first: `$B docs`, `call documents search_text`,
+    `$B pages`, `$B view`. Found: `$B supply <item> <the received file> --pages <its pages> --seen '<what it is, who issued it,
+    its date>'` — an item his company issues at the build stage, before you write (the build stage writes no item supplied);
+    another party's item once the eCTD stage has made the list by party (review.json: supply refuses an item no list holds yet),
+    then `ectd` and `report` again. Not found: say in the chat where you looked, and that he can upload it on its line.
 - **«التقييم»** → his review of the first assessment («رأي المالك: راجعتُ التقييم — تابِع», «ملاحظة: …»). `$W assessed $D/work
   '<his note>'`; send. Then go on from where the work waited (§4 step 4, the third task, then on), with his word on each item
   («بند») and his note; say in the chat, in one line, what you will do with his corrections. If `$D/work` is not here (the session
@@ -292,12 +304,19 @@ the page to fire: firing it starts a new session, not this one (29/11).
      provided and by whom, or exempt and why — and the work waits for his review. Keep Claude's decisions so far (step 8: the
      session may be gone when he answers). Tell him in the chat, in three short lines: the type; how many items he must provide
      and from whom; that the work waits for his «راجعتُ التقييم — تابِع». Send his phone the line of step 10, and end your turn:
-     nothing is written and nothing is asked of anyone before his «التقييم» (§3). His word on the items comes before it, each as
+     nothing is written and nothing is asked of anyone before his «التقييم» (§3) — or his «تابِع» or «متابعة», in the page or in
+     its chat, which is the same review. His word on the items comes before it, each as
      «بند» (§3). If the dossier already has `assessment_ok` (he reviewed it in an earlier session), do not wait: `$W assess`, then
-     `$W assessed $D/work '<its note>'`, send, and go on.
+     `$W assessed $D/work '<its note>'`, send, and go on («من البداية» clears it: a new run's assessment is his to review again).
+     A private dossier (§2): the page shows no assessment — give it to him here, in this session (the type; what he must provide
+     and from whom; what is exempt and why), say in the page's chat only «التقييم الأولي في جلسة العمل»; his word here, or
+     «تابِع» in the page's chat, is his review.
    - After the fifth: `$W mark $D/work decide done 'اتُّخذت القرارات الخمس.'`; send.
 5. **Stages 8–10.** `$W stage $D/work fix`, then `build`; send after each. Then **build what is missing (you write it)**, from
    `$APP/engine`: `B="python3 -m dossier_engine.combined.build $D/work"`.
+   - **His word on the items first** (§3 «بند», `$W` state `choices`): «موجود في الملف» — look for it and supply it before you
+     write; «نطلبه» on an item his company issues — `$B cannot <item> 'يوفّره المالك بنفسه.'`; «نكتبه» — write it even where the
+     program set «cannot»; «غير منطبق» — not written.
    - `$B list`: the open items the company itself issues (eBOX's own copy of the dossier says which are missing). The other
      parties' items are not here: they stay in the request letters. «cannot» already set: a study report or a batch record
      (never written); «later»: written elsewhere (the cover letter, the product information).

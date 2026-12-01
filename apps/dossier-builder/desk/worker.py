@@ -157,7 +157,7 @@ def save(work, st):
     prod = ((dj.get('names') or {}).get('product') or ((dj.get('ectd') or {}).get('product') or {}).get('product-name') or '').strip()
     if prod:
         st['product'] = prod[:80]
-    out = {k: st[k] for k in FIELDS if k in st}
+    out = {k: st.get(k) for k in FIELDS}            # every field, null when it has nothing: a field left out keeps its old value
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
         out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None, 'product': None,
@@ -165,9 +165,70 @@ def save(work, st):
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
     d = where(work)
+    cut = fit(out)
+    if cut and not st.get('cut'):
+        st['cut'] = cut
+        plain(st, 'اختُصرت بعض القوائم الطويلة في الصفحة ليبقى سجل الملف في حدود قاعدة البيانات؛ وهي كاملة في التقارير.')
+    prev = read(d / 'sent.json')
     write(d / 'state.json', st)
-    write(d / 'patch.json', out)
+    write(d / 'patch.json', handed(prev, out))
+    write(d / 'sent.json', out if prev is not None else {k: (None if isinstance(v, dict) else v) for k, v in out.items()})
+    write(d / 'record.json', out)                          # the page's record as it reads once merged (for reading here)
     print(f'patch: {d / "patch.json"}' + (' (private)' if st.get('private') else ''))
+
+
+# The page's database merges an update's nested objects into what it holds (it never replaces one), so a key a record no longer has
+# would keep its old value in the page — «الآن» of a stage that ended, a count gone to nothing, the last run's results after «من
+# البداية». What is handed over therefore marks each key gone since the last record for the database to remove, and a work folder's
+# first record empties the nested objects a run before it may have left.
+GONE = {'__delete__': True}
+PATCH_MOST = 170_000              # bytes of the page's record: the database takes 256 KB a document, and his own fields share it
+
+
+def gone(old, new):
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return new
+    out = dict(new)
+    for k, v in old.items():
+        if k not in new:
+            out[k] = dict(GONE)
+        elif isinstance(v, dict) and isinstance(new[k], dict):
+            out[k] = gone(v, new[k])
+    return out
+
+
+def handed(prev, out):
+    """The record as it goes to the page (patch.json): `prev` is the last one handed over (sent.json), None for a work folder's first."""
+    if prev is None:
+        return {k: (None if isinstance(v, dict) else v) for k, v in out.items()}
+    return {k: gone(prev.get(k), v) for k, v in out.items()}
+
+
+def fit(out):
+    """The page's record kept within the database's limit for one document (a very large dossier): the longest lists cut first —
+    the exemptions and each item's second evidence and second expected question in the dossier screen, then the older events and
+    log lines. The reports and the work session keep everything. → the parts cut (none when it fits)."""
+    size = lambda: len(json.dumps(out, ensure_ascii=False).encode('utf-8'))      # noqa: E731
+    cut = []
+    if size() <= PATCH_MOST:
+        return cut
+    m = out.get('model')
+    if isinstance(m, dict):
+        m = out['model'] = json.loads(json.dumps(m))         # the page's copy is cut, not the dossier's state
+        a = m.get('assessment') or {}
+        if len(a.get('exempt') or []) > 30:
+            a['exempt_more'], a['exempt'] = (a.get('exempt_more') or 0) + len(a['exempt']) - 30, a['exempt'][:30]
+        for g in m.get('modules') or []:
+            for i in g.get('items') or []:
+                if len(i.get('ev') or []) > 1:
+                    i['more'], i['ev'] = (i.get('more') or 0) + len(i['ev']) - 1, i['ev'][:1]
+                i['expect'] = (i.get('expect') or [])[:1]
+        cut.append('model')
+    for k, most in (('events', 60), ('log', 20), ('events', 25)):
+        if size() > PATCH_MOST and isinstance(out.get(k), list) and len(out[k]) > most:
+            out[k] = out[k][-most:]
+            cut.append(k)
+    return cut
 
 
 def plain(st, line, kind='step', said=None):

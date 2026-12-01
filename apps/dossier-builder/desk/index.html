@@ -558,10 +558,10 @@ textarea { min-height: 84px; resize: vertical; }
           ? el('a', { class: 'btn sm', href: 'https://claude.ai/code/' + d.session, target: '_blank', rel: 'noopener' }, icon('i-open'), 'جلسة العمل') : null,
         (d.status === 'running' || d.status === 'queued') && S.canWrite
           ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'إيقاف', 'أوقف إعداد هذا الملف.') }, icon('i-stop'), 'إيقاف') : null,
-        (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs') && S.canWrite
-          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة') : null,
+        (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs') && S.canWrite && !assessWaiting(d)   // waiting on his review:
+          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'متابعة', 'تابع إعداد هذا الملف من حيث توقّف.') }, icon('i-play'), 'متابعة') : null,   // its own button
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
-          ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'من البداية') : null));
+          ? el('button', { class: 'btn sm', type: 'button', onclick: () => restart(d) }, icon('i-play'), 'من البداية') : null));
     v.append(head);
     const model = !!(d.model && Array.isArray(d.model.modules));   // the dossier screen: the dossier first, the machine at the bottom
     v.append(nowPanel(d));
@@ -661,7 +661,8 @@ textarea { min-height: 84px; resize: vertical; }
       const line = el('div', { class: 'sub', id: 'program-update' }, 'صدر تحديث للبرنامج: ' + (pg.note || '') + ' — ',
         d.status === 'stopped' ? 'الملف متوقّف بطلبك، ويُطبَّق التحديث حين تضغط «متابعة».'
           : byHand ? 'انتهت جلسة عمل هذا الملف، فلم يُرسل إليها. اضغط «حدّث الملف» ليُعاد في جلسة جديدة من ملفاته.'
-          : us.n === pg.n ? 'أُرسل إلى جلسة العمل لتُعيد الملف به.' : d.status === 'running' ? 'يُرسل حين ينتهي التشغيل الجاري.' : 'يُرسل الآن.');
+          : us.n === pg.n ? 'أُرسل إلى جلسة العمل لتُعيد الملف به.' : d.status === 'running' ? 'يُرسل حين ينتهي التشغيل الجاري.'
+          : assessWaiting(d) ? 'يُرسل بعد مراجعتك للتقييم الأولي.' : 'يُرسل الآن.');
       if (byHand && S.canWrite) { const b = el('button', { class: 'btn sm', type: 'button', onclick: () => updateByHand(d, pg, b) }, icon('i-play'), 'حدّث الملف'); line.append(' ', b); }
       box.append(line);
     }
@@ -840,6 +841,7 @@ textarea { min-height: 84px; resize: vertical; }
       el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
         it.tri === 'provide' && it.from ? el('div', { class: 's' }, 'يُصدره: ', el('bdi', { text: it.from })) : null,
         it.tnote ? el('div', { class: 's' }, mixed(it.tnote)) : null,
+        it.state === 'issue' && it.issue ? el('div', { class: 's bad-t' }, mixed(it.issue)) : null,
         mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
         c ? [c.buttons, c.line, c.msg] : null),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + TRI_CHIP[it.tri], text: TRI_AR[it.tri] })));
@@ -1073,7 +1075,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ اختيارك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
     const at = new Date().toISOString();
     try {
-      await S.db.doc('dossiers/' + d.id).update({ item_choices: Object.assign({}, d.item_choices || {}, { [it.slot]: { choice, reason: reason || null, at } }), updated: at });
+      await S.db.doc('dossiers/' + d.id).update({ item_choices: { [it.slot]: { choice, reason: reason || null, at } }, updated: at });   // merged into the rest
       const text = ['[مكتب eBOX] بند', 'المعرّف: ' + d.id, 'البند: ' + it.slot + ' — ' + it.ctd + ' — ' + it.title, 'اختيار المالك: ' + CHOICE[choice],
         reason ? (choice === 'have' ? 'المكان: ' : 'السبب: ') + reason : null].filter(Boolean).join('\n');
       const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
@@ -1122,14 +1124,14 @@ textarea { min-height: 84px; resize: vertical; }
   async function saveContact(d, key, email, msg) {
     if (!S.db || !S.canWrite) return;
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.className = 'msg-line bad'; msg.textContent = 'هذا ليس عنوان بريد.'; return; }
-    try { await S.db.doc('dossiers/' + d.id).update({ contacts: Object.assign({}, d.contacts || {}, { [key]: email || null }) });
+    try { await S.db.doc('dossiers/' + d.id).update({ contacts: { [key]: email || null } });
       msg.className = 'msg-line ok'; msg.textContent = 'حُفظ البريد لهذه الجهة.'; }
     catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر حفظ البريد الآن.'; }
   }
   async function markSent(d, g, msg) {
     const day = new Date().toISOString().slice(0, 10), at = new Date().toISOString();
     try {
-      await S.db.doc('dossiers/' + d.id).update({ parties_sent: Object.assign({}, d.parties_sent || {}, { [g.key]: day }), updated: at });
+      await S.db.doc('dossiers/' + d.id).update({ parties_sent: { [g.key]: day }, updated: at });
       const text = ['[مكتب eBOX] طلب أُرسل', 'المعرّف: ' + d.id, 'الجهة: ' + g.key + ' — ' + g.name, 'يوم: ' + day].join('\n');
       const [textSent, rid] = withRequestId(text); const sentOk = await tell(textSent, { session: d.session, priority: 'next' });
       await addMessage('you', 'أرسلتُ الطلب إلى ' + g.name + '.', sentOk, textSent, d.id, rid);
@@ -1194,7 +1196,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ اختيارك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
     const at = new Date().toISOString();
     try {
-      await S.db.doc('dossiers/' + d.id).update({ answers: Object.assign({}, d.answers || {}, { [q.id]: { value, at } }), updated: at });
+      await S.db.doc('dossiers/' + d.id).update({ answers: { [q.id]: { value, at } }, updated: at });
       const text = '[مكتب eBOX] رد\nالمعرّف: ' + d.id + '\nالسؤال: ' + q.id + ' — ' + q.item + '\nما أخذه البرنامج: ' + (q.value || '') + '\nاختيار المالك: ' + value;
       const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
       await addMessage('you', 'اخترت لـ«' + q.item + '»: ' + value, sent, textSent, d.id, rid);
@@ -1860,11 +1862,12 @@ textarea { min-height: 84px; resize: vertical; }
     if (!S.db || !S.mcp || !S.canWrite) return;
     for (const d of S.dossiers) {
       const pg = newerProgram(d), key = d.id + ':' + (pg && pg.n);
-      if (!pg || !AT_REST.has(d.status) || !/^session_[A-Za-z0-9]+$/.test(d.session || '') || (d.update_sent || {}).n === pg.n || sentUpdate.has(key)) continue;
+      if (!pg || !AT_REST.has(d.status) || assessWaiting(d) || !/^session_[A-Za-z0-9]+$/.test(d.session || '') || (d.update_sent || {}).n === pg.n
+          || sentUpdate.has(key)) continue;                     // a dossier waiting on his review of its assessment gets it after
       sentUpdate.add(key);
       try {
         const at = new Date().toISOString();
-        await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at } });
+        await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at, reached: null } });
         const [full, rid] = withRequestId('[مكتب eBOX] تحديث\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + updateBody(pg));
         if (await tell(full, { session: d.session, ownOnly: true })) await addMessage('you', 'تحديث البرنامج: ' + (d.name || ''), true, full, d.id, rid);
         else await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at, reached: false } });
@@ -1874,7 +1877,11 @@ textarea { min-height: 84px; resize: vertical; }
   async function updateByHand(d, pg, btn) {
     btn.disabled = true;
     await request(d, 'تحديث', updateBody(pg), { label: 'تحديث البرنامج: ' + (d.name || '') });
-    try { await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at: new Date().toISOString() } }); } catch (e) { btn.disabled = false; }
+    try { await S.db.doc('dossiers/' + d.id).update({ update_sent: { n: pg.n, at: new Date().toISOString(), reached: null } }); } catch (e) { btn.disabled = false; }
+  }
+  async function restart(d) {                              // «من البداية»: a new run, whose first assessment is his to review again
+    try { if (S.db && S.canWrite) await S.db.doc('dossiers/' + d.id).update({ assessment_ok: null }); } catch (e) { /* the request goes all the same */ }
+    return request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.');
   }
   async function request(d, kind, text, opts = {}) {
     const full = '[مكتب eBOX] ' + kind + '\nالمعرّف: ' + d.id + '\nالاسم: ' + (d.name || '') + '\n' + text;
