@@ -1243,10 +1243,20 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the last review before his first real dossier: a key a record no longer had kept its old value in the page («الآن» of a
   stage that ended, a count gone to nothing, the last run's results after «من البداية»), and a choice written as the whole
   map from the screen's copy put an older value back. Now worker.py `save` hands every FIELD (null when empty), marks each
-  key gone since the last record `{"__delete__": true}` (`handed`, sent.json = what was handed; record.json = the clean
-  record, which the tests read), empties the nested objects in a work folder's first record, and keeps the record under
-  170 KB (`fit`). The page writes one key per choice (item_choices, answers, contacts, parties_sent). The tests' stand-in
-  merges as the database does. While the first assessment waits: no «متابعة» button, no program update sent.
+  key ever handed and gone now `{"__delete__": true}` (`handed`; keys.json = every key handed so far, `union`; record.json =
+  the clean record, which the tests read), empties the nested objects in a work folder's first record, and keeps the
+  record under 170 KB (`fit`). The page writes one key per choice (item_choices, answers, contacts, parties_sent). The
+  tests' stand-in merges as the database does. While the first assessment waits: no «متابعة» button, no program update sent.
+- **1/12 — the second review («راجع تاني»): the whole flow run as a session runs it** (tests/test_desk_gate.py: the stages, the
+  documents and product tasks, `assess`, his word on two items, `assessed`, the other three tasks, the rest). It found that
+  a command saving twice (`assess`: its state, then the model) handed only its last patch.json, so the first save's marks
+  were lost («الآن» of the decide stage stayed): every save of one command is now made against the keys the page held when
+  the command began (`BASE`, read once per process — one command is one process). The gate's state is also a FIELD of its
+  own (`assessment`), so the page shows the gate even when the model could not be made (a short panel with the approve
+  button); his phone at the gate says the assessment waits, not that the run ended. Mixed lines: `mixed()` makes each run of
+  Latin letters and Western digits one left-to-right island (a CTD number with a file name, `Product_Leaflet_v2.pdf`,
+  `S-01@…`, a link), never with the Arabic sentence's full stop; `reason()` keeps the pack's English condition after
+  «الشرط: » in its own. An item another party gives shows how it is obtained («يُستكمل …»).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
