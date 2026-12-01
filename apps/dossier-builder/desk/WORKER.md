@@ -292,6 +292,12 @@ the page to fire: firing it starts a new session, not this one (29/11).
    Then `$W stage $D/work ectd`, then `report` — send after each. The eCTD stage puts what you wrote in the three outputs (Module 1
    at its EG element, Modules 2–5 at their headings) and in eBOX's copy, and runs the check for any country (ICH and the
    authority's own criteria) on the sequence: `global.json`, its counts in the eCTD report.
+   Then **the one model** (the new design's step 1, apps/dossier-builder-v2/docs/redesign-2026-12.md): `python3 desk/model.py
+   $D/work` (seconds; `--country XX` when the dossier is for another country). It reads what the stages wrote — nothing of theirs
+   changes — and writes `model.json` and «نموذج الملف» (report/model-report.pdf): every item of the authority's list with its
+   state, its documents and its reference in the library, the facts with every place that states them and the conflicts between
+   them, the decisions with their owners, readiness on three levels. `summary` hands it with the two reports. If it fails, it is
+   a fault of the program: `$W error $D/work '<what failed>'`, and go on.
 6. **The numbers.** `$W summary $D/work`; send. It prints, under `upload`, every result the page shows, each with its section
    (`group`: reports, outputs — the eCTD 3.2.2 zip, `ectd40.zip`, `ctd.zip` —, country, written — what the build stage wrote,
    PDF and Word —, pi — the product information, PDF and Word —, review — the assessor's reports and letters), its title and

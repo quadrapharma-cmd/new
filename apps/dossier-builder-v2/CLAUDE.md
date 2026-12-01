@@ -1171,6 +1171,25 @@ When a part is done or an open item is closed, update «What exists» and «Open
   through PYTHONUSERBASE, so the stages' own processes are covered too (532814a). **A library the program starts importing goes
   into mac/requirements.txt (pinned) or that test fails.** (3) the activity line «خطاب الطلب إلى authority/other» names the party
   (the review's name, or `PARTY_AR` by kind).
+- **1/12 — his decisions on the design (§12) and step 1 built: the one model.** The base is the cloud desk; every country the
+  engine has; he works alone (no roles); outside parties are asked by email. Step 1 is `apps/dossier-builder/desk/model.py`
+  (`python3 desk/model.py <work> [--country XX] [--no-report]`, seconds): it reads a finished work folder and writes `model.json`
+  and «نموذج الملف» (report/model-report.{html,pdf,docx}). It changes nothing of the engine's: the authority's list and the
+  placement of every document are `ebox.make` on a scratch store under `<work>/tmp` (removed after; the reader's cache pointer
+  restored), so the list IS the engine's resolver and pack; each item's reference is its library record (`pk.library_id` →
+  `knowledge/requirements/*.yaml` → `knowledge/sources.yaml`: code, version, effective date, draft or in force); facts are read
+  with the checks stage's own text (`Checker.page`, `arabic.prepare`, `QTY`/`MASS`) — shelf life, re-test period, storage, the
+  quantity of each component of 3.2.P.1 in every document that states the composition — each with every place; a value that is
+  not 3.2.P.1's (or two values with no reference) is a conflict, settled when a correction of that copy replaced it. Each
+  document carries its own problems (a draft to sign, its technical check, an expiry read, the findings on its pages, its
+  conflicts), so one outside the authority's table shows them too; the «units» finding sits on the document with the wrong unit,
+  not on 3.2.P.1. Decisions carry their owner (program / Claude / him); the engine records no confidence yet — said, never
+  guessed. Readiness: technical (eCTD checks), administrative (the list), scientific (the review). The runbook runs it after
+  `report`; `summary` hands «نموذج الملف» with the two reports when it exists. Tests: `tests/test_desk_model.py` (9: every page
+  placed, the list equal to `ebox.make`'s slots, the planted 1.25 mg/1.25 mcg conflict settled by the 2.2 correction, the
+  engine's files byte-identical before and after, Saudi Arabia's list from the same folder, formal Arabic), also run by
+  `tests/test_worker_libraries.py` with only the session's libraries. He has not seen it on a real dossier yet: all his files
+  were deleted at his order (30/11); the next real dossier he starts on the desk gets it.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need

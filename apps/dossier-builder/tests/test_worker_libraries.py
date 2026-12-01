@@ -106,10 +106,10 @@ def test_the_hook_refuses_in_the_process_and_in_the_processes_it_starts(tmp_path
 
 
 def test_the_desk_runs_with_only_what_a_work_session_installs(tmp_path):
-    """The desk's tests (a made-up dossier through every stage, the full program's review, a document he supplies, the package)
-    with only the session's libraries. Without pypdf in the list: «No module named 'pypdf'» — 7 failed, 14 errors (30/11)."""
+    """The desk's tests (a made-up dossier through every stage, the full program's review, a document he supplies, the package,
+    the one model of the dossier) with only the session's libraries. Without pypdf in the list: «No module named 'pypdf'» — 7 failed, 14 errors (30/11)."""
     r = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-x', '-p', 'no:cacheprovider', '--no-header', '-rf',
-                        str(APP / 'tests' / 'test_desk_worker.py')], cwd=str(APP), capture_output=True, text=True,
+                        str(APP / 'tests' / 'test_desk_worker.py'), str(APP / 'tests' / 'test_desk_model.py')], cwd=str(APP), capture_output=True, text=True,
                        env=env_without(tmp_path, blocked()), timeout=1800)
     said = r.stdout[-3000:] + r.stderr[-2000:]
     missing = sorted(set(re.findall(r"No module named '([^']+)' \(a desk work session", r.stdout + r.stderr)))

@@ -1,0 +1,953 @@
+#!/usr/bin/env python3
+"""The one model of a dossier — step 1 of the new design (apps/dossier-builder-v2/docs/redesign-2026-12.md §3, §5, §11).
+
+One record that every screen and every output will read, made from what the engine wrote in the dossier's work folder. The
+engine and its work folder are not changed: this layer calls the engine's own functions as they are and reads its files.
+
+- the case: country, authority, application, product — each value with where it comes from;
+- the requirements: the authority's list for this case as the engine resolves it (its rule pack and conditions: the one
+  knowledge source), each with its level and condition, its reference in the library (the guideline, its version and the date
+  it took effect), the documents the engine places in it, and its state — present and sound, present with a problem, missing,
+  optional and not given, made at the export, not applicable;
+- the documents: every document of the dossier (received, corrected, written by the program, the product information, the
+  ones he supplied), its pages in what was received, its reading (kind, number, issuer, dates, language) and its technical check;
+- every page received: in which document, or left out and why, or the same as other pages;
+- the facts: one value (shelf life, re-test period, storage, the quantity of each component) with every place that states it;
+  two places that disagree become a question;
+- the decisions: what was decided, by whom (the program's rules, Claude, or him), and on what;
+- the parties: who issues what is missing, and the letter to each;
+- readiness on three levels: technically sound (the eCTD check), administratively complete (the authority's list),
+  scientifically sound (the review as the authority's assessor reads it).
+
+Writes model.json in the work folder and the report report/model-report.{html,pdf,docx}, in formal Arabic.
+
+  python3 desk/model.py <work> [--country XX] [--no-report]
+"""
+import argparse
+import contextlib
+import datetime
+import io
+import json
+import re
+import shutil
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+ENGINE = APP / 'engine'
+KNOWLEDGE = APP.parent / 'dossier-builder-v2' / 'knowledge'
+PROGRAM = HERE / 'program.json'
+sys.path.insert(0, str(ENGINE))
+
+from dossier_engine import arabic, extract, vocab, yamlfast  # noqa: E402
+from dossier_engine.combined import common, ebox  # noqa: E402
+from dossier_engine.combined.checks import MASS, QTY, STOP, Checker  # noqa: E402
+from dossier_engine.combined.common import Work, parse_ranges, pdftext, ranges  # noqa: E402
+
+VERSION = 1
+
+STATES = ('present', 'issue', 'missing', 'optional', 'auto', 'not_applicable')
+STATE_AR = {'present': 'موجود سليم', 'issue': 'موجود وفيه مشكلة', 'missing': 'ناقص', 'optional': 'اختياري لم يُقدَّم',
+            'auto': 'يُبنى عند التصدير', 'not_applicable': 'لا ينطبق'}
+LEVEL_AR = {'R': 'مطلوب', 'O': 'اختياري', 'NR': 'غير مطلوب في هذه الحالة', 'NA': 'لا ينطبق'}
+SEV = ('critical', 'major', 'minor', 'note')
+SEV_AR = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية', 'note': 'ملاحظة'}
+ORIGIN_AR = {'received': 'وارد', 'corrected': 'وارد، وصُحِّحت نسخته', 'product_information': 'معلومات المستحضر، كتبها البرنامج',
+             'written': 'كتبه البرنامج', 'supplied': 'قدّمتَه أنت'}
+OWNER_AR = {'program': 'البرنامج بقواعده', 'claude': 'Claude', 'you': 'أنت'}
+REG_AR = {'local': 'تصنيع محلي', 'toll': 'تصنيع لدى الغير', 'f-toll': 'تصنيع لدى الغير (f-toll)', 'under-license': 'تصنيع بترخيص',
+          'imported-finished': 'مستورد تام الصنع', 'imported-bulk': 'مستورد سائب'}
+SUBMISSION_AR = {'maa': 'طلب تسجيل جديد'}
+MARKETING_AR = {'local': 'السوق المحلية', 'export': 'التصدير'}
+TASK_AR = {'documents': 'المستندات والتقسيم', 'product': 'بيانات المنتج والطلب', 'pi': 'معلومات المستحضر', 'review': 'المراجعة',
+           'sequence': 'تسلسل eCTD'}
+KIND_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية', 'api': 'مصنّع المادة الفعالة', 'other': 'جهات أخرى'}
+VERDICT_AR = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر (جولة استيفاء متوقعة)', 'not_ready': 'غير جاهز'}
+BUILD_AR = {'to do': 'يكتبه البرنامج', 'built': 'كتبه البرنامج', 'cannot': 'لا يكتبه البرنامج: يُطلب من مُصدره', 'later': 'يُكتب لاحقًا'}
+for _noun, _forms in (('شهر', ('شهر', 'شهران', 'أشهر', 'شهرًا')), ('بند', ('بند', 'بندان', 'بنود', 'بندًا')),
+                      ('حقيقة', ('حقيقة', 'حقيقتان', 'حقائق', 'حقيقةً')), ('تعارض', ('تعارض', 'تعارضان', 'تعارضات', 'تعارضًا')),
+                      ('جهة', ('جهة', 'جهتان', 'جهات', 'جهةً')), ('سؤال', ('سؤال', 'سؤالان', 'أسئلة', 'سؤالًا'))):
+    common.NOUNS.setdefault(_noun, _forms)       # the engine's counting in formal Arabic, for the nouns this report counts too
+count = common.count
+
+SPLIT_VERB = re.compile(r'(?<![ء-ي])([يت])\s+(?=(?:حفظ|خزن))')     # «ي حفظ»: a verb poppler cut after its first letter
+PAGE_REF = re.compile(r'ص\s*(\d+(?:\s*[–-]\s*\d+)?(?:\s*[,،]\s*\d+(?:\s*[–-]\s*\d+)?)*)')
+AR_LETTER = re.compile(r'[ء-ي]')
+LATIN = re.compile(r'[A-Za-z]')
+
+# ---- the facts read from the pages: (key, name, patterns, CTD sections read (None: all), sections left out)
+YEARS_AR = {'سنة': 1, 'سنة واحدة': 1, 'سنتان': 2, 'سنتين': 2, 'عامان': 2, 'عامين': 2, 'ثلاث سنوات': 3, 'ثلاثة أعوام': 3,
+            'أربع سنوات': 4, 'خمس سنوات': 5}
+PERIOD_EN = r'(\d{1,3})\s*(months?|years?)\b'
+PERIOD_AR = r'(\d{1,3})\s*(شهر[اًا]?|شهور|أشهر|سنة|سنوات|عام|أعوام)'
+WORDS_AR = '(' + '|'.join(sorted(YEARS_AR, key=len, reverse=True)) + ')'
+FACTS = (
+    ('shelf_life', 'مدة صلاحية المستحضر',
+     (re.compile(r'shelf[\s-]*life\b(?!\s*spec)[^.;]{0,60}?\b' + PERIOD_EN, re.I),
+      re.compile(r'\b' + PERIOD_EN + r'\s+from\s+(?:the\s+)?date\s+of\s+manufactur', re.I),
+      re.compile(r'(?:مدة\s+)?(?:ال)?صلاحية[^.؛]{0,40}?' + PERIOD_AR),
+      re.compile(r'(?:مدة\s+)?(?:ال)?صلاحية[^.؛\d]{0,40}?' + WORDS_AR)),
+     None, ('3.2.S', '2.3.S', '3.2.P.2', '3.2.P.5', '3.2.P.8.2', '3.2.P.8.3')),
+    ('retest_period', 'فترة إعادة الفحص للمادة الفعالة',
+     (re.compile(r're[\s-]*test\s+(?:period|date|interval)\b[^.;]{0,60}?\b' + PERIOD_EN, re.I),
+      re.compile(r'(?:فترة|مدة)\s+إعادة\s+(?:الفحص|الاختبار)[^.؛]{0,40}?' + PERIOD_AR)),
+     None, ('3.2.P', '2.3.P')),
+    ('storage', 'أعلى درجة حرارة لتخزين المستحضر',
+     (re.compile(r'(?:store|storage|stored|keep)\b[^.;]{0,60}?(?:below|not\s+(?:exceeding|above)|at\s+or\s+below|up\s+to|under|≤|<)\s*'
+                 r'(\d{1,2})\s*(?:°|º|o)?\s*C\b', re.I),
+      re.compile(r'do\s+not\s+store\s+above\s*(\d{1,2})\s*(?:°|º|o)?\s*C\b', re.I),
+      re.compile(r'(?:يحفظ|تحفظ|يخزن|تخزن)[^.؛]{0,60}?(?:أقل\s+من|لا\s+تزيد\s+عن|لا\s+تزيد\s+على|لا\s+تتجاوز|دون|تحت)\s*[.,]?\s*(\d{1,2})')),
+     None, ('3.2.S', '2.3.S')),
+)
+# the documents that state the composition of the unit: the quantity of each component is read in them and compared with 3.2.P.1
+IDENTITY = ('1.3', '1.2.1', '1.2.8', '2.2', '2.3', '3.2.P.1')
+READ_PAGES = 12                 # a document is read for its kind, number, issuer and dates on its first pages, as extract.read_text does
+DATED = {'gmp', 'cpp', 'cep', 'licence', 'pricing', 'import', 'factory', 'commercial', 'poa', 'loa', 'contract', 'variation'}
+#        the kinds of document whose «valid until» is the document's own (a certificate of analysis gives its batch's)
+
+
+def rel(w, p):
+    """A path in the work folder as the model keeps it: from the folder, never the machine's own path."""
+    if not p:
+        return None
+    p = Path(p)
+    try:
+        return str(p.resolve().relative_to(w.root))
+    except ValueError:
+        return p.name
+
+
+def norm(t):
+    """A page's text as the facts are read in it: the engine's Arabic preparation (bidi marks and diacritics out, digits in ASCII),
+    a verb poppler cut after its first letter mended, one space between words."""
+    return ' '.join(SPLIT_VERB.sub(r'\1', arabic.prepare(t or '')).split())
+
+
+def owner_of(by):
+    return 'claude' if by in ('session', 'claude', 'api', None, '') else 'you' if by in ('owner', 'you', 'person') else str(by)
+
+
+def program_now():
+    try:
+        return json.loads(PROGRAM.read_text(encoding='utf-8')).get('n')
+    except (OSError, ValueError):
+        return None
+
+
+def worst(sevs):
+    s = [x for x in sevs if x in SEV]
+    return min(s, key=SEV.index) if s else None
+
+
+# ---------------------------------------------------------------------------------------------------------- the knowledge source
+class Library:
+    """The library of the knowledge (apps/dossier-builder-v2/knowledge): each requirement's record — the rule pack's item by
+    its library id — with its citations, and each cited source with its code, version, dates and status."""
+
+    def __init__(self, root=KNOWLEDGE):
+        self.records, self.sources, self.ok = {}, {}, root.exists()
+        if not self.ok:
+            return
+        for f in sorted((root / 'requirements').glob('*.yaml')):
+            for r in yamlfast.load(f.read_text(encoding='utf-8')) or []:
+                self.records[r['id']] = r
+        for s in yamlfast.load((root / 'sources.yaml').read_text(encoding='utf-8')) or []:
+            self.sources[s['id']] = s
+
+    def reference(self, lid):
+        """[{code, version, title, at, issued, effective, status, url, checked}] for the record's citations."""
+        r = self.records.get(lid) or {}
+        out = []
+        for c in r.get('cite') or []:
+            s = self.sources.get(c.get('src')) or {}
+            out.append({'source': c.get('src'), 'code': s.get('code'), 'version': s.get('version'),
+                        'title': (s.get('title') or {}).get('ar') or (s.get('title') or {}).get('en'), 'at': c.get('at'),
+                        'issued': s.get('issued'), 'effective': s.get('effective'), 'status': c.get('status') or s.get('status'),
+                        'url': s.get('url'), 'checked': ((s.get('latest') or {}).get('on') or (s.get('checked') or {}).get('on'))})
+        return out
+
+    def record_status(self, lid):
+        return (self.records.get(lid) or {}).get('status')
+
+
+# ------------------------------------------------------------------------------------------------------------------- the case
+def country_of(w, given=None):
+    E = w.decisions().get('ectd') or {}
+    if given:
+        return given.upper(), 'you'
+    if E.get('country'):
+        return E['country'].upper(), 'claude'
+    if (w.load('country.json', {}) or {}).get('code'):
+        return w.load('country.json')['code'].upper(), 'you'
+    return 'EG', 'program'
+
+
+def case_of(w, made, country, chose):
+    dec = w.decisions()
+    E = dec.get('ectd') or {}
+    env = E.get('envelope') or {}
+    prod = E.get('product') or {}
+    tasks = (w.load('decide.json', {}) or {}).get('tasks') or {}
+    by = owner_of((tasks.get('product') or {}).get('by'))
+    decided = {'kind': 'decision', 'by': by, 'task': 'product'}
+    pk = made['pk']
+    name = pk.authority.get('name') if isinstance(pk.authority.get('name'), dict) else {}
+    values = []
+
+    def add(key, label, value, source, code=None):
+        if value not in (None, '', []):
+            values.append({'key': key, 'label': label, 'value': value, 'code': code, 'source': source})
+
+    named = next((c.get('ar') for c in vocab.countries() if c.get('code') == country), None)
+    add('country', 'الدولة', f'{named} ({country})' if named else country, {'kind': 'choice', 'by': chose})
+    add('authority', 'الجهة الرقابية', name.get('ar') or name.get('en') or made['meta']['id'], {'kind': 'pack', 'by': 'program'})
+    add('pack', 'قواعد الجهة (حزمة القواعد)', made['meta']['id'], {'kind': 'pack', 'by': 'program'})
+    st = env.get('submission_type')
+    add('submission_type', 'نوع الطلب', SUBMISSION_AR.get(st, st), decided, st)
+    add('registration', 'نوع التسجيل', REG_AR.get(env.get('registration'), env.get('registration')), decided, env.get('registration'))
+    add('marketing', 'التسويق', MARKETING_AR.get(env.get('marketing'), env.get('marketing')), decided, env.get('marketing'))
+    add('applicant', 'المتقدم', env.get('applicant'), decided)
+    add('invented_name', 'الاسم التجاري', env.get('invented_name') or prod.get('product-name'), decided)
+    add('product', 'المنتج', (dec.get('names') or {}).get('product'), decided)
+    add('inn', 'المادة الفعالة (الاسم الدولي)', '، '.join(env.get('inn') or []), decided)
+    add('dosage_form', 'الشكل الصيدلي', prod.get('dosageform'), decided)
+    add('manufacturer', 'مصنّع المستحضر', prod.get('manufacturer') or E.get('manufacturer'), decided)
+    for s, v in (E.get('substances') or {}).items():
+        add(f'substance:{s}', f'مصنّع المادة الفعالة «{s}»', (v or {}).get('manufacturer') if isinstance(v, dict) else None, decided)
+    add('indication', 'دواعي الاستعمال', E.get('indication'), decided)
+    add('sequence', 'التسلسل', env.get('sequence'), decided)
+    formats = ['CTD'] + (['eCTD 3.2.2', 'eCTD 4.0'] if country == 'EG' else [])
+    add('formats', 'المخرجات', '، '.join(formats), {'kind': 'pack', 'by': 'program'})
+    return {'country': country, 'authority': {'id': made['meta']['id'], 'name': name}, 'pack': made['meta']['id'],
+            'product': (dec.get('names') or {}).get('product') or env.get('invented_name'), 'values': values}
+
+
+# ------------------------------------------------------------------------------------------------------------------ the pages
+def pages_of(w):
+    """Every received page: in which document, left out and why, or the same as other pages; none without a place."""
+    plan = w.load('plan.json', {}) or {}
+    total = len(w.load('read/pages.json', []) or []) or len(w.pages_text())
+    where = {}
+    for d in plan.get('docs') or []:
+        for p in d['pages']:
+            where.setdefault(p, ('document', d['path']))
+    for r in plan.get('removed') or []:
+        where.setdefault(r['page'], ('left_out', r.get('why') or ''))
+    blocks = []
+    for b in (w.load('repeats.json', {}) or {}).get('dropped') or []:
+        same = b.get('same_as') or []
+        blocks.append({'pages': ranges(range(b['from'], b['to'] + 1)), 'same_as': ranges(range(same[0], same[1] + 1)) if len(same) == 2 else '',
+                       'title': b.get('title'), 'same_as_title': b.get('same_as_title')})
+        for p in range(b['from'], b['to'] + 1):
+            where.setdefault(p, ('repeated', ranges(range(same[0], same[1] + 1)) if len(same) == 2 else ''))
+    titled = {d['path']: d['title'] for d in plan.get('docs') or []}
+    runs = []
+    for p in range(1, total + 1):
+        k = where.get(p, ('none', ''))
+        if runs and runs[-1]['key'] == k and runs[-1]['to'] == p - 1:
+            runs[-1]['to'] = p
+        else:
+            runs.append({'key': k, 'from': p, 'to': p})
+    kinds = defaultdict(int)
+    for p in range(1, total + 1):
+        kinds[where.get(p, ('none',))[0]] += 1
+    return {'total': total, 'in_documents': kinds['document'], 'left_out': kinds['left_out'], 'repeated': kinds['repeated'],
+            'without_place': [p for p in range(1, total + 1) if p not in where],
+            'map': [{'pages': ranges(range(r['from'], r['to'] + 1)), 'kind': r['key'][0],
+                     'what': titled.get(r['key'][1], r['key'][1]) if r['key'][0] == 'document' else r['key'][1]} for r in runs],
+            'repeated_blocks': blocks,
+            'files': [{'name': f.get('keep_as') or f.get('name'), 'kind': f.get('kind'), 'bytes': f.get('size'), 'pages': f.get('pages'),
+                       'from': f.get('from'), 'to': f.get('to')} for f in w.load('read/files.json', []) or []]}
+
+
+# -------------------------------------------------------------------------------------------------------------- the documents
+def language(text):
+    a, l = len(AR_LETTER.findall(text or '')), len(LATIN.findall(text or ''))
+    if not a and not l:
+        return None
+    return 'ar' if a > 2 * l else 'en' if l > 2 * a else 'ar+en'
+
+
+def reading(name, text):
+    """The engine's rules' reading of the document (extract.py): its kind, number, issuer and dates."""
+    if not (text or '').strip():
+        return {}
+    kind = extract.content_kind(text)
+    f = extract.fields_for(kind, name, text)
+    d = f.get('document') or {}
+    out = {k: d.get(k) for k in ('kind', 'number', 'issuer', 'issued', 'valid_until') if d.get(k)}
+    out['language'] = language(text)
+    return out
+
+
+def documents_of(w, made, page):
+    """Every document as the engine hands it to the authority's list (ebox.documents: the received ones or their corrected copies,
+    the product information it wrote, what the build stage wrote, what he supplied), each with its item as the engine placed it."""
+    st, did = made['st'], made['did']
+    plan = {d['path']: d for d in (w.load('plan.json', {}) or {}).get('docs') or []}
+    fixed = (w.load('fixed.json', {}) or {}).get('docs') or {}
+    built = {str(Path(b['pdf'])): b for b in w.load('built.json', []) or []}
+    stored = [x for x in st.documents(did)]
+    taken = set()
+    off = {}
+    for kind in ('not_asked', 'unplaced', 'replaced'):
+        for x in made.get(kind) or []:
+            off.setdefault((x['node'], x['title']), []).append((kind, x))
+    out, texts = [], {}
+    for i, d in enumerate(ebox.documents(w, built=True), 1):
+        rec = {'id': f'D{i:03d}', 'title': d['title'], 'ctd': d['node'], 'substance': d.get('substance'), 'file': rel(w, d['file']),
+               'bytes': Path(d['file']).stat().st_size if Path(d['file']).exists() else None}
+        meta = d.get('meta') or {}
+        p = plan.get(d['path'])
+        if p:
+            rec.update(origin='corrected' if d['path'] in fixed else 'received', pages=p['pages'], cut_by=p.get('by'),
+                       note=p.get('note') or None, searchable=p.get('searchable'), no_text=p.get('no_text') or [])
+            if d['path'] in fixed:
+                f = fixed[d['path']]
+                rec['correction'] = {'note': f.get('note') or None, 'page': f.get('page'),
+                                     'edits': [[str(e[0]), str(e[1])] for e in f.get('edits') or [] if len(e) == 2]}
+            text = '\f'.join(page(n) for n in p['pages'])
+        else:
+            rec['origin'] = ('product_information' if meta.get('pi_type') else 'written' if meta.get('built') else
+                             'supplied' if meta.get('supplied') else 'received')
+            if meta.get('built'):
+                b = built.get(str(Path(d['file']))) or {}
+                rec['written'] = {'how': meta.get('built'), 'to_sign': bool(meta.get('draft_unsigned')), 'signed': bool(b.get('signed')),
+                                  'redo': bool(meta.get('redo'))}
+            if meta.get('supplied'):
+                rec['supplied_as'] = meta['supplied']
+            if meta.get('pi_type'):
+                rec['pi'] = {'type': meta.get('pi_type'), 'lang': meta.get('lang')}
+            try:
+                text = '\f'.join(pdftext(d['file'])) if str(d['file']).lower().endswith('.pdf') else ''
+            except Exception:                                    # a file poppler cannot read: no reading, said in the reading
+                text = ''
+        texts[rec['id']] = text
+        rec['reading'] = reading(Path(d['file']).name, '\n'.join(text.split('\f')[:READ_PAGES]))
+        name = Path(d['file']).name
+        hit = next((s for s in stored if s['id'] not in taken and s['filename'] == name and (s['title'] or '') == (d['title'] or '')), None)
+        if hit:
+            taken.add(hit['id'])
+            rec['slot'] = hit['slot_id']
+            rec['check'] = {'status': hit['check_status'],
+                            'findings': [{'severity': f.get('severity'), 'rule': f.get('rule') or f.get('code'), 'ar': f.get('ar'),
+                                          'en': f.get('en')} for f in hit.get('findings') or []]}
+        else:
+            k = off.get((d['node'], d['title'])) or []
+            if k:
+                kind, x = k.pop(0)
+                rec['not_placed'] = {'why': kind, 'item': x.get('item'), 'level': x.get('level'), 'refused': x.get('refused')}
+            else:
+                rec['not_placed'] = {'why': 'unknown'}
+        out.append(rec)
+    return out, texts
+
+
+# ---------------------------------------------------------------------------------------------------------------- the facts
+def months(n, unit):
+    unit = unit.lower()
+    return int(n) * (12 if unit.startswith(('year', 'سن', 'عام', 'أعوام')) else 1)
+
+
+def month_words(m):
+    y = m // 12
+    return count(m, 'شهر') if m % 12 or y < 3 else f"{m} شهرًا ({y} {'سنوات' if y <= 10 else 'سنة'})"
+
+
+def facts_of(w, docs, page, texts):
+    """Each fact with every place it is stated: {key, name, kind, values: [{value, shown, sources: [{doc, page, in}]}], conflict}."""
+    by_id = {d['id']: d for d in docs}
+    found = defaultdict(lambda: defaultdict(list))         # key -> normalised value -> sources
+
+    def doc_pages(d):
+        """(page in the document, page received or None, text) for each page of a document."""
+        if d.get('pages'):
+            return [(i, n, page(n)) for i, n in enumerate(d['pages'], 1)]
+        return [(i, None, ' '.join(t.split())) for i, t in enumerate((texts.get(d['id']) or '').split('\f'), 1)] if '\f' in (texts.get(d['id']) or '') \
+            else [(1, None, ' '.join((texts.get(d['id']) or '').split()))]
+
+    shown = {}
+    for d in docs:
+        sec = d.get('ctd') or ''
+        for key, _name, pats, only, never in FACTS:
+            if (only and not sec.startswith(only)) or (never and sec.startswith(never)):
+                continue
+            for pn, inn, t in doc_pages(d):
+                t = norm(t)
+                for rx in pats:
+                    for m in rx.finditer(t):
+                        if key == 'storage':
+                            v = int(m.group(1))
+                            shown[(key, v)] = f'لا تزيد على {v}° م'
+                        elif m.lastindex == 1:                                       # Arabic words for the years
+                            v = YEARS_AR.get(m.group(1), 0) * 12
+                            if not v:
+                                continue
+                            shown[(key, v)] = month_words(v)
+                        else:
+                            v = months(m.group(1), m.group(2))
+                            shown[(key, v)] = month_words(v)
+                        src = {'doc': d['id'], 'page': pn, 'in': inn}
+                        if src not in found[key][v]:
+                            found[key][v].append(src)
+    facts = []
+    for key, name, *_ in FACTS:
+        if found.get(key):
+            vals = [{'value': v, 'shown': shown[(key, v)], 'sources': s} for v, s in sorted(found[key].items())]
+            facts.append({'key': key, 'name': name, 'kind': 'read', 'values': vals, 'conflict': len(vals) > 1})
+    facts += composition_of(w, docs, page, texts, doc_pages)
+    rep = w.decisions().get('report') or {}
+    for row in rep.get('product_card') or []:                # the product card as Claude read it, each value with its page
+        if len(row) >= 2:
+            pg = [int(x) for x in re.findall(r'\d+', str(row[2]))] if len(row) > 2 else []
+            src = [{'doc': next((d['id'] for d in docs if n in (d.get('pages') or [])), None), 'page': None, 'in': n} for n in pg]
+            facts.append({'key': f'card:{row[0]}', 'name': f'بطاقة المنتج: {row[0]}', 'kind': 'card',
+                          'values': [{'value': row[1], 'shown': str(row[1]), 'sources': src, 'by': 'claude'}], 'conflict': False})
+    for f in facts:
+        for v in f['values']:
+            for s in v['sources']:
+                d = by_id.get(s['doc']) or {}
+                s['title'] = d.get('title')
+                s['ctd'] = d.get('ctd')
+    return facts
+
+
+def composition_of(w, docs, page, texts, doc_pages):
+    """The quantity of each component in the unit, as 3.2.P.1 states it (the reference, as the checks stage takes it), and as
+    every document that states the composition states it: another mass (another number or another unit) is a conflict."""
+    ref, names = defaultdict(set), {}
+    raw = w.pages_text()
+    dec = w.decisions()
+    env = (dec.get('ectd') or {}).get('envelope') or {}
+    product = {x.lower() for x in re.findall(r'[A-Za-z][A-Za-z\-]{2,}', ' '.join(filter(None, [env.get('invented_name'),
+                                                                                             (dec.get('names') or {}).get('product')])))}
+    product -= {'tablets', 'tablet', 'capsules', 'capsule', 'film', 'coated', 'film-coated'}
+    for d in docs:
+        if not (d.get('ctd') or '').startswith('3.2.P.1') or not d.get('pages'):
+            continue
+        for n in d['pages']:
+            for m in QTY.finditer(norm(page(n))):
+                label, unit = re.sub(r'\s+', '', m.group(1)).lower(), m.group(4).lower().replace('μ', 'µ')
+                if unit not in MASS or label in STOP or label in product or (len(label) < 3 and '+' not in label):
+                    continue                                    # the product's own name with its strength is no component
+                ref[label].add(round(float(m.group(3)) * MASS[unit], 12))
+                if label not in names:
+                    names[label] = display_name(raw[n - 1] if n - 1 < len(raw) else '', m.group(1), m.group(3)) or label.capitalize()
+    found = defaultdict(lambda: defaultdict(list))
+    shown = {}
+    for d in docs:
+        if not (d.get('ctd') or '').startswith(IDENTITY):
+            continue
+        for pn, inn, t in doc_pages(d):
+            for m in QTY.finditer(norm(t)):
+                label, unit = re.sub(r'\s+', '', m.group(1)).lower(), m.group(4).lower().replace('μ', 'µ')
+                if label not in ref or unit not in MASS:
+                    continue
+                mass = round(float(m.group(3)) * MASS[unit], 12)
+                shown[(label, mass)] = f"{m.group(2) or ''}{m.group(3)} {unit}".strip()
+                src = {'doc': d['id'], 'page': pn, 'in': inn}
+                if src not in found[label][mass]:
+                    found[label][mass].append(src)
+    out = []
+    for label in sorted(found, key=lambda x: names.get(x, x).lower()):
+        vals = [{'value': v, 'shown': shown[(label, v)], 'sources': s, 'reference': v in ref[label]} for v, s in sorted(found[label].items())]
+        out.append({'key': f'qty:{label}', 'name': f'كمية «{names.get(label, label)}» في الوحدة', 'kind': 'composition', 'values': vals,
+                    'conflict': any(not v['reference'] for v in vals)})
+    return out
+
+
+def display_name(text, word, number):
+    """The component's name as its line in 3.2.P.1 writes it: the words before its quantity («Magnesium stearate»)."""
+    for line in (text or '').splitlines():
+        i = line.find(number)
+        if i > 0 and word.strip().lower() in line[:i].lower():
+            name = re.sub(r'^[\s\-•*·\d.)]+', '', line[:i]).strip(' :=\t')
+            name = re.sub(r'^(?:each\s+\w+\s+contains|contains)\s+', '', name, flags=re.I)
+            return name[:60] or None
+    return None
+
+
+# -------------------------------------------------------------------------------------------------------- findings and issues
+def findings_of(w, docs):
+    """The findings of the checks stage (the program's rules and the reviewer's, findings.json), each with the documents its pages
+    are in."""
+    at = {}
+    for d in docs:
+        for p in d.get('pages') or []:
+            at.setdefault(p, []).append(d['id'])
+    out = []
+    for f in w.load('findings.json', []) or []:
+        pages = []
+        for m in PAGE_REF.finditer(str(f.get('where') or '')):
+            try:
+                pages += parse_ranges(m.group(1).replace('،', ','))
+            except ValueError:
+                pass
+        ids = sorted({i for p in pages for i in at.get(p, [])})
+        out.append({'rule': f.get('rule'), 'severity': f.get('severity'), 'text': f.get('text'), 'where': f.get('where'),
+                    'action': f.get('action'), 'by': 'claude' if f.get('by') == 'decision' else 'program', 'pages': sorted(set(pages)),
+                    'documents': ids})
+    return out
+
+
+def review_of(w, slots):
+    """The review as the authority's assessor reads it (review.json): each open deficiency with the item its CTD section is in —
+    a «missing» question is the item's own state, not a second problem."""
+    rv = w.load('review.json', {}) or {}
+    apis = sorted({s.item['name'] for s in slots if s.item and s.item.get('name')})
+    out = []
+    for f in rv.get('findings') or []:
+        items = []
+        for ctd in re.split(r'\s*·\s*', f.get('ctd') or ''):
+            if not ctd:
+                continue
+            got = [ebox.slot_for(slots, {'node': ctd, 'substance': None})]
+            if not got[0]:                                     # a drug substance's section: the item of each substance
+                got = [ebox.slot_for(slots, {'node': ctd, 'substance': a}) for a in apis]
+            for s in got:
+                if s and s.slot_id not in items:
+                    items.append(s.slot_id)
+        out.append({'question': f.get('question'), 'dept': f.get('dept'), 'ctd': f.get('ctd'), 'severity': f.get('severity'),
+                    'text': f.get('deficiency') or f.get('ar') or f.get('en'), 'missing': str(f.get('question') or '').startswith('MISSING-'),
+                    'items': items})
+    return rv, out
+
+
+# ------------------------------------------------------------------------------------------------------------------- the model
+def open_issue(i):
+    return i['severity'] in ('critical', 'major', 'minor') and not i.get('resolved')
+
+
+def document_issues(docs, findings, facts):
+    """Each document's own problems — a draft to sign, its technical check, an end of validity passed, the findings on its pages,
+    a value another document states otherwise — and which of them a correction of the copy handed in has settled. A document
+    outside the authority's list carries its problems too."""
+    today = datetime.date.today().isoformat()
+    wrong = defaultdict(list)                  # document -> [(fact, value)] where a value is not the reference (or no reference)
+    for f in facts:
+        if not f['conflict']:
+            continue
+        ref = [v for v in f['values'] if v.get('reference')]
+        for v in f['values']:
+            if ref and v.get('reference'):
+                continue
+            for s in v['sources']:
+                wrong[s['doc']].append((f, v, ref[0] if ref else None))
+    for fd in findings:                        # a unit or a limit sign: on the pages with the value that is not 3.2.P.1's
+        if fd['rule'] in ('units', 'limit_sign'):
+            on = sorted({s['doc'] for f in facts if f['conflict'] and f['kind'] == 'composition' for v in f['values']
+                         if not v.get('reference') for s in v['sources'] if s.get('in') in fd['pages']})
+            if on:
+                fd['documents'] = on
+    for d in docs:
+        iss = []
+        if (d.get('written') or {}).get('to_sign'):
+            iss.append({'kind': 'to_sign', 'severity': 'major', 'text': 'مسودة كتبها البرنامج، تنتظر التوقيع والختم.'})
+        for f in (d.get('check') or {}).get('findings') or []:
+            if f.get('severity') in ('block', 'warn'):
+                iss.append({'kind': 'technical', 'severity': 'major' if f['severity'] == 'block' else 'minor',
+                            'text': f.get('ar') or f.get('en'), 'rule': f.get('rule')})
+        until = (d.get('reading') or {}).get('valid_until')
+        if until and (d.get('reading') or {}).get('kind') in DATED and str(until) < today:
+            iss.append({'kind': 'expired', 'severity': 'critical', 'text': f'انتهت صلاحيته في {until} (قراءة آلية تُراجَع).'})
+        for f in findings:
+            if d['id'] in f['documents']:
+                iss.append({'kind': 'finding', 'severity': f['severity'], 'text': f['text'], 'action': f['action'], 'rule': f['rule'],
+                            'by': f['by']})
+        seen = set()
+        for f, v, ref in wrong.get(d['id'], []):
+            if (f['key'], v['shown']) in seen:
+                continue
+            seen.add((f['key'], v['shown']))
+            iss.append({'kind': 'conflict', 'severity': 'major', 'fact': f['key'], 'value': v['shown'],
+                        'text': (f"{f['name']}: «{v['shown']}» هنا، و«{ref['shown']}» في 3.2.P.1." if ref else
+                                 f"{f['name']}: «{v['shown']}» هنا، وتذكر مستندات أخرى قيمة غيرها.")})
+        for i in iss:                                          # what a correction of this document's copy settled
+            for old, new in (d.get('correction') or {}).get('edits') or []:
+                if old and (old == i.get('value') or old in (i.get('text') or '')):
+                    i['resolved'] = f'صُحِّح «{old}» إلى «{new}» في النسخة المقدَّمة.'
+                    break
+        d['issues'] = iss
+        d['worst'] = worst(i['severity'] for i in iss if open_issue(i))
+
+
+def requirements_of(board, docs, review, lib, rv, bd):
+    by_slot = defaultdict(list)
+    for d in docs:
+        if d.get('slot'):
+            by_slot[d['slot']].append(d)
+    party_of = {}
+    for p in rv.get('parties') or []:
+        for i in p.get('items') or []:
+            party_of[i['slot']] = p['key']
+    build_of = {}
+    for x in bd.get('items') or []:
+        build_of.setdefault(x['item'], x)
+        build_of.setdefault(x['req'], x)
+    out = []
+    for x in board['slots']:
+        mine = by_slot.get(x['slot_id'], [])
+        issues = [{**i, 'doc': d['id']} for d in mine for i in d['issues']]
+        if mine:
+            for f in review:
+                if not f['missing'] and x['slot_id'] in f['items']:
+                    issues.append({'kind': 'review', 'severity': f['severity'], 'text': f['text'], 'question': f['question'],
+                                   'dept': f['dept']})
+        if x['level'] in ('NA', 'NR'):
+            state = 'not_applicable'
+        elif x.get('status') == 'auto' and not mine:
+            state = 'auto'
+        elif not mine:
+            state = 'missing' if x['level'] == 'R' else 'optional'
+        else:
+            state = 'issue' if any(open_issue(i) for i in issues) else 'present'
+        b = build_of.get(x['slot_id']) or build_of.get(x['req_id']) or {}
+        out.append({
+            'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'nodes': list(x.get('ectd') or []), 'module': x['module'],
+            'group': x.get('group'), 'title': x['title'], 'level': x['level'], 'substance': (x.get('item') or {}).get('name'),
+            'state': state, 'worst': worst(i['severity'] for i in issues),
+            'why': [{k: r.get(k) for k in ('ar', 'en', 'source', 'rule') if r.get(k)} for r in x.get('reasons') or []],
+            'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'produced_by': x.get('produced_by'),
+            'how': x.get('how_ar') or x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
+            'party': party_of.get(x['slot_id']), 'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}
+                                                            if b and not mine else None),
+            'library': x.get('library'), 'record_status': lib.record_status(x.get('library')),
+            'reference': lib.reference(x.get('library')), 'pack_sources': list(x.get('sources') or []), 'provenance': x.get('provenance'),
+        })
+    return out
+
+
+def decisions_of(w, docs, st_desk):
+    dec = w.decisions()
+    tasks = (w.load('decide.json', {}) or {}).get('tasks') or {}
+    owner = lambda t: owner_of((tasks.get(t) or {}).get('by'))         # noqa: E731
+    plan = w.load('plan.json', {}) or {}
+    by_path = {d['path']: d for d in plan.get('docs') or []}
+    ids = {}
+    for d in docs:
+        for p, x in by_path.items():
+            if x.get('pages') and x['pages'] == d.get('pages'):
+                ids[p] = d['id']
+    out = []
+    for e in plan.get('edits') or dec.get('plan') or []:
+        out.append({'what': 'تقسيم', 'subject': e.get('title') or e.get('path'), 'choice': f"الصفحات {e.get('pages')} في {e.get('ctd')}",
+                    'by': owner('documents'), 'evidence': (dec.get('notes') or {}).get(e.get('path')) or None, 'doc': ids.get(e.get('path'))})
+    for f in dec.get('fixes') or []:
+        out.append({'what': 'تصحيح', 'subject': f.get('doc'), 'choice': f"{len(f.get('edits') or [])} تعديل في الصفحة {f.get('page')}",
+                    'by': owner('review') if 'review' in tasks else 'claude', 'evidence': f.get('note'), 'doc': ids.get(f.get('doc'))})
+    for t, x in tasks.items():
+        if x.get('finished'):
+            out.append({'what': f'مهمة: {TASK_AR.get(t, t)}', 'subject': None, 'choice': x.get('summary'), 'by': owner_of(x.get('by')),
+                        'evidence': None, 'at': x.get('at')})
+    for q in st_desk.get('questions') or []:
+        ans = q.get('answer')
+        out.append({'what': 'قيمة تحتاج تأكيدك', 'subject': q.get('item'), 'choice': ans if ans is not None else q.get('value'),
+                    'by': 'you' if ans is not None else owner('product'), 'evidence': q.get('why'),
+                    'open': ans is None, 'question': q.get('id')})
+    left = len(plan.get('removed') or [])
+    rep = len((w.load('repeats.json', {}) or {}).get('dropped') or [])
+    cut = sum(1 for d in plan.get('docs') or [] if d.get('by') == 'program')
+    out.append({'what': 'قرارات القواعد', 'subject': None, 'by': 'program', 'evidence': 'انظر «الصفحات الواردة»',
+                'choice': f'{count(cut, "مستند")} قُسِّمت بالقواعد، و{count(left, "صفحة")} استُبعدت بسببها، '
+                          f'و{count(rep, "كتلة")} مكررة حُذفت'})
+    for d in out:
+        d.setdefault('confidence', None)                    # the engine does not record it yet (design §9): said, never guessed
+    return out
+
+
+def parties_of(rv, reqs):
+    by = {r['slot']: r for r in reqs}
+    out = []
+    for p in rv.get('parties') or []:
+        out.append({'key': p['key'], 'kind': p.get('kind'), 'name': p.get('name') or KIND_AR.get(p.get('kind')),
+                    'items': [i['slot'] for i in p.get('items') or [] if i['slot'] in by], 'letter': bool(p.get('letter')),
+                    'written_by_program': p.get('built') or 0})
+    return out
+
+
+def readiness_of(w, reqs, rv):
+    val = w.load('validation.json', []) or []
+    e4 = w.load('ectd40.json', {}) or {}
+    g = w.load('global.json', {}) or {}
+    pf = [r['rule'] for r in val if not r['ok'] and r.get('kind') == 'P/F']
+    bp = [r['rule'] for r in val if not r['ok'] and r.get('kind') == 'BP']
+    layers = {k: v.get('counts') for k, v in (g.get('layers') or {}).items()}
+    tech_fail = len(pf) + ((e4.get('validation') or {}).get('fail') or 0) + sum((c or {}).get('fail', 0) for c in layers.values())
+    required = [r for r in reqs if r['level'] == 'R']
+    missing = [r['slot'] for r in required if r['state'] == 'missing']
+    issues = [r['slot'] for r in required if r['state'] == 'issue']
+    cn = rv.get('counts') or {}
+    return {
+        'technical': {'ok': bool(val) and tech_fail == 0, 'ran': bool(val), 'ectd32_failed': pf, 'ectd32_best_practice_not_met': bp,
+                      'ectd40': e4.get('validation'), 'global': layers, 'failed': tech_fail},
+        'administrative': {'ok': not missing and not issues, 'required': len(required), 'missing': missing, 'with_issue': issues,
+                           'covered': len(required) - len(missing)},
+        'scientific': {'ok': rv.get('verdict') == 'ready', 'ran': bool(rv), 'verdict': rv.get('verdict'),
+                       'why': (rv.get('why') or {}).get('ar'), 'critical': cn.get('critical', 0), 'major': cn.get('major', 0),
+                       'minor': cn.get('minor', 0)},
+    }
+
+
+def build(work, country=None):
+    """The model of the dossier in <work>, saved as model.json; returned."""
+    w = Work(work)
+    if not w.load('plan.json'):
+        raise SystemExit('لم يُقسَّم الملف بعد: النموذج يُبنى من نتائج المحرك بعد مرحلة التقسيم والتجميع.')
+    code, chose = country_of(w, country)
+    tmp = Path(tempfile.mkdtemp(prefix='model-', dir=w.tmp))
+    kept_readings = extract.READ_DIR                       # the full program's store points the reader's cache at itself: restored
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):            # the engine's own lines of its full program: not this report's
+            made = ebox.make(w, code, root=tmp / 'ebox', built=True)
+        st, did = made['st'], made['did']
+        board = st.board(did)
+        slots = st.slots(did)
+        page = Checker(w).page
+        docs, texts = documents_of(w, made, page)
+        facts = facts_of(w, docs, page, texts)
+        findings = findings_of(w, docs)
+        rv, review = review_of(w, slots)
+        lib = Library()
+        bd = w.load('build.json', {}) or {}
+        document_issues(docs, findings, facts)
+        reqs = requirements_of(board, docs, review, lib, rv, bd)
+        st_desk = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8')) if (w.root / 'desk' / 'state.json').exists() else {}
+        case = case_of(w, made, code, chose)
+    finally:
+        extract.READ_DIR = kept_readings
+        shutil.rmtree(tmp, ignore_errors=True)
+    pages = pages_of(w)
+    questions = []
+    for f in facts:
+        if f['conflict']:
+            ref = [v for v in f['values'] if v.get('reference')]
+            held = [i for d in docs for i in d['issues'] if i['kind'] == 'conflict' and i.get('fact') == f['key']]
+            settled = [i['resolved'] for i in held if i.get('resolved')]
+            questions.append({'kind': 'conflict', 'fact': f['key'], 'text': f"{f['name']}: {' أم '.join(v['shown'] for v in f['values'])}؟",
+                              'reference': ref[0]['shown'] if ref else None,
+                              'open': not held or len(settled) < len(held), 'settled': settled})   # every wrong copy corrected: settled
+    for q in st_desk.get('questions') or []:
+        if q.get('answer') is None:
+            questions.append({'kind': 'confirm', 'question': q.get('id'), 'text': f"{q.get('item')}: {q.get('value')}؟", 'why': q.get('why'),
+                              'options': [o.get('value') for o in q.get('options') or []], 'open': True})
+    decisions = decisions_of(w, docs, st_desk)
+    parties = parties_of(rv, reqs)
+    ready = readiness_of(w, reqs, rv)
+    st_count = defaultdict(int)
+    for r in reqs:
+        st_count[r['state']] += 1
+    req_n = ready['administrative']['required']
+    model = {
+        'version': VERSION, 'made': {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'program': program_now()},
+        'case': case, 'readiness': ready, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
+        'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
+        'decisions': decisions, 'parties': parties, 'pages': pages,
+        'knowledge': {'library': lib.ok, 'records': sum(1 for r in reqs if r['reference']),
+                      'sources': sorted({c['code'] + (f" v{c['version']}" if c.get('version') else '') for r in reqs for c in r['reference']
+                                         if c.get('code')})},
+        'counts': {'requirements': len(reqs), 'by_state': dict(st_count), 'required': req_n,
+                   'coverage': round(100 * ready['administrative']['covered'] / req_n) if req_n else None,
+                   'critical_open': sum(1 for r in reqs for i in r['issues'] if i['severity'] == 'critical' and open_issue(i))
+                   + sum(1 for r in reqs if r['state'] == 'missing'),
+                   'documents': len(docs), 'not_placed': sum(1 for d in docs if d.get('not_placed')),
+                   'documents_with_problem': sum(1 for d in docs if d.get('worst')),
+                   'facts': len(facts), 'conflicts': sum(1 for f in facts if f['conflict']),
+                   'questions': sum(1 for q in questions if q['open']), 'decisions': len(decisions), 'pages': pages['total'],
+                   'pages_without_place': len(pages['without_place'])},
+    }
+    w.save('model.json', model)
+    return model
+
+
+# ------------------------------------------------------------------------------------------------------------------- the report
+def source_label(src):
+    """Where a value of the case comes from, in words."""
+    kind, by = src.get('kind'), src.get('by')
+    if kind == 'pack':
+        return 'قواعد الجهة'
+    if kind == 'choice':
+        return {'you': 'اختيارك', 'claude': 'اختيار Claude'}.get(by, 'الافتراضي: لم تُختر دولة')
+    return {'you': 'قرارك', 'claude': 'قرار Claude', 'program': 'قواعد البرنامج'}.get(by, f'قرار {by}')
+
+
+def source_words(docs, s):
+    d = docs.get(s['doc']) or {}
+    t = f"{d.get('ctd') or ''} {d.get('title') or ''}".strip() or 'مستند'
+    return t + (f" (ص {s['in']} من الوارد)" if s.get('in') else f" (ص {s['page']})" if s.get('page') else '')
+
+
+def ref_words(r):
+    out = []
+    for c in r['reference'][:2]:
+        x = ' '.join(filter(None, [c.get('code'), f"v{c['version']}" if c.get('version') else None]))
+        if c.get('at'):
+            x += f'، {c["at"]}'
+        if c.get('effective'):
+            x += f' (سارٍ منذ {c["effective"]})'
+        if c.get('status') == 'draft':
+            x += ' — مسودة'
+        out.append(x)
+    return '؛ '.join(out) or '؛ '.join(r.get('pack_sources') or []) or '—'
+
+
+def report(work, model=None):
+    """The model as a report in formal Arabic: report/model-report.{html,pdf,docx}."""
+    from dossier_engine.combined.report import Doc, write
+    w = Work(work)
+    m = model or w.load('model.json')
+    docs = {d['id']: d for d in m['documents']}
+    c, r3 = m['counts'], m['readiness']
+    name = m['case'].get('product') or 'الملف'
+    auth = (m['case']['authority'].get('name') or {}).get('ar') or m['case']['authority']['id']
+    doc = Doc(f'نموذج الملف: {name}', f"{auth} · بُني من نتائج المحرك في {m['made']['at'][:10]}"
+              + (f" · البرنامج رقم {m['made']['program']}" if m['made'].get('program') else ''))
+    doc.h1('الخلاصة')
+    by = c['by_state']
+    doc.ul([f"المتطلبات المطلوبة لهذه الحالة: {count(c['required'], 'بند')}، المغطّى منها {c['coverage']}٪."
+            if c['coverage'] is not None else None,
+            f"موجود سليم: {by.get('present', 0)} · موجود وفيه مشكلة: {by.get('issue', 0)} · ناقص: {by.get('missing', 0)} · "
+            f"اختياري لم يُقدَّم: {by.get('optional', 0)} · لا ينطبق: {by.get('not_applicable', 0)}.",
+            f"التعارضات بين المستندات: {count(c['conflicts'], 'تعارض')}؛ والأسئلة التي تنتظر قرارك: {count(c['questions'], 'سؤال')}.",
+            f"الصفحات الواردة: {count(c['pages'], 'صفحة')}، بلا مكان: {c['pages_without_place']}.",
+            f"المستندات: {count(c['documents'], 'مستند')}، منها {c['not_placed']} خارج بنود الجهة (السبب في جدول المستندات)."])
+    doc.h1('الجاهزية بثلاثة مستويات')
+    t, a, s = r3['technical'], r3['administrative'], r3['scientific']
+    doc.table(['المستوى', 'الحكم', 'التفاصيل'], [
+        ['سليم تقنيًا (فحص eCTD)', 'سليم' if t['ok'] else 'غير سليم' if t['ran'] else 'لم يُفحص بعد',
+         (f"قواعد راسبة: {t['failed']}" + (f" ({'، '.join(t['ectd32_failed'][:6])})" if t['ectd32_failed'] else '')) if t['ran'] else '—'],
+        ['كامل إداريًا (قائمة الجهة)', 'كامل' if a['ok'] else 'غير كامل',
+         f"ناقص: {len(a['missing'])} · موجود وفيه مشكلة: {len(a['with_issue'])} · من {a['required']}"],
+        ['سليم علميًا (المراجعة كمقيّم الهيئة)', VERDICT_AR.get(s['verdict'], 'لم يُراجع بعد') if s['ran'] else 'لم يُراجع بعد',
+         (f"حرجة {s['critical']} · مهمة {s['major']} · شكلية {s['minor']}" + (f" — {s['why'][:220]}" if s.get('why') else '')) if s['ran'] else '—'],
+    ])
+    doc.h1('الأسئلة التي تنتظر قرارك')
+    rows, done = [], []
+    for q in m['questions']:
+        if q['kind'] == 'conflict':
+            f = next(x for x in m['facts'] if x['key'] == q['fact'])
+            where = [f"{v['shown']}: " + '، '.join(source_words(docs, s_) for s_ in v['sources'][:4]) for v in f['values']]
+            ref = f"المرجع 3.2.P.1: {q['reference']}" if q.get('reference') else 'لا مرجع يُرجَّح به'
+            (rows if q['open'] else done).append(['تعارض', q['text'], where, [ref] + list(q.get('settled') or [])])
+        else:
+            rows.append(['تأكيد', q['text'], q.get('why') or '—', 'الخيارات: ' + ('، '.join(map(str, q.get('options') or [])) or '—')])
+    if rows:
+        doc.table(['النوع', 'السؤال', 'المواضع أو السبب', 'ملاحظة'], rows)
+    else:
+        doc.p('لا توجد أسئلة مفتوحة.')
+    if done:
+        doc.h2('تعارضات حُسمت بتصحيح النسخة المقدَّمة')
+        doc.table(['النوع', 'التعارض', 'المواضع', 'ما صُحِّح'], done)
+    doc.h1('الحالة')
+    doc.table(['البيان', 'القيمة', 'مصدرها'], [[v['label'], f"{v['value']}" + (f" ({v['code']})" if v.get('code') and v['code'] != v['value'] else ''),
+                                             source_label(v['source'])] for v in m['case']['values']])
+    doc.h1('قائمة المطلوب')
+    doc.p('كل متطلب من قواعد الجهة لهذه الحالة، بحالته ودليله (المستند وصفحاته)، وما فيه من مشكلة أو كيف يُستكمل، ومرجعه في المكتبة.')
+    for mod in sorted({r['module'] for r in m['requirements']}, key=lambda x: int(x) if str(x).isdigit() else 9):
+        rows = []
+        for r in m['requirements']:
+            if r['module'] != mod or r['state'] == 'not_applicable':
+                continue
+            ev = [f"{docs[i]['title']}" + (f" (ص {ranges(docs[i]['pages'])} من الوارد)" if docs[i].get('pages') else
+                                          f" ({ORIGIN_AR.get(docs[i]['origin'], '')})") for i in r['documents']]
+            if r['state'] in ('missing', 'optional'):
+                o = r.get('obtain') or {}
+                todo = [BUILD_AR.get(o.get('state'), '') + (f": {o['note']}" if o.get('note') else '') if o else None,
+                        r.get('how') if not o else None]
+                ev = ['—']
+                act = [x for x in todo if x] or ['—']
+            else:
+                act = [f"{SEV_AR.get(i['severity'], i['severity'])}: {i['text']}" for i in sorted(r['issues'], key=lambda i: SEV.index(i['severity'])
+                                                                                                if i['severity'] in SEV else 9)[:4]] or ['—']
+                if len(r['issues']) > 4:
+                    act.append(f"و{count(len(r['issues']) - 4, 'ملاحظة')} أخرى في النموذج")
+            title = (r['title'].get('ar') or r['title'].get('en')) + (f" — {r['substance']}" if r.get('substance') else '')
+            rows.append([r['ctd'], title, STATE_AR[r['state']], ev, act, ref_words(r)])
+        if rows:
+            doc.h2(f'Module {mod}')
+            doc.table(['البند', 'المتطلب', 'الحالة', 'الدليل', 'المشكلة أو التصرف', 'المرجع'], rows)
+    na = [r for r in m['requirements'] if r['state'] == 'not_applicable']
+    if na:
+        doc.h2('ما لا ينطبق على هذه الحالة')
+        doc.table(['البند', 'المتطلب', 'السبب'], [[r['ctd'], r['title'].get('ar') or r['title'].get('en'),
+                                                  next((y.get('ar') for y in r['why'] if y.get('ar')), LEVEL_AR.get(r['level']))] for r in na])
+    doc.h1('سجل الحقائق')
+    doc.p('كل قيمة بكل موضع ذُكرت فيه. قيمتان مختلفتان للحقيقة نفسها تعارضٌ يصبح سؤالًا.')
+    rows = []
+    for f in m['facts']:
+        for v in f['values']:
+            settled = next((q for q in m['questions'] if q['kind'] == 'conflict' and q['fact'] == f['key'] and not q['open']), None)
+            rows.append([f['name'], v['shown'] + (' (المرجع)' if v.get('reference') else ''), [source_words(docs, s_) for s_ in v['sources'][:6]],
+                         ('تعارض حُسم بتصحيح' if settled else 'تعارض') if f['conflict'] else '—'])
+    doc.table(['الحقيقة', 'القيمة', 'مواضعها', 'تعارض'], rows) if rows else doc.p('لم تُقرأ حقائق.')
+    doc.h1('القرارات')
+    doc.table(['القرار', 'الموضوع', 'الاختيار', 'صاحبه', 'الدليل'],
+              [[d['what'], d.get('subject') or '—', d.get('choice') or '—', OWNER_AR.get(d['by'], d['by']) + (' (مفتوح)' if d.get('open') else ''),
+                d.get('evidence') or '—'] for d in m['decisions']])
+    if m['parties']:
+        doc.h1('الجهات والطلبات')
+        by_slot = {r['slot']: r for r in m['requirements']}
+        doc.table(['الجهة', 'البنود المطلوبة منها', 'خطاب الطلب'],
+                  [[p['name'], [f"{by_slot[s_]['ctd']} {by_slot[s_]['title'].get('ar') or by_slot[s_]['title'].get('en')}" for s_ in p['items'][:12]]
+                    + ([f"و{count(len(p['items']) - 12, 'بند')} أخرى"] if len(p['items']) > 12 else []),
+                    'كُتب' if p['letter'] else ('لا يُكتب: مستندات الشركة تُكتب ولا تُطلب' if p['kind'] == 'company' else 'لم يُكتب')]
+                   for p in m['parties']])
+    doc.h1('المستندات')
+    by_slot = {r['slot']: r for r in m['requirements']}
+    rows = []
+    for d in m['documents']:
+        rd = d.get('reading') or {}
+        read = '، '.join(x for x in [rd.get('kind') if rd.get('kind') not in (None, 'other') else None,
+                                     f"رقم {rd['number']}" if rd.get('number') else None, rd.get('issuer'),
+                                     f"صدر {rd['issued']}" if rd.get('issued') else None, f"صالح حتى {rd['valid_until']}" if rd.get('valid_until') else None,
+                                     {'ar': 'عربي', 'en': 'إنجليزي', 'ar+en': 'عربي وإنجليزي'}.get(rd.get('language'))] if x) or '—'
+        rq = by_slot.get(d.get('slot')) if d.get('slot') else None
+        place = f"{rq['ctd']} {rq['title'].get('ar') or rq['title'].get('en')}" if rq else (d.get('slot') or '').split('@')[0] if d.get('slot') else {
+            'not_asked': 'لا يطلبه جدول الجهة لهذه الحالة', 'unplaced': 'بلا بند عند الجهة', 'replaced': 'حلّ محله ما كُتب من جديد'}.get(
+            (d.get('not_placed') or {}).get('why'), 'بلا بند')
+        open_ = [i for i in d.get('issues') or [] if open_issue(i)]
+        probs = ([f"{SEV_AR.get(d['worst'], '')}: {count(len(open_), 'ملاحظة')}"] if open_ else ['—']) + list(dict.fromkeys(
+            i['resolved'] for i in d.get('issues') or [] if i.get('resolved')))
+        rows.append([f"{d.get('ctd') or ''} {d['title']}".strip(), ORIGIN_AR.get(d['origin'], d['origin']),
+                     ranges(d['pages']) if d.get('pages') else '—', place, read, probs])
+    doc.table(['المستند', 'أصله', 'صفحاته في الوارد', 'بنده', 'قراءته', 'ملاحظاته'], rows)
+    loose = [f for f in m['findings'] if not f['documents']] + [r for r in m['review']]
+    if loose:
+        doc.h2('ملاحظات على الملف كله')
+        doc.table(['الدرجة', 'الملاحظة', 'التصرف'], [[SEV_AR.get(x.get('severity'), x.get('severity') or '—'), x['text'], x.get('action') or '—']
+                                                    for x in loose])
+    doc.h1('الصفحات الواردة')
+    pg = m['pages']
+    doc.p(f"{count(pg['total'], 'صفحة')}: في المستندات {pg['in_documents']}، ومستبعدة {pg['left_out']}، ومكررة {pg['repeated']}، "
+          f"وبلا مكان {len(pg['without_place'])}.")
+    kind_ar = {'document': 'في مستند', 'left_out': 'مستبعدة', 'repeated': 'مكررة', 'none': 'بلا مكان'}
+    doc.table(['الصفحات', 'مكانها', 'التفصيل'], [[x['pages'], kind_ar[x['kind']],
+                                                  (f"نسخة من الصفحات {x['what']}" if x['kind'] == 'repeated' else x['what']) or '—']
+                                                 for x in pg['map']])
+    doc.h1('حدود هذه النسخة من النموذج')
+    doc.ul(['درجة الثقة في كل قرار لا يسجّلها المحرك اليوم؛ تُسجَّل من الخطوة الثانية، ولا تُخمَّن.',
+            'المواقع (التصنيع والتعبئة والفحص والإفراج) بشهاداتها وصلاحياتها، ومواعيد كل جهة، والموعد المتوقع للتقديم: الخطوة الثالثة.',
+            'قراءة المستند (نوعه ورقمه ومُصدره وتاريخه) آلية بقواعد البرنامج؛ تُراجَع قبل الاعتماد عليها.',
+            f"المرجع من مكتبة المعرفة: {count(m['knowledge']['records'], 'بند')} لها سجل بمصدره ونسخته وتاريخ سريانه."])
+    out = write(doc, 'model-report', w)
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='The one model of a dossier, from the engine\'s results (step 1 of the new design).')
+    ap.add_argument('work')
+    ap.add_argument('--country')
+    ap.add_argument('--no-report', action='store_true')
+    a = ap.parse_args(argv)
+    m = build(a.work, a.country)
+    files = None if a.no_report else report(a.work, m)
+    w = Work(a.work)
+    print(json.dumps({'model': rel(w, w.root / 'model.json'), 'counts': m['counts'],
+                      'report': {k: rel(w, v) for k, v in (files or {}).items()}}, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

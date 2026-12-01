@@ -1,0 +1,186 @@
+"""The one model of a dossier (desk/model.py — step 1 of the new design, apps/dossier-builder-v2/docs/redesign-2026-12.md §11) on the
+made-up dossier, run as a desk session runs it after the reports: every received page in its place; the authority's list for the
+case exactly as the engine resolves it, each item with its state, its documents where the engine places them and its reference in
+the library; the facts with every place that states them, and the made-up dossier's planted conflict (1.25 mg in 3.2.P.1, 1.25 mcg
+in 2.2) settled by the correction of 2.2; the decisions with their owners; readiness on three levels; the report in formal Arabic;
+the engine's own files in the work folder left exactly as they were; and another country's list from the same folder."""
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+sys.path.insert(0, str(APP / 'engine'))
+sys.path.insert(0, str(HERE))
+
+from dossier_engine.combined import ebox  # noqa: E402
+from dossier_engine.combined.common import Work  # noqa: E402
+
+from test_decide import NEED  # noqa: E402
+from test_desk_worker import run  # noqa: E402,F401   the made-up dossier through every stage, as a desk session runs it
+from test_formal_arabic import colloquial  # noqa: E402
+
+pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
+MODEL = APP / 'desk' / 'model.py'
+STATES = {'present', 'issue', 'missing', 'optional', 'auto', 'not_applicable'}
+
+
+def digest(root):
+    """Every file the engine wrote in the work folder (the model's own files and the scratch folder aside), by its bytes."""
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob('*'))
+            if p.is_file() and p.name != 'model.json' and not p.name.startswith('model-report.') and 'tmp' not in p.relative_to(root).parts}
+
+
+def strings(x):
+    if isinstance(x, dict):
+        for v in x.values():
+            yield from strings(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from strings(v)
+    elif isinstance(x, str):
+        yield x
+
+
+@pytest.fixture(scope='module')
+def built(run):
+    root, w, _, _ = run
+    before = digest(w.root)
+    p = subprocess.run([sys.executable, str(MODEL), str(w.root)], capture_output=True, text=True, timeout=900)
+    assert p.returncode == 0, p.stdout + p.stderr
+    said = json.loads(p.stdout[p.stdout.index('{'):])
+    return root, w, json.loads((w.root / 'model.json').read_text(encoding='utf-8')), said, before
+
+
+def test_the_engine_files_are_left_as_they_were(built):
+    _, w, _, _, before = built
+    assert digest(w.root) == before
+    assert not list((w.root / 'tmp').glob('model-*'))                  # the full program's copy made for the model is gone
+
+
+def test_every_received_page_has_its_place(built):
+    _, _, m, _, _ = built
+    pg = m['pages']
+    assert (pg['total'], pg['in_documents'], pg['left_out'], pg['repeated'], pg['without_place']) == (47, 31, 6, 10, [])
+    assert pg['repeated_blocks'][0]['pages'] == '30–39' and pg['repeated_blocks'][0]['same_as'] == '20–29'
+    assert {'pages': '3', 'kind': 'document', 'what': '3.2.S.1.1 Nomenclature (Zentorine (EX))'} in pg['map']
+
+
+def test_the_list_is_the_engines_own_and_every_document_where_the_engine_puts_it(built):
+    _, w, m, _, _ = built
+    tmp = w.root / 'tmp' / 'test-list'
+    try:
+        made = ebox.make(Work(w.root), 'EG', root=tmp, built=True)
+        slots = made['st'].slots(made['did'])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    assert [r['slot'] for r in m['requirements']] == [s.slot_id for s in slots]
+    assert {r['level'] for r in m['requirements']} <= {'R', 'O', 'NR', 'NA'} and {r['state'] for r in m['requirements']} <= STATES
+    placed = [d for d in m['documents'] if d.get('slot')]
+    assert len(placed) == len(made['placed']) == 20 and sum(1 for d in m['documents'] if d.get('not_placed')) == len(made['not_asked']) == 4
+    by = {d['ctd']: d for d in m['documents'] if d['origin'] in ('received', 'corrected')}
+    assert by['3.2.S.2.3']['pages'] == list(range(20, 30)) and by['3.2.S.2.3']['cut_by'] == 'decision'
+    assert by['2.2']['origin'] == 'corrected' and by['2.2']['correction']['edits'] == [['1.25 mcg', '1.25 mg']]
+    assert by['2.2']['not_placed']['why'] == 'not_asked'                 # Module 2 is not in the authority's table for this case: said
+    assert sorted(d['pi']['lang'] for d in m['documents'] if d['origin'] == 'product_information') == ['ar', 'en', 'en']
+    assert all('/tmp/' not in s and str(w.root) not in s for s in strings(m))      # no machine's path in the model
+
+
+def test_each_item_its_state_its_evidence_and_its_reference(built):
+    _, _, m, _, _ = built
+    r = {x['slot']: x for x in m['requirements']}
+    p1 = r['P-01']
+    assert p1['state'] == 'issue' and p1['documents'] and p1['ctd'] == '3.2.P.1'
+    assert [i['rule'] for i in p1['issues'] if i['kind'] == 'finding'] == ['heading_number']      # its own heading, not 2.2's unit
+    assert r['M1-01']['state'] == 'missing' and r['M1-01']['obtain']['state'] == 'to do'          # the program writes it
+    gmp = next(x for x in m['requirements'] if x['slot'].startswith('M1-38@'))                      # the substance maker's GMP
+    assert gmp['state'] == 'missing' and gmp['party'].startswith('api:')
+    s11 = next(x for x in m['requirements'] if x['slot'].startswith('S-01@'))
+    assert s11['state'] == 'issue' and any(i['kind'] == 'review' for i in s11['issues'])           # a substance's section reviewed
+    assert all(x['why'] and x['why'][0].get('ar') for x in m['requirements'] if x['state'] == 'not_applicable')
+    active = [x for x in m['requirements'] if x['level'] in ('R', 'O')]
+    assert all(x['reference'] and all(c['code'] for c in x['reference']) for x in active)      # each item its source in the library
+    for x in (x for x in active if x['module'] == 1):     # Module 1: the CTD guidance in force, or the eCTD guidance said as a draft
+        assert any(c['code'] == 'NP.CAPP.065' and c['version'] == '5' and c['effective'] == '2025-11-01' for c in x['reference']) \
+            or any(c['status'] == 'draft' for c in x['reference']), x['slot']
+    p1_ref = {(c['code'], c['version'], c['effective']) for c in p1['reference']}
+    assert ('GL.CAPP.020', '2', '2023-03-12') in p1_ref                                   # the quality module guideline in force
+    c = m['counts']
+    assert c['required'] == 71 and c['by_state']['missing'] == 56 and c['coverage'] == round(100 * 15 / 71)
+
+
+def test_the_facts_with_their_places_and_the_conflict_settled(built):
+    _, _, m, _, _ = built
+    f = {x['key']: x for x in m['facts']}
+    where = lambda k: [(v['shown'], [(s['ctd'], s['in']) for s in v['sources']]) for v in f[k]['values']]     # noqa: E731
+    assert where('shelf_life') == [('24 شهرًا', [('3.2.P.8.1', 18)])]
+    assert where('retest_period') == [('36 شهرًا (3 سنوات)', [('3.2.S.7.1', 11)])]
+    assert [v['value'] for v in f['storage']['values']] == [25] and len(f['storage']['values'][0]['sources']) == 2   # the leaflet in English and in Arabic
+    st = f['qty:stearate']
+    assert st['name'] == 'كمية «Magnesium stearate» في الوحدة' and st['conflict']
+    assert [(v['shown'], v['reference'], [s['in'] for s in v['sources']]) for v in st['values']] == [('1.25 mcg', False, [41]), ('1.25 mg', True, [14])]
+    act = f['qty:zentorine']
+    assert not act['conflict'] and {s['ctd'] for s in act['values'][0]['sources']} >= {'3.2.P.1', '2.2', '1.3.1'}
+    assert not any('zentorix' in k for k in f)                                    # the product's own name is no component
+    q = next(x for x in m['questions'] if x['kind'] == 'conflict')
+    assert q['fact'] == 'qty:stearate' and not q['open'] and q['settled'] == ['صُحِّح «1.25 mcg» إلى «1.25 mg» في النسخة المقدَّمة.']
+    two = next(d for d in m['documents'] if d['ctd'] == '2.2')
+    assert {i['kind'] for i in two['issues']} == {'finding', 'conflict'} and all(i.get('resolved') for i in two['issues'])
+    assert [x['text'] for x in m['questions'] if x['open']] == ['المتقدم: Example Pharma Ltd.؟']
+
+
+def test_decisions_with_their_owners_and_readiness_on_three_levels(built):
+    _, _, m, _, _ = built
+    cut = next(d for d in m['decisions'] if d['what'] == 'تقسيم')
+    assert cut['by'] == 'claude' and cut['evidence'] == 'Annexure 1 is cited in 3.2.S.2.3.' and cut['choice'] == 'الصفحات 20-29 في 3.2.S.2.3'
+    assert any(d['what'] == 'تصحيح' and d['evidence'] == 'corrected: 1.25 mcg -> 1.25 mg' for d in m['decisions'])
+    assert any(d['by'] == 'program' for d in m['decisions']) and all(d['confidence'] is None for d in m['decisions'])
+    t, a, s = (m['readiness'][k] for k in ('technical', 'administrative', 'scientific'))
+    assert t['ran'] and not t['ok'] and 'EG-PF-E06' in t['ectd32_failed']
+    assert not a['ok'] and len(a['missing']) == 56 and a['required'] == 71
+    assert s['ran'] and s['verdict'] == 'not_ready' and s['critical'] == 26
+    case = {v['key']: v for v in m['case']['values']}
+    assert case['country']['value'] == 'مصر (EG)' and case['registration']['code'] == 'imported-finished'
+    assert case['applicant']['source'] == {'kind': 'decision', 'by': 'claude', 'task': 'product'}
+
+
+def test_the_report_in_formal_arabic(built):
+    _, w, m, said, _ = built
+    assert said['report'] == {'html': 'report/model-report.html', 'pdf': 'report/model-report.pdf', 'docx': 'report/model-report.docx'}
+    html = (w.root / 'report' / 'model-report.html').read_text(encoding='utf-8')
+    for head in ('الخلاصة', 'الجاهزية بثلاثة مستويات', 'الأسئلة التي تنتظر قرارك', 'الحالة', 'قائمة المطلوب', 'سجل الحقائق', 'القرارات',
+                 'الجهات والطلبات', 'المستندات', 'الصفحات الواردة', 'حدود هذه النسخة من النموذج'):
+        assert f'>{head}<' in html or f'>{head}</' in html, head
+    assert 'تعارضات حُسمت بتصحيح النسخة المقدَّمة' in html
+    assert (w.root / 'report' / 'model-report.pdf').stat().st_size > 20000 and (w.root / 'report' / 'model-report.docx').stat().st_size > 5000
+    assert not colloquial(html)
+
+
+def test_another_countrys_list_from_the_same_folder(built, tmp_path):
+    _, w, _, _, _ = built
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    p = subprocess.run([sys.executable, str(MODEL), str(copy), '--country', 'SA', '--no-report'], capture_output=True, text=True, timeout=900)
+    assert p.returncode == 0, p.stdout + p.stderr
+    m = json.loads((copy / 'model.json').read_text(encoding='utf-8'))
+    assert m['case']['pack'] == 'gcc.ctd.m1.v1' and m['case']['values'][0] == {
+        'key': 'country', 'label': 'الدولة', 'value': 'السعودية (SA)', 'code': None, 'source': {'kind': 'choice', 'by': 'you'}}
+    assert all(r['library'].startswith(('GCC/', 'ICH/')) for r in m['requirements'] if r.get('library'))
+    assert m['pages']['without_place'] == [] and m['counts']['requirements'] != 101
+
+
+def test_the_desk_hands_it_with_the_two_reports(built, tmp_path):
+    _, w, _, _, _ = built
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    p = subprocess.run([sys.executable, str(APP / 'desk' / 'worker.py'), 'summary', str(copy)], capture_output=True, text=True, timeout=900)
+    assert p.returncode == 0, p.stdout + p.stderr
+    handed = json.loads(p.stdout[p.stdout.index('{'):])
+    assert [r['title'] for r in handed['reports']] == ['تقرير الملف (CTD)', 'تقرير تسلسل eCTD 0000', 'نموذج الملف']
+    got = next(u for u in handed['upload'] if u['title'] == 'نموذج الملف')
+    assert got['group'] == 'reports' and got['fits'] and Path(got['file']) == copy / 'report' / 'model-report.pdf'

@@ -670,6 +670,9 @@ def summary(work):
     if rj.get('ectd'):
         files.append({'title': f'تقرير تسلسل eCTD {seq}', 'note': 'PDF · محتوى التسلسل، والتصحيحات، ونتيجة التحقق قاعدةً قاعدة',
                       'file': rj['ectd']['pdf']})
+    if (w.report / 'model-report.pdf').exists() and (w.root / 'model.json').exists():      # the one model (desk/model.py), when it ran
+        files.append({'title': 'نموذج الملف', 'note': 'PDF · كل متطلب بحالته ودليله ومرجعه، والحقائق ومواضعها، والتعارضات، والقرارات بأصحابها',
+                      'file': str(w.report / 'model-report.pdf')})
     for f in files:
         f['bytes'] = Path(f['file']).stat().st_size
         f['fits_page'] = f['bytes'] <= ASSET_MOST
