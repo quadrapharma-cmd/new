@@ -619,3 +619,32 @@ def test_what_changed_since_the_last_whole_model(page):
     assert 'قرار: بند لم يكتمل — M1-02: غير منطبق' in t and 'المغطّى من المطلوب ٢١٪ ثم ٢٣٪' in t
     assert 'أُعيد ما يتأثر فقط: تسلسل eCTD والتحقق منه (٢ د)، التقريران والتسليم (أقل من دقيقة)' in t
     assert page.evaluate("document.querySelector('#ready').compareDocumentPosition(document.querySelector('#changes')) & Node.DOCUMENT_POSITION_FOLLOWING")
+
+
+def test_the_last_gate_the_portal_data_and_the_tracking_number(page):
+    d = with_parties()
+    d['model']['submission'] = {'decision': None, 'tracking': None, 'cover': {'slot': 'M1-43', 'state': 'missing', 'documents': []},
+                                'portal': [{'label': 'الاسم التجاري', 'value': 'Examplix'}, {'label': 'المادة الفعالة وتركيزها', 'value': 'exampline 5 mg'}],
+                                'paper': [{'slot': 'M1-14', 'ctd': '1.1.13', 'title': 'شهادة CPP', 'words': 'Hard copy also required — EG draft §2.7',
+                                           'state': 'missing'}]}
+    opened(page, d).locator('.card').first.click()
+    box = page.locator('#submit')
+    box.wait_for()
+    t = box.inner_text()
+    assert 'نقدّم الملف؟ ٠ من ٣ مستويات جاهزة؛ والقرار لك رغم ذلك.' in t and 'Examplix' in t and 'exampline 5 mg' in t
+    assert '1.1.13 شهادة CPP — Hard copy also required — EG draft §2.7' in t and 'خطاب التغطية: ناقص.' in t
+    assert box.locator('button', has_text='انسخ').count() == 2
+    box.locator('button', has_text='ليس بعد').click()
+    assert 'اكتب ما تنتظره' in box.locator('.msg-line').inner_text() and not link_calls(page)
+    box.locator('button', has_text='نعم، نقدّم').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert doc(page)['submit_decision']['go'] is True
+    assert link_calls(page)[0]['input']['message'].endswith('\nقرار المالك: نقدّم')
+    page.wait_for_function("document.querySelector('#submit').innerText.includes('قرّرتَ التقديم.')")
+    page.locator('#submit input[aria-label="رقم التتبع"]').fill('EG/2026/0123')
+    page.locator('#submit button', has_text='أرسل الرقم').click()
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 2")
+    m = link_calls(page)[1]['input']['message']
+    assert m.startswith('[مكتب eBOX] رقم التتبع\nالمعرّف: d-1\nالطلب: m-') and m.endswith('\nالرقم: EG/2026/0123')
+    page.wait_for_function("document.querySelector('#submit').innerText.includes('رقم التتبع: EG/2026/0123')")
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors

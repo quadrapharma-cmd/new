@@ -617,7 +617,7 @@ def requirements_of(board, docs, review, lib, rv, bd):
             'state': state, 'worst': worst(i['severity'] for i in issues),
             'why': [{k: r.get(k) for k in ('ar', 'en', 'source', 'rule') if r.get(k)} for r in x.get('reasons') or []],
             'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'produced_by': x.get('produced_by'),
-            'how': x.get('how_ar') or x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
+            'how': x.get('how_ar') or x.get('how'), 'how_en': x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
             'party': party_of.get(x['slot_id']), 'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}
                                                             if b and not mine else None),
             'library': x.get('library'), 'record_status': lib.record_status(x.get('library')),
@@ -843,6 +843,42 @@ def schedule_of(w, made, reqs, docs, rv, st_desk, made_at):
             'review_months': months, 'review_end': review_end, 'parties': parties, 'validity': validity}
 
 
+# ------------------------------------------------------------------------------------------------- submission (step 5)
+PAPER = re.compile(r'hard\s*copy', re.I)          # the library's own words for a paper copy («Original …» there means the document itself)
+
+
+def submission_of(w, reqs, case, st_desk, facts):
+    """What the submission needs beside the readiness (design §4 stage 6): his word on «نقدّم؟», the authority's portal data
+    ready to copy, the cover letter's item, and what the library says goes on paper (a hard copy or an original), each with its
+    words. Samples are not in the library: never listed as if they were."""
+    dec = w.decisions()
+    E = dec.get('ectd') or {}
+    env, prod = E.get('envelope') or {}, E.get('product') or {}
+    actives = [f for f in facts if f['kind'] == 'composition' and any(v.get('reference') for v in f['values'])
+               and any(n.lower() in f['key'] for n in env.get('inn') or [])]
+    strength = '، '.join(f"{f['name'].split('«')[1].split('»')[0]} {next(v['shown'] for v in f['values'] if v.get('reference'))}" for f in actives)
+    portal = [(label, value) for label, value in (
+        ('رقم الطلب (UUID)', env.get('identifier')), ('الاسم التجاري', env.get('invented_name')),
+        ('المادة الفعالة وتركيزها', strength or '، '.join(env.get('inn') or [])), ('الشكل الصيدلي', prod.get('dosageform')),
+        ('المتقدم', env.get('applicant')), ('مصنّع المستحضر', prod.get('manufacturer') or E.get('manufacturer')),
+        ('مصنّعو المواد الفعالة', '، '.join(f"{n}: {(v or {}).get('manufacturer')}" for n, v in (E.get('substances') or {}).items()
+                                          if isinstance(v, dict) and v.get('manufacturer'))),
+        ('نوع التسجيل', REG_AR.get(env.get('registration'), env.get('registration'))), ('نوع الطلب', SUBMISSION_AR.get(env.get('submission_type'), env.get('submission_type'))),
+        ('التسلسل', env.get('sequence')), ('رقم التتبع', env.get('tracking') or None), ('دواعي الاستعمال', E.get('indication'))) if value]
+    paper = []
+    for r in reqs:
+        if r['state'] == 'not_applicable':
+            continue
+        said = ' '.join(x for x in (r.get('acceptance'), r.get('how_en')) if x)
+        hit = [t.strip(' ()') for t in re.split(r'(?<=[.;])\s+', said) if PAPER.search(t)]
+        if hit:
+            paper.append({'slot': r['slot'], 'ctd': r['ctd'], 'title': r['title'].get('ar') or r['title'].get('en'),
+                          'words': '؛ '.join(h.rstrip('.) ') for h in hit)[:240], 'state': r['state']})
+    cover = next((r for r in reqs if r['req'] == 'M1-43'), None)
+    return {'decision': st_desk.get('submit'), 'tracking': env.get('tracking') or None, 'portal': [{'label': a, 'value': b} for a, b in portal],
+            'paper': paper, 'cover': {'slot': cover['slot'], 'state': cover['state'], 'documents': cover['documents']} if cover else None}
+
+
 def provisional(w):
     """Before Claude's decisions the decisions file holds no case: the list is then made for the drug substances the cut named (its
     3.2.S folders), or one substance yet unnamed — a first list, said as such, made again once the case is decided. Nothing is
@@ -895,6 +931,7 @@ def build(work, country=None, at=None):
     pages = pages_of(w)
     made_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')      # as the worker writes its times
     schedule = schedule_of(w, made, reqs, docs, rv, st_desk, made_at)
+    submission = submission_of(w, reqs, case, st_desk, facts)
     questions = []
     for f in facts:
         if f['conflict']:
@@ -917,7 +954,7 @@ def build(work, country=None, at=None):
     req_n = ready['administrative']['required']
     model = {
         'version': VERSION, 'made': {'at': made_at, 'program': program_now(), 'stage': at},
-        'case': case, 'readiness': ready, 'schedule': schedule, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
+        'case': case, 'readiness': ready, 'schedule': schedule, 'submission': submission, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
         'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
         'decisions': decisions, 'parties': parties, 'pages': pages,
         'knowledge': {'library': lib.ok, 'records': sum(1 for r in reqs if r['reference']),
@@ -1121,6 +1158,20 @@ def report(work, model=None):
     doc.table(['الصفحات', 'مكانها', 'التفصيل'], [[x['pages'], kind_ar[x['kind']],
                                                   (f"نسخة من الصفحات {x['what']}" if x['kind'] == 'repeated' else x['what']) or '—']
                                                  for x in pg['map']])
+    sb = m.get('submission') or {}
+    if sb:
+        doc.h1('التقديم')
+        dcs = sb.get('decision') or {}
+        doc.p(('قرّرتَ التقديم' if dcs.get('go') else 'قرّرتَ التأجيل') + (f": {dcs['note']}" if dcs.get('note') else '') + '.' if dcs else
+              'لم تقرّر التقديم بعد: القرار لك بعد مستويات الجاهزية الثلاثة.')
+        if sb.get('portal'):
+            doc.table(['بيانات بوابة الهيئة', 'القيمة'], [[x['label'], x['value']] for x in sb['portal']])
+        if sb.get('cover'):
+            doc.p(f"خطاب التغطية ({sb['cover']['slot']}): {STATE_AR.get(sb['cover']['state'], sb['cover']['state'])}.")
+        if sb.get('paper'):
+            doc.table(['ما يُسلَّم ورقيًا', 'من نص المتطلب', 'حالته'], [[f"{x['ctd']} {x['title']}", x['words'], STATE_AR.get(x['state'], x['state'])]
+                                                                       for x in sb['paper']])
+        doc.p('العينات لا تذكرها مكتبة المعرفة بعد، فلا تُسرد هنا.')
     ch = m.get('changes')
     if ch and ch.get('count'):
         doc.h1('ما تغيّر منذ آخر نموذج كامل')
@@ -1197,6 +1248,7 @@ def page_view(m, at=None):
                     for p in (m.get('schedule') or {}).get('parties') or []],
         'validity': (m.get('schedule') or {}).get('validity') or [],
         'changes': CH.trimmed(m.get('changes')),
+        'submission': m.get('submission'),
     }
 
 

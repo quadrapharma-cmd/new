@@ -34,6 +34,8 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py choice  <work> <item> write|request|na ['<reason>']   his choice for an item still to come (na: his reason)
   python3 desk/worker.py case    <work> ok|wrong ['<what is wrong>']            his word on the case
   python3 desk/worker.py sent    <work> <party key> [<YYYY-MM-DD>]               he sent that party its request (that day)
+  python3 desk/worker.py submit  <work> go|wait ['<note>']                      his word at the last gate («نقدّم؟»)
+  python3 desk/worker.py tracking <work> <number>                               the authority's tracking number, into the envelope
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -587,6 +589,41 @@ def sent(work, party, day=None):
     p = next((x for x in (read(Path(work) / 'review.json') or {}).get('parties') or [] if x.get('key') == party), {})
     event(st, 'request', f"أُرسل الطلب إلى {p.get('name') or PARTY_AR.get(party.split(':', 1)[0]) or party} يوم {day}.",
           plain_text='أُرسل طلب إلى جهة.')
+    save(work, st)
+    return 0
+
+
+def submit(work, value, note=None):
+    """His word at the last gate (design §4 stage 5, «نقدّم؟»): go, or wait with what he waits for."""
+    if value not in ('go', 'wait'):
+        print('go or wait')
+        return 1
+    st = load(work)
+    st['submit'] = {'go': value == 'go', 'note': (note or '').strip()[:400] or None, 'at': now()}
+    event(st, 'question', 'قرّرتَ تقديم الملف.' if value == 'go' else 'قرّرتَ تأجيل التقديم' + (f': {note.strip()}' if (note or '').strip() else '.'),
+          plain_text='وصل قرارك في التقديم.')
+    save(work, st)
+    return 0
+
+
+def tracking(work, number):
+    """The tracking number the authority gave on its portal, written into the dossier's envelope (the decisions file): the eCTD
+    stage then puts it in the sequence (EG-PF-E06). Run `ectd` and `report` after it."""
+    number = (number or '').strip()
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9/_.-]{1,39}', number):
+        print('A tracking number: letters, digits, «/ _ . -», 2–40 characters.')
+        return 1
+    p = Path(work) / 'dossier.json'
+    dj = read(p) or {}
+    env = (dj.get('ectd') or {}).get('envelope')
+    if env is None:
+        print('No envelope yet: the case is decided first (decide, product task).')
+        return 1
+    env['tracking'] = number
+    write(p, dj)
+    st = load(work)
+    st['tracking'] = {'number': number, 'at': now()}
+    event(st, 'claude', f'كُتب رقم التتبع {number} في بيانات التسلسل.', plain_text='كُتب رقم التتبع في بيانات التسلسل.')
     save(work, st)
     return 0
 
@@ -1179,7 +1216,8 @@ def main(argv):
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
             'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
-            'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3)}
+            'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
+            'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

@@ -163,6 +163,11 @@ the page to fire: firing it starts a new session, not this one (29/11).
 - **«طلب أُرسل»** → he sent a party its request from his mail («الجهة: <party key> — <name>», «يوم: <YYYY-MM-DD>»). `$W sent
   $D/work <party key> <day>`, then `$W model $D/work`; send. The items' expected dates now count from that day (desk/lead-times.yaml:
   estimates, his to correct; the expected submission date is the latest of the required items').
+- **«تقديم»** → his word at the last gate («قرار المالك: نقدّم» or «ليس بعد: …»). `$W submit $D/work go` (or `wait '<what he
+  waits for>'`), then `$W model $D/work`; send. «نقدّم»: the submission package is in the page (§4 step 7); say in the chat what
+  the three readiness levels still say, once.
+- **«رقم التتبع»** → the tracking number the authority gave on its portal («الرقم: …»). `$W tracking $D/work <number>`, then
+  `$W stage $D/work ectd` and `report` (the sequence carries it: rule EG-PF-E06 passes); send after each.
 - **«الحالة»** → his word on the case the dossier was decided as («رأي المالك: صحيحة» or «فيها خطأ: …»). `$W case $D/work ok`
   or `$W case $D/work wrong '<what he said>'`; send. Wrong: correct it with the decide tool (`call product …`), run again from
   `fix` on (`fix`, `build`, `ectd`, `report`), and say in the chat what changed.

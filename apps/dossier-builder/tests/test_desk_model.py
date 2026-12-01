@@ -238,3 +238,27 @@ def test_the_parties_their_dates_their_messages_and_validity(built):
     assert 'the program' not in api['email']['body'] and api['email']['body'].endswith('Kind regards,\nExample Pharma Ltd.')
     assert {p['kind']: p['email'] is None for p in s['parties']} == {'company': True, 'authority': True, 'other': False, 'api': False}
     assert s['validity'] == []                                     # the made-up dossier holds no dated certificate
+
+
+def test_the_submission_gate_portal_data_and_paper(built, tmp_path):
+    """Step 5: the portal's data ready to copy, the cover letter's item, what the library says goes on paper (its own words), his
+    word at the last gate, and the tracking number written into the envelope for the sequence."""
+    _, w, m, _, _ = built
+    sb = m['submission']
+    portal = {x['label']: x['value'] for x in sb['portal']}
+    assert portal['الاسم التجاري'] == 'Zentorix' and portal['المادة الفعالة وتركيزها'] == 'zentorine 10 mg'
+    assert portal['مصنّعو المواد الفعالة'] == 'Zentorine (EX): Example Actives Ltd., Example Town' and 'رقم التتبع' not in portal
+    assert [(x['ctd'], x['words']) for x in sb['paper']] == [('1.1.10', 'hard copy to unit administrator if soft accepted'),
+                                                            ('1.1.13', 'Hard copy also required — EG draft §2.7')]
+    assert sb['cover'] == {'slot': 'M1-43', 'state': 'missing', 'documents': []} and sb['decision'] is None
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    wk = lambda *a: subprocess.run([sys.executable, str(APP / 'desk' / 'worker.py'), *map(str, a)], capture_output=True, text=True,  # noqa: E731
+                                   timeout=900)
+    assert wk('tracking', copy, 'not a number!').returncode == 1
+    assert wk('submit', copy, 'go').returncode == 0 and wk('tracking', copy, 'EG/2026/0123').returncode == 0
+    assert json.loads((copy / 'dossier.json').read_text(encoding='utf-8'))['ectd']['envelope']['tracking'] == 'EG/2026/0123'
+    assert wk('model', copy).returncode == 0
+    sb = json.loads((copy / 'model.json').read_text(encoding='utf-8'))['submission']
+    assert sb['decision']['go'] is True and sb['tracking'] == 'EG/2026/0123'
+    assert {x['label']: x['value'] for x in sb['portal']}['رقم التتبع'] == 'EG/2026/0123'

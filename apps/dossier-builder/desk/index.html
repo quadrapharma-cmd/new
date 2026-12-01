@@ -568,7 +568,7 @@ textarea { min-height: 84px; resize: vertical; }
     const asks = questionsPanel(d), todo = todoPanel(d);
     if (asks) v.append(asks);
     if (todo) v.append(todo);
-    if (model) { v.append(listPanel(d)); if (pack) v.append(pack); }
+    if (model) { v.append(listPanel(d)); const sub = submitPanel(d); if (sub) v.append(sub); if (pack) v.append(pack); }
     v.append(sealPanel(d));
     if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
     if ((d.status === 'finished' || d.status === 'needs' || d.status === 'stopped') && S.assets && S.canWrite && S.db) v.append(responsePanel(d));
@@ -842,6 +842,54 @@ textarea { min-height: 84px; resize: vertical; }
       el('ul', { class: 'needs-list' }, lines.map((t) => el('li', { text: t }))),
       Array.isArray(ch.ran) && ch.ran.length ? el('p', { class: 'small', style: 'margin:0', text: 'أُعيد ما يتأثر فقط: ' + ch.ran.map((r) => r.name
         + ' (' + (r.minutes >= 1 ? arNum(Math.round(r.minutes)) + ' د' : 'أقل من دقيقة') + ')').join('، ') }) : null);
+  }
+  function submitPanel(d) {                                // the last gate and what the submission needs (step 5)
+    const m = d.model, sb = m && m.submission;
+    if (!sb) return null;
+    const mine = d.submit_decision || sb.decision, r = m.readiness || {}, can = S.canWrite && !!S.db;
+    const ok = ['technical', 'administrative', 'scientific'].filter((k) => (r[k] || {}).ok).length;
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const why = el('input', { type: 'text', maxlength: '400', placeholder: 'ما الذي تنتظره قبل التقديم؟', 'aria-label': 'سبب التأجيل' });
+    const num = el('input', { type: 'text', maxlength: '40', dir: 'ltr', placeholder: 'رقم التتبع من بوابة الهيئة', 'aria-label': 'رقم التتبع' });
+    const copyBtn = (t) => el('button', { class: 'btn sm', type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(t); msg.className = 'msg-line ok'; msg.textContent = 'نُسخ.'; }
+      catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'لم يُنسخ: حدّد القيمة وانسخها بنفسك.'; } } }, 'انسخ');
+    const tracking = (d.tracking_sent || {}).number || sb.tracking;
+    return el('div', { class: 'panel pad stack', id: 'submit' }, el('h2', {}, icon('i-check'), 'التقديم'),
+      el('p', { style: 'margin:0', text: 'نقدّم الملف؟ ' + arNum(ok) + ' من ٣ مستويات جاهزة' + (ok < 3 ? '؛ والقرار لك رغم ذلك.' : '.') }),
+      mine ? el('p', { class: 'small', style: 'margin:0', text: mine.go ? 'قرّرتَ التقديم.' : 'قرّرتَ التأجيل' + (mine.note ? ': ' + mine.note : '.') }) : null,
+      can ? el('div', { class: 'row' }, el('button', { class: 'btn sm', type: 'button', onclick: () => submitWord(d, true, '', msg) }, 'نعم، نقدّم'),
+        el('div', { class: 'grow' }, why), el('button', { class: 'btn sm', type: 'button', onclick: () => submitWord(d, false, why.value.trim(), msg) }, 'ليس بعد')) : null,
+      tracking ? el('p', { class: 'small', style: 'margin:0', text: 'رقم التتبع: ' + tracking }) : null,
+      can && mine && mine.go && !tracking ? el('div', { class: 'row' }, el('div', { class: 'grow' }, num),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => trackingWord(d, num.value.trim(), msg) }, 'أرسل الرقم')) : null,
+      sb.portal && sb.portal.length ? el('h3', { class: 'part-h', text: 'بيانات بوابة الهيئة — جاهزة للنسخ' }) : null,
+      sb.portal && sb.portal.length ? el('ul', { class: 'items', style: 'padding:0' }, sb.portal.map((x) => el('li', { class: 'item' },
+        el('div', {}, el('div', { class: 's', text: x.label }), el('div', { class: 't' }, el('bdi', { text: x.value }))), copyBtn(x.value)))) : null,
+      sb.cover ? el('p', { class: 'small', style: 'margin:0', text: 'خطاب التغطية: ' + (REQ_STATE[sb.cover.state] || sb.cover.state) + '.' }) : null,
+      sb.paper && sb.paper.length ? el('h3', { class: 'part-h', text: 'ما يُسلَّم ورقيًا (من نص المتطلبات)' }) : null,
+      sb.paper && sb.paper.length ? el('ul', { class: 'alerts' }, sb.paper.map((x) => el('li', { text: x.ctd + ' ' + x.title + ' — ' + x.words }))) : null,
+      el('p', { class: 'small muted', style: 'margin:0', text: 'العينات لا تذكرها مكتبة المعرفة بعد. حزمة التقديم في «حزمة التقديم».' }), msg);
+  }
+  async function submitWord(d, go, note, msg) {
+    if (!go && !note) { msg.className = 'msg-line bad'; msg.textContent = 'اكتب ما تنتظره قبل التقديم.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ submit_decision: { go, note: note || null, at }, updated: at });
+      const text = ['[مكتب eBOX] تقديم', 'المعرّف: ' + d.id, 'قرار المالك: ' + (go ? 'نقدّم' : 'ليس بعد: ' + note)].join('\n');
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', go ? 'قرّرتُ تقديم الملف.' : 'أؤجّل التقديم: ' + note, sent, textSent, d.id, rid);
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
+  async function trackingWord(d, number, msg) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9\/_.-]{1,39}$/.test(number)) { msg.className = 'msg-line bad'; msg.textContent = 'رقم التتبع: حروف وأرقام، من حرفين إلى أربعين.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ tracking_sent: { number, at }, updated: at });
+      const text = ['[مكتب eBOX] رقم التتبع', 'المعرّف: ' + d.id, 'الرقم: ' + number].join('\n');
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'رقم التتبع: ' + number, sent, textSent, d.id, rid);
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
   }
   function listPanel(d) {
     const m = d.model;
