@@ -140,13 +140,19 @@ the page to fire: firing it starts a new session, not this one (29/11).
   sequence. If `$D/work` is not here, §4 from the start first (Claude's decisions restored from `kept`): the first sequence
   must be there. Read the letter's asset and its documents' assets into `$D/response`; then from `$APP/engine`,
   `R="python3 -m dossier_engine.combined.respond $D/work"`: `$R start <the letter> '<what it answers, one line>'`,
-  `$R letter-text` (a scan: read the PDF itself), `$R leaves` (what the authority has). For each question: a document that
+  `$R letter-text` (a scan: read the PDF itself), `$R leaves` (what the authority has). Write its points — `{"date":
+  "YYYY-MM-DD", "number": "…", "due": "<the date the letter gives for the response, or null: never one of your own>", "points":
+  [{"no": "1", "text": "<the point as the letter says it>", "ctd": "<its CTD section, or null>"}]}` — and `$W points $D/work
+  @<that file>`, then `$W model $D/work`; send: each point is an open item of the dossier screen until it is answered. For each question: a document that
   answers it in place of one the authority has → `$R replace <leaf id> <file> '<title>'`; one new to the dossier →
   `$R add <heading> <file> '<title>' ['<substance>']`; what no document given answers → say it in the response, and in the
   needs (`$W need`). Then `$R answer @<file>` (the response: one row a question — `$R answer` prints the form; the seal
   signs it when the dossier has one) and `$R write` (the sequence, checked with the earlier ones, and its zip). Upload the
   response PDF as an asset and `$W result $D/work 'الرد على خطاب الجهة — التسلسل <seq>' '<note>' --asset <id>`; the
-  sequence's zip as the eCTD zip (§4 step 7). Say in the chat what each question got, and what is still needed.
+  sequence's zip as the eCTD zip (§4 step 7). Then `$W answered $D/work @<the answers file>` (the points it answers close),
+  `$W learn $D/work` and write the records it prints (`learn-out.json`: collection, doc_id, data) to the desk's shared
+  `learned` with ArtifactData (action batch, set) — no product, company or person is in them — and `$W model $D/work`; send.
+  Say in the chat what each question got, and what is still needed.
 - **«رد»** → his choice for one of the questions («السؤال: <id> — <item>», «اختيار المالك: <value>»). In `$D/work`:
   `$W answer $D/work <id> '<value>'`; send. A question the build stage asked (`$B ask`): run `build` again — the item is «to do»
   with his choice — write it with that choice (your other written items as before), `finish`, then `ectd` and `report`. Apply it where the value is used — with the decide tool (`call <task> <tool> …`:
@@ -235,6 +241,9 @@ the page to fire: firing it starts a new session, not this one (29/11).
    - Not allowed, not reachable, or nothing there: `$W need $D/work '<what is needed, formal Arabic>'`,
      `$W status $D/work needs '<headline>'`, send, and tell him in the chat what to do (share the folder, or upload the
      files in the page).
+   **What the authority asked before** (the new design's step 6): read the desk's shared `learned` records (ArtifactData, action
+   list, collection `learned`) into a file and `$W learned $D/work @<that file>` — the model shows each, for the same country, as
+   an anticipated question on the item its CTD section is in. None yet: go on.
 3. **Stages 1–6.** `$W stage $D/work read $D/received`, then `repeats`, `ocr`, `split`, `assemble`, `checks` — send after
    each. A stage that may last more than ten minutes (read, ocr or assemble of a large dossier): run it in the background,
    and until it ends, every minute or so, `$W pulse $D/work` and send. A stage that fails (exit 2): read `$D/work/desk/<stage>.log`, tell him in the chat what failed

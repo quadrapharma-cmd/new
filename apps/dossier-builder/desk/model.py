@@ -499,23 +499,77 @@ def findings_of(w, docs):
     return out
 
 
+def items_of(slots, ctd):
+    """The items a CTD section is in, as the engine places a document of it (ebox.slot_for); a drug substance's section: the item
+    of each substance."""
+    if not ctd:
+        return []
+    got = [ebox.slot_for(slots, {'node': ctd, 'substance': None})]
+    if not got[0]:
+        got = [ebox.slot_for(slots, {'node': ctd, 'substance': a}) for a in sorted({s.item['name'] for s in slots if s.item and s.item.get('name')})]
+    out = []
+    for x in got:
+        if x and x.slot_id not in out:
+            out.append(x.slot_id)
+    return out
+
+
+def after_submission(w, reqs, slots, made_at):
+    """The authority's letters after submission (design §4 stage 7; the worker's `points` and `answered`): each point with the item
+    its CTD section is in and its state; an open point is a problem of its item until it is answered."""
+    today = datetime.date.fromisoformat(made_at[:10])
+    by = {r['slot']: r for r in reqs}
+    out = []
+    for L in w.load('authority-letters.json', []) or []:
+        pts = []
+        for q in L.get('points') or []:
+            items = items_of(slots, q.get('ctd'))
+            pts.append({**q, 'items': items})
+            if q.get('state') == 'open':
+                for slot in items:
+                    r = by.get(slot)
+                    if r and r['state'] != 'not_applicable':
+                        r['issues'].append({'kind': 'authority', 'severity': 'major',
+                                            'text': f"سؤال الهيئة (خطاب {L['date']}، النقطة {q['no']}): {q['text']}"[:500]})
+                        if r['state'] == 'present':
+                            r['state'] = 'issue'
+                        r['worst'] = worst(i['severity'] for i in r['issues'])
+        due = L.get('due')
+        out.append({'date': L['date'], 'number': L.get('number'), 'due': due, 'points': pts,
+                    'open': sum(1 for q in pts if q.get('state') == 'open'),
+                    'days_left': (datetime.date.fromisoformat(due) - today).days if due else None})
+    return out
+
+
+def anticipated_of(w, reqs, slots, country):
+    """What the authority asked in earlier dossiers (the desk's shared `learned`, the worker's `learned`) for the same country:
+    each an anticipated question on the item its CTD section is in, here."""
+    by = {r['slot']: r for r in reqs}
+    out, seen = [], set()
+    for x in w.load('learned.json', []) or []:
+        if (x.get('country') or '').upper() != country:
+            continue
+        for slot in items_of(slots, x.get('ctd')):
+            r = by.get(slot)
+            if not r or r['state'] == 'not_applicable' or (slot, x['text']) in seen:
+                continue
+            seen.add((slot, x['text']))
+            r.setdefault('expect', []).append(x['text'])
+            out.append({'slot': slot, 'ctd': x.get('ctd'), 'text': x['text'], 'letter_date': x.get('letter_date')})
+    return out
+
+
 def review_of(w, slots):
     """The review as the authority's assessor reads it (review.json): each open deficiency with the item its CTD section is in —
     a «missing» question is the item's own state, not a second problem."""
     rv = w.load('review.json', {}) or {}
-    apis = sorted({s.item['name'] for s in slots if s.item and s.item.get('name')})
     out = []
     for f in rv.get('findings') or []:
         items = []
         for ctd in re.split(r'\s*·\s*', f.get('ctd') or ''):
-            if not ctd:
-                continue
-            got = [ebox.slot_for(slots, {'node': ctd, 'substance': None})]
-            if not got[0]:                                     # a drug substance's section: the item of each substance
-                got = [ebox.slot_for(slots, {'node': ctd, 'substance': a}) for a in apis]
-            for s in got:
-                if s and s.slot_id not in items:
-                    items.append(s.slot_id)
+            for slot in items_of(slots, ctd):
+                if slot not in items:
+                    items.append(slot)
         out.append({'question': f.get('question'), 'dept': f.get('dept'), 'ctd': f.get('ctd'), 'severity': f.get('severity'),
                     'text': f.get('deficiency') or f.get('ar') or f.get('en'), 'missing': str(f.get('question') or '').startswith('MISSING-'),
                     'items': items})
@@ -922,6 +976,9 @@ def build(work, country=None, at=None):
         reqs = requirements_of(board, docs, review, lib, rv, bd)
         st_desk = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8')) if (w.root / 'desk' / 'state.json').exists() else {}
         apply_choices(reqs, st_desk)
+        made_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')      # as the worker writes its times
+        letters = after_submission(w, reqs, slots, made_at)
+        expected_q = anticipated_of(w, reqs, slots, code)
         case = case_of(w, made, code, chose)
         case['check'] = st_desk.get('case_check')
         case['first'] = bool(first)                        # a first list, before the case is decided
@@ -929,7 +986,6 @@ def build(work, country=None, at=None):
         extract.READ_DIR = kept_readings
         shutil.rmtree(tmp, ignore_errors=True)
     pages = pages_of(w)
-    made_at = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')      # as the worker writes its times
     schedule = schedule_of(w, made, reqs, docs, rv, st_desk, made_at)
     submission = submission_of(w, reqs, case, st_desk, facts)
     questions = []
@@ -954,7 +1010,8 @@ def build(work, country=None, at=None):
     req_n = ready['administrative']['required']
     model = {
         'version': VERSION, 'made': {'at': made_at, 'program': program_now(), 'stage': at},
-        'case': case, 'readiness': ready, 'schedule': schedule, 'submission': submission, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
+        'case': case, 'readiness': ready, 'schedule': schedule, 'submission': submission, 'letters': letters, 'anticipated': expected_q,
+        'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
         'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
         'decisions': decisions, 'parties': parties, 'pages': pages,
         'knowledge': {'library': lib.ok, 'records': sum(1 for r in reqs if r['reference']),
@@ -1172,6 +1229,17 @@ def report(work, model=None):
             doc.table(['ما يُسلَّم ورقيًا', 'من نص المتطلب', 'حالته'], [[f"{x['ctd']} {x['title']}", x['words'], STATE_AR.get(x['state'], x['state'])]
                                                                        for x in sb['paper']])
         doc.p('العينات لا تذكرها مكتبة المعرفة بعد، فلا تُسرد هنا.')
+    for L in m.get('letters') or []:
+        doc.h1(f"خطاب الهيئة بتاريخ {date_ar(L['date'])}" + (f" (رقم {L['number']})" if L.get('number') else ''))
+        doc.p((f"الرد مطلوب قبل {date_ar(L['due'])}" + (f"، والباقي {count(L['days_left'], 'يوم')}" if (L.get('days_left') or 0) > 0 else '') + '. ')
+              if L.get('due') else 'لم يذكر الخطاب موعدًا للرد. ' + f"النقاط المفتوحة: {L['open']} من {len(L['points'])}.")
+        doc.table(['النقطة', 'القسم', 'السؤال', 'حالتها'], [[q['no'], q.get('ctd') or '—', q['text'],
+                                                           'أُجيب: ' + q['answer'] if q.get('state') == 'answered' else 'مفتوحة'] for q in L['points']])
+    if m.get('anticipated'):
+        doc.h1('أسئلة متوقعة من خطابات سابقة')
+        doc.p('ما سألته الهيئة في ملفات سابقة لك للدولة نفسها، على البند الذي يقع فيه قسمه هنا: يُراجَع قبل التقديم.')
+        doc.table(['البند', 'السؤال', 'تاريخ الخطاب'], [[x.get('ctd') or '—', x['text'], date_ar(x['letter_date']) if x.get('letter_date') else '—']
+                                                     for x in m['anticipated']])
     ch = m.get('changes')
     if ch and ch.get('count'):
         doc.h1('ما تغيّر منذ آخر نموذج كامل')
@@ -1221,7 +1289,7 @@ def page_view(m, at=None):
             'state': r['state'], 'level': r['level'], 'ev': ev, 'more': max(0, len(r['documents']) - 2),
             'issue': f"{SEV_AR[open_[0]['severity']]}: {open_[0]['text']}"[:400] if open_ else None, 'issues': len(open_),
             'act': act[:300] if r['state'] in ('missing', 'optional') else None, 'party': r.get('party'), 'choice': r.get('choice'),
-            'due': (r.get('due') or {}).get('date')})
+            'due': (r.get('due') or {}).get('date'), 'expect': (r.get('expect') or [])[:2]})
     c = m['counts']
     r3 = m['readiness']
     return {
@@ -1249,6 +1317,9 @@ def page_view(m, at=None):
         'validity': (m.get('schedule') or {}).get('validity') or [],
         'changes': CH.trimmed(m.get('changes')),
         'submission': m.get('submission'),
+        'letters': [{**{k: L.get(k) for k in ('date', 'number', 'due', 'open', 'days_left')},
+                     'points': [{k: q.get(k) for k in ('no', 'text', 'ctd', 'state', 'answer')} for q in L['points']]} for L in m.get('letters') or []],
+        'anticipated': len(m.get('anticipated') or []),
     }
 
 

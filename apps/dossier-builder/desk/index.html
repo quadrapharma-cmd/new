@@ -561,7 +561,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (!model) v.append(happeningPanel(d));
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
-    if (model) [casePanel(d), readyPanel(d), changesPanel(d)].forEach((x) => { if (x) v.append(x); });
+    if (model) [lettersPanel(d), casePanel(d), readyPanel(d), changesPanel(d)].forEach((x) => { if (x) v.append(x); });
     if (!model) v.append(progressPanel(d));
     const pack = packagePanel(d);
     if (pack && !model) v.append(pack);
@@ -843,6 +843,20 @@ textarea { min-height: 84px; resize: vertical; }
       Array.isArray(ch.ran) && ch.ran.length ? el('p', { class: 'small', style: 'margin:0', text: 'أُعيد ما يتأثر فقط: ' + ch.ran.map((r) => r.name
         + ' (' + (r.minutes >= 1 ? arNum(Math.round(r.minutes)) + ' د' : 'أقل من دقيقة') + ')').join('، ') }) : null);
   }
+  function lettersPanel(d) {                              // the authority's letters after submission, each point an item (step 6)
+    const ls = (d.model && d.model.letters) || [];
+    if (!ls.length) return null;
+    return el('div', { class: 'panel pad stack', id: 'letters' }, el('h2', {}, icon('i-doc'), 'خطابات الهيئة بعد التقديم'),
+      ls.map((L) => el('details', { class: 'party', open: true, 'data-letter': L.date },
+        el('summary', {}, el('span', { class: 'grow', text: 'خطاب ' + dateAr(L.date) + (L.number ? ' — رقم ' + L.number : '') }),
+          el('span', { class: 'chip ' + (L.open ? 'missing' : 'present'), text: L.open ? 'مفتوحة: ' + arNum(L.open) : 'أُجيب عن كل النقاط' })),
+        el('div', { class: 'mail' }, el('div', { class: 's', text: L.due ? 'الرد مطلوب قبل ' + dateAr(L.due) + (L.days_left > 0 ? '، والباقي '
+          + arNum(L.days_left) + ' يومًا' : '') + '.' : 'لم يذكر الخطاب موعدًا للرد.' })),
+        el('ul', { class: 'items' }, L.points.map((q) => el('li', { class: 'item', 'data-point': q.no },
+          el('div', {}, el('div', { class: 't' }, 'النقطة ' + q.no + (q.ctd ? ' — ' : ''), q.ctd ? el('bdi', { dir: 'ltr', text: q.ctd }) : null),
+            el('div', { class: 's', text: q.text }), q.answer ? el('div', { class: 's', text: 'الرد: ' + q.answer }) : null),
+          el('span', { class: 'chip ' + (q.state === 'answered' ? 'present' : 'missing'), text: q.state === 'answered' ? 'أُجيب' : 'مفتوحة' })))))));
+  }
   function submitPanel(d) {                                // the last gate and what the submission needs (step 5)
     const m = d.model, sb = m && m.submission;
     if (!sb) return null;
@@ -900,7 +914,8 @@ textarea { min-height: 84px; resize: vertical; }
         c.required ? el('b', { class: 'small', text: 'المغطّى ' + arNum(c.coverage) + '٪ من ' + arNum(c.required) + ' بندًا مطلوبًا' }) : null),
       el('p', { class: 'small muted', style: 'margin:0', text: 'كل متطلب من قواعد الهيئة لهذه الحالة: حالته، ومستنده وصفحاته، وأول مشكلة فيه، أو كيف يُستكمل. ولكل بند لم يكتمل اختيارك: نكتبه، أو نطلبه من جهته، أو غير منطبق مع ذكر السبب.' }),
       el('div', { class: 'row small' }, ['present', 'issue', 'missing', 'optional'].filter((k) => by[k]).map((k) => el('span', { class: 'chip ' + k, text: REQ_STATE[k] + ': ' + arNum(by[k]) })),
-        by.not_applicable ? el('span', { class: 'chip', text: 'لا ينطبق: ' + arNum(by.not_applicable) }) : null),
+        by.not_applicable ? el('span', { class: 'chip', text: 'لا ينطبق: ' + arNum(by.not_applicable) }) : null,
+        m.anticipated ? el('span', { class: 'chip asking', text: 'أسئلة متوقعة: ' + arNum(m.anticipated) }) : null),
       open.length ? el('ul', { class: 'needs-list' }, open.map((q) => el('li', { text: 'تعارض: ' + q.text + (q.reference ? ' (المرجع في 3.2.P.1: ' + q.reference + ')' : '') }))) : null);
     m.modules.forEach((g, i) => {
       const key = d.id + ':mod:' + g.module, todo = g.items.filter((x) => x.state === 'missing' || x.state === 'issue').length;
@@ -931,6 +946,7 @@ textarea { min-height: 84px; resize: vertical; }
         it.more ? el('div', { class: 's', text: 'ومستندات أخرى: ' + arNum(it.more) }) : null,
         it.issue ? el('div', { class: 's bad-t', text: it.issue + (it.issues > 1 ? ' (وملاحظات أخرى: ' + arNum(it.issues - 1) + ')' : '') }) : null,
         it.act ? el('div', { class: 's', text: 'يُستكمل: ' + it.act }) : null,
+        (it.expect || []).map((x) => el('div', { class: 's', text: 'سؤال متوقع (سألته الهيئة في ملف سابق): ' + x })),
         mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
         can ? el('div', { class: 'opts' }, Object.entries(CHOICE).map(([k, t]) => el('button', { class: 'opt', type: 'button',
           'aria-pressed': String(!!mine && mine.choice === k), onclick: () => pick(k) }, t))) : null,

@@ -262,3 +262,44 @@ def test_the_submission_gate_portal_data_and_paper(built, tmp_path):
     sb = json.loads((copy / 'model.json').read_text(encoding='utf-8'))['submission']
     assert sb['decision']['go'] is True and sb['tracking'] == 'EG/2026/0123'
     assert {x['label']: x['value'] for x in sb['portal']}['رقم التتبع'] == 'EG/2026/0123'
+
+
+def test_the_authoritys_letter_its_points_and_the_questions_learned(built, tmp_path):
+    """Step 6: the authority's letter after submission, its points each an open problem of the item its CTD section is in until
+    the response answers it; each point kept for the desk (no product, company or person in it) and, in another dossier for the
+    same country, an anticipated question on its item."""
+    _, w, _, _, _ = built
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    wk = lambda *a: subprocess.run([sys.executable, str(APP / 'desk' / 'worker.py'), *map(str, a)], capture_output=True, text=True,  # noqa: E731
+                                   timeout=900)
+    letter = {'date': '2027-03-01', 'number': 'EX-123', 'due': '2027-05-30', 'points': [
+        {'no': '1', 'text': 'Provide the end-of-shelf-life specification of the finished product.', 'ctd': '3.2.P.5.1'},
+        {'no': '2', 'text': 'Justify the retest period of the drug substance.', 'ctd': '3.2.S.7.1'}]}
+    (tmp_path / 'letter.json').write_text(json.dumps(letter), encoding='utf-8')
+    assert wk('points', copy, '{"points": []}').returncode == 1
+    assert wk('points', copy, f"@{tmp_path / 'letter.json'}").returncode == 0 and wk('model', copy).returncode == 0
+    m = json.loads((copy / 'model.json').read_text(encoding='utf-8'))
+    L = m['letters'][0]
+    assert (L['open'], L['due'], [q['items'] for q in L['points']][0]) == (2, '2027-05-30', ['P-09'])
+    assert L['points'][1]['items'][0].startswith('S-14@Zentorine (EX)')
+    p09 = next(r for r in m['requirements'] if r['slot'] == 'P-09')
+    assert p09['state'] == 'issue' and any(i['kind'] == 'authority' and 'النقطة 1' in i['text'] for i in p09['issues'])
+    answers = {'sections': {'answers': {'rows': [['1', 'end-of-shelf-life', 'Provided in 3.2.P.5.1.', '3.2.P.5.1']]}}}
+    (tmp_path / 'answers.json').write_text(json.dumps(answers), encoding='utf-8')
+    assert wk('answered', copy, f"@{tmp_path / 'answers.json'}").returncode == 0 and wk('learn', copy).returncode == 0
+    out = json.loads((copy / 'learn-out.json').read_text(encoding='utf-8'))
+    assert [x['collection'] for x in out] == ['learned', 'learned'] and set(out[0]['data']) == {'country', 'ctd', 'text', 'dosage_form', 'letter_date', 'at'}
+    assert 'Zentorix' not in json.dumps(out) and 'Example' not in json.dumps(out)              # no product, company or person
+    assert wk('model', copy).returncode == 0
+    m = json.loads((copy / 'model.json').read_text(encoding='utf-8'))
+    assert [q['state'] for q in m['letters'][0]['points']] == ['answered', 'open'] and m['letters'][0]['open'] == 1
+    other = tmp_path / 'other'                                     # another dossier of his, for the same country
+    shutil.copytree(w.root, other)
+    (tmp_path / 'learned.json').write_text(json.dumps([x['data'] for x in out]), encoding='utf-8')
+    assert wk('learned', other, f"@{tmp_path / 'learned.json'}").returncode == 0 and wk('model', other).returncode == 0
+    m = json.loads((other / 'model.json').read_text(encoding='utf-8'))
+    assert [(x['slot'], x['ctd']) for x in m['anticipated']][0] == ('P-09', '3.2.P.5.1') and len(m['anticipated']) == 2
+    view = json.loads((other / 'model-page.json').read_text(encoding='utf-8'))
+    assert view['anticipated'] == 2 and next(i for g in view['modules'] for i in g['items'] if i['slot'] == 'P-09')['expect'] == [
+        'Provide the end-of-shelf-life specification of the finished product.']

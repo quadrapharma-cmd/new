@@ -648,3 +648,24 @@ def test_the_last_gate_the_portal_data_and_the_tracking_number(page):
     assert m.startswith('[مكتب eBOX] رقم التتبع\nالمعرّف: d-1\nالطلب: m-') and m.endswith('\nالرقم: EG/2026/0123')
     page.wait_for_function("document.querySelector('#submit').innerText.includes('رقم التتبع: EG/2026/0123')")
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
+
+
+def test_the_authoritys_letter_and_the_anticipated_questions(page):
+    d = with_parties()
+    d['model']['letters'] = [{'date': '2027-03-01', 'number': 'EX-123', 'due': '2027-05-30', 'open': 1, 'days_left': 89, 'points': [
+        {'no': '1', 'text': 'Provide the end-of-shelf-life specification.', 'ctd': '3.2.P.5.1', 'state': 'answered', 'answer': 'Provided in 3.2.P.5.1.'},
+        {'no': '2', 'text': 'Justify the retest period.', 'ctd': '3.2.S.7.1', 'state': 'open', 'answer': None}]}]
+    d['model']['anticipated'] = 1
+    d['model']['modules'][1]['items'][0]['expect'] = ['Provide the end-of-shelf-life specification.']
+    opened(page, d).locator('.card').first.click()
+    box = page.locator('#letters')
+    box.wait_for()
+    t = box.inner_text()
+    assert 'خطاب' in t and 'رقم EX-123' in t and 'مفتوحة: ١' in t and 'والباقي ٨٩ يومًا' in t
+    assert 'الرد: Provided in 3.2.P.5.1.' in page.locator('[data-point="1"]').inner_text() and 'أُجيب' in page.locator('[data-point="1"]').inner_text()
+    assert 'مفتوحة' in page.locator('[data-point="2"]').inner_text()
+    assert page.evaluate("document.querySelector('#letters').compareDocumentPosition(document.querySelector('#case')) & Node.DOCUMENT_POSITION_FOLLOWING")
+    assert 'أسئلة متوقعة: ١' in page.locator('#list').inner_text()
+    page.locator('details[data-module="3"] > summary').click()
+    assert 'سؤال متوقع (سألته الهيئة في ملف سابق): Provide the end-of-shelf-life specification.' in page.locator('[data-req="P-01"]').inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors

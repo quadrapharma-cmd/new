@@ -36,6 +36,10 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py sent    <work> <party key> [<YYYY-MM-DD>]               he sent that party its request (that day)
   python3 desk/worker.py submit  <work> go|wait ['<note>']                      his word at the last gate («نقدّم؟»)
   python3 desk/worker.py tracking <work> <number>                               the authority's tracking number, into the envelope
+  python3 desk/worker.py points  <work> @<letter.json>      the authority's letter after submission: its points, each an open item
+  python3 desk/worker.py answered <work> @<answers.json>    the response's answers: the points they answer closed
+  python3 desk/worker.py learn   <work>                     the letters' points as records of the desk's shared `learned`
+  python3 desk/worker.py learned <work> @<records.json>     the shared `learned` records into this dossier (anticipated questions)
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -628,6 +632,105 @@ def tracking(work, number):
     return 0
 
 
+LETTERS = 'authority-letters.json'          # the authority's letters after submission, each point with its state (the desk's own file)
+LEARNED = 'learned.json'                     # the points earlier letters raised, from the desk's shared record (`learned` in the page's data)
+
+
+def load_json_arg(arg):
+    """A JSON argument: inline, or @<file>."""
+    text = Path(arg[1:]).read_text(encoding='utf-8') if arg.startswith('@') else arg
+    return json.loads(text)
+
+
+def points(work, arg):
+    """The authority's letter after submission as the session read it: {date, number, due (the date the letter gives for the
+    response, or none), points: [{no, text, ctd}]} — each point an item with its state, open until it is answered."""
+    try:
+        x = load_json_arg(arg)
+        pts = [{'no': str(q['no']).strip(), 'text': str(q['text']).strip()[:2000], 'ctd': (str(q.get('ctd') or '').strip() or None)}
+               for q in x['points']]
+        day = datetime.date.fromisoformat(str(x['date'])[:10]).isoformat()
+        due = datetime.date.fromisoformat(str(x['due'])[:10]).isoformat() if x.get('due') else None
+    except (KeyError, TypeError, ValueError, OSError) as ex:
+        print(f'A letter is {{"date": "YYYY-MM-DD", "number": "…", "due": "YYYY-MM-DD" or null, "points": [{{"no", "text", "ctd"}}]}}: {ex}')
+        return 1
+    if not pts or len({q['no'] for q in pts}) != len(pts):
+        print('Each point once, by its number.')
+        return 1
+    f = Path(work) / LETTERS
+    letters = read(f) or []
+    letters = [L for L in letters if not (L['date'] == day and L.get('number') == x.get('number'))]
+    letters.append({'date': day, 'number': x.get('number'), 'due': due, 'at': now(), 'points': [{**q, 'state': 'open'} for q in pts]})
+    write(f, letters)
+    st = load(work)
+    event(st, 'need', f'خطاب الهيئة ({day}): {len(pts)} نقطة' + (f'، والرد قبل {due}' if due else '') + '.', plain_text='وصل خطاب الهيئة ونقاطه.')
+    save(work, st)
+    return 0
+
+
+def answered(work, arg):
+    """The response written (the respond tool's answers: rows [no, question, response, documents]): each point it answers closed."""
+    try:
+        x = load_json_arg(arg)
+        rows = x['sections']['answers']['rows'] if 'sections' in x else x['rows']
+    except (KeyError, TypeError, ValueError, OSError) as ex:
+        print(f'The response\'s answers (the respond tool\'s JSON, or {{"rows": [[no, question, response, documents]]}}): {ex}')
+        return 1
+    f = Path(work) / LETTERS
+    letters = read(f) or []
+    if not letters:
+        print('No letter recorded: `points` first.')
+        return 1
+    last, done = letters[-1], 0
+    by_no = {str(r[0]).strip(): r for r in rows if r}
+    for q in last['points']:
+        r = by_no.get(q['no'])
+        if r and len(r) > 2 and str(r[2]).strip():
+            q.update(state='answered', answer=str(r[2]).strip()[:1000], documents=str(r[3]).strip()[:300] if len(r) > 3 else None)
+            done += 1
+    write(f, letters)
+    st = load(work)
+    event(st, 'result', f'الرد على خطاب الهيئة يجيب عن {done} من {len(last["points"])} نقطة.', plain_text='كُتب الرد على خطاب الهيئة.')
+    save(work, st)
+    return 0
+
+
+def learn(work):
+    """Each point the authority raised, as one record of the desk's shared `learned` (the session writes them with ArtifactData,
+    batch set): {country, authority, dosage form, CTD, the point, the letter's date} — no product, company or person.
+    Prints the records; writes them to <work>/learn-out.json."""
+    letters = read(Path(work) / LETTERS) or []
+    dj = read(Path(work) / 'dossier.json') or {}
+    E = dj.get('ectd') or {}
+    country = (E.get('country') or (read(Path(work) / 'country.json') or {}).get('code') or 'EG').upper()
+    form = (E.get('product') or {}).get('dosageform') or None
+    out = []
+    for L in letters:
+        for q in L['points']:
+            key = hashlib.sha256(f"{country}|{q.get('ctd') or ''}|{q['text']}".encode('utf-8')).hexdigest()[:24]
+            out.append({'collection': 'learned', 'doc_id': key, 'data': {'country': country, 'ctd': q.get('ctd'), 'text': q['text'],
+                                                                         'dosage_form': form, 'letter_date': L['date'], 'at': now()}})
+    write(Path(work) / 'learn-out.json', out)
+    print(json.dumps({'records': len(out), 'file': str(Path(work) / 'learn-out.json')}, ensure_ascii=False))
+    return 0
+
+
+def learned(work, arg):
+    """The desk's shared `learned` records (read with ArtifactData) into this dossier: the model shows each as an anticipated
+    question on the item its CTD section is in, for the same country."""
+    try:
+        x = load_json_arg(arg)
+        rows = x if isinstance(x, list) else x.get('documents') or x.get('docs') or []
+        recs = [dict(r.get('data') or r) for r in rows]
+        recs = [{k: r.get(k) for k in ('country', 'ctd', 'text', 'dosage_form', 'letter_date')} for r in recs if r.get('text')]
+    except (TypeError, ValueError, OSError, AttributeError) as ex:
+        print(f'The learned records: a list of {{country, ctd, text, dosage_form, letter_date}} (or the listing): {ex}')
+        return 1
+    write(Path(work) / LEARNED, recs)
+    print(f'{len(recs)} learned points kept.')
+    return 0
+
+
 def case(work, value, note=None):
     """His word on the case (the first gate): ok, or wrong with what is wrong."""
     if value not in ('ok', 'wrong'):
@@ -1217,7 +1320,8 @@ def main(argv):
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
             'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
             'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
-            'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2)}
+            'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2), 'points': (points, 2, 2), 'answered': (answered, 2, 2),
+            'learn': (learn, 1, 1), 'learned': (learned, 2, 2)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

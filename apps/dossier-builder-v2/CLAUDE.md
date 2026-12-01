@@ -1209,6 +1209,24 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the conditions the party must meet, without the program's own notes); the page shows it with his saved address
   (`contacts`), copy buttons and a Gmail compose link (mailto is unreliable in an artifact); no letter to his company or to
   the authority (their line says how they are obtained).
+  Step 4 (what changed): the model made after the reports is kept (`model-full.json`); a later model is compared with it
+  (`desk/changes.py`: items whose state moved, documents added/removed/changed by sha256, facts, decisions, readiness,
+  coverage) and the worker adds the stages that ran again since with their minutes — the screen's «ما تغيّر منذ آخر تحديث
+  كامل». A change still reruns only the stages it touches (the runbook's rule since 28/11). His «غير منطبق» leaves the
+  required count (it was counted as covered). The model's times are UTC «…Z», as the worker's.
+  Step 5 (the last gate): `submission` — his «نقدّم؟» (`submit`, the page's `submit_decision`), the portal's data to copy
+  (application id, names, the active substance with its 3.2.P.1 strength, makers, types, sequence, tracking, indication),
+  the cover letter's item (M1-43), what goes on paper — ONLY the library's own «hard copy» sentences (CPP 1.1.13, mock-ups
+  1.1.10; «Original …» there means the document itself, not paper), samples said as not in the library. After «نقدّم» the
+  page takes the portal's tracking number → «[مكتب eBOX] رقم التتبع» → `tracking` writes it into dossier.json's envelope
+  (the decide tool has no field for it) → `ectd`, `report`: EG-PF-E06 passes.
+  Step 6 (after submission): the session writes the authority's letter's points (`points`: date, number, the due date the
+  LETTER gives or none — never one of ours, points with their CTD) into `authority-letters.json`; each open point is a
+  major problem of its item (`items_of`: the item its section is in, each substance's for a 3.2.S section) until
+  `answered` (the respond tool's answers rows) closes it; `learn` turns the points into records for the page's shared
+  `learned` collection (country, CTD, text, dosage form, letter date — no product, company or person; doc id = sha of
+  country|ctd|text), the session writes them with ArtifactData; at a new dossier's start it reads `learned` back
+  (`learned` command → `learned.json`) and the model shows each, same country, as «سؤال متوقع» on its item.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
