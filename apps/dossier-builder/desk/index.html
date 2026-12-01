@@ -813,9 +813,9 @@ textarea { min-height: 84px; resize: vertical; }
       exp ? el('p', { class: 'small', style: 'margin:0', 'data-expected': exp, text: 'الموعد المتوقع للتقديم: ' + dateAr(exp) + ' (تقدير)'
         + (dt.slowest ? '، يحدده أبطأ ناقص: ' + dt.slowest.ctd + ' ' + dt.slowest.title : '')
         + (dt.review_end ? '؛ وتنتهي المراجعة المتوقعة نحو ' + dateAr(dt.review_end) : '') + '.' }) : null,
-      alerts.length ? el('ul', { class: 'alerts', id: 'validity' }, alerts.map((v) => el('li', { text: (v.ctd ? v.ctd + ' ' : '') + v.title + ' — صالح حتى '
-        + dateAr(v.until) + ': ' + (v.when === 'before' ? 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم' : 'تنتهي صلاحيته أثناء المراجعة المتوقعة')
-        + (v.must_be_valid ? '، وتطلب الهيئة سريانه يوم التقديم' : '') + '.' }))) : null,
+      alerts.length ? el('ul', { class: 'alerts', id: 'validity' }, alerts.map((v) => el('li', {}, v.ctd ? [el('bdi', { dir: 'ltr', text: v.ctd }), ' '] : null,
+        el('bdi', { text: v.title }), ' — صالح حتى ' + dateAr(v.until) + ': ' + (v.when === 'before' ? 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم'
+        : 'تنتهي صلاحيته أثناء المراجعة المتوقعة') + (v.must_be_valid ? '، وتطلب الهيئة سريانه يوم التقديم' : '') + '.'))) : null,
       el('ul', { class: 'levels' },
         line('سليم تقنيًا — فحص eCTD', t.ok, t.ran, t.ran ? (t.ok ? 'سليم' : 'غير سليم') : 'لم يُفحص بعد',
           t.ran && !t.ok ? 'قواعد راسبة: ' + arNum(t.failed) + (t.rules && t.rules.length ? ' (' + t.rules.join('، ') + ')' : '') : ''),
@@ -827,19 +827,19 @@ textarea { min-height: 84px; resize: vertical; }
   function changesPanel(d) {                              // what changed since the last whole model (step 4)
     const ch = d.model && d.model.changes;
     if (!ch || !ch.count) return null;
-    const dd = ch.documents || {}, lines = [];
-    (ch.items || []).forEach((x) => lines.push(x.ctd + ' ' + x.title + ': ' + (REQ_STATE[x.before] || 'لم يكن في القائمة') + ' ← ' + (REQ_STATE[x.after] || 'خرج من القائمة')));
-    (dd.added || []).forEach((x) => lines.push('مستند جديد: ' + (x.ctd || '') + ' ' + x.title));
-    (dd.changed || []).forEach((x) => lines.push('مستند تغيّر: ' + (x.ctd || '') + ' ' + x.title));
-    (dd.removed || []).forEach((x) => lines.push('مستند خرج: ' + (x.ctd || '') + ' ' + x.title));
-    (ch.facts || []).forEach((x) => lines.push(x.name + ': ' + ((x.before || []).join('، ') || '—') + ' ← ' + ((x.after || []).join('، ') || '—')));
-    (ch.decisions || []).forEach((x) => lines.push('قرار: ' + x.what + (x.subject ? ' — ' + x.subject : '') + (x.choice ? ': ' + x.choice : '')));
+    const dd = ch.documents || {}, lines = [], num = (t) => el('bdi', { dir: 'ltr', text: t || '' }), txt = (t) => el('bdi', { text: t || '' });
+    (ch.items || []).forEach((x) => lines.push([num(x.ctd), ' ', x.title + ': ' + (REQ_STATE[x.before] || 'لم يكن في القائمة') + ' ← ' + (REQ_STATE[x.after] || 'خرج من القائمة')]));
+    (dd.added || []).forEach((x) => lines.push(['مستند جديد: ', num(x.ctd), ' ', txt(x.title)]));
+    (dd.changed || []).forEach((x) => lines.push(['مستند تغيّر: ', num(x.ctd), ' ', txt(x.title)]));
+    (dd.removed || []).forEach((x) => lines.push(['مستند خرج: ', num(x.ctd), ' ', txt(x.title)]));
+    (ch.facts || []).forEach((x) => lines.push([x.name + ': ', txt((x.before || []).join('، ') || '—'), ' ← ', txt((x.after || []).join('، ') || '—')]));
+    (ch.decisions || []).forEach((x) => lines.push(['قرار: ' + x.what + (x.subject ? ' — ' : ''), x.subject ? num(x.subject) : null, x.choice ? ': ' + x.choice : null]));
     const cov = ch.coverage || [];
     return el('div', { class: 'panel pad stack', id: 'changes' },
       el('h2', {}, icon('i-check'), 'ما تغيّر منذ آخر تحديث كامل'),
       el('p', { class: 'small muted', style: 'margin:0', text: (ch.since ? 'منذ ' + when(ch.since) : '') + (cov.length === 2 && cov[0] != null
         ? ' · المغطّى من المطلوب ' + arNum(cov[0]) + '٪ ثم ' + arNum(cov[1]) + '٪' : '') }),
-      el('ul', { class: 'needs-list' }, lines.map((t) => el('li', { text: t }))),
+      el('ul', { class: 'needs-list' }, lines.map((t) => el('li', {}, t))),
       Array.isArray(ch.ran) && ch.ran.length ? el('p', { class: 'small', style: 'margin:0', text: 'أُعيد ما يتأثر فقط: ' + ch.ran.map((r) => r.name
         + ' (' + (r.minutes >= 1 ? arNum(Math.round(r.minutes)) + ' د' : 'أقل من دقيقة') + ')').join('، ') }) : null);
   }
@@ -882,7 +882,8 @@ textarea { min-height: 84px; resize: vertical; }
         el('div', {}, el('div', { class: 's', text: x.label }), el('div', { class: 't' }, el('bdi', { text: x.value }))), copyBtn(x.value)))) : null,
       sb.cover ? el('p', { class: 'small', style: 'margin:0', text: 'خطاب التغطية: ' + (REQ_STATE[sb.cover.state] || sb.cover.state) + '.' }) : null,
       sb.paper && sb.paper.length ? el('h3', { class: 'part-h', text: 'ما يُسلَّم ورقيًا (من نص المتطلبات)' }) : null,
-      sb.paper && sb.paper.length ? el('ul', { class: 'alerts' }, sb.paper.map((x) => el('li', { text: x.ctd + ' ' + x.title + ' — ' + x.words }))) : null,
+      sb.paper && sb.paper.length ? el('ul', { class: 'alerts' }, sb.paper.map((x) => el('li', {}, el('bdi', { dir: 'ltr', text: x.ctd }), ' ', x.title, ' — ',
+        el('bdi', { dir: 'ltr', text: x.words })))) : null,
       el('p', { class: 'small muted', style: 'margin:0', text: 'العينات لا تذكرها مكتبة المعرفة بعد. حزمة التقديم في «حزمة التقديم».' }), msg);
   }
   async function submitWord(d, go, note, msg) {
@@ -916,7 +917,8 @@ textarea { min-height: 84px; resize: vertical; }
       el('div', { class: 'row small' }, ['present', 'issue', 'missing', 'optional'].filter((k) => by[k]).map((k) => el('span', { class: 'chip ' + k, text: REQ_STATE[k] + ': ' + arNum(by[k]) })),
         by.not_applicable ? el('span', { class: 'chip', text: 'لا ينطبق: ' + arNum(by.not_applicable) }) : null,
         m.anticipated ? el('span', { class: 'chip asking', text: 'أسئلة متوقعة: ' + arNum(m.anticipated) }) : null),
-      open.length ? el('ul', { class: 'needs-list' }, open.map((q) => el('li', { text: 'تعارض: ' + q.text + (q.reference ? ' (المرجع في 3.2.P.1: ' + q.reference + ')' : '') }))) : null);
+      open.length ? el('ul', { class: 'needs-list' }, open.map((q) => el('li', {}, 'تعارض: ', el('bdi', { text: q.text }),
+        q.reference ? [' (المرجع في ', el('bdi', { dir: 'ltr', text: '3.2.P.1' }), ': ', el('bdi', { dir: 'ltr', text: q.reference }), ')'] : null))) : null);
     m.modules.forEach((g, i) => {
       const key = d.id + ':mod:' + g.module, todo = g.items.filter((x) => x.state === 'missing' || x.state === 'issue').length;
       const det = el('details', { class: 'party', 'data-module': g.module },
