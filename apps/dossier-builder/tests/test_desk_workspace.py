@@ -745,7 +745,7 @@ def test_the_first_assessment_waits_for_his_review(page):
     assert page.locator('[data-assess="M1-31"] .opt').all_inner_texts() == ['هو موجود في الملف', 'سأوفّره', 'غير منطبق']
     page.locator('#assess details[data-tri="exempt"] > summary').click()
     assert 'السبب: لا ينطبق على هذا المنتج — الشرط: Re-registration only.' in page.locator('[data-exempt="M1-07"]').inner_text()
-    assert page.locator('[data-exempt="M1-07"] .s bdi[dir=ltr]').all_inner_texts() == ['Re-registration only.']   # its full stop at its end
+    assert page.locator('[data-exempt="M1-07"] .s bdi').all_inner_texts() == ['Re-registration only.']   # its full stop at its end
     assert page.locator('#now .waits a').first.inner_text() == 'التقييم الأولي ينتظر مراجعتك'          # first of what waits for him
     assert page.locator('#assess h2').evaluate('(h) => getComputedStyle(h).fontSize') == '15px'
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
@@ -824,4 +824,34 @@ def test_from_the_start_asks_for_his_review_again(page):
     page.locator('button', has_text='من البداية').click()
     page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
     assert doc(page)['assessment_ok'] is None
+    assert not page.errors
+
+
+def test_the_gate_has_its_way_on_when_the_model_could_not_be_made(page):
+    """The model could not be made when the assessment was ready: the worker's own record of the gate still shows it, with the
+    way on («راجعتُ التقييم — تابِع»), and no «متابعة» that would run on with Claude's decisions half done."""
+    d = with_model()
+    d.update(status='needs', assessment={'state': 'waiting', 'at': ago(1), 'done_at': None, 'note': None})
+    opened(page, d)
+    assert page.locator('[data-wait="assess:d-1"]').count() == 1
+    page.locator('.card').first.click()
+    box = page.locator('#assess')
+    box.wait_for()
+    assert 'تعذّر عرض تفاصيله هنا' in box.inner_text() and page.locator('button', has_text='متابعة').count() == 0
+    box.locator('button', has_text='راجعتُ التقييم — تابِع').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert link_calls(page)[0]['input']['message'].startswith('[مكتب eBOX] التقييم\nالمعرّف: d-1\n')
+    assert not page.errors
+
+
+def test_how_another_partys_item_is_obtained_in_the_assessment(page):
+    d = with_assessment()
+    for g in d['model']['modules']:
+        for i in g['items']:
+            if i['slot'] == 'M1-02':
+                i['act'] = 'يُصدره الوكيل في بلد المنشأ ويُصدَّق عليه'
+    opened(page, d).locator('.card').first.click()
+    row = page.locator('[data-assess="M1-02"]')
+    row.wait_for()
+    assert 'يُستكمل: يُصدره الوكيل في بلد المنشأ ويُصدَّق عليه' in row.inner_text()
     assert not page.errors

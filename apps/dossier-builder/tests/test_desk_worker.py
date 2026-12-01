@@ -30,7 +30,8 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model',
+          'assessment'}
 
 
 def wk(*args):
@@ -642,7 +643,10 @@ def test_the_record_handed_to_the_page_after_a_merge_is_the_record(tmp_path):
     out = W.handed(prev, new)
     assert out['now'] == {'state': 'needs', 'since': 'c', 'last': 'd', 'stage': W.GONE, 'what': W.GONE}
     assert out['model'] == {'counts': {'by_state': {'missing': 2, 'issue': W.GONE}}, 'case_check': None} and out['results'] is None
-    assert W.handed(None, new) == {'now': None, 'results': None, 'model': None}               # a work folder's first record
+    assert W.handed(None, new) == {'now': None, 'results': None, 'model': None}               # a work folder's first command
+    known = W.union(W.union(None, prev), new)                                                # every key ever handed stays known
+    assert known['now'] == {'state': True, 'stage': True, 'what': True, 'since': True, 'last': True}
+    assert W.handed(known, {'now': {'state': 'x'}})['now'] == {'state': 'x', 'stage': W.GONE, 'what': W.GONE, 'since': W.GONE, 'last': W.GONE}
     items = [{'slot': f'S-{n}', 'ev': ['a' * 400, 'b' * 400], 'expect': ['q' * 300, 'r' * 300], 'more': 0} for n in range(200)]
     big = {'model': {'modules': [{'module': '3', 'items': items}], 'assessment': {'exempt': [{'why': 'w' * 200}] * 80, 'exempt_more': 0}},
            'events': [{'text': 'e' * 280}] * 160, 'log': ['l' * 200] * 60}

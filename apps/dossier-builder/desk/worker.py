@@ -79,7 +79,7 @@ PARTY_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية
 #   a name of its own in the review (combined/assess.py KIND_AR, the missing list's «جهات أخرى»)
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model', 'assessment')
 MODEL_AFTER = ('checks', 'report')          # the one model (desk/model.py) made again after these stages, and after Claude's decisions
 CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق', 'have': 'موجود في الملف'}   # his choice for an item still to come
 ASSESS_NEED = 'راجع التقييم الأولي واعتمده: بعده يكتب البرنامج ما ينقص ويطلب ما يلزم من الجهات.'
@@ -169,39 +169,57 @@ def save(work, st):
     if cut and not st.get('cut'):
         st['cut'] = cut
         plain(st, 'اختُصرت بعض القوائم الطويلة في الصفحة ليبقى سجل الملف في حدود قاعدة البيانات؛ وهي كاملة في التقارير.')
-    prev = read(d / 'sent.json')
+    if str(d) not in BASE:                                 # what the page held when this command began (one command, one process)
+        BASE[str(d)] = read(d / 'keys.json')
+    base = BASE[str(d)]
     write(d / 'state.json', st)
-    write(d / 'patch.json', handed(prev, out))
-    write(d / 'sent.json', out if prev is not None else {k: (None if isinstance(v, dict) else v) for k, v in out.items()})
+    write(d / 'patch.json', handed(base, out))
+    write(d / 'keys.json', union(base, out))
     write(d / 'record.json', out)                          # the page's record as it reads once merged (for reading here)
     print(f'patch: {d / "patch.json"}' + (' (private)' if st.get('private') else ''))
 
 
 # The page's database merges an update's nested objects into what it holds (it never replaces one), so a key a record no longer has
 # would keep its old value in the page — «الآن» of a stage that ended, a count gone to nothing, the last run's results after «من
-# البداية». What is handed over therefore marks each key gone since the last record for the database to remove, and a work folder's
-# first record empties the nested objects a run before it may have left.
+# البداية». What is handed over therefore marks for removal each key of a nested object ever handed for this work folder
+# (keys.json) and absent now, and a work folder's first command empties the nested objects a run before it may have left. The
+# session sends patch.json once, after each command: every save of one command is handed against what the page held when the
+# command began (BASE), so a later save never drops a mark an earlier one made.
 GONE = {'__delete__': True}
 PATCH_MOST = 170_000              # bytes of the page's record: the database takes 256 KB a document, and his own fields share it
+BASE = {}
 
 
-def gone(old, new):
-    if not isinstance(old, dict) or not isinstance(new, dict):
+def gone(known, new):
+    if not isinstance(known, dict) or not isinstance(new, dict):
         return new
     out = dict(new)
-    for k, v in old.items():
+    for k, sub in known.items():
         if k not in new:
             out[k] = dict(GONE)
-        elif isinstance(v, dict) and isinstance(new[k], dict):
-            out[k] = gone(v, new[k])
+        elif isinstance(sub, dict) and isinstance(new[k], dict):
+            out[k] = gone(sub, new[k])
     return out
 
 
-def handed(prev, out):
-    """The record as it goes to the page (patch.json): `prev` is the last one handed over (sent.json), None for a work folder's first."""
-    if prev is None:
+def handed(known, out):
+    """The record as it goes to the page (patch.json): `known`, every key of the nested objects handed before (keys.json), None
+    for a work folder's first command."""
+    if known is None:
         return {k: (None if isinstance(v, dict) else v) for k, v in out.items()}
-    return {k: gone(prev.get(k), v) for k, v in out.items()}
+    return {k: gone(known.get(k), v) for k, v in out.items()}
+
+
+def union(known, out):
+    """Every key of the nested objects handed so far, these included (a leaf as True)."""
+    def merge(a, b):
+        if not isinstance(b, dict):
+            return a if isinstance(a, dict) else True
+        o = dict(a) if isinstance(a, dict) else {}
+        for k, v in b.items():
+            o[k] = merge(o.get(k), v)
+        return o
+    return merge(known or {}, out)
 
 
 def fit(out):
@@ -1307,6 +1325,9 @@ def notice(work, name=None):
     st = load(work)
     name = re.sub(r'\s+', ' ', (name or '').strip()) or 'ملفك'
     name = name if len(name) <= 40 else name[:39] + '…'
+    if (st.get('assessment') or {}).get('state') == 'waiting':      # not an end: the work waits for his review
+        print(f'{name}: التقييم الأولي جاهز، ويقف العمل حتى تراجعه وتعتمده. التفاصيل في مكتب eBOX.'.translate(AR_DIGITS))
+        return 0
     head = f"{name}: {ENDED.get(st.get('status'), 'انتهى التشغيل')}"
     bad = next((k for k in STAGES if (st.get('stages') or {}).get(k) == 'failed'), None)
     if st.get('status') == 'failed' and bad:

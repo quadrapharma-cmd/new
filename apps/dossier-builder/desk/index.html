@@ -460,10 +460,14 @@ textarea { min-height: 84px; resize: vertical; }
   };
   // a CTD number with a letter in it (3.2.S.1, 3.2.P.5.1, 3.2.R) kept in its own order inside an Arabic line: without its own
   // isolate the browser's bidi shows 3.2.S.1 as «S.1.3.2». The texts the program and the work session write go through it.
-  const CTD_NO = /\d+(?:\.\d+)*\.[A-Z](?:\.[0-9A-Z]+)*|[A-Za-z][A-Za-z0-9 .,;:'"\/&%+\-]*[A-Za-z0-9.%]/g;   // and an English run
+  // A run of Latin letters and Western digits — a CTD number, a file name (Product_Leaflet_v2.pdf), an address (S-01@…), a link, a
+  // quantity (1.25 mg) — is one left-to-right island; it never takes the Arabic sentence's own full stop or parentheses.
+  const CTD_NO = /[A-Za-z0-9](?:[A-Za-z0-9 .,;:'"\/&%+\-_@=#?~$!*]*[A-Za-z0-9%_])?/g;
   const mixed = (t) => { const s = String(t ?? ''), out = []; let at = 0;
     for (const m of s.matchAll(CTD_NO)) { if (m.index > at) out.push(s.slice(at, m.index)); out.push(el('bdi', { dir: 'ltr', text: m[0] })); at = m.index + m[0].length; }
     if (at < s.length) out.push(s.slice(at)); return out; };
+  const reason = (t) => { const s = String(t || ''), i = s.indexOf('الشرط: ');   // the pack's condition is English: its own island
+    return i < 0 ? mixed(s) : [mixed(s.slice(0, i + 7)), el('bdi', { text: s.slice(i + 7) })]; };                       // with its full stop
   const icon = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'i');
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.append(u); return s; };
   const when = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return '';
@@ -800,7 +804,9 @@ textarea { min-height: 84px; resize: vertical; }
   // provided — and by whom — or exempt and why; the work waits for his review before anything is written or asked of anyone
   const TRI_AR = { have: 'موجود في الملف', make: 'يُعِدّه البرنامج', provide: 'يلزم أن توفّره', exempt: 'مُعفى منه', optional: 'اختياري' };
   const TRI_CHIP = { have: 'present', make: 'asked', provide: 'draft', exempt: 'not_applicable', optional: 'optional' };
-  const assessWaiting = (d) => !!(d.model && d.model.assessment && d.model.assessment.state === 'waiting' && !d.assessment_ok);
+  // the gate's state as the worker keeps it (dossiers/<id>.assessment), the model's when the record has none
+  const assessState = (d) => (d.assessment && d.assessment.state ? d.assessment : (d.model && d.model.assessment) || {});
+  const assessWaiting = (d) => assessState(d).state === 'waiting' && !d.assessment_ok;
   function choiceBox(d, it, keys, labels, where) {        // his word on one item: the buttons, and the line he writes for two of them —
     const mine = (d.item_choices || {})[it.slot] || it.choice;   // kept while the screen is drawn again as the work goes on
     const msg = el('span', { class: 'msg-line', role: 'status' });
@@ -841,15 +847,17 @@ textarea { min-height: 84px; resize: vertical; }
       el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
         it.tri === 'provide' && it.from ? el('div', { class: 's' }, 'يُصدره: ', el('bdi', { text: it.from })) : null,
         it.tnote ? el('div', { class: 's' }, mixed(it.tnote)) : null,
+        it.tri === 'provide' && it.act && it.party_kind !== 'company' ? el('div', { class: 's' }, 'يُستكمل: ', mixed(it.act)) : null,
         it.state === 'issue' && it.issue ? el('div', { class: 's bad-t' }, mixed(it.issue)) : null,
         mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
         c ? [c.buttons, c.line, c.msg] : null),
       el('div', { class: 'row' }, el('span', { class: 'chip ' + TRI_CHIP[it.tri], text: TRI_AR[it.tri] })));
   }
   function assessPanel(d) {
-    const m = d.model, A = m && m.assessment;
-    if (!A || !A.state) return null;
-    const waiting = assessWaiting(d), k = A.counts || {}, items = (m.modules || []).flatMap((g) => g.items);
+    const m = d.model, gate = assessState(d);
+    if (!gate.state) return null;
+    const A = Object.assign({}, (m && m.assessment) || {}, { state: gate.state, done_at: gate.done_at, note: gate.note });
+    const waiting = assessWaiting(d), k = A.counts || {}, items = ((m && m.modules) || []).flatMap((g) => g.items);
     const group = (word, title, open, rows) => {
       if (!rows.length) return null;
       const key = d.id + ':assess:' + word;
@@ -866,7 +874,7 @@ textarea { min-height: 84px; resize: vertical; }
     });
     const exempt = (A.exempt || []).map((x) => el('li', { class: 'item', 'data-exempt': x.slot },
       el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: x.ctd }), ' — ', x.title + (x.sub ? ' — ' + x.sub : '')),
-        x.why ? el('div', { class: 's' }, 'السبب: ', mixed(x.why)) : null),
+        x.why ? el('div', { class: 's' }, 'السبب: ', reason(x.why)) : null),
       el('div', { class: 'row' }, el('span', { class: 'chip not_applicable', text: TRI_AR.exempt }))));
     const groups = [
       group('provide', 'يلزم أن توفّره، ومن يُصدره', waiting, byParty),
@@ -875,6 +883,16 @@ textarea { min-height: 84px; resize: vertical; }
       group('exempt', 'مُعفى منه في هذه الحالة، وسببه', false, exempt.concat(A.exempt_more ? [el('li', { class: 's', text: 'وبنود أخرى: ' + arNum(A.exempt_more) })] : [])),
       group('optional', 'اختياري', false, items.filter((x) => x.tri === 'optional').map((x) => assessRow(d, x)))].filter(Boolean);
     const ok = d.assessment_ok || {}, when_ = ok.at || A.done_at, said = ok.note || A.note;
+    if (!A.counts && waiting) {                            // the model could not be made: the gate still has its way on
+      const note0 = el('input', { type: 'text', maxlength: '400', placeholder: 'ملاحظة لـ Claude مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم' });
+      const msg0 = el('span', { class: 'msg-line', role: 'status' });
+      return el('div', { class: 'panel pad stack', id: 'assess' },
+        el('div', { class: 'prog-h' }, el('h2', {}, icon('i-check'), 'التقييم الأولي'), el('span', { class: 'chip draft', text: 'ينتظر مراجعتك' })),
+        el('p', { class: 'small', style: 'margin:0', text: 'التقييم الأولي جاهز وينتظر مراجعتك، وتعذّر عرض تفاصيله هنا؛ تجدها في «جلسة العمل» أعلاه أو اسأل Claude عنها. ثم اضغط «راجعتُ التقييم — تابِع».' }),
+        S.canWrite && S.db ? el('div', { class: 'row' }, el('div', { class: 'grow' }, note0),
+          el('button', { class: 'btn primary', type: 'button', onclick: () => assessDone(d, note0.value.trim(), msg0) }, icon('i-play'), 'راجعتُ التقييم — تابِع')) : null,
+        msg0);
+    }
     const nk = d.id + ':assess-note';
     const note = el('input', { type: 'text', maxlength: '400', placeholder: 'ملاحظة لـ Claude مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم',
                                'data-keep': nk });

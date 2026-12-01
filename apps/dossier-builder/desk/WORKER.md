@@ -68,8 +68,9 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
     `query` his last messages (`where: [['dossier', '==', <id>]]`).
 - **Progress goes through `worker.py`.** After each of its commands, send `$D/work/desk/patch.json` with ArtifactData
   `update` (`collection: dossiers`, `doc_id: <id>`, `file_path: <that file>`, `if_version`), as it is: the database merges an
-  update's nested objects, so the file marks each key gone since the last record `{"__delete__": true}`, and a work folder's first
-  record empties the nested objects (a run before it may have left some). Never send another file in its place.
+  update's nested objects, so the file marks `{"__delete__": true}` each key handed before and gone now, and a work folder's first
+  command empties the nested objects (a run before it may have left some). Never send another file in its place, and send the
+  file of every command (each is made against what the page held after the one before).
 - **The page is his workspace** (`worker.py` fills it from the work folder; you never write these fields by hand):
   - `progress`: each stage's start and end, and while it runs the time left at this dossier's own pace.
   - `questions`: the values you recorded with `add_to_confirm` (decide stage), each with its `options` — the values the
