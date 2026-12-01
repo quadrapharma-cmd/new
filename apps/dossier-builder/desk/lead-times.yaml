@@ -1,0 +1,36 @@
+# How long a document usually takes to come once it is asked for, in days — the program's own ESTIMATES, from no published
+# source: the dates built on them are shown as estimates, and these numbers are his to correct (change them here, never in
+# code). The form a document must have (legalised, on letterhead, valid at submission…) is not here: it is the authority's own
+# rule, read from the engine (dossier_engine/conditions.py, NP.CAPP.065 v5).
+#
+# party_days:   a document whose kind is not listed below takes its party's time
+# legalisation: days added where the item must be legalised (an embassy's legalisation)
+# kinds:        by the kind of document the engine's reader names (dossier_engine/extract.py KIND_HOME: the items of each kind)
+party_days:
+  company: 3          # his own company's papers: written, signed and stamped
+  api: 30             # a drug substance's manufacturer
+  other: 30           # another party (a licence holder, a foreign authority, a contract partner)
+  authority: 21       # the authority itself (receipts, approvals, certificates it issues)
+legalisation: 21
+kinds:
+  gmp: 30             # GMP certificate
+  cpp: 45             # certificate of a pharmaceutical product
+  cep: 14             # certificate of suitability
+  coa: 7              # certificate of analysis
+  loa: 21             # letter of access to a DMF
+  poa: 30             # power of attorney
+  commercial: 7       # commercial register
+  factory: 14         # factory licence
+  contract: 21        # a contract
+  licence: 30         # registration licence or notification
+  pricing: 60         # pricing certificate
+  import: 30          # import approval
+  receipt: 2          # a fees receipt
+  stability: 30       # stability data or approval
+  spec: 21            # specifications
+  method: 21          # methods of analysis
+  validation: 30      # method validation
+  bmr: 30             # executed batch records
+  refstd: 14          # reference standard certificates
+  composition: 3      # composition certificate (the company's)
+  annex1: 3           # the application form (the company's)

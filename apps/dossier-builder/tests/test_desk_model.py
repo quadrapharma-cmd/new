@@ -33,7 +33,8 @@ STATES = {'present', 'issue', 'missing', 'optional', 'auto', 'not_applicable'}
 def digest(root):
     """Every file the engine wrote in the work folder (the model's own files and the scratch folder aside), by its bytes."""
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob('*'))
-            if p.is_file() and p.name != 'model.json' and not p.name.startswith('model-report.') and 'tmp' not in p.relative_to(root).parts}
+            if p.is_file() and p.name not in ('model.json', 'model-page.json') and not p.name.startswith('model-report.')
+            and 'tmp' not in p.relative_to(root).parts}
 
 
 def strings(x):
@@ -184,3 +185,51 @@ def test_the_desk_hands_it_with_the_two_reports(built, tmp_path):
     assert [r['title'] for r in handed['reports']] == ['تقرير الملف (CTD)', 'تقرير تسلسل eCTD 0000', 'نموذج الملف']
     got = next(u for u in handed['upload'] if u['title'] == 'نموذج الملف')
     assert got['group'] == 'reports' and got['fits'] and Path(got['file']) == copy / 'report' / 'model-report.pdf'
+
+
+def test_his_choices_and_his_word_on_the_case(built, tmp_path):
+    """His choice for an item still to come and his word on the case, through the worker as the session records them: a «not
+    applicable» with his reason leaves the missing list (said with his reason, a decision of his); the page's view carries it."""
+    _, w, _, _, _ = built
+    copy = tmp_path / 'work'
+    shutil.copytree(w.root, copy)
+    wk = lambda *a: subprocess.run([sys.executable, str(APP / 'desk' / 'worker.py'), *map(str, a)], capture_output=True, text=True,  # noqa: E731
+                                   timeout=900)
+    assert wk('choice', copy, 'M1-02', 'na').returncode == 1                                  # «غير منطبق» needs his reason
+    assert wk('choice', copy, 'M1-02', 'na', 'الشركة هي المتقدم نفسه').returncode == 0
+    assert wk('choice', copy, 'M1-15', 'request').returncode == 0
+    assert wk('case', copy, 'ok').returncode == 0
+    assert wk('sent', copy, 'other', '2026-12-10').returncode == 0                            # he sent «جهات أخرى» its request
+    r = wk('model', copy)
+    assert r.returncode == 0, r.stdout + r.stderr
+    m = json.loads((copy / 'model.json').read_text(encoding='utf-8'))
+    req = {x['slot']: x for x in m['requirements']}
+    assert req['M1-02']['state'] == 'not_applicable' and req['M1-02']['why'][0]['ar'] == 'غير منطبق بقرارك: الشركة هي المتقدم نفسه'
+    assert req['M1-15']['state'] == 'missing' and req['M1-15']['choice']['choice'] == 'request'
+    assert m['counts']['by_state']['missing'] == 55 and m['case']['check']['ok'] is True
+    mine = [d for d in m['decisions'] if d['by'] == 'you']
+    assert {(d['what'], d['choice']) for d in mine} == {('بند لم يكتمل', 'غير منطبق'), ('بند لم يكتمل', 'نطلبه'), ('الحالة', 'صحيحة')}
+    assert req['M1-14']['due'] == {'days': 66, 'from': 'sent', 'date': '2027-02-14', 'estimate': True}       # 45 + 21 from that day
+    view = json.loads((copy / 'desk' / 'patch.json').read_text(encoding='utf-8'))['model']
+    assert next(x for x in view['parties'] if x['key'] == 'other')['sent'] == '2026-12-10'
+    row = next(i for g in view['modules'] for i in g['items'] if i['slot'] == 'M1-02')
+    assert row['state'] == 'not_applicable' and row['choice']['reason'] == 'الشركة هي المتقدم نفسه' and view['case_check']['ok'] is True
+
+
+def test_the_parties_their_dates_their_messages_and_validity(built):
+    """Step 3: each item still to come its issuer and the days it usually takes (an estimate; the embassy's legalisation added
+    where the item must be legalised), the expected submission date from the slowest, one ready message to each party that is
+    not his company or the authority, in its language, with what the authority asks of each document."""
+    import datetime
+    _, _, m, _, _ = built
+    s = m['schedule']
+    cpp = next(r for r in m['requirements'] if r['req'] == 'M1-14')
+    assert cpp['due']['days'] == 45 + 21 and cpp['due']['estimate'] and {c['id'] for c in cpp['conditions']} >= {'legalized', 'valid'}
+    assert cpp['due']['date'] == (datetime.date.fromisoformat(m['made']['at'][:10]) + datetime.timedelta(days=66)).isoformat()
+    assert s['expected'] == cpp['due']['date'] and s['slowest']['slot'] == 'M1-14' and s['review_months'] == 6 and s['estimate']
+    api = next(p for p in s['parties'] if p['kind'] == 'api')
+    assert api['email']['lang'] == 'en' and api['email']['subject'] == 'Documents required for the registration of Zentorix tablets (EX) (Egypt)'
+    assert '- 1.2.4.2 GMP certificate(s) of API manufacturer(s) (Valid on the day of submission)' in api['email']['body']
+    assert 'the program' not in api['email']['body'] and api['email']['body'].endswith('Kind regards,\nExample Pharma Ltd.')
+    assert {p['kind']: p['email'] is None for p in s['parties']} == {'company': True, 'authority': True, 'other': False, 'api': False}
+    assert s['validity'] == []                                     # the made-up dossier holds no dated certificate

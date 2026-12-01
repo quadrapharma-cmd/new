@@ -29,6 +29,11 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py package <work> [<free bytes>]              the submission package cut into parts the page carries
   python3 desk/worker.py packaged <work> <ids.json>                 the parts uploaded: the page's «حزمة التقديم»
   python3 desk/worker.py updated <work>                             the dossier is up to date with the program (desk/program.json)
+  python3 desk/worker.py model   <work> [<stage>]                   the one model made again now (it is, by itself, after checks,
+                                                                    Claude's decisions and the reports): the page's dossier screen
+  python3 desk/worker.py choice  <work> <item> write|request|na ['<reason>']   his choice for an item still to come (na: his reason)
+  python3 desk/worker.py case    <work> ok|wrong ['<what is wrong>']            his word on the case
+  python3 desk/worker.py sent    <work> <party key> [<YYYY-MM-DD>]               he sent that party its request (that day)
 
 Each command rewrites <work>/desk/patch.json: the progress fields of dossiers/<id> (status, headline, stages, notes, log,
 summary, needs, results, session, kept, updated, progress, questions, todo, errors, contents), whole; the session sends it with ArtifactData (action update, file_path,
@@ -65,7 +70,9 @@ PARTY_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية
 #   a name of its own in the review (combined/assess.py KIND_AR, the missing list's «جهات أخرى»)
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model')
+MODEL_AFTER = ('checks', 'report')          # the one model (desk/model.py) made again after these stages, and after Claude's decisions
+CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق'}       # his choice for an item still to come (the list's gate)
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
 # The share of a dossier's time each stage takes (his dossier of 29/11, 907 pages: 41 minutes, about half of it Claude's own
 # reading and writing): the time left is what this dossier's own pace in the stages already timed gives for those still to run.
@@ -144,7 +151,7 @@ def save(work, st):
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
         out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None, 'product': None,
-                    'contents': None, 'events': st['events_plain'],
+                    'contents': None, 'events': st['events_plain'], 'model': None,
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
     d = where(work)
@@ -471,6 +478,8 @@ def stage(work, name, source=None):
     st['log'].extend(said)
     event(st, 'stage', f'انتهت مرحلة «{NAMES[name]}».', plain=True)
     advance(st, name)
+    if name in MODEL_AFTER:
+        refresh_model(w, st, name, report=name == 'report')
     save(w, st)
     print(f'done: {st["notes"][name]}')
     return 0
@@ -509,6 +518,83 @@ def mark(work, name, state, note=None):
         event(st, 'claude', note)
     if state == 'done':
         advance(st, name)
+        if name == 'decide':                                       # the case is decided: the list for it
+            refresh_model(Path(work).resolve(), st, name)
+    save(work, st)
+    return 0
+
+
+def refresh_model(w, st, at, report=False):
+    """The one model of the dossier made again (desk/model.py, in its own process: a fault of it never stops the stage that ran) and
+    its view put in the page (`model`); after the reports, its own report «نموذج الملف» too. A fault is the program's, said apart."""
+    p = subprocess.run([sys.executable, str(HERE / 'model.py'), str(w), '--at', at] + ([] if report else ['--no-report']),
+                       capture_output=True, text=True)
+    st['errors_own'] = [x for x in st.get('errors_own') or [] if x.get('what') != 'model']
+    view = read(Path(w) / 'model-page.json') if not p.returncode else None
+    if p.returncode or not view:
+        why = (p.stderr.strip().splitlines() or p.stdout.strip().splitlines() or ['؟'])[-1][:200]
+        st['errors_own'].append({'stage': None, 'what': 'model', 'at': now(),
+                                 'text': f'تعذّر بناء نموذج الملف (قائمة المطلوب وحقائقه): {why}'})
+        (where(w) / 'model.log').write_text(p.stdout + '\n--- stderr ---\n' + p.stderr, encoding='utf-8')
+        return False
+    st['model'] = view
+    c = view.get('counts') or {}
+    event(st, 'result', f"نموذج الملف ({view.get('stage_ar') or at}): المطلوب {c.get('required')} بندًا، المغطّى {c.get('coverage')}٪"
+          + (f"، والتعارضات {c.get('conflicts')}" if c.get('conflicts') else '') + '.', plain_text='تحدّث نموذج الملف.')
+    return True
+
+
+def model(work, at=None):
+    """The model made again now (after his choice on an item or his word on the case, or any change): `model <work> [<stage>]`."""
+    st = load(work)
+    ok = refresh_model(Path(work).resolve(), st, at or next((s for s in ('report', 'decide', 'checks') if st['stages'].get(s) == 'done'), 'checks'),
+                       report=st['stages'].get('report') == 'done')
+    save(work, st)
+    return 0 if ok else 2
+
+
+def choice(work, slot, value, reason=None):
+    """His choice for an item still to come: write (the program writes it), request (asked of its issuer), na (not applicable, with
+    his reason). Kept in the dossier's state; the model applies it."""
+    if value not in CHOICES:
+        print('A choice: ' + ', '.join(CHOICES))
+        return 1
+    if value == 'na' and not (reason or '').strip():
+        print('«غير منطبق» needs his reason.')
+        return 1
+    st = load(work)
+    st.setdefault('choices', {})[slot] = {'choice': value, 'reason': (reason or '').strip()[:300] or None, 'at': now()}
+    event(st, 'question', f'اختيارك للبند {slot.split("@")[0]}: {CHOICES[value]}' + (f' — {reason.strip()}' if (reason or '').strip() else '.'),
+          plain_text='وصل اختيارك لبند من القائمة.')
+    save(work, st)
+    return 0
+
+
+def sent(work, party, day=None):
+    """He sent a party its request (the page's «أرسلتُ الطلب»): its items' expected dates count from that day."""
+    try:
+        day = datetime.date.fromisoformat(day[:10]).isoformat() if day else datetime.date.today().isoformat()
+    except ValueError:
+        print('A date is YYYY-MM-DD.')
+        return 1
+    st = load(work)
+    st.setdefault('sent', {})[party] = day
+    p = next((x for x in (read(Path(work) / 'review.json') or {}).get('parties') or [] if x.get('key') == party), {})
+    event(st, 'request', f"أُرسل الطلب إلى {p.get('name') or PARTY_AR.get(party.split(':', 1)[0]) or party} يوم {day}.",
+          plain_text='أُرسل طلب إلى جهة.')
+    save(work, st)
+    return 0
+
+
+def case(work, value, note=None):
+    """His word on the case (the first gate): ok, or wrong with what is wrong."""
+    if value not in ('ok', 'wrong'):
+        print('ok or wrong')
+        return 1
+    st = load(work)
+    st['case_check'] = {'ok': value == 'ok', 'note': (note or '').strip()[:400] or None, 'at': now()}
+    event(st, 'question', 'أكّدتَ الحالة.' if value == 'ok' else f'قلتَ إن في الحالة خطأ: {(note or "").strip()}',
+          plain_text='وصل رأيك في الحالة.')
     save(work, st)
     return 0
 
@@ -1088,7 +1174,7 @@ def main(argv):
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
             'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
-            'updated': (updated, 1, 1)}
+            'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3)}
     if not argv or argv[0] not in cmds:
         print(__doc__)
         return 1

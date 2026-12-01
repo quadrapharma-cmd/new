@@ -154,6 +154,18 @@ the page to fire: firing it starts a new session, not this one (29/11).
   touches (`fix`, `build`, `ectd`, `report`: quick), sending after each; then `$W applied $D/work <id> '<what changed, one
   line>'`; send. A choice that cannot be applied (it contradicts the dossier's own approved documents): say why in the chat,
   and `$W applied $D/work <id> 'لم يُطبَّق: <why>'`. Several choices: apply them all, then run again once.
+- **«بند»** → his choice for an item of the list still to come («البند: <item id> — <CTD> — <title>», «اختيار المالك: نكتبه |
+  نطلبه | غير منطبق», «السبب: …»). `$W choice $D/work <item id> write|request|na '<his reason>'`, then `$W model $D/work`;
+  send. «نكتبه»: write it in the build stage (§4 step 5) even where the program marked it «cannot», as far as the dossier's own
+  documents allow; a gap you cannot fill stays a gap, said. «نطلبه»: it goes in its party's request letter (the review's list
+  already holds it; run `ectd` and `report` again when the letters must change). «غير منطبق»: the model takes it off what is
+  missing, with his reason; if the authority's rules require it for this case, say so in the chat, once, and leave his choice.
+- **«طلب أُرسل»** → he sent a party its request from his mail («الجهة: <party key> — <name>», «يوم: <YYYY-MM-DD>»). `$W sent
+  $D/work <party key> <day>`, then `$W model $D/work`; send. The items' expected dates now count from that day (desk/lead-times.yaml:
+  estimates, his to correct; the expected submission date is the latest of the required items').
+- **«الحالة»** → his word on the case the dossier was decided as («رأي المالك: صحيحة» or «فيها خطأ: …»). `$W case $D/work ok`
+  or `$W case $D/work wrong '<what he said>'`; send. Wrong: correct it with the decide tool (`call product …`), run again from
+  `fix` on (`fix`, `build`, `ectd`, `report`), and say in the chat what changed.
 - **«مستند»** → his document for an item of the list («البند: <item id> — <CTD> — <title>», «الملف: <name> (<asset id>)»).
   Artifact `read` the asset (`path: <asset id>`, `out_dir: $D/supplied`). A signed copy of a draft the program wrote («نسخة
   موقّعة من مسودة»): `$B signed <item> <file>` (`B` as in §4 step 5). Otherwise **read it first** — its first pages, as text and
@@ -292,12 +304,12 @@ the page to fire: firing it starts a new session, not this one (29/11).
    Then `$W stage $D/work ectd`, then `report` — send after each. The eCTD stage puts what you wrote in the three outputs (Module 1
    at its EG element, Modules 2–5 at their headings) and in eBOX's copy, and runs the check for any country (ICH and the
    authority's own criteria) on the sequence: `global.json`, its counts in the eCTD report.
-   Then **the one model** (the new design's step 1, apps/dossier-builder-v2/docs/redesign-2026-12.md): `python3 desk/model.py
-   $D/work` (seconds; `--country XX` when the dossier is for another country). It reads what the stages wrote — nothing of theirs
-   changes — and writes `model.json` and «نموذج الملف» (report/model-report.pdf): every item of the authority's list with its
-   state, its documents and its reference in the library, the facts with every place that states them and the conflicts between
-   them, the decisions with their owners, readiness on three levels. `summary` hands it with the two reports. If it fails, it is
-   a fault of the program: `$W error $D/work '<what failed>'`, and go on.
+   **The one model** (the new design, apps/dossier-builder-v2/docs/redesign-2026-12.md) is made by the worker itself after
+   `checks`, after `mark … decide done` and after `report` (desk/model.py, seconds to a minute): it reads what the stages wrote —
+   nothing of theirs changes — and the page's dossier screen shows it (`model`): the case with each value's source, readiness on
+   three levels, the authority's list by CTD module with each item's state, documents and first problem, the conflicts. After
+   `report` it also writes «نموذج الملف» (report/model-report.pdf), which `summary` hands with the two reports. A fault of it is
+   the program's (the page shows it apart) and never stops the stage; `$W model $D/work` makes it again at any time.
 6. **The numbers.** `$W summary $D/work`; send. It prints, under `upload`, every result the page shows, each with its section
    (`group`: reports, outputs — the eCTD 3.2.2 zip, `ectd40.zip`, `ctd.zip` —, country, written — what the build stage wrote,
    PDF and Word —, pi — the product information, PDF and Word —, review — the assessor's reports and letters), its title and

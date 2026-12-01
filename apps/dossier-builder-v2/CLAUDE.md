@@ -1190,6 +1190,25 @@ When a part is done or an open item is closed, update «What exists» and «Open
   engine's files byte-identical before and after, Saudi Arabia's list from the same folder, formal Arabic), also run by
   `tests/test_worker_libraries.py` with only the session's libraries. He has not seen it on a real dossier yet: all his files
   were deleted at his order (30/11); the next real dossier he starts on the desk gets it.
+- **1/12 — his «خلص التحديثات كلها و نشوف بعد كدا ملف حقيقي»: steps 2–6 built on the desk, then a real dossier.**
+  Step 2 (the dossier screen): the worker makes the model itself after `checks` (a FIRST list: before Claude's decisions the
+  decisions file has no case, so `model.provisional` lets this Work read the 3.2.S folders' substances in its place — the
+  store refuses a profile without an API), after `mark … decide done` and after `report` (with «نموذج الملف»), in its own
+  process (`refresh_model`: a fault is the program's, kept in `errors_own` with `what: model`, never stopping the stage), and
+  puts `model-page.json` (model.page_view: ~30–40 KB, no path) in the patch as `model` (None while private). The page's
+  dossier screen, when `model` is there: «الحالة» (each value's source, his «صحيحة / فيها خطأ» → `case_check` and «[مكتب
+  eBOX] الحالة»), «الجاهزية بثلاثة مستويات», questions, the missing list by party, «قائمة المطلوب» by module (his «نكتبه /
+  نطلبه / غير منطبق + السبب» → `item_choices` and «[مكتب eBOX] بند»), then the package and results; the machine (everything
+  that happens, the stages) at the bottom. Without `model` the page is as before. Worker: `model`, `choice`, `case`.
+  Step 3 (parties, dates): `desk/lead-times.yaml` — days each kind of document usually takes (ESTIMATES, his to correct; the
+  embassy's legalisation added where the item must be legalised); the form each document must have is the engine's
+  `conditions.for_requirement` (NP.CAPP.065 v5). Each missing item its due date from the day its party was sent its request
+  (`sent`, the page's «أرسلتُ الطلب» → `parties_sent` and «[مكتب eBOX] طلب أُرسل») or today; the expected submission date
+  is the latest (the page recomputes it from `parties_sent` at once); validity alerts for dated certificates ending before
+  it or during the review (`clock.total_months`). One ready message per party of kind api/other, in English (subject, text,
+  the conditions the party must meet, without the program's own notes); the page shows it with his saved address
+  (`contacts`), copy buttons and a Gmail compose link (mailto is unreliable in an artifact); no letter to his company or to
+  the authority (their line says how they are obtained).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need

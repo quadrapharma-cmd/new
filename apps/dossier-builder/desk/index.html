@@ -205,6 +205,25 @@ details.party > summary .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; 
 .seg input { accent-color: var(--accent); margin: 0; }
 .seg label:has(input:checked) { background: var(--accent-soft); color: var(--accent); }
 .chip.refused { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+/* the dossier screen (the one model): the case, readiness on three levels, the authority's list */
+.casegrid { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13.5px; }
+.casegrid dt { color: var(--soft); }
+.casegrid dd { margin: 0; overflow-wrap: anywhere; }
+.casegrid dd small { display: block; font-size: 11.5px; color: var(--soft); }
+@media (max-width: 520px) { .casegrid { grid-template-columns: minmax(0, 1fr); } .casegrid dd { margin-bottom: 6px; } }
+.levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.levels li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.levels li .s { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.chip.present { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.chip.issue { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.chip.optional, .chip.auto, .chip.not_applicable { color: var(--soft); background: var(--chip); }
+.item .s.bad-t { color: var(--bad); }
+.mail { display: grid; gap: 6px; padding: 0 12px 10px; min-width: 0; }
+.mail .s { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.mail input, .mail textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; background: var(--card); font-size: 13px; }
+.mail textarea { resize: vertical; line-height: 1.6; }
+.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.alerts li { padding: 6px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 10%, var(--card)); overflow-wrap: anywhere; }
 .done-list { margin: 4px 0 0; padding-inline-start: 18px; font-size: 12px; color: var(--soft); }
 .res-group + .res-group { margin-top: 4px; }
 .res-group > h3, details.mod > summary { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--soft); }
@@ -537,16 +556,19 @@ textarea { min-height: 84px; resize: vertical; }
         (d.status === 'stopped' || d.status === 'failed' || d.status === 'needs' || d.status === 'finished') && S.canWrite
           ? el('button', { class: 'btn sm', type: 'button', onclick: () => request(d, 'إعادة', 'أعد إعداد هذا الملف من البداية بأحدث نسخة من البرنامج.') }, icon('i-play'), 'من البداية') : null));
     v.append(head);
+    const model = !!(d.model && Array.isArray(d.model.modules));   // the dossier screen: the dossier first, the machine at the bottom
     v.append(nowPanel(d));
-    v.append(happeningPanel(d));
+    if (!model) v.append(happeningPanel(d));
     const stuck = stuckPanel(d);
     if (stuck) v.append(stuck);
-    v.append(progressPanel(d));
+    if (model) [casePanel(d), readyPanel(d)].forEach((x) => { if (x) v.append(x); });
+    if (!model) v.append(progressPanel(d));
     const pack = packagePanel(d);
-    if (pack) v.append(pack);
+    if (pack && !model) v.append(pack);
     const asks = questionsPanel(d), todo = todoPanel(d);
     if (asks) v.append(asks);
     if (todo) v.append(todo);
+    if (model) { v.append(listPanel(d)); if (pack) v.append(pack); }
     v.append(sealPanel(d));
     if (d.summary && d.summary.built_to_sign > 0 && S.assets && S.canWrite && S.db) v.append(signedPanel(d));
     if ((d.status === 'finished' || d.status === 'needs' || d.status === 'stopped') && S.assets && S.canWrite && S.db) v.append(responsePanel(d));
@@ -563,6 +585,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (res) v.append(res);
     const inside = contentsPanel(d);
     if (inside) v.append(inside);
+    if (model) { v.append(happeningPanel(d)); v.append(progressPanel(d)); }
     if (!(Array.isArray(d.events) && d.events.length) && Array.isArray(d.log) && d.log.length)
       v.append(el('div', { class: 'panel pad stack' }, el('h2', {}, icon('i-read'), 'آخر ما جرى'), el('pre', { class: 'log', text: d.log.slice(-40).join('\n') })));
   }
@@ -756,6 +779,176 @@ textarea { min-height: 84px; resize: vertical; }
       el('p', { style: 'margin:0', text: line }), eta ? el('p', { class: 'small muted', style: 'margin:0', text: eta }) : null, box);
   }
 
+  // ------------------------------------------------------------------ the dossier screen (the new design, step 2): the one model of
+  // the dossier (dossiers/<id>.model — desk/model.py's page view, made again after the checks, Claude's decisions and the reports):
+  // the case with each value's source and his word on it, readiness on three levels, the authority's list by CTD module — each
+  // item its state, its evidence, its first problem or how it is obtained, and his choice for an item still to come
+  const REQ_STATE = { present: 'موجود سليم', issue: 'موجود وفيه مشكلة', missing: 'ناقص', optional: 'اختياري لم يُقدَّم', auto: 'يُبنى عند التصدير',
+                      not_applicable: 'لا ينطبق' };
+  const CHOICE = { write: 'نكتبه', request: 'نطلبه', na: 'غير منطبق' };
+  function casePanel(d) {
+    const m = d.model;
+    if (!m || !Array.isArray(m.case) || !m.case.length) return null;
+    const mine = d.case_check || m.case_check, can = S.canWrite && !!S.db;
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const note = el('input', { type: 'text', maxlength: '400', placeholder: 'ما الخطأ في الحالة؟', 'aria-label': 'ما الخطأ في الحالة' });
+    const wrong = () => { const t = note.value.trim(); if (t) caseWord(d, false, t, msg); else { msg.className = 'msg-line bad'; msg.textContent = 'اكتب ما الخطأ أولًا.'; } };
+    return el('div', { class: 'panel pad stack', id: 'case' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-read'), 'الحالة'), m.stage_ar ? el('span', { class: 'small muted', text: m.stage_ar }) : null),
+      el('dl', { class: 'casegrid' }, m.case.flatMap((v) => [el('dt', { text: v.label }), el('dd', {}, el('bdi', { text: v.value }), el('small', { text: v.source }))])),
+      mine ? el('p', { class: 'small', style: 'margin:0', text: mine.ok ? 'أكّدتَ أن الحالة صحيحة.' : 'قلتَ إن في الحالة خطأ: ' + (mine.note || '') }) : null,
+      can ? el('div', { class: 'row' }, el('button', { class: 'btn sm', type: 'button', onclick: () => caseWord(d, true, '', msg) }, 'الحالة صحيحة'),
+        el('div', { class: 'grow' }, note), el('button', { class: 'btn sm', type: 'button', onclick: wrong }, 'فيها خطأ')) : null,
+      msg);
+  }
+  function readyPanel(d) {
+    const r = d.model && d.model.readiness;
+    if (!r) return null;
+    const t = r.technical || {}, a = r.administrative || {}, s = r.scientific || {};
+    const line = (name, ok, ran, verdict, detail) => el('li', { 'data-level': name },
+      el('b', { text: name }), el('span', { class: 'chip ' + (!ran ? '' : ok ? 'present' : 'missing'), text: verdict }),
+      detail ? el('span', { class: 's', text: detail }) : null);
+    const dt = d.model.dates || {}, exp = expectedOf(d), alerts = d.model.validity || [];
+    return el('div', { class: 'panel pad stack', id: 'ready' }, el('h2', {}, icon('i-check'), 'الجاهزية بثلاثة مستويات'),
+      exp ? el('p', { class: 'small', style: 'margin:0', 'data-expected': exp, text: 'الموعد المتوقع للتقديم: ' + dateAr(exp) + ' (تقدير)'
+        + (dt.slowest ? '، يحدده أبطأ ناقص: ' + dt.slowest.ctd + ' ' + dt.slowest.title : '')
+        + (dt.review_end ? '؛ وتنتهي المراجعة المتوقعة نحو ' + dateAr(dt.review_end) : '') + '.' }) : null,
+      alerts.length ? el('ul', { class: 'alerts', id: 'validity' }, alerts.map((v) => el('li', { text: (v.ctd ? v.ctd + ' ' : '') + v.title + ' — صالح حتى '
+        + dateAr(v.until) + ': ' + (v.when === 'before' ? 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم' : 'تنتهي صلاحيته أثناء المراجعة المتوقعة')
+        + (v.must_be_valid ? '، وتطلب الهيئة سريانه يوم التقديم' : '') + '.' }))) : null,
+      el('ul', { class: 'levels' },
+        line('سليم تقنيًا — فحص eCTD', t.ok, t.ran, t.ran ? (t.ok ? 'سليم' : 'غير سليم') : 'لم يُفحص بعد',
+          t.ran && !t.ok ? 'قواعد راسبة: ' + arNum(t.failed) + (t.rules && t.rules.length ? ' (' + t.rules.join('، ') + ')' : '') : ''),
+        line('كامل إداريًا — قائمة الهيئة', a.ok, true, a.ok ? 'كامل' : 'غير كامل',
+          'المغطّى ' + arNum(a.covered) + ' من ' + arNum(a.required) + ' · ناقص ' + arNum(a.missing) + ' · فيه مشكلة ' + arNum(a.with_issue)),
+        line('سليم علميًا — المراجعة كمقيّم الهيئة', s.ok, s.ran, s.ran ? (s.verdict_ar || s.verdict) : 'لم يُراجع بعد',
+          s.ran ? 'حرجة ' + arNum(s.critical) + ' · مهمة ' + arNum(s.major) + (s.why ? ' — ' + s.why : '') : '')));
+  }
+  function listPanel(d) {
+    const m = d.model;
+    if (!m || !Array.isArray(m.modules)) return null;
+    const c = m.counts || {}, by = c.by_state || {}, open = (m.conflicts || []).filter((q) => q.open);
+    const box = el('div', { class: 'panel pad stack', id: 'list' },
+      el('div', { class: 'prog-h' }, el('h2', {}, icon('i-check'), 'قائمة المطلوب'),
+        c.required ? el('b', { class: 'small', text: 'المغطّى ' + arNum(c.coverage) + '٪ من ' + arNum(c.required) + ' بندًا مطلوبًا' }) : null),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'كل متطلب من قواعد الهيئة لهذه الحالة: حالته، ومستنده وصفحاته، وأول مشكلة فيه، أو كيف يُستكمل. ولكل بند لم يكتمل اختيارك: نكتبه، أو نطلبه من جهته، أو غير منطبق مع ذكر السبب.' }),
+      el('div', { class: 'row small' }, ['present', 'issue', 'missing', 'optional'].filter((k) => by[k]).map((k) => el('span', { class: 'chip ' + k, text: REQ_STATE[k] + ': ' + arNum(by[k]) })),
+        by.not_applicable ? el('span', { class: 'chip', text: 'لا ينطبق: ' + arNum(by.not_applicable) }) : null),
+      open.length ? el('ul', { class: 'needs-list' }, open.map((q) => el('li', { text: 'تعارض: ' + q.text + (q.reference ? ' (المرجع في 3.2.P.1: ' + q.reference + ')' : '') }))) : null);
+    m.modules.forEach((g, i) => {
+      const key = d.id + ':mod:' + g.module, todo = g.items.filter((x) => x.state === 'missing' || x.state === 'issue').length;
+      const det = el('details', { class: 'party', 'data-module': g.module },
+        el('summary', {}, el('span', { class: 'grow', text: 'Module ' + g.module }),
+          el('span', { class: 'chip ' + (todo ? 'missing' : 'present'), text: todo ? 'تحتاج عملًا: ' + arNum(todo) : 'لا ناقص' })),
+        el('ul', { class: 'items' }, g.items.map((it) => reqRow(d, it))));
+      det.open = key in S.folds ? S.folds[key] : todo > 0 && i < 2;
+      det.addEventListener('toggle', () => { S.folds[key] = det.open; });
+      box.append(det);
+    });
+    return box;
+  }
+  function reqRow(d, it) {
+    const mine = (d.item_choices || {})[it.slot] || it.choice;
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const waiting = it.state === 'missing' || it.state === 'optional' || (!!mine && mine.choice === 'na');
+    const can = S.canWrite && !!S.db && waiting;
+    const reason = el('input', { type: 'text', maxlength: '300', placeholder: 'سبب عدم الانطباق', 'aria-label': 'سبب عدم انطباق ' + it.title, hidden: true });
+    const pick = (c) => {
+      if (c === 'na' && reason.hidden) { reason.hidden = false; reason.focus(); msg.className = 'msg-line'; msg.textContent = 'اكتب السبب، ثم اضغط «غير منطبق» مرة أخرى.'; return; }
+      if (c === 'na' && !reason.value.trim()) { msg.className = 'msg-line bad'; msg.textContent = 'اكتب السبب أولًا.'; return; }
+      itemChoice(d, it, c, c === 'na' ? reason.value.trim() : '', msg);
+    };
+    return el('li', { class: 'item', 'data-req': it.slot },
+      el('div', {}, el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', it.title + (it.sub ? ' — ' + it.sub : '')),
+        (it.ev || []).map((x) => el('div', { class: 's', text: 'الدليل: ' + x })),
+        it.more ? el('div', { class: 's', text: 'ومستندات أخرى: ' + arNum(it.more) }) : null,
+        it.issue ? el('div', { class: 's bad-t', text: it.issue + (it.issues > 1 ? ' (وملاحظات أخرى: ' + arNum(it.issues - 1) + ')' : '') }) : null,
+        it.act ? el('div', { class: 's', text: 'يُستكمل: ' + it.act }) : null,
+        mine ? el('div', { class: 's', text: 'اخترت: ' + CHOICE[mine.choice] + (mine.reason ? ' — ' + mine.reason : '') }) : null,
+        can ? el('div', { class: 'opts' }, Object.entries(CHOICE).map(([k, t]) => el('button', { class: 'opt', type: 'button',
+          'aria-pressed': String(!!mine && mine.choice === k), onclick: () => pick(k) }, t))) : null,
+        can ? reason : null, msg),
+      el('div', { class: 'row' }, el('span', { class: 'chip ' + it.state, text: REQ_STATE[it.state] || it.state })));
+  }
+  async function itemChoice(d, it, choice, reason, msg) {
+    if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ اختيارك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ item_choices: Object.assign({}, d.item_choices || {}, { [it.slot]: { choice, reason: reason || null, at } }), updated: at });
+      const text = ['[مكتب eBOX] بند', 'المعرّف: ' + d.id, 'البند: ' + it.slot + ' — ' + it.ctd + ' — ' + it.title, 'اختيار المالك: ' + CHOICE[choice],
+        reason ? 'السبب: ' + reason : null].filter(Boolean).join('\n');
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'اخترت للبند ' + it.ctd + ' «' + it.title + '»: ' + CHOICE[choice] + (reason ? ' — ' + reason : ''), sent, textSent, d.id, rid);
+      if (!sent) { const x = document.querySelector('[data-req="' + CSS.escape(it.slot) + '"] .msg-line') || msg; x.className = 'msg-line bad';
+        x.textContent = 'حُفظ اختيارك، لكنه لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.'; }
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
+  const dateAr = (iso) => { const x = new Date(String(iso).slice(0, 10) + 'T12:00:00'); return isNaN(x) ? String(iso || '') : x.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); };
+  const addDays = (iso, n) => { const x = new Date(String(iso).slice(0, 10) + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+  function dueOf(d, mp) {                                  // a party's expected date: from the day he sent its request, once he did
+    const sent = (d.parties_sent || {})[mp.key] || mp.sent;
+    return sent && mp.items.length ? addDays(sent, Math.max(...mp.items.map((i) => i.days || 0))) : mp.due;
+  }
+  function expectedOf(d) {
+    const ps = (d.model && d.model.parties) || [];
+    return ps.length ? ps.map((p) => dueOf(d, p)).sort().pop() : (d.model && d.model.dates || {}).expected;
+  }
+  function mailBox(d, g) {                                 // one ready message a party: he sends it from his own mail
+    const mp = ((d.model && d.model.parties) || []).find((p) => p.key === g.key);
+    if (!mp) return null;
+    const sent = (d.parties_sent || {})[g.key] || mp.sent;
+    const head = el('div', { class: 's', text: 'الموعد المتوقع: ' + dateAr(dueOf(d, mp)) + ' (تقدير)' + (sent ? ' · أُرسل الطلب ' + dateAr(sent) : '') });
+    if (!mp.email) return el('div', { class: 'mail', 'data-mail': g.key }, head, mp.how ? el('div', { class: 's', text: mp.how }) : null);
+    const msg = el('span', { class: 'msg-line', role: 'status' });
+    const to = el('input', { type: 'email', inputmode: 'email', autocomplete: 'off', placeholder: 'بريد الجهة', 'aria-label': 'بريد ' + g.name, dir: 'ltr' });
+    to.value = (d.contacts || {})[g.key] || '';
+    const subj = el('input', { type: 'text', readonly: true, dir: 'auto', 'aria-label': 'موضوع الرسالة' });
+    subj.value = mp.email.subject;
+    const body = el('textarea', { readonly: true, rows: '7', dir: 'auto', 'aria-label': 'نص الرسالة' });
+    body.value = mp.email.body;
+    const gmail = () => 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to.value.trim()) + '&su=' + encodeURIComponent(mp.email.subject)
+      + '&body=' + encodeURIComponent(mp.email.body);
+    const open = el('a', { class: 'btn sm', href: gmail(), target: '_blank', rel: 'noopener' }, icon('i-open'), 'افتحها في Gmail');
+    to.addEventListener('input', () => { open.href = gmail(); });
+    to.addEventListener('change', () => saveContact(d, g.key, to.value.trim(), msg));
+    const copy = (t, what) => el('button', { class: 'btn sm', type: 'button', onclick: async () => {
+      try { await navigator.clipboard.writeText(t); msg.className = 'msg-line ok'; msg.textContent = 'نُسخ ' + what + '.'; }
+      catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'لم يُنسخ: حدّد النص وانسخه بنفسك.'; } } }, 'انسخ ' + what);
+    return el('div', { class: 'mail', 'data-mail': g.key }, head,
+      el('div', { class: 's', text: 'رسالة جاهزة إلى هذه الجهة: أرسلها من بريدك، وأرفق بها خطاب الطلب.' }), to, subj, body,
+      el('div', { class: 'row' }, open, copy(mp.email.subject, 'الموضوع'), copy(mp.email.body, 'النص'),
+        S.canWrite && S.db && !sent ? el('button', { class: 'btn sm', type: 'button', onclick: () => markSent(d, g, msg) }, 'أرسلتُ الطلب') : null),
+      msg);
+  }
+  async function saveContact(d, key, email, msg) {
+    if (!S.db || !S.canWrite) return;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.className = 'msg-line bad'; msg.textContent = 'هذا ليس عنوان بريد.'; return; }
+    try { await S.db.doc('dossiers/' + d.id).update({ contacts: Object.assign({}, d.contacts || {}, { [key]: email || null }) });
+      msg.className = 'msg-line ok'; msg.textContent = 'حُفظ البريد لهذه الجهة.'; }
+    catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر حفظ البريد الآن.'; }
+  }
+  async function markSent(d, g, msg) {
+    const day = new Date().toISOString().slice(0, 10), at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ parties_sent: Object.assign({}, d.parties_sent || {}, { [g.key]: day }), updated: at });
+      const text = ['[مكتب eBOX] طلب أُرسل', 'المعرّف: ' + d.id, 'الجهة: ' + g.key + ' — ' + g.name, 'يوم: ' + day].join('\n');
+      const [textSent, rid] = withRequestId(text); const sentOk = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', 'أرسلتُ الطلب إلى ' + g.name + '.', sentOk, textSent, d.id, rid);
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
+  async function caseWord(d, ok, note, msg) {
+    if (!S.db) { msg.className = 'msg-line bad'; msg.textContent = 'لا يُحفظ رأيك في هذا العرض. افتح المكتب من حسابك على claude.ai.'; return; }
+    const at = new Date().toISOString();
+    try {
+      await S.db.doc('dossiers/' + d.id).update({ case_check: { ok, note: note || null, at }, updated: at });
+      const text = ['[مكتب eBOX] الحالة', 'المعرّف: ' + d.id, 'رأي المالك: ' + (ok ? 'صحيحة' : 'فيها خطأ: ' + note)].join('\n');
+      const [textSent, rid] = withRequestId(text); const sent = await tell(textSent, { session: d.session, priority: 'next' });
+      await addMessage('you', ok ? 'أكّدتُ أن الحالة صحيحة.' : 'في الحالة خطأ: ' + note, sent, textSent, d.id, rid);
+      if (!sent) { const x = document.querySelector('#case .msg-line') || msg; x.className = 'msg-line bad';
+        x.textContent = 'حُفظ رأيك، لكنه لم يصل إلى Claude: انسخه من «Claude» والصقه في المحادثة.'; }
+    } catch (err) { msg.className = 'msg-line bad'; msg.textContent = 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.'; }
+  }
+
   // ------------------------------------------------------------------ the questions only he can answer, with their choices
   // (questions: [{id, item, value, why, options: [{value, where}], state, answer, note}]; his choice in dossiers/<id>.answers)
   const openQuestions = (d) => (Array.isArray(d.questions) ? d.questions : []).filter((q) => q.state !== 'applied' && !((d.answers || {})[q.id]));
@@ -837,6 +1030,7 @@ textarea { min-height: 84px; resize: vertical; }
           left || !asks ? el('span', { class: 'chip ' + (left ? 'missing' : 'arrived'), text: left ? 'ناقص ' + arNum(left) : 'اكتمل' }) : null),
         g.letter ? el('div', { class: 'row', style: 'padding:0 12px 8px' }, el('a', { class: 'btn sm', href: '/_blob/' + g.letter, target: '_blank', rel: 'noopener' },
           icon('i-open'), 'خطاب الطلب لهذه الجهة')) : null,
+        mailBox(d, g),
         el('ul', { class: 'items' }, g.items.map((it) => itemRow(d, g, it))));
       det.open = key in S.folds ? S.folds[key] : (i < 2 || t.parties.length <= 3);
       det.addEventListener('toggle', () => { S.folds[key] = det.open; });

@@ -30,7 +30,7 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model'}
 
 
 def wk(*args):
@@ -110,7 +110,7 @@ def test_the_numbers_and_what_is_needed(run):
     assert last['needs'] == ['رقم التتبع الذي تعطيه الهيئة: يُكتب في التسلسل حين يصل.',
                              'شهادة GMP — من الشركة المصنعة، لـ Module 1، البند 1.2.4',
                              'مستندات ناقصة تُصدرها الشركة لم تُكتب بعد: 28 (مرحلة «بناء المستندات الناقصة»).']
-    assert [r['title'] for r in handed['reports']] == ['تقرير الملف (CTD)', 'تقرير تسلسل eCTD 0000']
+    assert [r['title'] for r in handed['reports']] == ['تقرير الملف (CTD)', 'تقرير تسلسل eCTD 0000', 'نموذج الملف']   # the one model's
     assert all(Path(r['file']).stat().st_size == r['bytes'] > 5000 and r['fits_page'] for r in handed['reports'])
     assert handed['zip'] and Path(handed['zip']['file']).exists() and handed['zip']['bytes'] > 10000
 
@@ -607,3 +607,20 @@ def test_the_dossier_says_the_program_it_ran_with(run, tmp_path):
     assert wk('status', work, 'needs')[0] == 0 and patch(work)['program'] == n - 1
     assert wk('updated', work)[0] == 0 and patch(work)['program'] == n
 
+
+
+def test_the_model_after_the_checks_the_decisions_and_the_reports(run):
+    """The one model (desk/model.py) made again by the worker itself: a first list after the checks, the case's list after
+    Claude's decisions, the whole after the reports — its view in the page («model»), never a machine's path."""
+    root, w, seen, _ = run
+    assert 'model' not in seen['assemble'] and seen['checks']['model']['stage'] == 'checks'
+    assert seen['decide']['model']['stage'] == 'decide' and seen['summary']['model']['stage'] == 'report'
+    m = seen['summary']['model']
+    assert m['stage_ar'] == 'بعد البناء والمراجعة' and m['counts']['required'] == 71 and m['readiness']['scientific']['ran']
+    assert [g['module'] for g in m['modules']] == ['1', '3', '4', '5'] and m['case'][0]['value'] == 'مصر (EG)'
+    assert not seen['checks']['model']['readiness']['scientific']['ran']                    # no review yet after the checks
+    assert seen['checks']['model']['first'] and not seen['decide']['model']['first']        # a first list before the case is decided
+    first = {i['slot'] for g in seen['checks']['model']['modules'] for i in g['items']}
+    assert any(s.startswith('S-01@Zentorine|') for s in first)                               # for the substance the cut named
+    assert not (w.root / 'desk' / 'model.log').exists() and not [x for x in patch(w.root)['errors'] if 'نموذج' in x['text']]
+    assert any('نموذج الملف' in e.get('text', '') for e in seen['summary']['events'])

@@ -40,9 +40,10 @@ APP = HERE.parent
 ENGINE = APP / 'engine'
 KNOWLEDGE = APP.parent / 'dossier-builder-v2' / 'knowledge'
 PROGRAM = HERE / 'program.json'
+LEAD = HERE / 'lead-times.yaml'                 # how long each kind of document takes to come: estimates, his to correct
 sys.path.insert(0, str(ENGINE))
 
-from dossier_engine import arabic, extract, vocab, yamlfast  # noqa: E402
+from dossier_engine import arabic, conditions, extract, vocab, yamlfast  # noqa: E402
 from dossier_engine.combined import common, ebox  # noqa: E402
 from dossier_engine.combined.checks import MASS, QTY, STOP, Checker  # noqa: E402
 from dossier_engine.combined.common import Work, parse_ranges, pdftext, ranges  # noqa: E402
@@ -69,7 +70,8 @@ VERDICT_AR = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر
 BUILD_AR = {'to do': 'يكتبه البرنامج', 'built': 'كتبه البرنامج', 'cannot': 'لا يكتبه البرنامج: يُطلب من مُصدره', 'later': 'يُكتب لاحقًا'}
 for _noun, _forms in (('شهر', ('شهر', 'شهران', 'أشهر', 'شهرًا')), ('بند', ('بند', 'بندان', 'بنود', 'بندًا')),
                       ('حقيقة', ('حقيقة', 'حقيقتان', 'حقائق', 'حقيقةً')), ('تعارض', ('تعارض', 'تعارضان', 'تعارضات', 'تعارضًا')),
-                      ('جهة', ('جهة', 'جهتان', 'جهات', 'جهةً')), ('سؤال', ('سؤال', 'سؤالان', 'أسئلة', 'سؤالًا'))):
+                      ('جهة', ('جهة', 'جهتان', 'جهات', 'جهةً')), ('سؤال', ('سؤال', 'سؤالان', 'أسئلة', 'سؤالًا')),
+                      ('يوم', ('يوم', 'يومان', 'أيام', 'يومًا'))):
     common.NOUNS.setdefault(_noun, _forms)       # the engine's counting in formal Arabic, for the nouns this report counts too
 count = common.count
 
@@ -620,6 +622,22 @@ def requirements_of(board, docs, review, lib, rv, bd):
     return out
 
 
+CHOICE_AR = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق'}
+
+
+def apply_choices(reqs, st_desk):
+    """His choice for an item still to come (the gate of the list, design §4 stage 2): «نكتبه» (the program writes it), «نطلبه» (it
+    is asked of its issuer) or «غير منطبق» with his reason — then it is no longer missing, and the reason is said with it."""
+    for r in reqs:
+        c = (st_desk.get('choices') or {}).get(r['slot'])
+        if not c or c.get('choice') not in CHOICE_AR:
+            continue
+        r['choice'] = {'choice': c['choice'], 'reason': c.get('reason') or None, 'at': c.get('at')}
+        if c['choice'] == 'na' and r['state'] in ('missing', 'optional'):
+            r['state'] = 'not_applicable'
+            r['why'].insert(0, {'ar': 'غير منطبق بقرارك' + (f": {c['reason']}" if c.get('reason') else '.'), 'source': 'owner'})
+
+
 def decisions_of(w, docs, st_desk):
     dec = w.decisions()
     tasks = (w.load('decide.json', {}) or {}).get('tasks') or {}
@@ -647,6 +665,14 @@ def decisions_of(w, docs, st_desk):
         out.append({'what': 'قيمة تحتاج تأكيدك', 'subject': q.get('item'), 'choice': ans if ans is not None else q.get('value'),
                     'by': 'you' if ans is not None else owner('product'), 'evidence': q.get('why'),
                     'open': ans is None, 'question': q.get('id')})
+    for slot, c in sorted((st_desk.get('choices') or {}).items()):
+        if c.get('choice') in CHOICE_AR:
+            out.append({'what': 'بند لم يكتمل', 'subject': slot.split('@')[0], 'choice': CHOICE_AR[c['choice']], 'by': 'you',
+                        'evidence': c.get('reason') or None, 'at': c.get('at')})
+    cc = st_desk.get('case_check')
+    if cc:
+        out.append({'what': 'الحالة', 'subject': None, 'choice': 'صحيحة' if cc.get('ok') else 'فيها خطأ', 'by': 'you',
+                    'evidence': cc.get('note') or None, 'at': cc.get('at')})
     left = len(plan.get('removed') or [])
     rep = len((w.load('repeats.json', {}) or {}).get('dropped') or [])
     cut = sum(1 for d in plan.get('docs') or [] if d.get('by') == 'program')
@@ -691,11 +717,150 @@ def readiness_of(w, reqs, rv):
     }
 
 
+# ------------------------------------------------------------------------------------------------- parties, dates and validity
+KIND_OF = {}                                     # an item's kind of document, by the engine's reader (extract.KIND_HOME)
+for _kind, _items in extract.KIND_HOME.items():
+    for _rid in _items:
+        KIND_OF.setdefault(_rid, _kind)
+MONTHS_AR = ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر')
+WHEN_AR = {'before': 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم', 'during': 'تنتهي صلاحيته أثناء المراجعة المتوقعة'}
+
+
+def date_ar(iso):
+    d = datetime.date.fromisoformat(str(iso)[:10])
+    return f'{d.day} {MONTHS_AR[d.month - 1]} {d.year}'
+
+
+def item_conditions(pk, req_id):
+    """What the authority asks of the item's document beyond being a searchable PDF (legalised, on letterhead, valid at submission,
+    translated…), as the engine knows it (dossier_engine/conditions.py), each with its source."""
+    r = pk.by_id.get(req_id)
+    if not r:
+        return []
+    return [{k: c.get(k) for k in ('id', 'ar', 'en', 'source')} for c in conditions.for_requirement(r, pk) if c.get('id') not in ('pdf', 'source')]
+
+
+ASKED = ('legalized', 'valid', 'coa', 'letterhead')      # the conditions a party is told in the request
+
+
+def asked_words(c, lang):
+    """A condition as the party reads it: the rule itself, without the program's own note in brackets."""
+    t = (c.get(lang) or c.get('en') or '').strip()
+    if 'program' in t or 'البرنامج' in t:
+        t = t.split(' (')[0]
+    return t.rstrip('.')
+
+
+def email_of(lang, party, items, ctx, due):
+    """One ready message to a party (design §12 decision 4): the subject, the text and what to attach — he sends it from his mail."""
+    if lang == 'en':
+        lines = [f"- {r['ctd']} {r['title'].get('en') or r['title'].get('ar')}"
+                 + (f" ({'; '.join(asked_words(c, 'en') for c in r['conditions'] if c['id'] in ASKED)})"
+                    if any(c['id'] in ASKED for c in r['conditions']) else '') for r in items]
+        subject = f"Documents required for the registration of {ctx['product']} ({ctx['country_en']})"
+        body = (f"Dear {party},\n\nWe are preparing the registration dossier of {ctx['product']} for submission to {ctx['authority_en']}. "
+                f"Please send us the following documents by {datetime.date.fromisoformat(due):%d %B %Y}:\n\n" + '\n'.join(lines)
+                + '\n\nThe attached request letter lists them on our letterhead. Please send each document as a searchable PDF.\n\n'
+                + f"Kind regards,\n{ctx['sender']}")
+    else:
+        lines = [f"- {r['ctd']} {r['title'].get('ar') or r['title'].get('en')}"
+                 + (f" ({'؛ '.join(asked_words(c, 'ar') for c in r['conditions'] if c['id'] in ASKED)})"
+                    if any(c['id'] in ASKED for c in r['conditions']) else '') for r in items]
+        subject = f"طلب مستندات لتسجيل {ctx['product']}"
+        body = (f"السادة {party}،\n\nتحية طيبة، وبعد،\n\nنُعِدّ ملف تسجيل {ctx['product']} لتقديمه إلى {ctx['authority_ar']}، "
+                f"ونرجو إرسال المستندات الآتية في موعد أقصاه {date_ar(due)}:\n\n" + '\n'.join(lines)
+                + '\n\nومرفق خطاب الطلب على ورق الشركة. ونرجو أن يُرسَل كل مستند ملفَّ PDF قابلًا للبحث.\n\n'
+                + f"وتفضلوا بقبول فائق الاحترام،\n{ctx['sender']}")
+    return {'lang': lang, 'subject': subject, 'body': body, 'attach': 'خطاب الطلب لهذه الجهة (في الصفحة)'}
+
+
+def schedule_of(w, made, reqs, docs, rv, st_desk, made_at):
+    """The parties, the dates and the validity (design §6, step 3): each item still to come its issuer, the days it usually takes
+    (an estimate, desk/lead-times.yaml; with an embassy's legalisation where the item must be legalised) from the day its request
+    was sent (or today, not sent yet), so its expected date; one ready message to each party; the expected submission date — the
+    latest of the required items' dates; and the documents whose validity ends before it, or during the review that follows."""
+    lt = yamlfast.load(LEAD.read_text(encoding='utf-8')) if LEAD.exists() else {}
+    pdays, legal, kinds = lt.get('party_days') or {}, int(lt.get('legalisation') or 0), lt.get('kinds') or {}
+    today = datetime.date.fromisoformat(made_at[:10])
+    sent = st_desk.get('sent') or {}
+    pk = made['pk']
+    for r in reqs:
+        r['conditions'] = item_conditions(pk, r['req'])
+    by_key = {p['key']: p for p in rv.get('parties') or []}
+    grouped = defaultdict(list)
+    for r in reqs:
+        if r['state'] != 'missing' or not r.get('party'):
+            continue
+        kind_of_party = (by_key.get(r['party']) or {}).get('kind') or r['party'].split(':')[0]
+        days = int(kinds.get(KIND_OF.get(r['req'])) or pdays.get(kind_of_party) or 30)
+        if any(c['id'] == 'legalized' for c in r['conditions']):
+            days += legal
+        start = datetime.date.fromisoformat(sent[r['party']][:10]) if sent.get(r['party']) else today
+        r['due'] = {'days': days, 'from': 'sent' if sent.get(r['party']) else 'today', 'date': (start + datetime.timedelta(days=days)).isoformat(),
+                    'estimate': True}
+        grouped[r['party']].append(r)
+    dec = w.decisions()
+    E = dec.get('ectd') or {}
+    country = (E.get('country') or (w.load('country.json', {}) or {}).get('code') or made.get('country') or 'EG').upper()
+    named = next((c for c in vocab.countries() if c.get('code') == country), {})
+    auth = pk.authority.get('name') if isinstance(pk.authority.get('name'), dict) else {}
+    sign = dec.get('signatory') or {}
+    ctx = {'product': (dec.get('names') or {}).get('product') or (E.get('envelope') or {}).get('invented_name') or 'the product',
+           'country_en': named.get('en') or country, 'authority_en': auth.get('en') or made['meta']['id'], 'authority_ar': auth.get('ar') or made['meta']['id'],
+           'sender': ', '.join(x for x in (sign.get('name'), sign.get('title'), (E.get('envelope') or {}).get('applicant')) if x) or '—'}
+    parties = []
+    for key, items in grouped.items():
+        p = by_key.get(key) or {'key': key, 'kind': key.split(':')[0]}
+        due = max(r['due']['date'] for r in items)
+        kind = p.get('kind')
+        mail = email_of('en', p.get('name') or key, items, ctx, due) if kind in ('api', 'other') else None
+        parties.append({'key': key, 'kind': kind, 'name': p.get('name') or KIND_AR.get(kind) or key, 'due': due, 'sent': sent.get(key),
+                        'letter': bool(p.get('letter')), 'items': [r['slot'] for r in items], 'email': mail,
+                        'how': None if mail else ('تُطلب من الهيئة عبر بوابتها أو مكاتبها.' if kind == 'authority' else
+                                                  'مستندات شركتك: يكتبها البرنامج أو تُعِدّها أنت، ثم تُوقَّع وتُختم.')})
+    required = [r for r in reqs if r.get('due') and r['level'] == 'R']
+    slowest = max(required, key=lambda r: r['due']['date']) if required else None
+    expected = slowest['due']['date'] if slowest else today.isoformat()
+    months = (rv.get('clock') or {}).get('total_months')
+    review_end = (datetime.date.fromisoformat(expected) + datetime.timedelta(days=int(30.44 * months))).isoformat() if months else None
+    validity = []
+    for d in docs:
+        rd = d.get('reading') or {}
+        until = rd.get('valid_until')
+        if not until or rd.get('kind') not in DATED or str(until) < today.isoformat():   # an end passed is the document's own problem
+            continue
+        when = 'before' if str(until) < expected else 'during' if review_end and str(until) < review_end else None
+        if when:
+            validity.append({'doc': d['id'], 'title': d['title'], 'ctd': d.get('ctd'), 'until': str(until)[:10], 'when': when,
+                             'must_be_valid': rd['kind'] in conditions.VALIDITY_KINDS})
+    return {'expected': expected, 'from': 'sent' if any(r['due']['from'] == 'sent' for r in required) else 'today', 'estimate': True,
+            'slowest': ({'slot': slowest['slot'], 'ctd': slowest['ctd'], 'title': slowest['title'].get('ar') or slowest['title'].get('en'),
+                         'party': slowest.get('party'), 'days': slowest['due']['days']} if slowest else None),
+            'review_months': months, 'review_end': review_end, 'parties': parties, 'validity': validity}
+
+
+def provisional(w):
+    """Before Claude's decisions the decisions file holds no case: the list is then made for the drug substances the cut named (its
+    3.2.S folders), or one substance yet unnamed — a first list, said as such, made again once the case is decided. Nothing is
+    written: the engine reads this view of the file in this process only."""
+    dec = w.decisions()
+    E = dec.get('ectd') or {}
+    if E.get('substances'):
+        return None
+    names = sorted({m.group(1) for d in (w.load('plan.json', {}) or {}).get('docs') or []
+                    for m in [re.search(r'/3\.2\.S ([^/]+)/', d['path'])] if m})
+    return {**dec, 'ectd': {**E, 'substances': {n: {} for n in names or ['المادة الفعالة']}}}
+
+
 def build(work, country=None):
     """The model of the dossier in <work>, saved as model.json; returned."""
     w = Work(work)
     if not w.load('plan.json'):
         raise SystemExit('لم يُقسَّم الملف بعد: النموذج يُبنى من نتائج المحرك بعد مرحلة التقسيم والتجميع.')
+    first = provisional(w)
+    if first:                                              # this Work, in this process, reads the first case in place of the file
+        files = w.load
+        w.load = lambda name, default=None: first if name == 'dossier.json' else files(name, default)
     code, chose = country_of(w, country)
     tmp = Path(tempfile.mkdtemp(prefix='model-', dir=w.tmp))
     kept_readings = extract.READ_DIR                       # the full program's store points the reader's cache at itself: restored
@@ -715,11 +880,16 @@ def build(work, country=None):
         document_issues(docs, findings, facts)
         reqs = requirements_of(board, docs, review, lib, rv, bd)
         st_desk = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8')) if (w.root / 'desk' / 'state.json').exists() else {}
+        apply_choices(reqs, st_desk)
         case = case_of(w, made, code, chose)
+        case['check'] = st_desk.get('case_check')
+        case['first'] = bool(first)                        # a first list, before the case is decided
     finally:
         extract.READ_DIR = kept_readings
         shutil.rmtree(tmp, ignore_errors=True)
     pages = pages_of(w)
+    made_at = datetime.datetime.now().isoformat(timespec='seconds')
+    schedule = schedule_of(w, made, reqs, docs, rv, st_desk, made_at)
     questions = []
     for f in facts:
         if f['conflict']:
@@ -741,8 +911,8 @@ def build(work, country=None):
         st_count[r['state']] += 1
     req_n = ready['administrative']['required']
     model = {
-        'version': VERSION, 'made': {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'program': program_now()},
-        'case': case, 'readiness': ready, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
+        'version': VERSION, 'made': {'at': made_at, 'program': program_now()},
+        'case': case, 'readiness': ready, 'schedule': schedule, 'questions': questions, 'requirements': reqs, 'documents': docs, 'facts': facts,
         'findings': findings, 'review': [r for r in review if not r['missing'] and not r['items']],
         'decisions': decisions, 'parties': parties, 'pages': pages,
         'knowledge': {'library': lib.ok, 'records': sum(1 for r in reqs if r['reference']),
@@ -886,13 +1056,30 @@ def report(work, model=None):
     doc.table(['القرار', 'الموضوع', 'الاختيار', 'صاحبه', 'الدليل'],
               [[d['what'], d.get('subject') or '—', d.get('choice') or '—', OWNER_AR.get(d['by'], d['by']) + (' (مفتوح)' if d.get('open') else ''),
                 d.get('evidence') or '—'] for d in m['decisions']])
+    sc = m.get('schedule') or {}
+    if sc:
+        doc.h1('المواعيد والصلاحيات')
+        sl = sc.get('slowest')
+        doc.p(f"الموعد المتوقع للتقديم: {date_ar(sc['expected'])} (تقدير)" + (f"، ويحدده أبطأ ناقص: {sl['ctd']} {sl['title']} ({count(sl['days'], 'يوم')} من "
+              + ('إرسال طلبه' if sc.get('from') == 'sent' else 'اليوم، لم يُرسل طلبه بعد') + ')' if sl else '') + '.'
+              + (f" وتنتهي المراجعة المتوقعة نحو {date_ar(sc['review_end'])} ({sc['review_months']} أشهر)." if sc.get('review_end') else ''))
+        doc.p('المدد تقديرية من جدول البرنامج (desk/lead-times.yaml)، تُعدَّل إن اختلفت عن تجربتك؛ والشكل المطلوب لكل مستند من قواعد الهيئة.')
+        if sc.get('validity'):
+            doc.table(['المستند', 'صالح حتى', 'التنبيه'], [[f"{v.get('ctd') or ''} {v['title']}".strip(), date_ar(v['until']),
+                                                          WHEN_AR[v['when']] + ('، وتطلب الهيئة سريانه يوم التقديم' if v.get('must_be_valid') else '')]
+                                                         for v in sc['validity']])
+        else:
+            doc.p('لا مستند تُعرف صلاحيته ينتهي قبل التقديم أو أثناء المراجعة.')
     if m['parties']:
         doc.h1('الجهات والطلبات')
         by_slot = {r['slot']: r for r in m['requirements']}
-        doc.table(['الجهة', 'البنود المطلوبة منها', 'خطاب الطلب'],
+        due_of = {p['key']: p for p in sc.get('parties') or []}
+        doc.table(['الجهة', 'البنود المطلوبة منها', 'الموعد المتوقع', 'خطاب الطلب ورسالته'],
                   [[p['name'], [f"{by_slot[s_]['ctd']} {by_slot[s_]['title'].get('ar') or by_slot[s_]['title'].get('en')}" for s_ in p['items'][:12]]
                     + ([f"و{count(len(p['items']) - 12, 'بند')} أخرى"] if len(p['items']) > 12 else []),
-                    'كُتب' if p['letter'] else ('لا يُكتب: مستندات الشركة تُكتب ولا تُطلب' if p['kind'] == 'company' else 'لم يُكتب')]
+                    date_ar(due_of[p['key']]['due']) + ' (تقدير)' if p['key'] in due_of else '—',
+                    ('كُتب' if p['letter'] else ('لا يُكتب: مستندات الشركة تُكتب ولا تُطلب' if p['kind'] == 'company' else 'لم يُكتب'))
+                    + (f"؛ الرسالة: «{due_of[p['key']]['email']['subject']}»" if (due_of.get(p['key']) or {}).get('email') else '')]
                    for p in m['parties']])
     doc.h1('المستندات')
     by_slot = {r['slot']: r for r in m['requirements']}
@@ -927,12 +1114,66 @@ def report(work, model=None):
                                                   (f"نسخة من الصفحات {x['what']}" if x['kind'] == 'repeated' else x['what']) or '—']
                                                  for x in pg['map']])
     doc.h1('حدود هذه النسخة من النموذج')
-    doc.ul(['درجة الثقة في كل قرار لا يسجّلها المحرك اليوم؛ تُسجَّل من الخطوة الثانية، ولا تُخمَّن.',
-            'المواقع (التصنيع والتعبئة والفحص والإفراج) بشهاداتها وصلاحياتها، ومواعيد كل جهة، والموعد المتوقع للتقديم: الخطوة الثالثة.',
+    doc.ul(['درجة الثقة في كل قرار لا يسجّلها المحرك اليوم؛ فلا تُذكر، ولا تُخمَّن.',
+            'المواقع (التصنيع والتعبئة والفحص والإفراج) كيانات مستقلة بشهاداتها لم تُبنَ بعد؛ تظهر شهاداتها اليوم مستنداتٍ في بنودها.',
+            'مدد الحصول على المستندات تقديرية من جدول البرنامج، فالمواعيد المبنية عليها تقديرية كذلك.',
             'قراءة المستند (نوعه ورقمه ومُصدره وتاريخه) آلية بقواعد البرنامج؛ تُراجَع قبل الاعتماد عليها.',
             f"المرجع من مكتبة المعرفة: {count(m['knowledge']['records'], 'بند')} لها سجل بمصدره ونسخته وتاريخ سريانه."])
     out = write(doc, 'model-report', w)
     return out
+
+
+# ------------------------------------------------------------------------------------------------------------- the page's view
+AT_AR = {'checks': 'قائمة أولى قبل قرارات الحالة', 'decide': 'بعد قرارات الحالة', 'report': 'بعد البناء والمراجعة'}
+
+
+def page_view(m, at=None):
+    """What the desk page shows of the model (dossiers/<id>.model): the case with each value's source and his word on it, readiness
+    on three levels, the conflicts, and the list by CTD module — each item its state, its evidence, its first problem or how it is
+    obtained, its party and his choice. Not applicable items are counted, not listed. No path, nothing of the machine."""
+    docs = {d['id']: d for d in m['documents']}
+    by_slot = {r['slot']: r for r in m['requirements']}
+    mods = {}
+    for r in m['requirements']:
+        if r['state'] == 'not_applicable' and not r.get('choice'):
+            continue
+        open_ = sorted((i for i in r['issues'] if open_issue(i)), key=lambda i: SEV.index(i['severity']))
+        ev = [docs[i]['title'] + (f" (ص {ranges(docs[i]['pages'])})" if docs[i].get('pages') else f" — {ORIGIN_AR.get(docs[i]['origin'], '')}")
+              for i in r['documents'][:2] if i in docs]
+        o = r.get('obtain') or {}
+        act = (BUILD_AR.get(o.get('state'), '') + (f": {o['note']}" if o.get('note') else '')) if o else (r.get('how') or '')
+        mods.setdefault(str(r['module']), []).append({
+            'slot': r['slot'], 'ctd': r['ctd'], 'title': r['title'].get('ar') or r['title'].get('en'), 'sub': r.get('substance'),
+            'state': r['state'], 'level': r['level'], 'ev': ev, 'more': max(0, len(r['documents']) - 2),
+            'issue': f"{SEV_AR[open_[0]['severity']]}: {open_[0]['text']}"[:400] if open_ else None, 'issues': len(open_),
+            'act': act[:300] if r['state'] in ('missing', 'optional') else None, 'party': r.get('party'), 'choice': r.get('choice'),
+            'due': (r.get('due') or {}).get('date')})
+    c = m['counts']
+    r3 = m['readiness']
+    return {
+        'at': m['made']['at'], 'stage': at, 'stage_ar': AT_AR.get(at), 'program': m['made'].get('program'),
+        'case': [{'label': v['label'], 'value': str(v['value']) + (f" ({v['code']})" if v.get('code') and v['code'] != v['value'] else ''),
+                  'source': source_label(v['source'])} for v in m['case']['values']],
+        'case_check': m['case'].get('check'), 'first': bool(m['case'].get('first')),
+        'readiness': {'technical': {k: r3['technical'][k] for k in ('ok', 'ran', 'failed')} | {'rules': r3['technical']['ectd32_failed'][:6]},
+                      'administrative': {k: r3['administrative'][k] for k in ('ok', 'required', 'covered')}
+                      | {'missing': len(r3['administrative']['missing']), 'with_issue': len(r3['administrative']['with_issue'])},
+                      'scientific': {k: r3['scientific'][k] for k in ('ok', 'ran', 'verdict', 'critical', 'major')}
+                      | {'verdict_ar': VERDICT_AR.get(r3['scientific']['verdict']), 'why': (r3['scientific'].get('why') or '')[:300] or None}},
+        'counts': {k: c[k] for k in ('requirements', 'required', 'coverage', 'critical_open', 'documents', 'facts', 'conflicts', 'questions',
+                                     'pages', 'pages_without_place')} | {'by_state': c['by_state']},
+        'conflicts': [{'text': q['text'], 'open': q['open'], 'reference': q.get('reference'), 'settled': q.get('settled') or []}
+                      for q in m['questions'] if q['kind'] == 'conflict'],
+        'modules': [{'module': k, 'items': v} for k, v in sorted(mods.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 9)],
+        'dates': {k: (m.get('schedule') or {}).get(k) for k in ('expected', 'from', 'estimate', 'slowest', 'review_months', 'review_end')},
+        'parties': [{'key': p['key'], 'kind': p['kind'], 'name': p['name'], 'due': p['due'], 'sent': p['sent'], 'how': p['how'],
+                     'email': p['email'], 'items': [{'slot': r['slot'], 'ctd': r['ctd'], 'title': r['title'].get('ar') or r['title'].get('en'),
+                                                     'days': r['due']['days'], 'due': r['due']['date'],
+                                                     'asked': [asked_words(c, 'ar') for c in r['conditions'] if c['id'] in ASKED]}
+                                                    for r in (by_slot[x] for x in p['items'] if x in by_slot)]}
+                    for p in (m.get('schedule') or {}).get('parties') or []],
+        'validity': (m.get('schedule') or {}).get('validity') or [],
+    }
 
 
 def main(argv=None):
@@ -940,10 +1181,12 @@ def main(argv=None):
     ap.add_argument('work')
     ap.add_argument('--country')
     ap.add_argument('--no-report', action='store_true')
+    ap.add_argument('--at', help='the stage the model follows (checks, decide, report): said with it in the page')
     a = ap.parse_args(argv)
     m = build(a.work, a.country)
     files = None if a.no_report else report(a.work, m)
     w = Work(a.work)
+    w.save('model-page.json', page_view(m, a.at))
     print(json.dumps({'model': rel(w, w.root / 'model.json'), 'counts': m['counts'],
                       'report': {k: rel(w, v) for k, v in (files or {}).items()}}, ensure_ascii=False, indent=1))
     return 0

@@ -444,3 +444,159 @@ def test_the_home_says_what_runs_what_waits_and_everything_that_happens(page):
     page.locator('.back').wait_for()
     page.wait_for_function("(() => { const r = document.querySelector('#todo').getBoundingClientRect(); return r.top < innerHeight; })()")
 
+
+
+def with_model():
+    """The made-up dossier with its one model (desk/model.py's page view): the dossier screen."""
+    d = workspace()
+    d['model'] = {
+        'at': ago(2), 'stage': 'decide', 'stage_ar': 'بعد قرارات الحالة', 'program': 1,
+        'case': [{'label': 'الدولة', 'value': 'مصر (EG)', 'source': 'اختيارك'},
+                 {'label': 'نوع التسجيل', 'value': 'مستورد تام الصنع (imported-finished)', 'source': 'قرار Claude'}],
+        'case_check': None,
+        'readiness': {'technical': {'ok': False, 'ran': True, 'failed': 1, 'rules': ['EG-PF-E06']},
+                      'administrative': {'ok': False, 'required': 71, 'covered': 15, 'missing': 56, 'with_issue': 12},
+                      'scientific': {'ok': False, 'ran': True, 'verdict': 'not_ready', 'critical': 26, 'major': 67, 'verdict_ar': 'غير جاهز',
+                                     'why': 'لن يجتاز الملف الفحص الأولي.'}},
+        'counts': {'requirements': 101, 'required': 71, 'coverage': 21, 'critical_open': 56, 'documents': 24, 'facts': 7, 'conflicts': 1,
+                   'questions': 1, 'pages': 47, 'pages_without_place': 0,
+                   'by_state': {'present': 2, 'issue': 12, 'missing': 56, 'optional': 4, 'auto': 1, 'not_applicable': 26}},
+        'conflicts': [{'text': 'كمية «Magnesium stearate» في الوحدة: 1.25 mcg أم 1.25 mg؟', 'open': True, 'reference': '1.25 mg', 'settled': []}],
+        'modules': [
+            {'module': '1', 'items': [
+                {'slot': 'M1-02', 'ctd': '1.1.2', 'title': 'توكيل ممثل الشركة', 'sub': None, 'state': 'missing', 'level': 'R', 'ev': [],
+                 'more': 0, 'issue': None, 'issues': 0, 'act': 'لا يكتبه البرنامج: يُطلب من مُصدره', 'party': 'other', 'choice': None},
+                {'slot': 'M1-09', 'ctd': '1.1.9', 'title': 'النشرة المقترحة', 'sub': None, 'state': 'issue', 'level': 'R', 'ev': ['SPC (ص 46)'],
+                 'more': 2, 'issue': 'مهمة: Module 1 الواردة على نموذج الاتحاد الأوروبي.', 'issues': 3, 'act': None, 'party': None, 'choice': None}]},
+            {'module': '3', 'items': [
+                {'slot': 'P-01', 'ctd': '3.2.P.1', 'title': 'الوصف والتركيب', 'sub': None, 'state': 'present', 'level': 'R',
+                 'ev': ['3.2.P.1 Description and composition (ص 14)'], 'more': 0, 'issue': None, 'issues': 0, 'act': None, 'party': None,
+                 'choice': None}]}]}
+    return d
+
+
+def test_the_dossier_screen_the_case_readiness_and_the_list(page):
+    opened(page, with_model()).locator('.card').first.click()
+    page.locator('#list').wait_for()
+    case = page.locator('#case').inner_text()
+    assert 'مصر (EG)' in case and 'اختيارك' in case and 'بعد قرارات الحالة' in case and 'قرار Claude' in case
+    levels = page.locator('#ready li')
+    assert levels.count() == 3
+    t = page.locator('#ready').inner_text()
+    assert 'غير سليم' in t and 'EG-PF-E06' in t and 'المغطّى ١٥ من ٧١' in t and 'غير جاهز' in t
+    lst = page.locator('#list')
+    assert 'المغطّى ٢١٪ من ٧١ بندًا مطلوبًا' in lst.inner_text()
+    assert 'تعارض: كمية «Magnesium stearate» في الوحدة: 1.25 mcg أم 1.25 mg؟ (المرجع في 3.2.P.1: 1.25 mg)' in lst.inner_text()
+    m1 = page.locator('[data-req="M1-02"]')
+    assert 'ناقص' in m1.inner_text() and 'يُستكمل: لا يكتبه البرنامج: يُطلب من مُصدره' in m1.inner_text() and m1.locator('.opt').count() == 3
+    spc = page.locator('[data-req="M1-09"]')
+    assert 'الدليل: SPC (ص 46)' in spc.inner_text() and 'ومستندات أخرى: ٢' in spc.inner_text()
+    assert 'مهمة: Module 1 الواردة على نموذج الاتحاد الأوروبي. (وملاحظات أخرى: ٢)' in spc.inner_text() and spc.locator('.opt').count() == 0
+    assert page.locator('details[data-module="1"]').evaluate('(e) => e.open') and not page.locator('details[data-module="3"]').evaluate('(e) => e.open')
+    order = page.evaluate("""() => ['#case', '#ready', '#questions', '#todo', '#list', '#progress'].map((q) => document.querySelector(q))
+                             .every((x, i, a) => !i || (a[i - 1].compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING))""")
+    assert order                                                     # the dossier first, the machine's stages at the bottom
+    assert not page.errors
+
+
+def test_an_item_choice_is_kept_and_reaches_the_session(page):
+    opened(page, with_model()).locator('.card').first.click()
+    row = page.locator('[data-req="M1-02"]')
+    row.wait_for()
+    row.locator('.opt', has_text='نطلبه').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert doc(page)['item_choices']['M1-02']['choice'] == 'request'
+    sent = link_calls(page)[0]['input']
+    assert sent['session_id'] == 'session_0WorkerTest1' and sent['message'].startswith('[مكتب eBOX] بند\nالمعرّف: d-1\nالطلب: m-')
+    assert '\nالبند: M1-02 — 1.1.2 — توكيل ممثل الشركة\n' in sent['message'] and sent['message'].endswith('\nاختيار المالك: نطلبه')
+    row = page.locator('[data-req="M1-02"]')
+    row.locator('.opt', has_text='غير منطبق').click()
+    assert 'اكتب السبب' in row.locator('.msg-line').inner_text() and len(link_calls(page)) == 1      # no reason, nothing sent
+    row.locator('input[type=text]').fill('الشركة هي المتقدم نفسه')
+    row.locator('.opt', has_text='غير منطبق').click()
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 2")
+    assert doc(page)['item_choices']['M1-02'] == {'choice': 'na', 'reason': 'الشركة هي المتقدم نفسه', 'at': doc(page)['item_choices']['M1-02']['at']}
+    assert link_calls(page)[1]['input']['message'].endswith('\nاختيار المالك: غير منطبق\nالسبب: الشركة هي المتقدم نفسه')
+    page.wait_for_function("document.querySelector('[data-req=\"M1-02\"]').innerText.includes('اخترت: غير منطبق — الشركة هي المتقدم نفسه')")
+    assert [m['text'] for m in messages(page)][-1] == 'اخترت للبند 1.1.2 «توكيل ممثل الشركة»: غير منطبق — الشركة هي المتقدم نفسه'
+
+
+def test_his_word_on_the_case(page):
+    opened(page, with_model()).locator('.card').first.click()
+    case = page.locator('#case')
+    case.wait_for()
+    case.locator('button', has_text='فيها خطأ').click()
+    assert 'اكتب ما الخطأ أولًا' in case.locator('.msg-line').inner_text() and not link_calls(page)
+    case.locator('button', has_text='الحالة صحيحة').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    assert doc(page)['case_check']['ok'] is True
+    m = link_calls(page)[0]['input']['message']
+    assert m.startswith('[مكتب eBOX] الحالة\nالمعرّف: d-1\nالطلب: m-') and m.endswith('\nرأي المالك: صحيحة')
+    page.wait_for_function("document.querySelector('#case').innerText.includes('أكّدتَ أن الحالة صحيحة.')")
+    page.locator('#case input[type=text]').fill('المستحضر يُصنَّع محليًا لا مستورد')
+    page.locator('#case button', has_text='فيها خطأ').click()
+    page.wait_for_function("window.__calls.filter((c) => c.server === 'Claude Code Remote').length === 2")
+    assert doc(page)['case_check']['ok'] is False and doc(page)['case_check']['note'] == 'المستحضر يُصنَّع محليًا لا مستورد'
+    assert link_calls(page)[1]['input']['message'].endswith('\nرأي المالك: فيها خطأ: المستحضر يُصنَّع محليًا لا مستورد')
+
+
+def test_the_dossier_screen_fits_a_phone(page):
+    opened(page, with_model()).locator('.card').first.click()
+    page.locator('#list').wait_for()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    assert not page.errors
+
+
+def with_parties():
+    """The dossier screen with step 3: each party's expected date, its ready message, the validity alerts."""
+    d = with_model()
+    d['model']['dates'] = {'expected': '2027-01-01', 'from': 'today', 'estimate': True, 'review_months': 6, 'review_end': '2027-07-02',
+                           'slowest': {'slot': 'S-01@exampline', 'ctd': '3.2.S.1', 'title': 'المعلومات العامة', 'party': 'api:example api co.', 'days': 30}}
+    d['model']['parties'] = [
+        {'key': 'company', 'kind': 'company', 'name': 'شركتك', 'due': '2026-12-04', 'sent': None, 'email': None,
+         'how': 'مستندات شركتك: يكتبها البرنامج أو تُعِدّها أنت، ثم تُوقَّع وتُختم.',
+         'items': [{'slot': 'M1-02', 'ctd': '1.1.2', 'title': 'توكيل ممثل الشركة', 'days': 3, 'due': '2026-12-04', 'asked': []}]},
+        {'key': 'api:example api co.', 'kind': 'api', 'name': 'Example API Co. — Exampline', 'due': '2027-01-01', 'sent': None, 'how': None,
+         'email': {'lang': 'en', 'subject': 'Documents required for the registration of Examplix (Egypt)', 'attach': 'خطاب الطلب لهذه الجهة (في الصفحة)',
+                   'body': 'Dear Example API Co.,\n\nPlease send us the following documents by 01 January 2027:\n\n- 3.2.S.1 General information\n\n'
+                           'Kind regards,\nExample Pharma Ltd.'},
+         'items': [{'slot': 'S-01@exampline', 'ctd': '3.2.S.1', 'title': 'المعلومات العامة', 'days': 30, 'due': '2027-01-01', 'asked': []}]}]
+    d['model']['validity'] = [{'doc': 'D020', 'title': 'GMP certificate', 'ctd': '1.2.4.1', 'until': '2026-12-20', 'when': 'before', 'must_be_valid': True}]
+    return d
+
+
+def test_the_expected_date_and_the_validity_alerts(page):
+    opened(page, with_parties()).locator('.card').first.click()
+    ready = page.locator('#ready')
+    ready.wait_for()
+    assert page.locator('#ready [data-expected]').get_attribute('data-expected') == '2027-01-01'      # the latest party's date
+    t = ready.inner_text()
+    assert '(تقدير)' in t and 'يحدده أبطأ ناقص: 3.2.S.1 المعلومات العامة' in t
+    assert 'GMP certificate' in page.locator('#validity').inner_text() and 'تنتهي صلاحيته قبل الموعد المتوقع للتقديم' in t
+    assert 'وتطلب الهيئة سريانه يوم التقديم' in t
+
+
+def test_a_ready_message_for_each_party_and_the_day_it_was_sent(page):
+    opened(page, with_parties()).locator('.card').first.click()
+    box = page.locator('[data-mail="api:example api co."]')
+    box.wait_for()
+    assert box.locator('textarea').input_value().startswith('Dear Example API Co.,') and 'Documents required' in box.locator('input[readonly]').input_value()
+    href = box.locator('a', has_text='افتحها في Gmail').get_attribute('href')
+    assert href.startswith('https://mail.google.com/mail/?view=cm&fs=1&to=&su=Documents%20required') and '&body=Dear%20Example' in href
+    box.locator('input[type=email]').fill('regulatory@example-api.test')
+    box.locator('input[type=email]').dispatch_event('change')
+    page.wait_for_function("(window.__docs.get('dossiers/d-1').contacts || {})['api:example api co.'] === 'regulatory@example-api.test'")
+    box = page.locator('[data-mail="api:example api co."]')
+    assert 'to=regulatory%40example-api.test' in box.locator('a', has_text='افتحها في Gmail').get_attribute('href')
+    own = page.locator('[data-mail="company"]')
+    assert 'يكتبها البرنامج أو تُعِدّها أنت' in own.inner_text() and own.locator('textarea').count() == 0       # no letter to himself
+    box.locator('button', has_text='أرسلتُ الطلب').click()
+    page.wait_for_function("window.__calls.some((c) => c.server === 'Claude Code Remote')")
+    today = page.evaluate('new Date().toISOString().slice(0, 10)')
+    assert doc(page)['parties_sent'] == {'api:example api co.': today}
+    m = link_calls(page)[0]['input']['message']
+    assert m.startswith('[مكتب eBOX] طلب أُرسل\nالمعرّف: d-1\nالطلب: m-') and m.endswith(f'\nالجهة: api:example api co. — Example API Co. — Exampline\nيوم: {today}')
+    later = page.evaluate("(t) => { const x = new Date(t + 'T12:00:00'); x.setDate(x.getDate() + 30); return x.toISOString().slice(0, 10); }", today)
+    page.wait_for_function("(v) => document.querySelector('#ready [data-expected]').dataset.expected === v", arg=max(later, '2027-01-01'))
+    assert 'أُرسل الطلب' in page.locator('[data-mail="api:example api co."]').inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth') and not page.errors
