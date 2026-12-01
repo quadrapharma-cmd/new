@@ -1153,7 +1153,15 @@ When a part is done or an open item is closed, update «What exists» and «Open
   results kept; a stopped dossier is never sent «تحديث»). Then «قلت امسح كل الملفات»: all were DELETED — the 7 dossier records
   (the example too), their 66 request records (the 11 general conversation messages kept), all 543 stored files of the
   page's asset store (297 MB; the page itself uses none), the 6 work sessions archived, my local dumps removed; `config/desk`
-  and the scheduled task kept. The big outputs a work session put in his Drive (210e) were left: ask before touching Drive. Program n stays 1:
+  and the scheduled task kept. The big outputs a work session put in his Drive (210e) were left: ask before touching Drive.
+- **1/12 — a new program on top of the engine (his «موافق», with «متفسدش الكود اللي وصلنا ليه»).** The diagnosis (the goal not the
+  starting point, four copies of one dossier, no single «ready», decisions without an owner, hours per change, no fixed home,
+  scattered knowledge, outside parties and time missing, the dossier ending at submission, an indirect relationship, an
+  interface shaped like the machine, and my testing on made-up files only) and the design: `docs/redesign-2026-12.md`.
+  **Nothing is coded before he approves it.** The engine at `e23bd53` is the reference (a tag push is refused here: the commit
+  on the pushed branch is the reference); the new program is a layer in its own folder that calls the engine as it is; the
+  engine changes only with a kept test and the whole suite green; `tests/test_mac_same.py` (the made-up dossier against its
+  recorded outputs) and `tests/test_worker_libraries.py` guard every release. Program n stays 1:
   no update was released to dossiers. Faults fixed: (1) split.py — a group's own page with text («4.2.3 Toxicology» with a
   statement under it) crashed `module_doc` with leaf None; it now opens the group's first document (`ctdnames.first_leaf`) with a
   note, or is dropped with a reason when the group has none (f6ca8d8). (2) pypdf was not in mac/requirements.txt, the list a work
