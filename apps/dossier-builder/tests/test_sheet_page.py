@@ -5,6 +5,7 @@ stand-in for claude.ai's runtime: its database and Claude in the page (Â«sampleÂ
 is made up; none is a real company's or product's."""
 import io
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,8 @@ pw = pytest.importorskip('playwright.sync_api')
 APP = Path(__file__).resolve().parents[1]
 PAGE = APP / 'sheet' / 'index.html'
 PDFJS = APP / 'web' / 'vendor' / 'pdfjs'
+CTRL = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f]')                     # as web/build.py put(): the artifact host refuses raw control bytes,
+JS_SAFE = lambda b: CTRL.sub(lambda m: b'\\x%02x' % m.group(0)[0], b)        # so pdf.js is published with them as hex escapes
 ORIGIN = 'https://sheet.test/'
 CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' blob: data:; "
        "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:")
@@ -124,7 +127,7 @@ def serve(route):
                 + PAGE.read_text(encoding='utf-8') + '</body></html>').encode('utf-8')
         return route.fulfill(status=200, body=body, headers={'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP})
     if rel.startswith('pdfjs/') and (PDFJS / rel[6:]).is_file():
-        return route.fulfill(status=200, body=(PDFJS / rel[6:]).read_bytes(),
+        return route.fulfill(status=200, body=JS_SAFE((PDFJS / rel[6:]).read_bytes()),
                              headers={'Content-Type': 'text/javascript', 'Content-Security-Policy': CSP})
     return route.fulfill(status=404, body=b'')
 
