@@ -76,9 +76,9 @@ def test_a_new_file_read_changes_the_items_by_the_same_command(tmp_path):
     RUN.run(folder, TODAY)
     lst = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
     gmp = next(i for i in lst['items'] if i['req'] == 'M1-37')
-    form = next(i for i in lst['items'] if i['req'] == 'M1-01')                  # an item no rule covers: Claude's own look
-    assert lst['status'][gmp['key']]['state'] == 'not_ready' and form['key'] not in lst['status']
-    lst['status'][form['key']] = {'state': 'checking', 'why': 'Claude ينظر فيه.', 'sources': [], 'at': TODAY}
+    form = next(i for i in lst['items'] if i['req'] == 'M1-01')                  # an item Claude looked at himself (by: claude)
+    assert lst['status'][gmp['key']]['state'] == 'not_ready' and lst['status'][form['key']]['state'] == 'partial'
+    lst['status'][form['key']] = {'state': 'checking', 'why': 'Claude ينظر فيه.', 'sources': [], 'at': TODAY, 'by': 'claude'}
     (folder / 'list.json').write_text(json.dumps(lst, ensure_ascii=False), encoding='utf-8')          # the list as it stands
     rd = json.loads((folder / 'readings.json').read_text(encoding='utf-8'))
     rd, replaced = RD.add(rd, {'name': 'gmp.pdf', 'pages': 1, 'how': 'pictures', 'docs': [
@@ -89,7 +89,7 @@ def test_a_new_file_read_changes_the_items_by_the_same_command(tmp_path):
     s = RUN.run(folder, TODAY)
     after = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
     assert after['status'][gmp['key']]['state'] == 'ready' and after['status'][gmp['key']]['sources'] == [{'name': 'gmp.pdf', 'pages': '1'}]
-    assert after['status'][form['key']]['state'] == 'checking'                                        # what Claude found stays
+    assert after['status'][form['key']]['state'] == 'checking'                                        # what Claude found stays over the rule
     assert s['files'] == 3
 
 

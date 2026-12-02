@@ -171,3 +171,32 @@ def test_every_document_written_has_its_pdf(tmp_path):
             assert Path(f).suffix == '.pdf' and len(PdfReader(f).pages) >= 1
     cert = next(v for v in done.values() if 'composition' in v['files'][0])
     assert 'Composition certificate' in PdfReader(cert['pdfs'][0]).pages[0].extract_text()
+
+
+def test_the_nineteen_kinds_left_have_their_rules(tmp_path):
+    rd = made_up()
+    lst = the_list(rd)
+    company = {'name_en': 'Testa Pharma', 'signer': {'name_en': 'A. Example', 'title_en': 'Managing Director'}}
+    with_co, without = CL.close(rd, lst, today=TODAY, company=company), CL.close(rd, lst, today=TODAY)
+    s, s0 = by_slot(lst, with_co['status']), by_slot(lst, without['status'])
+    need = [i for i in lst['items'] if i['word'] not in ('exempt', 'optional')]
+    assert not [i['slot'] for i in need if i['key'] not in with_co['status']]                 # every item has its state now
+    assert s['M1-01']['state'] == 'ready' and s0['M1-01']['state'] == 'partial' and 'ورقة الشركة' in s0['M1-01']['why']
+    assert s['M1-25']['state'] == 'ready' and s0['M1-25']['state'] == 'not_ready'
+    assert s['M1-32']['state'] == 'partial' and 'وزناهما الجزيئيان' in s['M1-32']['why']
+    assert s['M1-43']['state'] == 'partial' and 'رقم التتبع' in s['M1-43']['why']
+    sps, lmo = 'Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.', 'Light magnesium oxide|Beta Minerals Co., Ltd.'
+    assert s[f'S-06@{sps}']['state'] == 'partial' and 'DMF' in s[f'S-06@{sps}']['why']        # typical: the maker's file is needed
+    assert s[f'S-07@{lmo}']['state'] == 'ready'                                                 # atypical: from its pharmacopoeia
+    assert s[f'S-11@{sps}']['state'] == 'ready' and s[f'S-13@{sps}']['state'] == 'not_ready'
+    assert s[f'S-14@{sps}']['state'] == 'partial' and 'الصلاحية' in s[f'S-14@{sps}']['why']
+    assert s['P-02']['state'] == 'not_ready' and s['M5-01']['state'] == 'ready'
+    assert s['P-13']['state'] == 'not_ready' and s['A-01']['state'] == 'not_ready'            # no specification read yet
+    rd2 = made_up({'pages': '8', 'type': 'dmf', 'title': 'DMF', 'issuer': 'maker', 'date': '2025-01-01',
+                   'facts': {'substance': 'Sodium picosulfate', 'maker': 'Alpha Fine Chem Pvt. Ltd.'}},
+                  {'pages': '9', 'type': 'product_spec', 'title': 'Spec', 'issuer': 'company', 'date': '2025-02-01', 'signed': True, 'facts': {}},
+                  {'pages': '10', 'type': 'stability_decision', 'title': 'قرار الثبات', 'issuer': 'authority', 'date': '2025-02-01', 'stage': 'final',
+                   'facts': {}})
+    s2 = by_slot(lst, CL.close(rd2, lst, today=TODAY, company=company)['status'])
+    assert s2[f'S-06@{sps}']['state'] == s2[f'S-09@{sps}']['state'] == s2[f'S-05@{sps}']['state'] == 'ready'
+    assert s2['P-13']['state'] == 'ready' and 'معتمدة من الهيئة' in s2['P-13']['why']

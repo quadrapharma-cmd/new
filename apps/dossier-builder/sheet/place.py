@@ -8,9 +8,12 @@ placement is what dossier.py builds the dossier from.
 
 placement.json: {"placed": [{key, file, title, ctd, sources}], "unplaced": [{key, ctd, title, why}]}; its "placed" is dossier.py's PLACEMENT."""
 import json
+import logging
 import re
 import sys
 from pathlib import Path
+
+logging.getLogger('pypdf').setLevel(logging.ERROR)      # a damaged cross-reference it mends is not his concern
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))

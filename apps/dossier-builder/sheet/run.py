@@ -112,7 +112,7 @@ def run(folder, today=None, letterhead=None, build=False):
     step('المسار')
     lst = RQ.make_list(filled, company, at=at, keep=old)
     step('القائمة')
-    closed = CL.close(rd, lst, answers, today)
+    closed = CL.close(rd, lst, answers, today, company=company)
     step('قفل البنود')
     written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today, company_files(folder, company))
     step('المستندات')
@@ -124,8 +124,10 @@ def run(folder, today=None, letterhead=None, build=False):
         if i.get('req') in METHODS and i['key'] in status and notes:
             s = status[i['key']]
             status[i['key']] = {**s, 'state': 'partial' if s['state'] == 'ready' else s['state'], 'why': s['why'] + ' ' + '؛ '.join(notes) + '.'}
-    lst['status'] = {k: v for k, v in (lst.get('status') or {}).items() if k not in status}   # a rule's finding replaces the item's old one
-    final = RO.apply(lst, {'read': [], 'status': status, 'note': 'تشغيل run.py'}, at=at)        # (its papers too); Claude's own looks stay
+    mine = {k for k, v in (lst.get('status') or {}).items() if (v or {}).get('by') == 'claude'}   # Claude's own look on an item (by: claude)
+    status = {k: v for k, v in status.items() if k not in mine}                                    # stays over the rule's, till he lifts it
+    lst['status'] = {k: v for k, v in (lst.get('status') or {}).items() if k not in status}       # a rule's finding replaces the old one
+    final = RO.apply(lst, {'read': [], 'status': status, 'note': 'تشغيل run.py'}, at=at)            # (its papers too)
     step('القائمة بالنتائج')
     save('list.json', final)
     save('findings.json', {'read': [], 'status': status, 'note': 'تشغيل run.py'})

@@ -31,13 +31,15 @@ KIND_AR = {'registration_licence': 'إخطار التسجيل', 'variation': 'م
            'validation': 'تقرير التحقق من الطريقة', 'product_spec': 'مواصفات المستحضر', 'smpc': 'ملخص خصائص المستحضر', 'leaflet': 'النشرة',
            'artwork': 'التصميم', 'composition': 'بيان التركيب', 'stability_decision': 'قرار الثبات', 'cep': 'شهادة CEP', 'dmf': 'ملف DMF',
            'api_spec': 'مواصفة المادة الفعالة', 'api_process': 'وصف عملية تصنيع المادة الفعالة', 'packaging_spec': 'مواصفات مواد التعبئة',
-           'power_of_attorney': 'توكيل ممثل الشركة', 'letter': 'خطاب من الهيئة', 'chromatograms': 'مطبوعات الحقن', 'other': 'ورقة أخرى'}
+           'power_of_attorney': 'توكيل ممثل الشركة', 'letter': 'خطاب من الهيئة', 'chromatograms': 'مطبوعات الحقن', 'other': 'ورقة أخرى',
+           'development': 'تقرير التطوير الصيدلي', 'api_stability': 'بيانات ثبات المادة الفعالة', 'other_report': 'تقرير آخر'}
 FOR_AR = {'renewal': 'إعادة التسجيل', 'new': 'التسجيل', 'site_transfer': 'نقل التصنيع', 'source_added': 'إضافة مصدر',
           'composition_change': 'تغيير التركيب', 'source_renamed': 'تغيير اسم مصدر'}
 
 
 class Context:
-    def __init__(self, readings, answers=None, today=None, submission=None):
+    def __init__(self, readings, answers=None, today=None, submission=None, company=None):
+        self.company = RD.unwrap(company) if company else {}
         self.today = today or datetime.date.today().isoformat()
         self.docs = list(RD.docs(readings))
         self.S = F.state(readings, answers, self.today)
@@ -408,6 +410,147 @@ def r_waiver(i, C):
     return found('partial', f"الشكل الصيدلي «{form['value']}» لا يُقرأ محلولًا مائيًا: يُراجع وجه الإعفاء.", [form['from']])
 
 
+def company_ok(C):
+    """What the company's sheet lacks for a document in its name: [Arabic words]."""
+    c, s = C.company, (C.company.get('signer') or {})
+    miss = [] if (c.get('name_en') or c.get('name_ar')) else ['اسم الشركة']
+    miss += [] if (s.get('name_en') or s.get('name_ar')) else ['المفوَّض بالتوقيع']
+    return miss if c else ['ورقة الشركة كلها (لم تُحفظ)']
+
+
+def r_form(i, C):
+    P = C.S['product']
+    miss = [w for k, w in (('name', 'الاسم التجاري'), ('dosage_form', 'الشكل الصيدلي'), ('holder', 'صاحب الترخيص')) if not P.get(k)]
+    miss += [] if C.maker() else ['مصنِّع المستحضر']
+    miss += [] if C.S['substances'] else ['المواد الفعالة']
+    miss += company_ok(C)
+    if miss:
+        return {'state': 'partial', 'why': 'ينقص لكتابة نموذج الطلب والتعهد: ' + '، '.join(miss) + '.', 'sources': []}
+    return found('ready', 'البيانات كافية ليكتب Claude نموذج الطلب والتعهد من الأوراق وورقة الشركة.', [C.S['licence_ref']] if C.S['licence_ref'] else [])
+
+
+def r_company_doc(what):
+    def rule(i, C):
+        miss = company_ok(C)
+        if miss:
+            return {'state': 'partial' if C.company else 'not_ready', 'why': f'ينقص لكتابة {what}: ' + '، '.join(miss) + '.', 'sources': []}
+        return {'state': 'ready', 'why': f'البيانات كافية ليكتب Claude {what} باسم الشركة.', 'sources': []}
+    return rule
+
+
+def r_salt(i, C):
+    rows, total, fds = composition(C)
+    act = [r for r in rows if str(r.get('function') or 'active').lower().startswith('activ')]
+    told = [r for r in act if r.get('salt_of') and r.get('mw') and r.get('mw_base')]
+    if act and len(told) == len(act):
+        return found('ready', 'البيانات كافية لحساب المكافئ: ' + '، '.join(f"{r['name']} ← {r['salt_of']}" for r in told) + '.', fds)
+    return {'state': 'partial', 'why': 'يُذكر لكل مادة فعالة: أقوتها على صورة الملح (أو الهيدرات) أم على القاعدة، ووزناهما الجزيئيان؛ '
+                                       'فيحسب Claude المكافئ ويكتبه.', 'sources': []}
+
+
+def r_sequence(what):
+    def rule(i, C):
+        P = C.S['product']
+        miss = [] if P.get('name') else ['الاسم التجاري']
+        miss += [] if C.submission else ['نوع الطلب']
+        if miss:
+            return {'state': 'partial', 'why': f'ينقص لكتابة {what}: ' + '، '.join(miss) + '.', 'sources': []}
+        return {'state': 'partial', 'why': f'يكتب Claude {what} عند بناء التسلسل؛ ينقص رقم التتبع حتى تعطيه الهيئة (يُترك خانة تُملأ).', 'sources': []}
+    return rule
+
+
+def api_doc(*types):
+    def get(i, C):
+        it = i.get('item') or {}
+        return it, C.of(*types, pred=match(it))
+    return get
+
+
+def r_api_from_file(what, compendial_ok=False):
+    """An item of the drug substance that comes from the maker's file (DMF or CEP), or — where the case allows — from its pharmacopoeia."""
+    def rule(i, C):
+        it, fds = api_doc('dmf', 'cep')(i, C)
+        if fds:
+            return found('ready', f"{what} من {title(fds[0][1])} ({at(fds[0][1])}).", fds)
+        std, fd = standard_of(C, it.get('name'))
+        if std and compendial(std):
+            if compendial_ok or it.get('atypical'):
+                return found('ready', f"مادة دستورية ({std}): يكتب Claude {what} من دستورها.", [fd])
+            return found('partial', f"مادة دستورية ({std}): يُكتب {what} من دستورها، ويلزم معه ما في ملف المصنِّع (DMF) أو شهادة CEP.", [fd])
+        return {'state': 'not_ready', 'why': f"لا ملف DMF ولا شهادة CEP من «{it.get('manufacturer')}» يُكتب منه {what}.", 'sources': []}
+    return rule
+
+
+def r_api_pack(i, C):
+    it, fds = api_doc('dmf', 'api_spec', 'api_coa')(i, C)
+    has = [(f, d) for f, d in fds if (d.get('facts') or {}).get('packing') or d.get('type') == 'dmf']
+    if has:
+        f, d = has[-1]
+        return found('ready', f"عبوة المادة: {(d.get('facts') or {}).get('packing') or 'من ملف DMF'} ({title(d)}).", has)
+    return {'state': 'not_ready', 'why': f"لا وصف لعبوة المادة من «{it.get('manufacturer')}» (يُطلب مع شهادة التحليل أو ملف DMF).", 'sources': []}
+
+
+def r_api_stability(i, C):
+    it, fds = api_doc('api_stability', 'dmf')(i, C)
+    if fds:
+        return found('ready', f"{title(fds[-1][1])} ({at(fds[-1][1])}).", fds)
+    coa = [(f, d) for f, d in C.of('api_coa', pred=match(it)) if (d.get('facts') or {}).get('retest') or (d.get('facts') or {}).get('exp')]
+    if coa:
+        x = coa[-1][1]['facts']
+        return found('partial', f"مدة إعادة الاختبار أو الصلاحية من شهادة التحليل ({x.get('retest') or x.get('exp')})؛ تنقص بيانات ثبات المادة من المصنِّع.", coa)
+    return {'state': 'not_ready', 'why': f"لا بيانات ثبات للمادة من «{it.get('manufacturer')}».", 'sources': []}
+
+
+def r_reference_standards(scope):
+    def rule(i, C):
+        meth = C.of('method')
+        named = [(f, d) for f, d in meth if (d.get('facts') or {}).get('reference_standards')]
+        if named:
+            return found('ready', 'المواد المرجعية المستخدمة: ' + '، '.join(dict.fromkeys(x for f, d in named for x in d['facts']['reference_standards'])) + '.', named)
+        if scope == 'api':
+            std, fd = standard_of(C, (i.get('item') or {}).get('name'))
+            if std and compendial(std):
+                return found('partial', f'مادة دستورية ({std}): مادتها المرجعية الدستورية (CRS) تُذكر مع شهادتها.', [fd])
+        if meth:
+            return found('partial', 'طرق التحليل موجودة، ولم تُقرأ فيها المواد المرجعية وشهاداتها.', meth)
+        return missing('method', 'ولا مواد مرجعية مقروءة')
+    return rule
+
+
+def r_development(i, C):
+    fds = C.of('development')
+    if fds:
+        return found('ready', f"{title(fds[-1][1])} ({at(fds[-1][1])}).", fds)
+    return {'state': 'not_ready', 'why': 'لا تقرير تطوير صيدلي ولا بيانات مقارنة بالمستحضر المرجعي بين الأوراق المقروءة.', 'sources': []}
+
+
+def r_impurities(i, C):
+    meth = C.of('method')
+    imp = [(f, d) for f, d in meth if any('impur' in str(a).lower() or 'شوائب' in str(a) for a in (d.get('facts') or {}).get('analytes') or [])]
+    if imp:
+        return found('ready', 'اختبار الشوائب في طرق التحليل (' + '، '.join(title(d) for f, d in imp) + ')؛ يكتب Claude توصيفها.', imp)
+    return found('partial', 'لم يُقرأ اختبار للشوائب في طرق التحليل.', meth) if meth else missing('method')
+
+
+def r_spec_justified(i, C):
+    specs = C.of('product_spec')
+    if not specs:
+        return missing('product_spec')
+    dec = {d.get('date') for f, d in C.of('stability_decision') if d.get('issuer') == 'authority'}
+    approved = [(f, d) for f, d in specs if d.get('signed') and (d.get('date') in dec or d.get('issuer') == 'authority')]
+    if approved:
+        f, d = approved[-1]
+        return found('ready', f"المواصفات معتمدة من الهيئة ({title(d)}، {at(d)}): يكتب Claude تبريرها.", approved)
+    return found('partial', 'المواصفات المقروءة غير معتمدة أو غير موقعة؛ يُكتب تبريرها حين تُعتمد.', specs)
+
+
+def r_facilities(i, C):
+    fds = for_maker(C, 'gmp_certificate')
+    if fds['state'] != 'not_ready':
+        return {**fds, 'state': 'partial', 'why': 'من وثائق المصنع: ' + fds['why'] + ' ويكتب Claude البند منها.'}
+    return {'state': 'not_ready', 'why': f'لا وثائق لمنشآت «{C.maker()}» ومعداتها (شهادة GMP أو ملف المصنع الرئيسي).', 'sources': []}
+
+
 RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_letters, 'M1-07': r_variations, 'M1-08': paper('pv_approval'),
          'M1-09': texts(('smpc', 'leaflet')), 'M1-11': texts(('artwork',)), 'M1-12': paper('inspection_report'),
          'M1-18': lambda i, C: for_maker(C, 'manufacturing_licence'), 'M1-19': paper('commercial_register'),
@@ -418,13 +561,21 @@ RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_lette
          'R-01': r_making, 'R-02': r_making, 'P-09': r_spec, 'P-10': r_methods, 'P-11': r_batches, 'P-16': r_stability,
          'S-01': r_monograph, 'S-02': r_monograph, 'S-03': r_monograph, 'S-04': r_api_maker, 'S-05': r_api_file, 'S-08': r_api_spec,
          'S-10': per_api('api_coa', recent_years=2), 'S-15': r_api_how, 'P-08': r_excipients, 'P-15': r_pack, 'R-03': r_methods,
-         'M1-02': paper('power_of_attorney'), 'R-04': paper('reference'), 'M5-11': paper('reference'), 'M5-04': r_waiver}
+         'M1-02': paper('power_of_attorney'), 'R-04': paper('reference'), 'M5-11': paper('reference'), 'M5-04': r_waiver,
+         'M1-01': r_form, 'M1-25': r_company_doc('إقرار منتجات شركة التصنيع لدى الغير'), 'M1-32': r_salt,
+         'M1-43': r_sequence('خطاب التغطية'), 'M1-44': r_sequence('جدول التتبع'),
+         'S-06': r_api_from_file('إثبات التركيب'), 'S-07': r_api_from_file('بيان الشوائب'), 'S-09': r_api_from_file('الطرق والتحقق'),
+         'S-11': r_api_from_file('تبرير المواصفات', compendial_ok=True), 'S-12': r_reference_standards('api'), 'S-13': r_api_pack,
+         'S-14': r_api_stability, 'P-02': r_development, 'P-12': r_impurities, 'P-13': r_spec_justified,
+         'P-14': r_reference_standards('product'), 'A-01': r_facilities,
+         'M5-01': lambda i, C: {'state': 'ready', 'why': 'يقوم مقامه ملف XML في تسلسل eCTD.', 'sources': []},
+         'M5-09': paper('other_report')}
 
 
-def close(readings, lst, answers=None, today=None, submission=None):
+def close(readings, lst, answers=None, today=None, submission=None, company=None):
     """{'status': {item key: finding}, 'covered': n, 'left': [items no rule covers]} for the list's items that are not exempt."""
     lst = RD.unwrap(lst)
-    C = Context(readings, answers, today, submission or (lst.get('case') or {}).get('submission'))
+    C = Context(readings, answers, today, submission or (lst.get('case') or {}).get('submission'), company)
     status, left, optional = {}, [], []
     for i in lst.get('items') or []:
         if i.get('word') == 'exempt':
