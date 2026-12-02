@@ -71,6 +71,8 @@ STAND_IN = r"""
     if (tool === 'search_files') { const m = /^parentId = '([^']+)'$/.exec(input.query || '');
       return { content: [], payload: { files: ((m && D.children[m[1]]) || []).map((id) => meta(D.files[id])) } }; }
     if (tool === 'download_file_content') { if (!x) throw { code: 'tool_error', message: 'File not found: ' + input.fileId };
+      if (x.big || +x.fileSize > 10 * 1048576) throw { code: 'tool_error',                // as the connector refuses (2/12)
+        message: "This file is over Google's 10 MB limit for downloads through this connector, so it wasn't downloaded." };
       if (input.exportMimeType) return { content: [{ type: 'text', text: JSON.stringify({ content: x.exported, id: x.id, mimeType: input.exportMimeType,
         title: x.title }) }] };                                                         // the bytes in the JSON, and no payload: the page reads the text
       const told = { id: x.id, title: x.title, mimeType: x.mimeType, content: '(file sent separately)' };   // as the connector sends a file (2/12):
@@ -542,6 +544,30 @@ def test_drive_refusals_are_said_by_their_cause_and_a_busy_drive_is_asked_once_m
     assert 'لا يستجيب Google Drive الآن' in fetch(pg, link) and pg.locator('#files li').count() == 0
     pg.evaluate('() => { window.__mcpFail = null; }')
     assert '«prices.xlsx»: نوع لا يُقرأ هنا' in fetch(pg, 'https://docs.google.com/spreadsheets/d/X1sheet000001/edit')
+
+
+def test_a_drive_file_over_ten_megabytes_is_not_asked_for_and_the_way_is_said(make, tmp_path):
+    pg = make()
+    drive_with(pg, tmp_path)
+    pg.evaluate("""() => { const D = window.__drive, f = D.files;      // a PDF of known size over Google's 10 MB, and a Google document too big once exported
+        f.B1bigpdf00001 = { id: 'B1bigpdf00001', title: 'Examplin stability.pdf', mimeType: 'application/pdf', fileSize: String(12 * 1048576),
+          content: f.F1formpdf0001.content };
+        f.G2bigdoc00001 = { id: 'G2bigdoc00001', title: 'Examplin long plan', mimeType: 'application/vnd.google-apps.document', big: true };
+        D.children.D1folder00001.push('B1bigpdf00001'); }""")
+    msg = fetch(pg, 'https://drive.google.com/file/d/B1bigpdf00001/view')
+    assert '«Examplin stability.pdf» أكبر من ١٠ ميجابايت' in msg and 'نزّله من Drive وارفعه هنا' in msg and pg.locator('#files li').count() == 0
+    assert [c['tool'] for c in pg.evaluate('window.__mcpCalls')] == ['get_file_metadata']                    # not asked for at all
+    msg = fetch(pg, 'https://docs.google.com/document/d/G2bigdoc00001/edit')
+    assert '«Examplin long plan» أكبر من ١٠ ميجابايت' in msg and 'تأكّد أن الرابط صحيح' not in msg      # the refusal by its cause
+    fetch(pg, 'https://drive.google.com/drive/folders/D1folder00001')
+    assert 'في المجلد ٤ ملفات تُقرأ (واحد منها أكبر من ١٠ ميجابايت' in pg.inner_text('#drive-pick-h')
+    big = pg.locator('#drive-list li', has_text='Examplin stability.pdf')
+    assert big.locator('input').is_disabled() and not big.locator('input').is_checked() and 'نزّله من Drive وارفعه هنا' in big.inner_text()
+    assert pg.inner_text('#drive-take') == 'أحضر المختار (٣)'                                               # the other three
+    pg.click('#drive-take')
+    pg.wait_for_selector('#read-msg.ok')
+    asked = [c['input'].get('fileId') for c in pg.evaluate('window.__mcpCalls') if c['tool'] == 'download_file_content']
+    assert pg.locator('#files li').count() == 3 and 'B1bigpdf00001' not in asked
 
 
 def test_without_his_drive_in_this_view_the_link_is_not_offered(make):

@@ -742,6 +742,11 @@ Answer with one JSON object of exactly this shape:
   const asFile = (x) => ({ name: String((x && x.title) || ''), type: String((x && x.mimeType) || '') });
   const readable = (x) => !!x && typeof x.id === 'string' && !x.trashed && (NATIVE.test(x.mimeType || '') || (!String(x.mimeType || '').startsWith(GAPPS) && !!kindOf(asFile(x))));
   const kindAr = (x) => (NATIVE.test(x.mimeType || '') ? 'مستند Google، يُحضَر بصيغة PDF' : { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' }[kindOf(asFile(x))] || '');
+  // Google Drive sends this page no file over 10 MB («over Google's 10 MB limit for downloads through this connector»): such a file is not
+  // asked for; a Google document's size is known only once exported, so its refusal is told by the connector's own words
+  const DRIVE_MAX = 10 * 1048576, tooBig = (x) => !NATIVE.test(x.mimeType || '') && +x.fileSize > DRIVE_MAX;
+  const overMax = (e) => !!e && e.code === 'tool_error' && /\b10 ?MB\b/i.test(String(e.message || ''));
+  const BIG = 'أكبر من ١٠ ميجابايت، ولا يرسل Google Drive إلى هذه الصفحة ما يزيد على ذلك؛ نزّله من Drive وارفعه هنا.';
   // the file's bytes as the connector sends them: beside its JSON as a resource of their own (the JSON's «content» then says «(file sent
   // separately)»), as a picture, or as the JSON's «content» itself
   function b64Of(r) {
@@ -775,11 +780,12 @@ Answer with one JSON object of exactly this shape:
     for (let i = 0; i < list.length; i++) {
       const x = list[i], name = clean(x.title, 150);
       if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
+      if (tooBig(x)) { notes.push('«' + name + '» ' + BIG); continue; }
       say('#read-msg', 'run', 'يُحضر «' + name + '» من Google Drive' + (list.length > 1 ? ' (' + AR(i + 1) + ' من ' + AR(list.length) + ')' : '') + '…');
       try { got.push(await fetchOne(x)); }
       catch (e) {
         if (DRIVE_STOP.includes(e && e.code)) throw e;
-        notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : '«' + name + '»: ' + driveWhy(e));
+        notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : overMax(e) ? '«' + name + '» ' + BIG : '«' + name + '»: ' + driveWhy(e));
       }
     }
     const r = takeFiles(got), took = r.took.map((f) => '«' + f.name + '»');
@@ -789,18 +795,22 @@ Answer with one JSON object of exactly this shape:
   function closePick() { S.pick = null; $('#drive-pick').hidden = true; $('#drive-list').replaceChildren(); }
   function limitPick() {                                               // as many as the reading still takes
     const room = MAX_FILES - S.files.length, boxes = [...document.querySelectorAll('#drive-list input[data-pick]')], on = boxes.filter((b) => b.checked).length;
-    for (const b of boxes) { b.disabled = !b.checked && on >= room; b.closest('li').classList.toggle('off', b.disabled); }
+    for (const b of boxes) { b.disabled = b.hasAttribute('data-big') || (!b.checked && on >= room); b.closest('li').classList.toggle('off', b.disabled); }
     const t = $('#drive-take'); t.disabled = !on || on > room || !!S.fetching || !!S.busy;
     t.textContent = on ? 'أحضر المختار (' + AR(on) + ')' : 'أحضر المختار';
   }
   function showPick(list, others) {
     S.pick = list;
-    const room = Math.max(0, MAX_FILES - S.files.length);
+    const room = Math.max(0, MAX_FILES - S.files.length), big = list.filter(tooBig).length;
     $('#drive-pick-h').textContent = 'في المجلد ' + counted(list.length, 'ملف واحد يُقرأ', 'ملفان يُقرآن', 'ملفات تُقرأ', 'ملفًا يُقرأ')
+      + (big ? ' (' + counted(big, 'واحد منها', 'اثنان منها', 'منها', 'منها') + ' أكبر من ١٠ ميجابايت، لا يرسله Google Drive إلى هذه الصفحة: نزّله وارفعه هنا)' : '')
       + (others ? '، وما سواها (' + AR(others) + ') لا يُقرأ هنا: مجلدات فرعية أو أنواع أخرى' : '')
       + '. اختر منها ما يصل إلى ' + AR(room) + '.';
-    $('#drive-list').replaceChildren(...list.map((x, i) => el('li', {}, el('input', { type: 'checkbox', id: 'dp-' + i, 'data-pick': i, checked: i < room || null }),
-      el('label', { for: 'dp-' + i }, el('bdi', { text: clean(x.title, 150) }), el('br'), el('span', { text: kindAr(x) + (+x.fileSize ? '، ' + size(+x.fileSize) : '') })))));
+    let n = 0;                                                         // the first that can be fetched, as many as there is room for, come chosen
+    $('#drive-list').replaceChildren(...list.map((x, i) => { const off = tooBig(x), on = !off && n++ < room;
+      return el('li', {}, el('input', { type: 'checkbox', id: 'dp-' + i, 'data-pick': i, 'data-big': off, disabled: off, checked: on }),
+        el('label', { for: 'dp-' + i }, el('bdi', { text: clean(x.title, 150) }), el('br'),
+          el('span', { text: kindAr(x) + (+x.fileSize ? '، ' + size(+x.fileSize) : '') + (off ? '؛ أكبر من ١٠ ميجابايت: نزّله من Drive وارفعه هنا' : '') }))); }));
     $('#drive-pick').hidden = false; limitPick();
   }
   async function fromDrive() {

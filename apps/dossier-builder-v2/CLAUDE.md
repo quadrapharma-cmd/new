@@ -1278,6 +1278,11 @@ When a part is done or an open item is closed, update «What exists» and «Open
   his word on who prepares an item) and `round.py apply LIST FINDINGS OUT`; `dossier.py SHEET LIST PLACEMENT OUT --inputs INPUTS
   [--final]` (an item the rules require and he exempted is listed apart: Claude writes the justification in its place). The
   dosage form is read by whole words (`route_of`: «gel» is not «gelatin»/«softgel»), and what it assumed is said in the list's notes.
+  A substance whose maker the sheet leaves blank, among substances whose makers it writes, keeps «مصنِّع غير مذكور»
+  (`requirements.UNKNOWN_MAKER`; found on his papers on 2/12, where such a substance had been given to the product's manufacturer):
+  no letter goes to it (`asks.py` lists its items as his own), no CEP question is asked about it (`path.py`), and the list's notes
+  ask for its maker. Only when no substance has a maker written are their papers asked of the product's manufacturer, as the list
+  says. A reading's table written as text (a reference's composition in words) is not a table (`facts.table_rows`).
   The page writes his inputs as a merge of only what changed (`update`), one write at a time.
   **The sheet's reader reads a paper whole (2/12, his Dramrin licence file: «معرفتش تقرا اسماء الموردين»):** it used to send pages 1–6
   and the last two, so in his combined file (approvals, price letter, the final licence, certificates) the licence with «Manufacturer Of
@@ -1364,8 +1369,11 @@ When a part is done or an open item is closed, update «What exists» and «Open
   connector (the `mcp` capability: `get_file_metadata`, `search_files` with `parentId = '<folder>'`, `download_file_content`; a Google
   document comes as PDF; a folder's readable files are listed to choose, up to the four a reading takes); the connector sends a file's
   bytes as a resource beside its JSON, whose `content` then reads «(file sent separately)» — the page reads either shape. Each refusal
-  is said by its code (connector not added, reconnect, not allowed, policy, busy: asked once more). A very large file (his 15 MB
-  combined licence) may not pass through the connector: then download it and upload it. A «.doc» is read by what it is inside, as
+  is said by its code (connector not added, reconnect, not allowed, policy, busy: asked once more). The connector sends no file over
+  10 MB («over Google's 10 MB limit for downloads through this connector»; it cannot be raised): the page does not ask for a file
+  whose size says so — in a folder's list it is greyed with «نزّله من Drive وارفعه هنا» — and a Google document refused for its exported
+  size is said the same way. In the work session `read_file_content` gives such a file's text (two of his files, 34 and 13.6 MB, were
+  read so on 2/12); a scanned one needs the file itself. A «.doc» is read by what it is inside, as
   the engine reads it (his «MODULE - I DTP HB.doc» was refused on 2/12: it is RTF under a .doc name, like all six of that dossier):
   Word 97–2003 (and 6/95 not fast-saved) by a port of `msdoc.py`, with the letterhead's lines first, once; RTF by a port of
   `officefiles.rtf_text`; a page Word saved for the web by `html_text`'s rules; a `.docx` under an old name as a `.docx`. The same text,
