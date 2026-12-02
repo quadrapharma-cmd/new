@@ -115,7 +115,7 @@ def run(folder, today=None, letterhead=None, build=False):
     step('القائمة')
     closed = CL.close(rd, lst, answers, today, company=company)
     step('قفل البنود')
-    written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today, company_files(folder, company))
+    written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today, company_files(folder, company), load('inputs.json'))
     step('المستندات')
     nums = numbers(folder, rd)
     step('أرقام التحقق')
@@ -173,8 +173,8 @@ def run(folder, today=None, letterhead=None, build=False):
     for who, xs in sorted(by_party.items(), key=lambda kv: -len(kv[1])):
         L.append((f"- تنقص {who}: " if who.startswith('البيانات') else f"- غير موجود، ويُطلب من {who}: ")
                  + '، '.join(sorted({f"{i['ctd']} {i['title_ar']}" for i in xs})))
-    if written:
-        L += ['', '■ المستندات التي كتبها البرنامج'] + [f"- {', '.join(Path(f).name for f in v['files'])}: {v['why']}" for v in written.values()]
+    if any(v.get('files') for v in written.values()):
+        L += ['', '■ المستندات التي كتبها البرنامج'] + [f"- {', '.join(Path(f).name for f in v['files'])}: {v['why']}" for v in written.values() if v.get('files')]
     if nums:
         L += ['', '■ أرقام التحقق مقابل مطبوعات الحقن']
         for n in nums:

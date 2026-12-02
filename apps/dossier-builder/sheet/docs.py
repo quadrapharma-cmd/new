@@ -286,7 +286,22 @@ WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver, 'M1-01': write_ann
            'M1-32': write_salt, 'P-16': write_stability, 'M1-40': write_cep, 'M1-10': write_translation}
 
 
-def write(readings, lst, out, company=None, letterhead=None, answers=None, today=None, files=None):
+def write_exemption(i, C, out, company, reason):
+    """The justification in the place of an item the authority's rules require and he exempted, from his own reason (his word on the
+    item in the page); without a reason, nothing is written and the finding asks him for it."""
+    if not (reason or '').strip():
+        return {'state': 'partial', 'why': 'أعفيته من هذا البند والقواعد تطلبه، ولم تُكتب علة الإعفاء؛ اكتبها عند البند في الصفحة ليكتب Claude المبرر.',
+                'sources': []}
+    firm, who, title, signer_blanks, _, v = facts_of(C, company)
+    data = {'trade_name': v('name') or BLANK, 'section': i.get('ctd'), 'item': i.get('title_en') or i.get('title_ar'),
+            'justification': reason.strip(), 'company': firm, 'signatory': who, 'signatory_title': title}
+    path = Path(out) / f"justification-{CL.safe_name(i.get('ctd'))}-{i['key']}.docx"
+    letters.justification(data, path)
+    return {'state': 'written', 'why': f"كُتب مبرر الإعفاء من البند بعلتك: «{reason.strip()}»" + said(signer_blanks) + '.', 'sources': [],
+            'files': [str(path)]}
+
+
+def write(readings, lst, out, company=None, letterhead=None, answers=None, today=None, files=None, inputs=None):
     """{item key: finding with its files} for the items a writer covers and the papers allow. `files`: the company's letterhead, stamp
     and signature as local files ({letterhead, stamp, signature}); `letterhead` a file that stands for the company's."""
     files = {**(files or {}), **({'letterhead': letterhead} if letterhead else {})}
@@ -296,11 +311,19 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
     C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'))
     C.case = lst.get('case') or {}
     done = {}
+    choices = ((RD.unwrap(inputs) if inputs else {}) or {}).get('choices') or {}
     for i in lst.get('items') or []:
-        w = WRITERS.get(i.get('req'))
+        mine = choices.get(i['key']) or {}
+        if mine.get('choice') == 'exempt' and i.get('level') == 'R':   # his word: not here, though the rules require it
+            w = lambda i_, C_, o_, c_, _l, why=mine.get('reason'): write_exemption(i_, C_, o_, c_, why)     # noqa: E731
+        else:
+            w = WRITERS.get(i.get('req'))
         if w is None or i.get('word') == 'exempt':
             continue
         r = w(i, C, out, company, None)                  # the engine's letterhead is a line of text; the company's paper goes on after
+        if r and not r.get('files'):                      # nothing written: the finding says what is needed
+            done[i['key']] = {**r, 'at': C.today + 'T00:00:00Z'}
+            continue
         if r:
             said = []
             for f in r['files']:

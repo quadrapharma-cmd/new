@@ -237,3 +237,25 @@ def test_a_document_written_beside_an_items_papers_keeps_the_items_state(tmp_pat
     p16 = next(i['key'] for i in lst['items'] if i['req'] == 'P-16')
     st = lst['status'][p16]
     assert st['state'] != 'written' and 'تعهد الثبات' in st['why']
+
+
+def test_an_item_he_exempted_takes_the_justification_of_his_own_reason(tmp_path):
+    import run as RUN
+    from test_sheet_run import product
+    folder = product(tmp_path)
+    RUN.run(folder, TODAY)
+    lst = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
+    att = next(i for i in lst['items'] if i['req'] == 'M1-02')                        # the letter of attorney, required here
+    ins = next(i for i in lst['items'] if i['req'] == 'M1-12')
+    (folder / 'inputs.json').write_text(json.dumps({'choices': {
+        att['key']: {'choice': 'exempt', 'reason': 'The licence holder files the dossier itself; no representative acts for it.'},
+        ins['key']: {'choice': 'exempt'}}}), encoding='utf-8')
+    RUN.run(folder, TODAY)
+    after = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
+    st = after['status'][att['key']]
+    assert st['state'] == 'written' and 'بعلتك' in st['why']
+    f = json.loads((folder / 'out' / 'findings.json').read_text(encoding='utf-8'))['status'][att['key']]['files'][0]
+    assert 'no representative acts for it' in text_of(f) and '1.1.2' in text_of(f)
+    assert after['status'][ins['key']]['state'] == 'partial' and 'علة الإعفاء' in after['status'][ins['key']]['why']
+    pl = json.loads((folder / 'out' / 'placement.json').read_text(encoding='utf-8'))
+    assert any(p['key'] == att['key'] for p in pl['placed'])                           # it takes the item's place in the dossier
