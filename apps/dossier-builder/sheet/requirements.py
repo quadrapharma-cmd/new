@@ -125,7 +125,10 @@ def case_of(sheet):
     reg = sheet.get('registration') or 'local'
     makers = [m for m in sheet.get('manufacturers') or [] if (m.get('name') or '').strip()]
     finished = next((m['name'] for m in makers if m.get('role') == 'finished'), makers[0]['name'] if makers else '')
-    apis = [Api(name=s['name'].strip(), manufacturer=(s.get('maker') or '').strip() or finished or 'غير مذكور',
+    named = any((s.get('maker') or '').strip() for s in sheet.get('substances') or [])
+    # no maker written for any substance: its papers are asked of the product's manufacturer (said with the list); one substance
+    # unnamed among named ones: its maker is not known, and is never taken to be the product's manufacturer
+    apis = [Api(name=s['name'].strip(), manufacturer=(s.get('maker') or '').strip() or (UNKNOWN_MAKER if named else finished) or UNKNOWN_MAKER,
                 option=(s.get('option') or 'FULL').upper() if (s.get('option') or 'FULL').upper() in API_OPTIONS else 'FULL')
             for s in sheet.get('substances') or [] if (s.get('name') or '').strip()]       # option: a CEP or a DMF read for that maker
     extra = {}
@@ -204,6 +207,9 @@ def finished_of(sheet):
     return next((m['name'] for m in makers if m.get('role') == 'finished'), makers[0]['name'] if makers else '')
 
 
+UNKNOWN_MAKER = 'مصنِّع غير مذكور'
+
+
 def checks_of(sheet):
     """What the sheet itself says against itself, before any document: said to him with the list."""
     out = []
@@ -213,8 +219,13 @@ def checks_of(sheet):
     if sheet.get('registration') == 'local' and finished and owners and not (plain(finished) & owners):
         out.append(f'الورقة تقول «تصنيع محلي»، ومصنِّع المستحضر «{finished}» غير مقدِّم الطلب «{sheet.get("applicant") or sheet.get("holder")}». '
                    'إن كان يُصنع لحساب مقدِّم الطلب فهو «تصنيع لدى الغير (Toll)»، وتتغير بذلك بنود في القائمة: صحّح الورقة ثم أخبر Claude.')
-    if not any((s.get('maker') or '').strip() for s in sheet.get('substances') or []):
+    subs = [s for s in sheet.get('substances') or [] if (s.get('name') or '').strip()]
+    if not any((s.get('maker') or '').strip() for s in subs):
         out.append('لم يُكتب مصنِّع أي مادة فعالة في الورقة؛ تُطلب شهادات المادة الفعالة من «مصنِّع المستحضر» حتى يُكتب مصنِّعها.')
+    else:
+        for s in subs:
+            if not (s.get('maker') or '').strip():
+                out.append(f'لم يُكتب مصنِّع «{s["name"].strip()}» في الورقة؛ تُطلب أوراق مصنِّعها حين يُكتب اسمه.')
     return out
 
 

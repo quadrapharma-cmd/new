@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE))
 import docs as DC  # noqa: E402
 import facts as F  # noqa: E402
 import marks as MK  # noqa: E402
+import requirements as RQ  # noqa: E402
 from dossier_engine.generate import letters  # noqa: E402
 
 ASK = ('not_ready', 'partial')
@@ -42,6 +43,9 @@ def parties(lst, maker=None):
             continue
         if fr.get('kind') == 'api':
             name = str(fr.get('name') or '').split(' — ')[0]
+            if name == RQ.UNKNOWN_MAKER:                   # a substance whose maker is not written: he says from whom
+                own.append(i)
+                continue
             key, lang = 'api:' + slug(name), 'en'
         elif fr.get('kind') == 'authority':
             name, key, lang = fr.get('name') or AUTHORITY['ar'], 'authority', 'ar'

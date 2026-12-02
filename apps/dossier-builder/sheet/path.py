@@ -78,7 +78,7 @@ def apis(sheet, S, answers):
             m = next((m for m in st['makers'] if F.same_maker(m['name'], name)), {})
             makers.append({'name': name, 'option': option, 'state': m.get('state', 'approved'), 'from': m.get('from'),
                            'option_from': m.get('option_from')})
-            if not a['atypical'] and option == 'FULL' and F.cep_id(a['name'], name) not in answers:
+            if not a['atypical'] and option == 'FULL' and name != RQ.UNKNOWN_MAKER and F.cep_id(a['name'], name) not in answers:
                 questions.append({'id': F.cep_id(a['name'], name), 'choices': {'yes': 'لديه CEP', 'no': 'لا، يُقدَّم ملف DMF'},
                                   'ar': f"هل لدى «{name}» شهادة CEP سارية لمادة «{a['name']}»؟ إن كانت لديه قُدّمت مكان ملف DMF الكامل، "
                                         'وتغيّر بها المطلوب من بنود المادة؛ وإن كانت فارفعها.'})

@@ -101,8 +101,8 @@ def standard_of(C, name):
     """The standard a substance is made to, as a composition paper or its certificate of analysis says."""
     for f, d in C.docs:
         x = d.get('facts') or {}
-        for r in (x.get('components') or []) + (x.get('old') or []) + (x.get('new') or []) + (x.get('composition') or []):
-            if isinstance(r, dict) and F.same_substance(r.get('name'), name) and r.get('standard'):
+        for r in F.table_rows(x.get('components')) + F.table_rows(x.get('old')) + F.table_rows(x.get('new')) + F.table_rows(x.get('composition')):
+            if F.same_substance(r.get('name'), name) and r.get('standard'):
                 return r['standard'], (f, d)
         if d.get('type') == 'api_coa' and F.same_substance(x.get('substance'), name) and x.get('standard'):
             return x['standard'], (f, d)
@@ -228,7 +228,8 @@ def composition(C):
         return rows, comp.get('total'), [comp['from']] if comp.get('from') else []
     for f, d in C.of('composition'):
         x = d.get('facts') or {}
-        for rows2, total in ((x.get('components'), x.get('composition_total') or x.get('total')), (x.get('old'), x.get('old_total')), (x.get('new'), x.get('new_total'))):
+        for rows2, total in ((F.table_rows(x.get('components')), x.get('composition_total') or x.get('total')), (F.table_rows(x.get('old')), x.get('old_total')),
+                             (F.table_rows(x.get('new')), x.get('new_total'))):
             if rows2 and total and F.number(total) == F.number(comp.get('total')):
                 return rows2, total, [(f, d)]
     return rows, comp.get('total'), []

@@ -59,6 +59,12 @@ def same_substance(a, b):
     return bool(materials.words(a)) and materials.words(a) == materials.words(b)
 
 
+def table_rows(v):
+    """A reading's table (a composition's components) as its rows; a value written as text (a reference's composition as the paper
+    words it) has none."""
+    return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+
+
 def when(d):
     """«2023-06-01» → «1/6/2023»; «2023-06» → «6/2023»."""
     p = str(d or '').split('-')
@@ -113,7 +119,7 @@ def cep_id(substance, maker):
 def what_of(x):
     k = x.get('kind')
     if k == 'source_added':
-        return f"{KIND_AR[k]}: «{x.get('maker')}» لمادة «{x.get('substance')}»"
+        return f"{KIND_AR[k]}: «{x.get('maker') or 'مصدر لم يُقرأ اسمه'}» لمادة «{x.get('substance') or 'لم تُقرأ'}»"
     if k == 'source_renamed':
         return f"{KIND_AR[k]} «{x.get('substance')}»: «{x.get('old_maker')}» ← «{x.get('maker')}»"
     if k == 'composition_change':
@@ -167,7 +173,7 @@ def apply(S, v, r):
         else:
             m.update(name=x.get('maker'), was=m['name'], state='approved', from_rename=r, **({'country': x['country']} if x.get('country') else {}))
     elif k == 'composition_change':
-        S['composition'] = {'components': x.get('composition') or [], 'total': x.get('total'), 'from': r}
+        S['composition'] = {'components': table_rows(x.get('composition')), 'total': x.get('total'), 'from': r}
         for rn in x.get('renames') or []:
             s = next((s for s in S['substances'] if same_substance(s['name'], rn.get('from'))), None)
             if s is not None:
@@ -187,7 +193,7 @@ def from_licence(S, f, d):
             S['product'][k] = {'value': x[k], 'from': r}
     if x.get('manufacturer'):
         S['manufacturer'] = {'name': x['manufacturer'], 'from': r}
-    comps = x.get('composition') or []
+    comps = table_rows(x.get('composition'))
     if comps:
         S['composition'] = {'components': comps, 'total': x.get('total'), 'from': r}
     for c in comps:

@@ -82,7 +82,7 @@ def write_composition(i, C, out, company, letterhead):
     pend = next((p for p in C.S['pending'] if p['kind'] == 'composition_change'), None)
     if pend:
         x = pend['change']['facts']
-        variants.append(('new', x.get('composition') or [], x.get('total'), [pend['from']]))
+        variants.append(('new', F.table_rows(x.get('composition')), x.get('total'), [pend['from']]))
     files, notes, srcs = [], [], []
     for which, rows, total, fds in variants:
         if not [r for r in rows if not str(r.get('function') or 'active').lower().startswith('activ')]:
