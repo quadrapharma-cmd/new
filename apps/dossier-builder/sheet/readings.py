@@ -5,6 +5,7 @@ one of its pages belongs to a document (a blank page too, said so), and a fact i
 
     python3 sheet/readings.py check READINGS.json     # file by file: pages, pages read, missing; exit 1 while any is missing
     python3 sheet/readings.py add READINGS.json FILE.json   # one file's reading added, or put in place of that file's earlier one
+    python3 sheet/readings.py new FILE [--name NAME] [--work DIR] [--out OUT.json]   # the reading to fill: every page listed, none read yet
 
 READINGS.json: {"sheet": id, "files": [{"name", "pages": n | null, "how": "pictures" | "text" | "parsed" | "mixed",
 "pending": optional words (a file read from its text while its pictures wait), "docs": [{"pages": "1-3, 5", "type": one of TYPES,
@@ -15,6 +16,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from topdf import OFFICE  # noqa: E402
 
 TYPES = {'registration_licence', 'variation', 'price_approval', 'composition', 'api_coa', 'product_coa', 'product_spec',
          'stability_decision', 'stability_data', 'fee_receipt', 'smpc', 'leaflet', 'artwork', 'method', 'validation', 'chromatograms',
@@ -99,6 +103,83 @@ def coverage(readings):
     return out
 
 
+IMAGES = {'.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff', '.bmp', '.gif'}
+ARCHIVES = {'.zip', '.rar', '.7z', '.tar', '.gz', '.tgz'}
+
+
+def pdf_pages(path):
+    """[(page, has_text)] for a PDF: a page carries text when it has at least 30 characters that are not spaces."""
+    from pypdf import PdfReader
+    out = []
+    for n, pg in enumerate(PdfReader(str(path)).pages, 1):
+        try:
+            txt = pg.extract_text() or ''
+        except Exception:                                   # a page whose text cannot be taken is read as a picture
+            txt = ''
+        out.append((n, len(re.sub(r'\s', '', txt)) >= 30))
+    return out
+
+
+def spans(ns):
+    """[1, 2, 3, 5] → «1-3, 5»."""
+    out, ns = [], sorted(ns)
+    for n in ns:
+        if out and n == out[-1][1] + 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return ', '.join(f'{a}-{b}' if a != b else str(a) for a, b in out)
+
+
+def new(path, name=None, work=None):
+    """[the reading to fill for the file — one entry, or one per file inside an archive]: every page listed with whether it carries text or
+    must be read as a picture, and no document yet, so the file stays «not read» until every page belongs to a document."""
+    path = Path(path)
+    name = name or path.name
+    ext = path.suffix.lower()
+    work = Path(work) if work else path.parent / (path.name + '.work')
+    if ext in ARCHIVES:                                       # every file inside, each its own reading («archive / inner»)
+        import subprocess
+        dest = work / 'unpacked'
+        dest.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run(['bsdtar', '-xf', str(path), '-C', str(dest)], capture_output=True, text=True)
+        if r.returncode != 0:
+            return [{'name': name, 'path': str(path), 'pages': None, 'how': None, 'docs': [], 'pending': f'لم يُفتح الأرشيف: {r.stderr.strip()[:200]}'}]
+        out = []
+        for inner in sorted(p for p in dest.rglob('*') if p.is_file()):
+            out += new(inner, f'{name} / {inner.relative_to(dest).as_posix()}', work / 'inner' / inner.relative_to(dest).as_posix())
+        return out
+    entry = {'name': name, 'path': str(path), 'docs': []}
+    src = path
+    if ext in OFFICE:
+        import topdf
+        try:
+            src = topdf.convert(path, work)
+            entry['converted'] = str(src)
+        except RuntimeError as ex:
+            return [{**entry, 'pages': None, 'how': None, 'pending': f'لم يُحوَّل إلى PDF: {ex}'}]
+    if src.suffix.lower() == '.pdf':
+        try:
+            pages = pdf_pages(src)
+        except Exception as ex:
+            return [{**entry, 'pages': None, 'how': None, 'pending': f'لم يُفتح الملف: {ex}'}]
+        text = [n for n, t in pages if t]
+        pics = [n for n, t in pages if not t]
+        entry.update(pages=len(pages), how='text' if not pics else 'pictures' if not text else 'mixed',
+                     text_pages=spans(text), picture_pages=spans(pics))
+        return [entry]
+    if ext in IMAGES:
+        n = 1
+        try:
+            from PIL import Image
+            with Image.open(path) as im:
+                n = getattr(im, 'n_frames', 1)
+        except Exception:
+            pass
+        return [{**entry, 'pages': n, 'how': 'pictures', 'text_pages': '', 'picture_pages': spans(range(1, n + 1))}]
+    return [{**entry, 'pages': None, 'how': None, 'pending': f'نوع الملف «{ext or "بلا امتداد"}» لا يُقرأ هنا؛ يُقرأ بغير البرنامج ويُقال ذلك.'}]
+
+
 def add(readings, entry):
     """(the register with one file's reading added — or put in place of the same file's earlier reading —, replaced or not)."""
     r = unwrap(readings) if readings else {}
@@ -118,7 +199,20 @@ def main(argv=None):
     ad = sub.add_parser('add')
     ad.add_argument('readings')
     ad.add_argument('entry')
+    nw = sub.add_parser('new')
+    nw.add_argument('file')
+    nw.add_argument('--name')
+    nw.add_argument('--work')
+    nw.add_argument('--out')
     a = ap.parse_args(argv)
+    if a.cmd == 'new':
+        entries = new(a.file, a.name, a.work)
+        for e in entries:
+            print(f"{e['name']} | pages {e['pages']} | {e.get('how')} | text {e.get('text_pages') or '-'} | pictures {e.get('picture_pages') or '-'}"
+                  + (f" | {e['pending']}" if e.get('pending') else ''))
+        if a.out:
+            Path(a.out).write_text(json.dumps(entries if len(entries) > 1 else entries[0], ensure_ascii=False, indent=1), encoding='utf-8')
+        return 0
     if a.cmd == 'add':
         f = Path(a.readings)
         entry = json.loads(Path(a.entry).read_text(encoding='utf-8'))
