@@ -1258,6 +1258,21 @@ When a part is done or an open item is closed, update «What exists» and «Open
   `S-01@…`, a link), never with the Arabic sentence's full stop; `reason()` keeps the pack's English condition after
   «الشرط: » in its own. An item another party gives shows how it is obtained («يُستكمل …»).
 
+- **2/12 — the desk failed on his first real dossier, and the new way replaced it (his words: «اللي انت عملته ده عبث ... ما فيش اي
+  خطوة مترابطه»).** What failed: the page could not reach a dossier's own work session (send_message from the page never
+  arrived), so every click (each item choice, each answer, the approval, «متابعة») went to the scheduled task and opened a new
+  session (about 20), each replying alone; «إيقاف» in a session without the work folder handed a fresh record and wiped the
+  page. The tests had a stand-in for the connector, never the real one. **The new way (his steps of 2/12):** 1. «ورقة بيانات
+  المستحضر» and 2. «بيانات الشركة» — forms he fills or a paper Claude reads in the page (sample), saved in the page's database;
+  3. the authority's list for his case, made here by `apps/dossier-builder/sheet/requirements.py` (the resolver and packs; desk/
+  model.py's issuer and program-writes rules) and written to `lists/<sheet>`; his files per item or a Drive folder in
+  `inputs/<sheet>`; he says «افحص» in the chat and Claude writes `status.<key>` ({state: ready|not_ready|checking|written, why})
+  into the list; 4. **Claude works the dossier himself in one session, step by step** (his words: «من غير صفحة بتكلم جلسات، ومن
+  غير برامج قراية وتقطيع في النص ... البرنامج أستخدمه بس في الحاجات الفنية: بناء الـ eCTD والـ XML والفحص»), whatever the files
+  are — a combined file, scans, no Word originals: «كل ده لازم انت اللي تعمله بنفسك بمهاره كبيره بدلا من اليوزر». The page:
+  https://claude.ai/artifact/C6zDozkCbKsMEWDhidyEkK (sheet/index.html, pdf.js published beside it with raw control bytes as hex
+  escapes); nothing in it messages a session. Tests: tests/test_sheet_page.py (under a frame-like policy, a stand-in runtime).
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his
