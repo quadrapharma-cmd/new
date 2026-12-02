@@ -150,7 +150,7 @@ details.grp h4 { margin: 8px 12px 4px; font-size: 13.5px; color: var(--soft); }
 .req-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
 .req-item .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
 .req-item .s { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
-.req-item .s.bad-t { color: var(--bad); }
+.req-item .s.bad-t { color: var(--bad); } .req-item .s.warn-t { color: var(--warn); }
 .req-item .acts { grid-column: 1 / -1; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .req-item .acts .pick { min-height: 36px; padding: 5px 12px; font-size: 13px; }
 .chip { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
@@ -813,12 +813,34 @@ Answer with one JSON object of exactly this shape:
     return it.word === 'provide' ? ['bad', 'لم يصل'] : it.word === 'make' ? ['make', 'يكتبه Claude'] : it.word === 'optional' ? ['', 'اختياري'] : ['', 'غير مطلوب'];
   };
   const lsay = (kind, text) => { S.L.msg = [kind, text]; const m = $('#l-msg'); if (m) say('#l-msg', kind, text); };    // kept across the list's redraws
-  async function saveInputs(id, patch) {
-    if (!S.db) return lsay('bad', 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.');
-    const now = new Date().toISOString(), cur = S.L.inputs[id] || {};
-    const data = Object.assign({}, cur, patch, { sheet: id, updated: now });
-    try { await S.db.doc('inputs/' + id).set(data); S.L.inputs[id] = data; return true; }
-    catch (e) { lsay('bad', 'تعذّر الحفظ (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); return false; }
+  const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
+  let inputsQueue = Promise.resolve();
+  function saveInputs(id, patch) {
+    if (!S.db) return Promise.resolve(lsay('bad', 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.'));
+    const now = new Date().toISOString(), cur = S.L.inputs[id], diff = { updated: now };
+    for (const [k, v] of Object.entries(patch)) {             // only what changed, against what the click saw: one item's word, not the whole map,
+      if (!(isMap(v) && cur && isMap(cur[k]))) { diff[k] = v; continue; }     // so that a change made meanwhile in another tab stays
+      const ch = {};
+      for (const x of new Set([...Object.keys(cur[k]), ...Object.keys(v)])) {
+        const a = cur[k][x] === undefined ? null : cur[k][x], b = v[x] === undefined ? null : v[x];
+        if (JSON.stringify(a) !== JSON.stringify(b)) ch[x] = b;
+      }
+      if (Object.keys(ch).length) diff[k] = ch;
+    }
+    const run = inputsQueue.then(async () => {                 // one write at a time to the document
+      const ref = S.db.doc('inputs/' + id);
+      try {
+        if (S.L.inputs[id]) {
+          try { await ref.update(diff); }
+          catch (e) { if (!e || e.code !== 'invalid_argument') throw e; await ref.set(Object.assign(merged({}, diff), { sheet: id })); }   // removed meanwhile
+        } else await ref.set(Object.assign(merged({}, diff), { sheet: id }));
+        S.L.inputs[id] = merged(S.L.inputs[id] || { sheet: id }, diff); return true;
+      } catch (e) { lsay('bad', 'تعذّر الحفظ (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); return false; }
+    });
+    inputsQueue = run.catch(() => false);
+    return run;
   }
   function paintReqs() {
     const box = $('#l-body'), sel = $('#l-sheet'), sheets = S.f.product.items;
@@ -838,6 +860,13 @@ Answer with one JSON object of exactly this shape:
     const eff = (it) => ((CH[it.key] || {}).choice) || it.word;      // his word on an item comes first
     box.append(el('p', { class: 'case' }, 'قائمة ', el('bdi', { text: c.authority || 'الهيئة' }), ' لطلب «' + (SUB_AR[c.submission] || '') + '» لمستحضر «'
       + (REG_AR[c.registration] || '') + '»، أعدّها Claude ' + when(L.made_at) + '.'));
+    const sh = sheets.find((s) => s.id === S.L.sel) || {}, cos = S.f.company.items || [], late = [];      // a sheet saved after the list was made
+    if (sh.updated && L.made_at && sh.updated > L.made_at) late.push('عُدّلت ورقة المستحضر بعد إعداد القائمة (' + when(sh.updated) + ').');
+    const co = L.company ? cos.find((x) => x.id === L.company) : null;
+    if (co && co.updated && L.made_at && co.updated > L.made_at) late.push('عُدّلت ورقة الشركة بعد إعداد القائمة (' + when(co.updated) + ').');
+    if (!L.company && cos.length) late.push('حُفظت ورقة الشركة ولم تدخل في هذه القائمة.');
+    if (late.length) box.append(el('div', { class: 'conf stale', role: 'note' }, el('b', { text: 'القائمة أقدم من أوراقك' }),
+      el('span', { text: late.join(' ') + ' قد تتغير بذلك بنود؛ قل لـ Claude في المحادثة: «أعدّ القائمة». ويبقى على كل بند ما رفعته وما قررته فيه.' })));
     if ((L.notes || []).length) box.append(el('ul', { class: 'notes' }, L.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
     const ready = L.items.filter((it) => (VD[it.key] || {}).state === 'ready' || (status[it.key] || {}).state === 'ready').length;
     const n = (w) => L.items.filter((it) => eff(it) === w).length;
@@ -885,6 +914,7 @@ Answer with one JSON object of exactly this shape:
             el('span', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', el('bdi', { dir: 'auto', text: it.title_ar || it.title_en })),
             el('span', {}, el('span', { class: 'chip ' + cls, text: word }), mine ? [' ', el('span', { class: 'chip mine', text: 'بقرارك' })] : null),
             mine ? el('span', { class: 's', text: 'اقترح البرنامج: ' + WORD_AR[it.word] + '.' }) : null,
+            e === 'exempt' && mine && it.level === 'R' ? el('span', { class: 's warn-t', text: 'تطلبه قواعد الهيئة في هذه الحالة؛ فيضع Claude مكانه في الملف خطاب مبرر بسببك، وإلا أوقف فحص الهيئة الملف النهائي.' }) : null,
             st && st.why ? el('span', { class: 's' + (st.state === 'not_ready' ? ' bad-t' : '') }, el('bdi', { dir: 'auto', text: st.why })) : null,
             st && (st.sources || []).length ? el('span', { class: 's' }, 'وُجد في: ', st.sources.map((x, i) => [i ? '، ' : '', el('bdi', { text: x.name }),
               x.pages ? ' (ص ' + x.pages + ')' : ''])) : null,
@@ -893,7 +923,7 @@ Answer with one JSON object of exactly this shape:
               el('span', { class: 'choose', role: 'group', 'aria-label': 'قرارك في هذا البند' },
                 CHOICES.map(([v, t]) => el('button', { type: 'button', class: 'opt', 'data-choose': v, 'data-key': it.key, 'aria-pressed': String(e === v) }, t))),
               e === 'exempt' && mine ? el('input', { type: 'text', class: 'why-in', 'data-reason': it.key, maxlength: 300, dir: 'auto',
-                placeholder: 'سبب الإعفاء (اختياري)', value: mine.reason || '', 'aria-label': 'سبب الإعفاء' }) : null),
+                placeholder: it.level === 'R' ? 'سبب الإعفاء (يُكتب في خطاب المبرر)' : 'سبب الإعفاء (اختياري)', value: mine.reason || '', 'aria-label': 'سبب الإعفاء' }) : null),
             e === 'exempt' ? null : el('span', { class: 'acts' },
               up ? [el('bdi', { text: up.name }), el('span', { class: 'muted', text: size(up.size || 0) })] : null,
               el('label', { class: 'pick' + (S.assets ? '' : ' off') }, up ? 'استبدال' : 'ارفع المستند',

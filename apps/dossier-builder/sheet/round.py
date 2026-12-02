@@ -1,7 +1,7 @@
 """A round of «كمل» (his words of 2/12: «يبقي فيها اوبشن ان يتم رفع او لينك لمستندات جديد و اليوزر يقولك كمل و احنا نجمع معلومات عن نفس
 البنود»): what he added since Claude last read (inputs/<sheet>: files on items, files in general, links, and — his words of 2/12: «حتي بعد ما
 تقرا كل المستندات ... اليوزر يقدر يحط لينكات او ملفات يعدل في نتيجة شغلك للأفضل» — a link on an item, a note on its result, a recheck asked
-after Claude's last look at it), and Claude's findings
+after Claude's last look at it — and his word on who prepares an item («اعمله أنت»، «غير مطلوب»)), and Claude's findings
 merged into the list (lists/<sheet>) — each item's state, why, and where its document was found — with what was read marked read and
 the round written in the list's log. The reading and the judgement are Claude's; this keeps the bookkeeping exact.
 
@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 STATES = {'ready', 'partial', 'not_ready', 'written', 'checking'}
+CHOICE_AR = {'make': 'اعمله أنت', 'provide': 'سأوفّره', 'exempt': 'غير مطلوب'}
 
 
 def unwrap(doc):
@@ -55,6 +56,10 @@ def new_inputs(lst, inputs):
     for key, v in (inputs.get('verdicts') or {}).items():
         if v and v.get('state') == 'recheck' and after(v, key):
             out.append({'kind': 'recheck', 'key': key, 'id': f"recheck:{key}:{v['at']}", 'name': 'أعد فحصه'})
+    for key, c in (inputs.get('choices') or {}).items():              # his word on who prepares an item: Claude acts on it once
+        if c and c.get('at') and f"choice:{key}:{c['at']}" not in seen:
+            out.append({'kind': 'choice', 'key': key, 'id': f"choice:{key}:{c['at']}", 'choice': c.get('choice'),
+                        'name': CHOICE_AR.get(c.get('choice'), c.get('choice')) + (': ' + c['reason'] if c.get('reason') else '')})
     return out
 
 

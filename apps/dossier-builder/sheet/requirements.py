@@ -4,10 +4,11 @@ own rules — the same resolver and packs the whole program uses. Each item says
 document the program has a template or a generator for), it is to be provided and by whom (the company, a drug substance's maker,
 the authority, another party), it is not required in this case and why, or it is optional.
 
-    python3 sheet/requirements.py SHEET.json [--company COMPANY.json] [--out LIST.json]
+    python3 sheet/requirements.py SHEET.json [--company COMPANY.json] [--keep LIST.json] [--out LIST.json]
 
 SHEET.json and COMPANY.json are the documents as the page saves them (an ArtifactData read, with or without its {id, data}
-wrapping). The list is written for the page's `lists/<sheet id>` document; the page shows it in its third tab."""
+wrapping). The list is written for the page's `lists/<sheet id>` document; the page shows it in its third tab. Made again after
+a sheet changed (--keep, the list as it stands), it keeps what Claude found on the items that are still in it, and what he read."""
 import argparse
 import datetime
 import hashlib
@@ -49,19 +50,63 @@ def plain_reason(t):
                   lambda m: f'جدول الهيئة ({m.group(1)}) {COLUMN_AR.get(m.group(2), m.group(2))}: {LEVEL_AR.get(m.group(3), m.group(3))}.', t).strip()
 
 
+AR_JOINED = ('وبال', 'وال', 'بال', 'فال', 'كال', 'لل', 'ال', 'و', 'ب', 'ل', 'ف', 'ك')      # prefixes written joined to an Arabic word
+
+
+def words_of(text):
+    """The words of a dosage form as written, lower case; an Arabic word without its marks, with one alef, and also without a
+    prefix joined to it (للعين → عين), since «لبوس» starts with one of them and is a word all the same."""
+    t = re.sub('[ً-ْـ]', '', (text or '').lower())
+    t = re.sub('[أإآ]', 'ا', t).replace('ى', 'ي')
+    out = set()
+    for w in re.findall(r'[a-z]+|[ء-ي]+', t):
+        out.add(w)
+        if 'ء' <= w[0] <= 'ي':
+            out.update(w[len(p):] for p in AR_JOINED if w.startswith(p) and len(w) - len(p) >= 2)
+    return out
+
+
+ROUTES = (                                         # first that fits («حقنة شرجية» is rectal before it is an injection)
+    ('rectal_vaginal', ('suppositor*', 'rectal', 'intrarectal', 'vaginal', 'intravaginal', 'pessar*', 'enema*', 'لبوس*', 'تحميل*', 'تحاميل*', 'مهبل*', 'شرج*')),
+    ('parenteral', ('inject*', 'infusion*', 'parenteral', 'implant*', 'intravenous', 'intramuscular', 'subcutaneous', 'intradermal',
+                    'حقن*', 'تسريب*', 'وريد*', 'عضل*', 'غرس*')),
+    ('ophthalmic', ('eye', 'eyes', 'ophthalm*', 'ocular', 'intraocular', 'عين', 'عيون', 'عيني*')),
+    ('otic', ('ear', 'ears', 'otic', 'auricular', 'اذن', 'اذني*', 'اذان')),
+    ('nasal', ('nasal', 'intranasal', 'nose', 'انف', 'انفي*')),
+    ('inhalation', ('inhal*', 'nebul*', 'استنشاق*')),
+    ('topical', ('cream*', 'ointment*', 'gel', 'gels', 'jelly', 'emulgel', 'lotion*', 'cutaneous', 'dermal', 'transdermal', 'topical*', 'paste',
+                 'foam', 'shampoo*', 'liniment*', 'plaster*', 'patch*', 'mouthwash*', 'gargle*', 'oromucosal',
+                 'كريم*', 'مرهم*', 'جل', 'جيل', 'دهان*', 'موضعي*', 'غسول*', 'خارجي*', 'جلدي*', 'لاصق*', 'مضمض*', 'غرغر*')),
+)
+
+
 def route_of(form):
     """The route and the facts the equivalence rules turn on (EDA GL.CAPP.024 §2.2, §3.13), from the dosage form as written: an
     aqueous solution — and a powder for a solution — is exempt from an equivalence study; a locally acting product that is not a
-    solution is not. {admin_route, aqueous_solution, local_action}."""
-    f = (form or '').lower()
-    has = lambda *ws: any(w in f for w in ws)         # noqa: E731
-    route = ('parenteral' if has('inject', 'infusion', 'parenteral', 'حقن') else 'ophthalmic' if has('eye', 'ophthalm', 'عين')
-             else 'otic' if has('ear ', 'ear,', 'otic', 'أذن') else 'nasal' if has('nasal', 'أنف') else 'inhalation' if has('inhal', 'nebul', 'استنشاق')
-             else 'rectal_vaginal' if has('suppositor', 'rectal', 'vaginal', 'لبوس', 'مهبل') else
-             'topical' if has('cream', 'ointment', 'gel', 'lotion', 'cutaneous', 'topical', 'كريم', 'مرهم', 'جل') else 'oral')
-    solution = has('solution', 'syrup', 'محلول', 'شراب') and not has('suspension', 'emulsion', 'معلق', 'مستحلب')
-    local = route in ('topical', 'ophthalmic', 'otic', 'nasal', 'rectal_vaginal') and not has('transdermal', 'لاصق')
+    solution is not. A word is matched whole, or by its start where the word given ends in «*» (inject* → injection, injectable):
+    «gel» is not «gelatin» nor «softgel», and «ear» is not «year». {admin_route, aqueous_solution, local_action}."""
+    ws = words_of(form)
+    has = lambda *ns: any(w.startswith(n[:-1]) if n.endswith('*') else w == n for n in ns for w in ws)     # noqa: E731
+    route = next((r for r, ns in ROUTES if has(*ns)), 'oral')
+    solution = ((has('solution*', 'elixir*', 'mouthwash*', 'gargle*', 'محلول*', 'مضمض*', 'غرغر*')
+                 or has('syrup*', 'شراب*') and not has('dry', 'جاف*'))                    # a «dry syrup» is a powder for a suspension
+                and not has('suspension*', 'emulsion*', 'oil', 'oils', 'oily', 'liposom*', 'معلق*', 'مستحلب*', 'زيت*'))
+    systemic = has('transdermal') or has('patch*', 'لاصق*') and not has('cutaneous', 'medicated')      # a patch acts through the skin
+    local = route in ('topical', 'ophthalmic', 'otic', 'nasal', 'rectal_vaginal') and not systemic
     return {'admin_route': route, 'aqueous_solution': solution, 'local_action': local}
+
+
+def read_of(form, r):
+    """What the list assumed from the dosage form, said to him where it changes the equivalence item, so that he can correct it."""
+    if not (form or '').strip():
+        return 'لم يُكتب الشكل الصيدلي في الورقة؛ بُنيت القائمة على مستحضر يؤخذ بالفم وليس محلولًا. اكتبه ثم قل لـ Claude: «أعدّ القائمة».'
+    if r['aqueous_solution']:
+        return (f'قُرئ الشكل الصيدلي «{form.strip()}» محلولًا مائيًا (أو مسحوقًا يُحضَّر محلولًا)؛ فلا تُطلب دراسة تكافؤ، ويُكتب مكانها مبرر الإعفاء '
+                '(GL.CAPP.024 §2.2). إن لم يكن كذلك فصحّح الورقة ثم قل لـ Claude: «أعدّ القائمة».')
+    if r['local_action']:
+        return (f'قُرئ الشكل الصيدلي «{form.strip()}» مستحضرًا موضعيَّ التأثير؛ فيُثبَت تكافؤه بغير دراسة البلازما: دراسة إكلينيكية أو ديناميكية '
+                'أو معملية مقارنة (GL.CAPP.024 §3.13). إن كان يُمتص ليؤثر في الجسم كله فالمطلوب في البند نفسه دراسة التكافؤ المعتادة؛ أخبر Claude بذلك.')
+    return None
 
 
 def case_of(sheet):
@@ -88,8 +133,12 @@ def case_of(sheet):
     licence = LICENCE.get(reg, 'own')
     if not pack.egypt:
         licence = 'own'
+    route = route_of(sheet.get('dosage_form'))
+    said = read_of(sheet.get('dosage_form'), route)
+    if said:
+        notes.append(said)
     prof = Profile(licence=licence, origin='imported' if licence.startswith('imported') else 'local', activity=ACTIVITY.get(sub, 'new'),
-                   biological=bio, apis=apis, extra=extra, **route_of(sheet.get('dosage_form')))
+                   biological=bio, apis=apis, extra=extra, **route)
     return prof, pack, meta, notes
 
 
@@ -109,6 +158,7 @@ def items_of(sheet):
         whys = [plain_reason(r.get('ar') or r.get('en') or '') for r in x['reasons']]
         whys = [w for w in whys if w]
         waiver = next((w for w in whys if 'مبرر الإعفاء' in w), None)
+        local = not waiver and any('موضعي التأثير' in w for w in whys)          # GL.CAPP.024 §3.13: shown otherwise than in plasma
         why = waiver or ' '.join(whys)
         if x['level'] in ('NA', 'NR'):
             word, note = 'exempt', why or 'لا تطلبه قواعد الهيئة في هذه الحالة.'
@@ -124,6 +174,8 @@ def items_of(sheet):
         title = x['title'] if isinstance(x['title'], dict) else {'en': str(x['title'])}
         if waiver and x['level'] not in ('NA', 'NR'):
             title = {**title, 'ar': 'مبرر الإعفاء من الدراسة (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
+        elif local and x['level'] not in ('NA', 'NR'):
+            title = {**title, 'ar': 'إثبات تكافؤ المستحضر الموضعي (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
         out.append({'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'module': x['module'], 'level': x['level'],
                     'title_ar': title.get('ar') or title.get('en') or '', 'title_en': title.get('en') or '',
                     'word': word, 'from': issuer if word == 'provide' else None, 'note': note, 'item': x.get('item'),
@@ -151,7 +203,7 @@ def checks_of(sheet):
     return out
 
 
-def make_list(sheet, company=None, at=None):
+def make_list(sheet, company=None, at=None, keep=None):
     sheet = unwrap(sheet)
     company = unwrap(company) if company else None
     items, meta, authority, notes = items_of(sheet)
@@ -159,21 +211,36 @@ def make_list(sheet, company=None, at=None):
     counts = {w: sum(1 for i in items if i['word'] == w) for w in WORD_AR}
     if not company:
         notes.append('ورقة الشركة لم تُحفظ بعد: تُكتب مستندات الشركة حين تُحفظ، على ورقها الرسمي وباسم المفوَّض بالتوقيع.')
+    kept = {'status': {}}
+    if keep:                                               # made again: what was found on an item stays with it (its key is its slot's)
+        old = unwrap(keep)
+        now, was = {i['key']: i for i in items}, {i['key']: i for i in old.get('items') or []}
+        changed = [k for k in now if k in was and (now[k]['word'], now[k]['title_ar']) != (was[k]['word'], was[k]['title_ar'])]
+        kept = {'status': {k: v for k, v in (old.get('status') or {}).items() if k in now and k not in changed},     # a changed item is looked at anew
+                'seen': old.get('seen') or {}, 'reads': old.get('reads') or []}
+        added, gone = [i['ctd'] for k, i in now.items() if k not in was], [i['ctd'] for k, i in was.items() if k not in now]
+        if added or gone or changed:
+            show = lambda xs: '، '.join(xs[:8]) + ('…' if len(xs) > 8 else '')      # noqa: E731
+            notes.append('تغيرت القائمة عن السابقة: ' + '؛ '.join(t for t in (
+                f'أُضيف {len(added)} ({show(added)})' if added else '', f'خرج {len(gone)} ({show(gone)})' if gone else '',
+                f'تغيّر المطلوب في {len(changed)} ({show([now[k]["ctd"] for k in changed])})، ويُفحص من جديد' if changed else '') if t) + '.')
     return {'sheet': sheet.get('id'), 'company': (company or {}).get('id'), 'made_at': at or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'case': {'country': (sheet.get('country') or 'EG').upper(), 'authority': authority, 'pack': meta['id'], 'name': sheet.get('name'),
                      'product_class': sheet.get('product_class'), 'submission': sheet.get('submission'), 'registration': sheet.get('registration')},
-            'counts': counts, 'notes': notes, 'items': items, 'status': {}}
+            'counts': counts, 'notes': notes, 'items': items, **kept}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('sheet')
     ap.add_argument('--company')
+    ap.add_argument('--keep')
     ap.add_argument('--out')
     a = ap.parse_args(argv)
     sheet = json.loads(Path(a.sheet).read_text(encoding='utf-8'))
     company = json.loads(Path(a.company).read_text(encoding='utf-8')) if a.company else None
-    lst = make_list(sheet, company)
+    keep = json.loads(Path(a.keep).read_text(encoding='utf-8')) if a.keep else None
+    lst = make_list(sheet, company, keep=keep)
     text = json.dumps(lst, ensure_ascii=False, indent=1)
     if a.out:
         Path(a.out).write_text(text, encoding='utf-8')

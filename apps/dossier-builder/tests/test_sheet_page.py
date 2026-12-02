@@ -28,7 +28,14 @@ STAND_IN = r"""
   const snap = (path) => ({ id: path.split('/').pop(), exists: docs.has(path), data: () => copy(docs.get(path)) });
   const emit = () => setTimeout(() => listeners.forEach((l) => l()), 0);
   window.__seed = (path, data) => { docs.set(path, data); emit(); };
-  const doc = (path) => ({ set: async (data) => { docs.set(path, copy(data)); emit(); }, get: async () => snap(path) });
+  window.__writes = [];
+  const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const merge = (a, b) => { if (!isMap(a) || !isMap(b)) return b; const o = Object.assign({}, a); for (const k of Object.keys(b)) o[k] = merge(a[k], b[k]); return o; };
+  const doc = (path) => ({                // as the store: set replaces; update merges maps key by key, needs the document, replaces the rest
+    set: async (data) => { window.__writes.push({ path, op: 'set', data: copy(data) }); docs.set(path, copy(data)); emit(); },
+    update: async (data) => { if (!docs.has(path)) throw { code: 'invalid_argument', message: 'no such document' };
+      window.__writes.push({ path, op: 'update', data: copy(data) }); docs.set(path, merge(docs.get(path), copy(data))); emit(); },
+    get: async () => snap(path) });
   const collection = (c) => ({ doc: (id) => doc(c + '/' + id), onSnapshot(cb) {
     const l = () => cb({ docs: [...docs.keys()].filter((p) => p.startsWith(c + '/') && p.split('/').length === 2).map(snap) });
     listeners.push(l); setTimeout(l, 0); return () => {}; } });
@@ -543,12 +550,13 @@ def test_a_powder_for_an_oral_solution_is_exempt_from_the_equivalence_study(made
 
 def test_his_word_on_an_item_comes_first(make, made_list):
     _, lst = made_list
-    it = next(i for i in lst['items'] if i['word'] == 'provide')
+    it = next(i for i in lst['items'] if i['word'] == 'provide' and i['level'] == 'R')
     pg = list_page(make, lst)
     pg.click(f'li[data-key="{it["key"]}"] button[data-choose=exempt]')
     pg.wait_for_selector(f'details[data-grp=exempt] li[data-key="{it["key"]}"]')          # moved to «غير مطلوب»
     row = pg.locator(f'li[data-key="{it["key"]}"]')
     assert 'بقرارك' in row.inner_text() and 'اقترح البرنامج: يلزم أن يُوفَّر' in row.inner_text()
+    assert 'خطاب مبرر' in row.inner_text()                     # the rules require it: a justification takes its place in the dossier
     assert pg.evaluate('window.__docs.get("inputs/s-test").choices')[it['key']]['choice'] == 'exempt'
     pg.fill(f'input[data-reason="{it["key"]}"]', 'Not needed for a re-registration of this product.')
     pg.press(f'input[data-reason="{it["key"]}"]', 'Tab')
@@ -590,3 +598,30 @@ def test_he_corrects_or_adds_to_claudes_result_on_an_item(make, made_list):
     pg.click(f'{row} button[data-unilink]')
     pg.wait_for_selector('#l-msg:has-text("أُزيل الرابط")')
     assert pg.evaluate('window.__docs.get("inputs/s-test").item_links')[k] is None
+
+
+def test_his_word_is_written_alone_so_a_change_from_another_tab_stays(make, made_list):
+    _, lst = made_list
+    a, b, c = [i for i in lst['items'] if i['word'] == 'provide'][:3]
+    pg = list_page(make, lst)
+    pg.click(f'li[data-key="{a["key"]}"] button[data-choose=make]')
+    pg.wait_for_selector(f'details[data-grp=make] li[data-key="{a["key"]}"]')
+    pg.evaluate('(k) => { window.__docs.get("inputs/s-test").choices[k] = { choice: "exempt", at: "2026-12-02T10:00:00Z", reason: null }; }', b['key'])
+    pg.click(f'li[data-key="{c["key"]}"] button[data-choose=make]')              # this page has not heard of the other tab's word yet
+    pg.wait_for_selector(f'details[data-grp=make] li[data-key="{c["key"]}"]')
+    ch = pg.evaluate('window.__docs.get("inputs/s-test").choices')
+    assert (ch[a['key']]['choice'], ch[b['key']]['choice'], ch[c['key']]['choice']) == ('make', 'exempt', 'make')
+    writes = pg.evaluate('window.__writes.filter((w) => w.path === "inputs/s-test")')
+    assert [w['op'] for w in writes] == ['set', 'update'] and list(writes[1]['data']['choices']) == [c['key']]
+
+
+def test_a_list_older_than_his_sheets_says_so(make, made_list):
+    _, lst = made_list
+    pg = list_page(make, lst)
+    assert pg.locator('#l-body .stale').count() == 0
+    pg.evaluate('(s) => window.__seed("sheets/s-test", s)', dict(MADE_UP_SHEET, updated='2026-12-02T10:00:00Z'))
+    pg.wait_for_selector('#l-body .stale')
+    text = pg.inner_text('#l-body .stale')
+    assert 'عُدّلت ورقة المستحضر بعد إعداد القائمة' in text and '«أعدّ القائمة»' in text and 'ما رفعته وما قررته' in text
+    pg.evaluate('(c) => window.__seed("companies/c-test", c)', {'name': 'Example Pharma S.A.E.', 'updated': '2026-12-02T08:30:00Z'})
+    pg.wait_for_selector('#l-body .stale:has-text("حُفظت ورقة الشركة ولم تدخل في هذه القائمة")')

@@ -4,10 +4,12 @@ list's item key, the prepared file, its title). The program then makes the autho
 each document in its item, writes the CTD folders and the authority's eCTD sequences with their XML, and validates them. Its record
 (OUT/dossier.json) is the page's fourth tab: each item's document or what it still waits for, the outputs, the checks.
 
-    python3 sheet/dossier.py SHEET.json LIST.json PLACEMENT.json OUT [--final]
+    python3 sheet/dossier.py SHEET.json LIST.json PLACEMENT.json OUT [--inputs INPUTS.json] [--final]
 
 Without --final it is a working copy (marked «not for submission», whatever is missing); with --final the authority's gate decides,
-and a dossier the gate stops is said so and given as a working copy."""
+and a dossier the gate stops is said so and given as a working copy. INPUTS.json (inputs/<sheet>, as the page saves it) carries his
+word on each item: an item the authority's rules require and he exempted is not counted as missing but said apart — it takes a
+justification in its place (Claude writes it from his reason and places it), or the gate stops the final dossier all the same."""
 import argparse
 import dataclasses
 import datetime
@@ -36,8 +38,9 @@ def pages(path):
         return None
 
 
-def build(sheet, lst, placement, out, final=False, at=None):
+def build(sheet, lst, placement, out, final=False, at=None, inputs=None):
     sheet = R.unwrap(sheet)
+    choices = (R.unwrap(inputs) or {}).get('choices') or {} if inputs else {}
     out = Path(out)
     if (out / 'store').exists():
         shutil.rmtree(out / 'store')
@@ -87,13 +90,21 @@ def build(sheet, lst, placement, out, final=False, at=None):
             shutil.copyfile(src, dst)
             outputs[k] = dst.name
     by_slot = {i['slot']: i for i in lst['items']}
-    missing = []
+    missing, exempted = [], []
     for m in gate.get('missing_required') or []:                        # the gate names the items by their slot
         sid = m if isinstance(m, str) else (m.get('slot_id') or m.get('slot'))
         it = by_slot.get(sid) or {}
-        missing.append({'key': it.get('key'), 'slot': sid, 'ctd': it.get('ctd'), 'title': it.get('title_ar') or sid})
+        row = {'key': it.get('key'), 'slot': sid, 'ctd': it.get('ctd'), 'title': it.get('title_ar') or sid}
+        mine = choices.get(it.get('key')) or {}
+        if mine.get('choice') == 'exempt':                              # his word: the rules require it, he says not here
+            exempted.append(dict(row, reason=mine.get('reason')))
+        else:
+            missing.append(row)
+    if exempted:
+        notes.append(f'أعفيتَ {len(exempted)} من البنود التي تطلبها قواعد الهيئة في هذه الحالة؛ يوضع مكان كلٍّ منها خطاب مبرر يكتبه Claude بسببك، '
+                     'وإلا أوقف فحص الهيئة الملف النهائي.')
     record = {'sheet': sheet.get('id'), 'made_at': at or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'final': not working, 'stopped': stopped, 'notes': notes, 'placed': placed, 'refused': refused, 'missing': missing,
+              'final': not working, 'stopped': stopped, 'notes': notes, 'placed': placed, 'refused': refused, 'missing': missing, 'exempted': exempted,
               'outputs': outputs, 'drive': {},
               'validation': {k: {'ok': bool(v.get('ok')), 'fail': (v.get('counts') or {}).get('fail', 0), 'warn': (v.get('counts') or {}).get('warn', 0)}
                              for k, v in (res.get('validation') or {}).items()}}
@@ -104,13 +115,15 @@ def build(sheet, lst, placement, out, final=False, at=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('sheet'); ap.add_argument('list'); ap.add_argument('placement'); ap.add_argument('out')
+    ap.add_argument('--inputs')
     ap.add_argument('--final', action='store_true')
     a = ap.parse_args(argv)
     rd = lambda p: json.loads(Path(p).read_text(encoding='utf-8'))      # noqa: E731
     Path(a.out).mkdir(parents=True, exist_ok=True)
-    rec = build(rd(a.sheet), rd(a.list), rd(a.placement), a.out, final=a.final)
+    rec = build(rd(a.sheet), rd(a.list), rd(a.placement), a.out, final=a.final, inputs=rd(a.inputs) if a.inputs else None)
     v = ', '.join(f"{k}: {'ok' if x['ok'] else 'fail'} ({x['fail']})" for k, x in rec['validation'].items())
-    print(f"placed {len(rec['placed'])}, refused {len(rec['refused'])}, missing required {len(rec['missing'])}, outputs {sorted(rec['outputs'])}"
+    print(f"placed {len(rec['placed'])}, refused {len(rec['refused'])}, missing required {len(rec['missing'])}, exempted by him {len(rec['exempted'])}, "
+          f"outputs {sorted(rec['outputs'])}"
           f"{', ' + v if v else ''}{' — STOPPED: ' + rec['stopped']['ar'] if rec['stopped'] else ''}", file=sys.stderr)
     return 0
 

@@ -40,6 +40,18 @@ def test_the_final_dossier_is_stopped_by_the_gate_and_says_so(built):
     assert final['stopped'] and not final['final'] and final['outputs']                   # a working copy all the same
 
 
+def test_an_item_he_exempted_is_said_apart_and_takes_a_justification(built):
+    """His word of 2/12 («خلي كل المستندات فيها اوبشن ان اليوزر يعفيها»): a required item he exempted is not «missing» — it takes a
+    justification in its place, and the authority's gate still stops the final dossier until one is placed."""
+    root, lst, place, rec, _ = built
+    k = rec['missing'][0]['key']
+    mine = D.build(MADE_UP_SHEET, lst, place, root / 'mine', final=True,
+                   inputs={'id': 's-test', 'data': {'choices': {k: {'choice': 'exempt', 'reason': 'Not for this product.', 'at': '2026-12-02T10:00:00Z'}}}})
+    assert [x['key'] for x in mine['exempted']] == [k] and mine['exempted'][0]['reason'] == 'Not for this product.'
+    assert k not in {x['key'] for x in mine['missing']} and len(mine['missing']) == len(rec['missing']) - 1
+    assert any('خطاب مبرر' in n for n in mine['notes']) and mine['stopped']
+
+
 def test_a_round_of_continue_reads_only_what_is_new_and_keeps_what_was_found():
     import round as RD
     lst = R.make_list(MADE_UP_SHEET)
@@ -71,3 +83,57 @@ def test_his_word_on_a_result_after_claude_looked_is_new_again():
     after = RD.apply(lst, {'read': [x['id'] for x in RD.new_inputs(lst, inputs)], 'status': {k1: {'state': 'ready'}, k2: {'state': 'ready'}}},
                      at='2026-12-02T12:00:00Z')
     assert RD.new_inputs(after, inputs) == []
+
+
+def test_his_word_on_who_prepares_an_item_reaches_claude_once():
+    import round as RD
+    lst = R.make_list(MADE_UP_SHEET)
+    k1, k2 = [i['key'] for i in lst['items'] if i['word'] == 'provide'][:2]
+    inputs = {'choices': {k1: {'choice': 'make', 'at': '2026-12-02T10:00:00Z', 'reason': None},
+                          k2: {'choice': 'exempt', 'at': '2026-12-02T10:01:00Z', 'reason': 'ليس لهذا المستحضر.'}}}
+    got = RD.new_inputs(lst, inputs)
+    assert [(x['kind'], x['key'], x['choice']) for x in got] == [('choice', k1, 'make'), ('choice', k2, 'exempt')]
+    assert got[1]['name'] == 'غير مطلوب: ليس لهذا المستحضر.'
+    after = RD.apply(lst, {'read': [x['id'] for x in got]})
+    assert RD.new_inputs(after, inputs) == []
+    inputs['choices'][k1] = {'choice': 'provide', 'at': '2026-12-02T11:00:00Z'}        # he changed his mind: new again
+    assert [(x['key'], x['choice']) for x in RD.new_inputs(after, inputs)] == [(k1, 'provide')]
+
+
+@pytest.mark.parametrize('form, route, solution, local', [
+    ('Soft gelatin capsule', 'oral', False, False), ('Capsule, soft (softgel)', 'oral', False, False), ('كبسولات جيلاتينية', 'oral', False, False),
+    ('Powder for oral solution', 'oral', True, False), ('Syrup', 'oral', True, False), ('Dry syrup', 'oral', False, False),
+    ('شراب جاف', 'oral', False, False), ('Granules for oral suspension', 'oral', False, False), ('Year-long implant', 'parenteral', False, False),
+    ('محلول للحقن', 'parenteral', True, False), ('Solution for injection in oil', 'parenteral', False, False),
+    ('Ear drops, solution', 'otic', True, True), ('قطرة للعين', 'ophthalmic', False, True), ('Eye drops, suspension', 'ophthalmic', False, True),
+    ('بخاخ للأنف', 'nasal', False, True), ('حقنة شرجية', 'rectal_vaginal', False, True), ('Vaginal cream', 'rectal_vaginal', False, True),
+    ('Cream', 'topical', False, True), ('Oral gel', 'topical', False, True), ('Transdermal patch', 'topical', False, False),
+    ('Medicated plaster', 'topical', False, True), ('Film-coated tablet', 'oral', False, False), ('', 'oral', False, False)])
+def test_the_dosage_form_is_read_by_whole_words(form, route, solution, local):
+    """«gel» is not «gelatin» nor «softgel»: a soft capsule read as a gel would be asked for a local equivalence instead of its BE study."""
+    assert R.route_of(form) == {'admin_route': route, 'aqueous_solution': solution, 'local_action': local}
+
+
+def test_what_the_list_read_from_the_dosage_form_is_said_to_him():
+    cream = R.make_list(dict(MADE_UP_SHEET, dosage_form='Cream'))
+    assert any('موضعيَّ التأثير' in n for n in cream['notes'])
+    be = next(i for i in cream['items'] if i['ctd'] == '5.3.1.2')
+    assert be['word'] == 'provide' and be['title_ar'].startswith('إثبات تكافؤ المستحضر الموضعي')
+    assert any('محلولًا مائيًا' in n for n in R.make_list(dict(MADE_UP_SHEET, dosage_form='Oral solution'))['notes'])
+    assert any('لم يُكتب الشكل الصيدلي' in n for n in R.make_list(dict(MADE_UP_SHEET, dosage_form=''))['notes'])
+    assert not any('الشكل الصيدلي' in n for n in R.make_list(MADE_UP_SHEET)['notes'])     # a tablet: nothing assumed worth saying
+
+
+def test_a_list_made_again_keeps_what_claude_found_on_the_items_still_in_it():
+    import round as RD
+    old = R.make_list(MADE_UP_SHEET, at='2026-12-02T09:00:00Z')
+    k = next(i['key'] for i in old['items'] if i['ctd'] == '5.3.1.2')                # the BE study: gone when the form is a solution
+    keep = next(i['key'] for i in old['items'] if i['ctd'] == '1.2.4.1')
+    old = RD.apply(old, {'read': ['a' * 32], 'status': {k: {'state': 'not_ready'}, keep: {'state': 'ready', 'why': 'ساري.'}}})
+    again = R.make_list(dict(MADE_UP_SHEET, dosage_form='Oral solution'), keep={'id': 's-test', 'data': old}, at='2026-12-02T12:00:00Z')
+    assert again['status'][keep]['why'] == 'ساري.' and again['seen'] == {'a' * 32: old['seen']['a' * 32]} and len(again['reads']) == 1
+    be = next(i for i in again['items'] if i['ctd'] == '5.3.1.2')               # the same item, now the exemption's justification:
+    assert be['key'] == k and be['word'] == 'make' and k not in again['status']    # what was found on the study report no longer holds
+    assert any('تغيّر المطلوب في' in n and '5.3.1.2' in n for n in again['notes'])
+    same = R.make_list(MADE_UP_SHEET, keep=old)
+    assert same['status'] == old['status'] and not any('تغيرت القائمة' in n for n in same['notes'])

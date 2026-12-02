@@ -1272,6 +1272,13 @@ When a part is done or an open item is closed, update «What exists» and «Open
   are — a combined file, scans, no Word originals: «كل ده لازم انت اللي تعمله بنفسك بمهاره كبيره بدلا من اليوزر». The page:
   https://claude.ai/artifact/C6zDozkCbKsMEWDhidyEkK (sheet/index.html, pdf.js published beside it with raw control bytes as hex
   escapes); nothing in it messages a session. Tests: tests/test_sheet_page.py (under a frame-like policy, a stand-in runtime).
+  The commands (all in `apps/dossier-builder/sheet/`): `requirements.py SHEET [--company C] [--keep OLD_LIST] --out LIST` (made again
+  with --keep after a sheet changed: Claude's findings stay on items whose word and title did not change; the page warns when the
+  list is older than the sheets); `round.py new LIST INPUTS` (what he added since the last look: files, links, notes, rechecks, and
+  his word on who prepares an item) and `round.py apply LIST FINDINGS OUT`; `dossier.py SHEET LIST PLACEMENT OUT --inputs INPUTS
+  [--final]` (an item the rules require and he exempted is listed apart: Claude writes the justification in its place). The
+  dosage form is read by whole words (`route_of`: «gel» is not «gelatin»/«softgel»), and what it assumed is said in the list's notes.
+  The page writes his inputs as a merge of only what changed (`update`), one write at a time.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
