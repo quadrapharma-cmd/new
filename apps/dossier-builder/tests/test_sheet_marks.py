@@ -111,4 +111,4 @@ def test_the_company_files_are_found_by_their_asset_id_and_pull_lists_what_to_fe
     assert 'company_files' not in SY.pull(dump, 's-made-up', folder)               # fetched: nothing left to list
     s = RUN.run(folder, TODAY)
     report = (folder / 'out' / 'report.txt').read_text(encoding='utf-8')
-    assert s['documents'] == 2 and 'بالختم والتوقيع بموافقة الشركة' in report
+    assert s['documents'] == 6 and 'بالختم والتوقيع بموافقة الشركة' in report

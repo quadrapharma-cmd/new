@@ -200,3 +200,40 @@ def test_the_nineteen_kinds_left_have_their_rules(tmp_path):
     s2 = by_slot(lst, CL.close(rd2, lst, today=TODAY, company=company)['status'])
     assert s2[f'S-06@{sps}']['state'] == s2[f'S-09@{sps}']['state'] == s2[f'S-05@{sps}']['state'] == 'ready'
     assert s2['P-13']['state'] == 'ready' and 'معتمدة من الهيئة' in s2['P-13']['why']
+
+
+def test_the_engine_generators_write_what_the_papers_allow_and_say_the_lines_to_fill(tmp_path):
+    rd = made_up()
+    lst = the_list(rd)
+    keys = {i['req']: i['key'] for i in lst['items']}
+    company = {'name_en': 'Testa Pharma', 'signer': {'name_en': 'A. Example', 'title_en': 'Managing Director'}, 'phone': '+20 000', 'email': 'x@example.com'}
+    done = DC.write(rd, lst, tmp_path, company=company, today=TODAY)
+    form = done[keys['M1-01']]
+    t1 = text_of(form['files'][0])
+    assert 'Annex I' in t1 and 'Fictorin' in t1 and 'Gamma Contract Manufacturing' in t1 and 'Testa Pharma' in t1
+    assert 'portal_username' in form['blanks'] and 'trade_name' not in form['blanks'] and 'تُملأ فيه الخانات' in form['why']
+    assert 'Omega Synth' in t1                                          # its preliminary approval, in the variations table
+    cover, track = done[keys['M1-43']], done[keys['M1-44']]
+    assert 'sequence 0000' in text_of(cover['files'][0]) and cover['blanks'] == ['tracking']
+    assert 'Tracking table' in text_of(track['files'][0])
+    stab = done[keys['P-16']]
+    assert stab['keep_state'] and 'zone IVa' in text_of(stab['files'][0]) and 'Fictorin' in text_of(stab['files'][0])
+    assert keys['M1-32'] not in done                                   # no salt data read: nothing written, the rule says what is needed
+    salted = json.loads(json.dumps(rd))
+    comp = next(d for f in salted['files'] for d in f['docs'] if d['type'] == 'composition')['facts']['components']
+    comp[0].update(salt_of='Picosulfuric acid', mw=481.4, mw_base=437.4, claim_as='salt')
+    comp[1].update(salt_of='Magnesium oxide', mw=40.3, mw_base=40.3, claim_as='base')
+    salt = DC.write(salted, lst, tmp_path / 's', company=company, today=TODAY)[keys['M1-32']]
+    t2 = text_of(salt['files'][0])
+    assert 'Equivalence (salt) calculation' in t2 and '481.4 / 437.4' in t2
+
+
+def test_a_document_written_beside_an_items_papers_keeps_the_items_state(tmp_path):
+    import run as RUN
+    from test_sheet_run import product
+    folder = product(tmp_path)
+    RUN.run(folder, TODAY)
+    lst = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
+    p16 = next(i['key'] for i in lst['items'] if i['req'] == 'P-16')
+    st = lst['status'][p16]
+    assert st['state'] != 'written' and 'تعهد الثبات' in st['why']

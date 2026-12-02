@@ -118,7 +118,10 @@ def run(folder, today=None, letterhead=None, build=False):
     step('المستندات')
     nums = numbers(folder, rd)
     step('أرقام التحقق')
-    status = {**closed['status'], **written}
+    status = dict(closed['status'])
+    for k, w in written.items():                              # a document written beside an item's papers keeps the item's state
+        status[k] = ({**status[k], 'why': status[k]['why'] + ' ' + w['why'], **{x: w[x] for x in ('files', 'pdfs') if w.get(x)}}
+                     if w.get('keep_state') and k in status else w)
     notes = [f"«{n['title']}»: {len(n['findings'])} ملاحظة في الأرقام" for n in nums if n['findings']]
     for i in lst['items']:
         if i.get('req') in METHODS and i['key'] in status and notes:

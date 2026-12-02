@@ -53,14 +53,16 @@ def test_one_command_runs_every_step_and_writes_one_report(tmp_path):
     s = RUN.run(folder, TODAY)
     out = folder / 'out'
     assert [x['step'] for x in s['steps']] == ['السجل', 'الحال', 'المسار', 'القائمة', 'قفل البنود', 'المستندات', 'أرقام التحقق', 'القائمة بالنتائج', 'التسكين']
-    assert s['files'] == s['files_read'] == 2 and s['documents'] == 2 and s['numbers'] == 1 and s['questions'] >= 1
-    assert s['states']['written'] == 2 and sum(s['states'].values()) + s['no_state'] == s['items']
+    assert s['files'] == s['files_read'] == 2 and s['documents'] == 6 and s['numbers'] == 1 and s['questions'] >= 1
+    assert s['states']['written'] == 5 and sum(s['states'].values()) + s['no_state'] == s['items']     # the stability item keeps its state
     for name in ('report.txt', 'run.json', 'path.json', 'sheet.json', 'list.json', 'findings.json', 'numbers.json'):
         assert (out / name).exists(), name
-    assert sorted(p.name for p in (out / 'docs').glob('*.docx')) == ['be-waiver-justification.docx', 'composition-certificate-approved.docx']
+    made = ['application-form-annex1', 'be-waiver-justification', 'composition-certificate-approved', 'cover-letter', 'stability-commitment',
+            'tracking-table']
+    assert sorted(p.stem for p in (out / 'docs').glob('*.docx')) == made
     import topdf
     if topdf.office():                                        # and each has its PDF
-        assert sorted(p.name for p in (out / 'docs' / 'pdf').glob('*.pdf')) == ['be-waiver-justification.pdf', 'composition-certificate-approved.pdf']
+        assert sorted(p.stem for p in (out / 'docs' / 'pdf').glob('*.pdf')) == made
     report = (out / 'report.txt').read_text(encoding='utf-8')
     for head in ('■ القراءة', '■ الحال', '■ مسار المتطلبات — Fictorin', '■ البنود', '■ المستندات التي كتبها البرنامج', '■ أرقام التحقق'):
         assert head in report, head
@@ -77,7 +79,7 @@ def test_a_new_file_read_changes_the_items_by_the_same_command(tmp_path):
     lst = json.loads((folder / 'out' / 'list.json').read_text(encoding='utf-8'))
     gmp = next(i for i in lst['items'] if i['req'] == 'M1-37')
     form = next(i for i in lst['items'] if i['req'] == 'M1-01')                  # an item Claude looked at himself (by: claude)
-    assert lst['status'][gmp['key']]['state'] == 'not_ready' and lst['status'][form['key']]['state'] == 'partial'
+    assert lst['status'][gmp['key']]['state'] == 'not_ready' and lst['status'][form['key']]['state'] == 'written'
     lst['status'][form['key']] = {'state': 'checking', 'why': 'Claude ينظر فيه.', 'sources': [], 'at': TODAY, 'by': 'claude'}
     (folder / 'list.json').write_text(json.dumps(lst, ensure_ascii=False), encoding='utf-8')          # the list as it stands
     rd = json.loads((folder / 'readings.json').read_text(encoding='utf-8'))

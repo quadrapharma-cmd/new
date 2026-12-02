@@ -110,6 +110,15 @@ def place(folder):
                 if 1 <= n <= len(r.pages):
                     w.add_page(r.pages[n - 1])
             used.append(f"{s.get('name')} ص{s.get('pages')}")
+        extra = [] if st['state'] == 'written' else [Path(x) for x in ((findings.get(i['key']) or {}).get('pdfs') or [])]
+        for x in extra:                                       # a document written beside the item's papers (a commitment) goes after them
+            try:
+                r = PdfReader(str(x))
+                for pg in r.pages:
+                    w.add_page(pg)
+                used.append(x.name)
+            except Exception as ex:
+                why.append(f'«{x.name}»: {ex}')
         if not used:
             none = 'يكتبه Claude من البيانات؛ لا ورقة تُقطع له حتى يُكتب.' if i.get('word') == 'make' else 'لا ورقة له في القراءة.'
             unplaced.append({'key': i['key'], 'ctd': i.get('ctd'), 'title': i.get('title_ar'), 'why': '؛ '.join(why) or none})

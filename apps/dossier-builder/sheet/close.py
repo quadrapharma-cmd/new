@@ -72,6 +72,10 @@ def found(state, why, fds):
     return {'state': state, 'why': why, 'sources': out}
 
 
+def safe_name(s):
+    return re.sub(r'[^A-Za-z0-9]+', '-', str(s or '')).strip('-').lower() or 'x'
+
+
 def compendial(std):
     return bool(re.search(r'(?<![a-z])(bp|usp|nf|ph\.?\s?eur|ep|jp)(?![a-z])', str(std or '').lower()))      # «BP2022», «USP 42»
 

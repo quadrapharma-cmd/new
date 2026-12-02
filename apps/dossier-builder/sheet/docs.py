@@ -134,7 +134,156 @@ def write_waiver(i, C, out, company, letterhead):
     return {**CL.found('written', why, [(P.get('dosage_form') or {}).get('from')] + list(fds)), 'files': [str(path)]}
 
 
-WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver}
+ZONE_IVA = '30 °C ± 2 °C / 65 % RH ± 5 % (climatic zone IVa, EDA stability guidelines)'
+SUBMISSION_EN = {'renewal': 'Re-registration', 'new': 'New registration', 'sample': 'Sample / response to laboratory remarks'}
+
+
+def blanks(data, keys):
+    """(the data with a line to fill for every needed key the papers do not give, [those keys])."""
+    left = [k for k in keys if data.get(k) in (None, '', [])]
+    return {**data, **{k: BLANK for k in left}}, left
+
+
+def said(left, labels=None):
+    return ('؛ وتُملأ فيه الخانات: ' + '، '.join((labels or {}).get(k, k) for k in left)) if left else ''
+
+
+def facts_of(C, company):
+    firm, who, title, signer_blanks = signer(company)
+    P = C.S['product']
+    return firm, who, title, signer_blanks, (RD.unwrap(company) if company else {}), (lambda k: (P.get(k) or {}).get('value'))
+
+
+def profile_env(C):
+    """The case's facts the authority's undertaking clauses turn on (licence, origin, activity…): the engine's profile for the product
+    as the papers give it, with the list's case."""
+    case = C.case or {}
+    sheet = {'country': case.get('country') or 'EG', 'product_class': case.get('product_class') or 'human', 'submission': C.submission or 'new',
+             'registration': (C.S['product'].get('licence') or {}).get('value') or case.get('registration') or 'local',
+             'dosage_form': (C.S['product'].get('dosage_form') or {}).get('value') or '', 'substances': F.rows(C.S),
+             'manufacturers': [{'role': 'finished', 'name': C.maker() or ''}]}
+    prof, pack, _, _ = RQ.case_of(sheet)
+    return prof.env(pack)
+
+
+def variations_of(C):
+    rows = [{'type': a['what'], 'from': '', 'to': '', 'status': 'final'} for a in C.S['applied']]
+    rows += [{'type': p['what'], 'from': '', 'to': '', 'status': 'preliminary' if p['stage'] == 'preliminary' else 'not read'} for p in C.S['pending']]
+    return rows
+
+
+def write_annex1(i, C, out, company, letterhead):
+    """The application form (Annex I) and the Arabic undertaking, from the papers, the company's sheet and the state."""
+    t = letters.yload(open(letters.TPL / 'annex1.yaml', encoding='utf-8'))
+    labels = {f['key']: f['label'] for s in t['sections'] for f in s['fields']} | {f['key']: f['label'] for f in t['contact']}
+    firm, who, title, _, c, v = facts_of(C, company)
+    form = v('dosage_form')
+    price = C.S['price'] or {}
+    batches = [d['facts'].get('batch') for f, d in C.of('product_coa') if (d.get('facts') or {}).get('batch')]
+    data = {'trade_name': v('name'), 'registration_number': v('reg_no'), 'dosage_form': form,
+            'actives_strengths': '; '.join(f"{s['name']} {s.get('strength') or ''}".strip() for s in C.S['substances']),
+            'route': RQ.route_of(form)['admin_route'] if form else None,
+            'shelf_life': f"{v('shelf_life_months')} months" if v('shelf_life_months') else None, 'price_pack': v('pack'),
+            'price': f"{price.get('value')} {price.get('currency') or ''}".strip() if price.get('value') is not None else None,
+            'applicant': c.get('name_en') or v('holder'), 'mah': v('holder'), 'manufacturer': C.maker(), 'packager': C.maker(),
+            'batch_releaser': C.maker(), 'storage_site': C.maker(), 'registration_type': SUBMISSION_EN.get(C.submission, C.submission),
+            'batch_numbers': ', '.join(batches), 'telephone': c.get('phone'), 'email': c.get('email'),
+            'contact_person': who if who != BLANK else None, 'signatory': who, 'signatory_title': title, 'company': firm}
+    need = [f['key'] for s in t['sections'] for f in s['fields'] if f.get('required')] + [f['key'] for f in t['contact'] if f.get('required')]
+    need += ['distributors'] + (['rereg_studies_api_source'] if C.submission == 'renewal' else [])
+    data, left = blanks(data, need)
+    apis = []
+    for s in C.S['substances']:
+        std, _ = CL.standard_of(C, s['name'])
+        for m in s['makers']:
+            if m['state'] == 'approved':
+                a, _ = blanks({'option': m.get('option') or 'FULL', 'name_form_specs': f"{s['name']}" + (f" ({std})" if std else ''),
+                               'manufacturer_gmp_address': f"{m['name']}, {m.get('site') or m.get('country') or ''}".rstrip(', ')}, ['studies'])
+                apis.append(a)
+    path = Path(out) / 'application-form-annex1.docx'
+    letters.annex1(data, {**profile_env(C), 'apis': apis, 'variations': variations_of(C)}, path)
+    return {**CL.found('written', 'كُتب نموذج الطلب والتعهد من الأوراق وورقة الشركة' + said(left, labels) + '.', [C.S['licence_ref']] if C.S['licence_ref'] else []),
+            'files': [str(path)], 'blanks': left}
+
+
+def write_cover(i, C, out, company, letterhead):
+    firm, who, title, _, c, v = facts_of(C, company)
+    kind = SUBMISSION_EN.get(C.submission, C.submission)
+    data, left = blanks({'trade_name': v('name'), 'sequence': '0000', 'submission_type': kind, 'unit': 'initial', 'tracking': None,
+                         'description': f"{kind} dossier of {v('name')} ({v('dosage_form')})", 'company': firm, 'signatory': who,
+                         'signatory_title': title}, ['trade_name', 'tracking', 'submission_type'])
+    path = Path(out) / 'cover-letter.docx'
+    letters.cover_letter(data, path)
+    return {**CL.found('written', 'كُتب خطاب التغطية للتسلسل 0000' + said(left, {'tracking': 'رقم التتبع'}) + '.', []), 'files': [str(path)], 'blanks': left}
+
+
+def write_tracking(i, C, out, company, letterhead):
+    _, _, _, _, _, v = facts_of(C, company)
+    kind = SUBMISSION_EN.get(C.submission, C.submission)
+    path = Path(out) / 'tracking-table.docx'
+    letters.tracking_table({'trade_name': v('name') or BLANK, 'sequences': [{'sequence': '0000', 'related': '', 'type': kind or BLANK, 'unit': 'initial',
+                                                                              'description': f"{kind} dossier", 'date': '', 'tracking': BLANK,
+                                                                              'status': 'to be submitted'}]}, path)
+    return {**CL.found('written', 'كُتب جدول التتبع بالتسلسل 0000؛ ويُملأ رقم التتبع وتاريخ التقديم.', []), 'files': [str(path)], 'blanks': ['tracking']}
+
+
+def write_salt(i, C, out, company, letterhead):
+    rows, total, fds = CL.composition(C)
+    act = [r for r in rows if str(r.get('function') or 'active').lower().startswith('activ')]
+    told = [r for r in act if r.get('salt_of') and r.get('mw') and r.get('mw_base')]
+    if not act or len(told) != len(act):
+        return None
+    firm, who, title, blanks_, _, v = facts_of(C, company)
+    apis = []
+    for r in told:
+        q = mg(r)
+        claim = q if r.get('claim_as') == 'base' else q * Decimal(str(r['mw_base'])) / Decimal(str(r['mw']))
+        apis.append({'name_salt': r['name'], 'name_base': r['salt_of'], 'label_claim_mg': claim.quantize(Decimal('0.001')),
+                     'mw_salt': r['mw'], 'mw_base': r['mw_base'], 'mw_ref': r['mw_base']})
+    path = Path(out) / 'salt-calculation.docx'
+    letters.salt_calc_letter({'trade_name': v('name'), 'apis': apis, 'signatory': who, 'signatory_title': title}, path)
+    return {**CL.found('written', 'كُتب حساب المكافئ لكل مادة على صورتها وقاعدتها' + said(blanks_) + '.', fds), 'files': [str(path)]}
+
+
+def write_stability(i, C, out, company, letterhead):
+    """The post-approval stability commitment, beside what the stability item already holds (its state stays the rule's)."""
+    firm, who, title, _, c, v = facts_of(C, company)
+    data, left = blanks({'trade_name': v('name'), 'strengths': '; '.join(f"{s['name']} {s.get('strength') or ''}".strip() for s in C.S['substances']),
+                         'containers': v('pack'), 'long_term_condition': ZONE_IVA,
+                         'shelf_life': f"{v('shelf_life_months')} months" if v('shelf_life_months') else None, 'company': firm, 'signatory': who,
+                         'signatory_title': title}, ['trade_name', 'strengths', 'containers', 'shelf_life'])
+    path = Path(out) / 'stability-commitment.docx'
+    letters.stability_commitment(data, path)
+    return {'why': 'وكُتب تعهد الثبات بعد الموافقة (المنطقة المناخية IVa)' + said(left) + '.', 'files': [str(path)], 'keep_state': True, 'sources': []}
+
+
+def write_cep(i, C, out, company, letterhead):
+    it = i.get('item') or {}
+    firm, who, title, _, _, v = facts_of(C, company)
+    ceps = C.of('cep', pred=CL.match(it))
+    num = (ceps[-1][1].get('facts') or {}).get('number') if ceps else None
+    data, left = blanks({'api': it.get('name'), 'cep_number': num, 'cep_holder': it.get('manufacturer'), 'trade_name': v('name'), 'company': firm,
+                         'signatory': who, 'signatory_title': title}, ['cep_number'])
+    path = Path(out) / f"cep-commitment-{CL.safe_name(it.get('manufacturer'))}.docx"
+    letters.cep_commitment(data, path)
+    return {**CL.found('written', f"كُتب تعهد الـ CEP لـ«{it.get('manufacturer')}»" + said(left, {'cep_number': 'رقم الشهادة'}) + '.', ceps),
+            'files': [str(path)], 'blanks': left}
+
+
+def write_translation(i, C, out, company, letterhead):
+    firm, who, title, _, _, v = facts_of(C, company)
+    leaf = C.of('leaflet')
+    data, left = blanks({'trade_name': v('name'), 'leaflet_version': (leaf[-1][1].get('facts') or {}).get('version') if leaf else None,
+                         'source_language': 'English', 'translator': None, 'company': firm, 'signatory': who, 'signatory_title': title},
+                        ['leaflet_version', 'translator'])
+    path = Path(out) / 'translation-declaration.docx'
+    letters.translation_declaration(data, path)
+    return {**CL.found('written', 'كُتب إقرار ترجمة النشرة' + said(left, {'leaflet_version': 'إصدار النشرة', 'translator': 'المترجم'}) + '.', leaf),
+            'files': [str(path)], 'blanks': left}
+
+
+WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver, 'M1-01': write_annex1, 'M1-43': write_cover, 'M1-44': write_tracking,
+           'M1-32': write_salt, 'P-16': write_stability, 'M1-40': write_cep, 'M1-10': write_translation}
 
 
 def write(readings, lst, out, company=None, letterhead=None, answers=None, today=None, files=None):
@@ -145,6 +294,7 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
     lst = RD.unwrap(lst)
     Path(out).mkdir(parents=True, exist_ok=True)
     C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'))
+    C.case = lst.get('case') or {}
     done = {}
     for i in lst.get('items') or []:
         w = WRITERS.get(i.get('req'))
