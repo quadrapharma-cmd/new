@@ -560,3 +560,33 @@ def test_his_word_on_an_item_comes_first(make, made_list):
     pg.wait_for_selector(f'details[data-grp=provide] li[data-key="{it["key"]}"]')
     assert pg.evaluate('window.__docs.get("inputs/s-test").choices')[it['key']] is None
     assert 'بقرارك' not in pg.inner_text(f'li[data-key="{it["key"]}"]')
+
+
+def test_he_corrects_or_adds_to_claudes_result_on_an_item(make, made_list):
+    """His words of 2/12: «حتي بعد ما تقرا كل المستندات او اللينكات و تظهر نتيجة شغلك اليوزر يقدر يحط لينكات او ملفات يعدل في نتيجة شغلك للأفضل»."""
+    _, lst = made_list
+    it = [i for i in lst['items'] if i['word'] == 'provide'][0]
+    k = it['key']
+    pg = list_page(make, lst, {k: {'state': 'not_ready', 'why': 'منتهي الصلاحية.', 'at': '2026-12-02T09:00:00Z'}})
+    row = f'li[data-key="{k}"]'
+    assert 'غير جاهز' in pg.inner_text(row)
+    pg.click(f'{row} details.fix > summary')
+    pg.fill(f'{row} input[data-ilink-in]', 'https://drive.google.com/file/d/NEWCERT')
+    pg.click(f'{row} button[data-ilink]')
+    pg.wait_for_selector(f'{row} .chip:has-text("تعديل منك ينتظر الفحص")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").item_links')[k][0]['url'].endswith('NEWCERT')
+    pg.fill(f'{row} input[data-note]', 'The valid certificate is on its second page.')
+    pg.press(f'{row} input[data-note]', 'Tab')
+    pg.wait_for_selector('#l-msg:has-text("حُفظت ملاحظتك")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").notes')[k]['text'].startswith('The valid')
+    pg.click(f'{row} button[data-verdict=ready]')
+    pg.wait_for_selector(f'{row} .chip:has-text("جاهز بقرارك")')
+    assert 'جاهز' in pg.inner_text('.count.ready') and pg.evaluate('window.__docs.get("inputs/s-test").verdicts')[k]['state'] == 'ready'
+    pg.click(f'{row} button[data-verdict=none]')
+    pg.wait_for_selector(f'{row} .chip:has-text("تعديل منك ينتظر الفحص")')           # his link and note still wait for Claude
+    pg.click(f'{row} button[data-verdict=recheck]')
+    pg.wait_for_selector('#l-msg:has-text("سيعيد Claude فحص البند")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").verdicts')[k]['state'] == 'recheck'
+    pg.click(f'{row} button[data-unilink]')
+    pg.wait_for_selector('#l-msg:has-text("أُزيل الرابط")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").item_links')[k] is None

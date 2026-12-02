@@ -56,3 +56,18 @@ def test_a_round_of_continue_reads_only_what_is_new_and_keeps_what_was_found():
     assert len(two['reads']) == 2 and two['reads'][-1]['found'] == 1 and two['reads'][-1]['note'] == 'الجولة الثانية'
     with pytest.raises(SystemExit):
         RD.apply(two, {'status': {'no-such-key': {'state': 'ready'}}})
+
+
+def test_his_word_on_a_result_after_claude_looked_is_new_again():
+    import round as RD
+    lst = R.make_list(MADE_UP_SHEET)
+    k1, k2 = [i['key'] for i in lst['items'] if i['word'] == 'provide'][:2]
+    lst = RD.apply(lst, {'status': {k1: {'state': 'not_ready', 'why': 'منتهي.'}, k2: {'state': 'ready'}}}, at='2026-12-02T10:00:00Z')
+    inputs = {'item_links': {k1: [{'url': 'https://drive.google.com/file/d/NEWER', 'at': '2026-12-02T11:00:00Z'}]},
+              'notes': {k1: {'text': 'السارية في الصفحة الثانية.', 'at': '2026-12-02T11:00:00Z'}, k2: {'text': 'قديمة', 'at': '2026-12-02T09:00:00Z'}},
+              'verdicts': {k2: {'state': 'recheck', 'at': '2026-12-02T11:05:00Z'}}}
+    got = {(x['kind'], x['key']) for x in RD.new_inputs(lst, inputs)}
+    assert got == {('item_link', k1), ('note', k1), ('recheck', k2)}          # the note older than Claude's look is not new
+    after = RD.apply(lst, {'read': [x['id'] for x in RD.new_inputs(lst, inputs)], 'status': {k1: {'state': 'ready'}, k2: {'state': 'ready'}}},
+                     at='2026-12-02T12:00:00Z')
+    assert RD.new_inputs(after, inputs) == []

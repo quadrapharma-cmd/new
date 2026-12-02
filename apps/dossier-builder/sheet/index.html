@@ -165,6 +165,13 @@ details.grp h4 { margin: 8px 12px 4px; font-size: 13.5px; color: var(--soft); }
 .choose .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .choose .opt:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 .req-item .why-in { flex: 1 1 240px; width: auto; font-size: 14px; padding: 6px 10px; background: var(--card); }
+details.fix { grid-column: 1 / -1; }
+details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; width: fit-content; }
+.fix-in { display: grid; gap: 8px; padding: 8px 0 2px; }
+.fix-in .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fix-in input { flex: 1 1 220px; width: auto; font-size: 14px; padding: 6px 10px; background: var(--card); }
+.ilinks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.ilinks li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
 .muted { color: var(--soft); margin: 0; font-size: 14px; }
 </style>
 
@@ -826,11 +833,13 @@ Answer with one JSON object of exactly this shape:
     const L = S.L.lists[S.L.sel];
     if (!L || !Array.isArray(L.items)) return empty('لم يُعدّ Claude قائمة هذا الملف بعد. بعد حفظ ورقتي المستحضر والشركة، قل له في المحادثة: «أعدّ قائمة المتطلبات».');
     const IN = S.L.inputs[S.L.sel] || {}, files = IN.files || {}, status = L.status || {}, c = L.case || {}, CH = IN.choices || {};
+    const NT = IN.notes || {}, IL = IN.item_links || {}, VD = IN.verdicts || {};          // his word on Claude's result, item by item
+    const after = (x, st) => !!(x && x.at && (!st || !st.at || x.at > st.at));            // given after Claude's last look at the item
     const eff = (it) => ((CH[it.key] || {}).choice) || it.word;      // his word on an item comes first
     box.append(el('p', { class: 'case' }, 'قائمة ', el('bdi', { text: c.authority || 'الهيئة' }), ' لطلب «' + (SUB_AR[c.submission] || '') + '» لمستحضر «'
       + (REG_AR[c.registration] || '') + '»، أعدّها Claude ' + when(L.made_at) + '.'));
     if ((L.notes || []).length) box.append(el('ul', { class: 'notes' }, L.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
-    const ready = L.items.filter((it) => (status[it.key] || {}).state === 'ready').length;
+    const ready = L.items.filter((it) => (VD[it.key] || {}).state === 'ready' || (status[it.key] || {}).state === 'ready').length;
     const n = (w) => L.items.filter((it) => eff(it) === w).length;
     box.append(el('div', { class: 'counts' },
       el('span', { class: 'count' }, el('b', { text: AR(n('provide')) }), 'يلزم أن يُوفَّر'),
@@ -868,7 +877,10 @@ Answer with one JSON object of exactly this shape:
       for (const [from, list] of byFrom) {
         if (from) d.append(el('h4', {}, el('bdi', { dir: 'auto', text: from })));
         d.append(el('ul', { class: 'req-items' }, list.map((it) => {
-          const st = status[it.key], up = files[it.key], mine = CH[it.key], e = eff(it), [cls, word] = chipOf(Object.assign({}, it, { word: e }), st, up);
+          const st = status[it.key], up = files[it.key], mine = CH[it.key], e = eff(it), vd = VD[it.key], links = IL[it.key] || [];
+          const pend = after(NT[it.key], st) || links.some((x) => after(x, st)) || (!!st && after(up, st)) || (!!vd && vd.state === 'recheck' && after(vd, st));
+          const [cls, word] = vd && vd.state === 'ready' ? ['ready', 'جاهز بقرارك'] : pend ? ['wait', 'تعديل منك ينتظر الفحص']
+            : chipOf(Object.assign({}, it, { word: e }), st, up);
           return el('li', { class: 'req-item', 'data-key': it.key },
             el('span', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd }), ' — ', el('bdi', { dir: 'auto', text: it.title_ar || it.title_en })),
             el('span', {}, el('span', { class: 'chip ' + cls, text: word }), mine ? [' ', el('span', { class: 'chip mine', text: 'بقرارك' })] : null),
@@ -887,7 +899,20 @@ Answer with one JSON object of exactly this shape:
               el('label', { class: 'pick' + (S.assets ? '' : ' off') }, up ? 'استبدال' : 'ارفع المستند',
                 el('input', { type: 'file', class: 'vh', 'data-up': it.key, disabled: S.assets ? null : true,
                   accept: '.pdf,.docx,.doc,.xlsx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg' })),
-              up ? el('button', { type: 'button', class: 'del', 'data-unup': it.key }, 'إزالة') : null));
+              up ? el('button', { type: 'button', class: 'del', 'data-unup': it.key }, 'إزالة') : null),
+            e === 'exempt' ? null : el('details', { class: 'fix', open: S.L.fixOpen === it.key || null },
+              el('summary', {}, st ? 'عدّل نتيجة Claude أو أضف إليها' : 'أضف رابطًا أو ملاحظة'),
+              el('div', { class: 'fix-in' },
+                el('div', { class: 'line' }, el('input', { type: 'text', dir: 'ltr', inputmode: 'url', 'data-ilink-in': it.key, placeholder: 'رابط المستند على Google Drive',
+                  'aria-label': 'رابط مستند هذا البند' }), el('button', { type: 'button', class: 'btn sm', 'data-ilink': it.key }, 'إضافة الرابط')),
+                links.length ? el('ul', { class: 'ilinks' }, links.map((x) => el('li', {}, el('bdi', { dir: 'ltr', text: x.url }),
+                  el('button', { type: 'button', class: 'del', 'data-unilink': it.key, 'data-url': x.url }, 'إزالة')))) : null,
+                el('div', { class: 'line' }, el('input', { type: 'text', dir: 'auto', maxlength: 500, 'data-note': it.key, value: (NT[it.key] || {}).text || '',
+                  placeholder: 'ملاحظتك لـ Claude: أين المستند، أو ما الذي لم يُصب فيه', 'aria-label': 'ملاحظتك على هذا البند' })),
+                el('div', { class: 'line' },
+                  vd && vd.state === 'ready' ? null : el('button', { type: 'button', class: 'btn sm', 'data-verdict': 'ready', 'data-key': it.key }, 'اعتبره جاهزًا'),
+                  st && !(vd && vd.state === 'recheck' && after(vd, st)) ? el('button', { type: 'button', class: 'btn sm', 'data-verdict': 'recheck', 'data-key': it.key }, 'أعد فحصه') : null,
+                  vd ? el('button', { type: 'button', class: 'btn sm', 'data-verdict': 'none', 'data-key': it.key }, 'ألغِ قراري') : null))));
         })));
       }
       box.append(d);
@@ -907,6 +932,24 @@ Answer with one JSON object of exactly this shape:
       if (links.some((x) => x.url === v)) return lsay('bad', 'هذا الرابط مضاف من قبل.');
       links.push({ url: v, at: new Date().toISOString() });
       if (await saveInputs(id, { links, drive: null })) { paintReqs(); lsay('ok', 'أُضيف الرابط. قل لـ Claude في المحادثة: «كمل».'); }
+    } else if (b.dataset.ilink) {
+      const k = b.dataset.ilink, inp = document.querySelector('#l-body input[data-ilink-in="' + k + '"]'), v = clean(inp && inp.value, 500);
+      if (!v) return lsay('bad', 'ضع رابط المستند أولًا.');
+      if (!GOOGLE.test(v)) return lsay('bad', 'الرابط ليس رابط Google Drive.');
+      const IL = Object.assign({}, (S.L.inputs[id] || {}).item_links), list = (IL[k] || []).slice();
+      if (list.some((x) => x.url === v)) return lsay('bad', 'هذا الرابط مضاف لهذا البند من قبل.');
+      list.push({ url: v, at: new Date().toISOString() }); IL[k] = list; S.L.fixOpen = k;
+      if (await saveInputs(id, { item_links: IL })) { paintReqs(); lsay('ok', 'أُضيف الرابط إلى البند. قل لـ Claude في المحادثة: «كمل».'); }
+    } else if (b.dataset.unilink) {
+      const k = b.dataset.unilink, IL = Object.assign({}, (S.L.inputs[id] || {}).item_links);
+      IL[k] = (IL[k] || []).filter((x) => x.url !== b.dataset.url); if (!IL[k].length) IL[k] = null; S.L.fixOpen = k;
+      if (await saveInputs(id, { item_links: IL })) { paintReqs(); lsay('ok', 'أُزيل الرابط.'); }
+    } else if (b.dataset.verdict) {
+      const k = b.dataset.key, VD = Object.assign({}, (S.L.inputs[id] || {}).verdicts), v = b.dataset.verdict;
+      VD[k] = v === 'none' ? null : { state: v, at: new Date().toISOString() }; S.L.fixOpen = k;
+      if (await saveInputs(id, { verdicts: VD })) {
+        paintReqs(); lsay('ok', v === 'ready' ? 'سُجّل أن البند جاهز بقرارك.' : v === 'recheck' ? 'سيعيد Claude فحص البند حين تقول له: «كمل».' : 'أُلغي قرارك في البند.');
+      }
     } else if (b.dataset.unlink) {
       const IN = S.L.inputs[id] || {}, links = (IN.links || []).filter((x) => x.url !== b.dataset.unlink);
       if (await saveInputs(id, { links, drive: IN.drive === b.dataset.unlink ? null : IN.drive || null })) { paintReqs(); lsay('ok', 'أُزيل الرابط.'); }
@@ -934,6 +977,12 @@ Answer with one JSON object of exactly this shape:
   });
   $('#l-body').addEventListener('change', async (e) => {
     const x = e.target;
+    if (x.dataset && x.dataset.note && S.L.sel) {                       // his note to Claude on an item's result
+      const id = S.L.sel, NT = Object.assign({}, (S.L.inputs[id] || {}).notes), v = clean(x.value, 500); S.L.fixOpen = x.dataset.note;
+      NT[x.dataset.note] = v ? { text: v, at: new Date().toISOString() } : null;
+      if (await saveInputs(id, { notes: NT })) { paintReqs(); lsay('ok', v ? 'حُفظت ملاحظتك. قل لـ Claude في المحادثة: «كمل».' : 'أُزيلت ملاحظتك.'); }
+      return;
+    }
     if (x.dataset && x.dataset.reason && S.L.sel) {                     // why he exempts an item, in his words
       const id = S.L.sel, CH = Object.assign({}, (S.L.inputs[id] || {}).choices), cur = CH[x.dataset.reason]; if (!cur) return;
       CH[x.dataset.reason] = Object.assign({}, cur, { reason: clean(x.value, 300) || null });

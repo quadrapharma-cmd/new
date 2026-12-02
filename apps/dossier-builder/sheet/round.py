@@ -1,5 +1,7 @@
 """A round of «كمل» (his words of 2/12: «يبقي فيها اوبشن ان يتم رفع او لينك لمستندات جديد و اليوزر يقولك كمل و احنا نجمع معلومات عن نفس
-البنود»): what he added since Claude last read (inputs/<sheet>: files on items, files in general, links), and Claude's findings
+البنود»): what he added since Claude last read (inputs/<sheet>: files on items, files in general, links, and — his words of 2/12: «حتي بعد ما
+تقرا كل المستندات ... اليوزر يقدر يحط لينكات او ملفات يعدل في نتيجة شغلك للأفضل» — a link on an item, a note on its result, a recheck asked
+after Claude's last look at it), and Claude's findings
 merged into the list (lists/<sheet>) — each item's state, why, and where its document was found — with what was read marked read and
 the round written in the list's log. The reading and the judgement are Claude's; this keeps the bookkeeping exact.
 
@@ -38,6 +40,21 @@ def new_inputs(lst, inputs):
     for x in links:
         if x.get('url') not in seen:
             out.append({'kind': 'link', 'id': x['url'], 'name': x['url']})
+    status = lst.get('status') or {}                                   # his word on Claude's result, given after Claude's last look
+
+    def after(x, key):
+        at = (status.get(key) or {}).get('at')
+        return bool(x and x.get('at') and (not at or x['at'] > at))
+    for key, ls in (inputs.get('item_links') or {}).items():
+        for x in ls or []:
+            if x.get('url') not in seen:
+                out.append({'kind': 'item_link', 'key': key, 'id': x['url'], 'name': x['url']})
+    for key, n in (inputs.get('notes') or {}).items():
+        if after(n, key):
+            out.append({'kind': 'note', 'key': key, 'id': f"note:{key}:{n['at']}", 'name': n.get('text')})
+    for key, v in (inputs.get('verdicts') or {}).items():
+        if v and v.get('state') == 'recheck' and after(v, key):
+            out.append({'kind': 'recheck', 'key': key, 'id': f"recheck:{key}:{v['at']}", 'name': 'أعد فحصه'})
     return out
 
 
