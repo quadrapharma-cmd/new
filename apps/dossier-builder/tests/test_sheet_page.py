@@ -41,7 +41,10 @@ STAND_IN = r"""
       if (window.__fail) { const code = window.__fail; window.__fail = null; throw { code, message: code }; }
       return copy(window.__answer);
     } });
-  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? (window.__noSample ? null : sample) : null) };
+  window.__uploads = [];
+  const assets = { upload: async (f) => { const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    window.__uploads.push({ id, name: f.name, size: f.size, type: f.type }); return { id, url: '/_blob/' + id, sizeBytes: f.size, contentType: f.type }; } };
+  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? (window.__noSample ? null : sample) : n === 'assets' ? (window.__noAssets ? null : assets) : null) };
 })();
 """
 
@@ -96,6 +99,13 @@ def word_file(path):
     return path
 
 
+def png_bytes(color=(20, 60, 140, 255)):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new('RGBA', (120, 120), color).save(buf, 'PNG')
+    return buf.getvalue()
+
+
 def photo(path):
     from PIL import Image
     Image.new('RGB', (900, 1200), (250, 250, 245)).save(str(path), 'JPEG')
@@ -126,6 +136,8 @@ def serve(route):
                 '<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style></head><body>'
                 + PAGE.read_text(encoding='utf-8') + '</body></html>').encode('utf-8')
         return route.fulfill(status=200, body=body, headers={'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP})
+    if rel.startswith('_blob/'):
+        return route.fulfill(status=200, body=png_bytes(), headers={'Content-Type': 'image/png'})
     if rel.startswith('pdfjs/') and (PDFJS / rel[6:]).is_file():
         return route.fulfill(status=200, body=JS_SAFE((PDFJS / rel[6:]).read_bytes()),
                              headers={'Content-Type': 'text/javascript', 'Content-Security-Policy': CSP})
@@ -136,7 +148,7 @@ def serve(route):
 def make(browser):
     made = []
 
-    def open_page(width=390, dark=False, no_sample=False):
+    def open_page(width=390, dark=False, no_sample=False, no_assets=False, hash=''):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
         ctx.route('**/*', serve)
         pg = ctx.new_page()
@@ -145,9 +157,11 @@ def make(browser):
         pg.on('console', lambda m: pg.errors.append(m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
         if no_sample:
             pg.add_init_script('window.__noSample = true;')
+        if no_assets:
+            pg.add_init_script('window.__noAssets = true;')
         pg.add_init_script(STAND_IN)
-        pg.goto(ORIGIN + 'index.html')
-        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list .sv')   # (no string predicates: the policy forbids eval)
+        pg.goto(ORIGIN + 'index.html' + hash)
+        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا شركات"), #saved-list .sv')   # (no string predicates: the policy forbids eval)
         made.append((ctx, pg))
         return pg
     yield open_page
@@ -197,7 +211,8 @@ def test_filled_by_hand_checked_and_saved(make):
     [s] = saved(pg)
     assert s['name'] == 'Examplin' and s['country'] == 'EG' and s['registration'] == 'local' and s['packs'] == ['Carton of 3 blisters x 10 tablets']
     assert [x['name'] for x in s['substances']] == ['Examplinol', 'Examplinol B'] and s['manufacturers'] == [{'role': 'finished', 'name': 'Example Pharma Plant', 'country': ''}]
-    assert pg.inner_text('#state') == 'محفوظة' and 'Examplin' in pg.inner_text('#saved-list') and pg.locator('.row.need').count() == 0
+    pg.wait_for_selector('#saved-list .sv:has-text("Examplin")')                   # the list follows the database's snapshot
+    assert pg.inner_text('#state') == 'محفوظة' and pg.locator('.row.need').count() == 0
     pg.fill('#f-name', 'Examplin Forte')                                   # the same sheet, saved again in its place
     assert pg.inner_text('#state') == 'تعديلات لم تُحفظ'
     pg.click('#save')
@@ -320,3 +335,86 @@ def test_no_sideways_scroll_and_both_themes(make, width, dark):
     if width >= 960:                                                          # the sheet beside the reader on a laptop
         a, b = pg.locator('.sheet').bounding_box(), pg.locator('.reader').bounding_box()
         assert abs(a['y'] - b['y']) < 2 and a['x'] > b['x']                   # Arabic reads from the right: the sheet first
+
+
+# ------------------------------------------------------------------ step 2: the company (his words of 2/12: «بيانات الشركة كاملة: الورق الرسمي،
+# والختم والتوقيع بموافقتك، واسم المفوَّض بالتوقيع ووظيفته، وبيانات الوكيل»)
+COMPANY_ANSWER = {'name_ar': 'شركة المثال للأدوية', 'name_en': 'Example Pharma S.A.E.', 'address_ar': '١ شارع المثال، القاهرة', 'address_en': '1 Example St., Cairo',
+                  'cr': '123456', 'tax': '987-654-321', 'license': 'Pharmaceutical factory licence No. 42 — EDA', 'phone': '+20 2 5550 0000',
+                  'email': 'ra@example.com', 'signer': {'name_ar': None, 'name_en': 'Dr. Sample Person', 'title_ar': None, 'title_en': 'Managing Director'},
+                  'agent': None, 'where': {'cr': {'file': 'cr.pdf', 'page': 1}, 'phone': {'file': 'cr.pdf', 'page': 1}}}
+REGISTER = [['COMMERCIAL REGISTER EXTRACT (made up for a test)', 'Company: Example Pharma S.A.E.', 'Register No. 123456', 'Address: 1 Example St., Cairo',
+             'Managing Director: Dr. Sample Person']]
+
+
+def company_tab(pg):
+    pg.click('#tab-company')
+    pg.wait_for_selector('[data-pane=company]:not([hidden])')
+
+
+def test_the_company_by_hand_with_its_letterhead_stamp_signature_and_his_consent(make, tmp_path):
+    pg = make(width=1280)
+    company_tab(pg)
+    assert 'الشركات المحفوظة' in pg.inner_text('#saved-h') and pg.is_disabled('#cf-consent')
+    pg.click('#csave')
+    assert 'أكمل قبل الحفظ' in pg.inner_text('#csave-msg') and pg.locator('#company .row.need').count() == 4
+    pg.fill('#cf-name_ar', 'شركة المثال للأدوية')
+    pg.fill('#cf-name_en', 'Example Pharma S.A.E.')
+    pg.fill('#cf-address_ar', '١ شارع المثال، القاهرة')
+    pg.fill('#cf-signer-name_ar', 'د. مثال')
+    pg.fill('#cf-signer-title_ar', 'العضو المنتدب')
+    (tmp_path / 'stamp.png').write_bytes(png_bytes())
+    (tmp_path / 'sign.png').write_bytes(png_bytes((0, 0, 0, 255)))
+    pg.set_input_files('input[data-file=stamp]', str(tmp_path / 'stamp.png'))
+    pg.wait_for_selector('#cfile-stamp-msg.ok')
+    pg.set_input_files('input[data-file=signature]', str(tmp_path / 'sign.png'))
+    pg.wait_for_selector('#cfile-signature-msg.ok')
+    pg.set_input_files('input[data-file=letterhead]', str(word_file(tmp_path / 'letterhead.docx')))
+    pg.wait_for_selector('#cfile-letterhead-msg.ok')
+    assert pg.locator('#cfile-stamp img').count() == 1 and 'letterhead.docx' in pg.inner_text('#cfile-letterhead')
+    assert pg.is_enabled('#cf-consent')
+    pg.check('#cf-consent')
+    pg.click('#csave')
+    pg.wait_for_selector('#csave-msg.ok')
+    [c] = [d for d in saved_all(pg) if d['path'].startswith('companies/')]
+    ups = {u['name']: u['id'] for u in pg.evaluate('window.__uploads')}
+    assert c['name_en'] == 'Example Pharma S.A.E.' and c['signer']['title_ar'] == 'العضو المنتدب' and c['stamp']['id'] == ups['stamp.png']
+    assert c['signature']['id'] == ups['sign.png'] and c['letterhead']['name'] == 'letterhead.docx' and c['consent']['given'] is True
+    assert 'الختم والتوقيع' in c['consent']['words'] and c['agent'] == {f: '' for f in ('name', 'address', 'license', 'contact', 'phone', 'email')}
+    pg.wait_for_selector('#saved-list .sv:has-text("شركة المثال للأدوية")')        # the list follows the database's snapshot
+    assert not [d for d in saved_all(pg) if d['path'].startswith('sheets/')]
+    pg.click('#tab-product')                                                   # the product sheet keeps its own list
+    assert 'لا أوراق محفوظة' in pg.inner_text('#saved-list')
+
+
+def test_removing_the_pictures_withdraws_the_consent(make, tmp_path):
+    pg = make()
+    company_tab(pg)
+    (tmp_path / 'stamp.png').write_bytes(png_bytes())
+    pg.set_input_files('input[data-file=stamp]', str(tmp_path / 'stamp.png'))
+    pg.wait_for_selector('#cfile-stamp-msg.ok')
+    pg.check('#cf-consent')
+    pg.click('[data-unfile=stamp]')
+    assert pg.is_disabled('#cf-consent') and not pg.is_checked('#cf-consent')
+
+
+def test_a_company_paper_is_read_into_the_company_sheet(make, tmp_path):
+    pg = make(hash='#company')
+    assert pg.is_visible('[data-pane=company]') and 'السجل التجاري' in pg.inner_text('#read-hint')
+    msg = read(pg, text_pdf(tmp_path / 'cr.pdf', REGISTER), answer=COMPANY_ANSWER)
+    [call] = sampled(pg)
+    assert 'company data sheet' in call['prompt'] and 'Register No. 123456' in call['prompt'] and 'مُلئت' in msg
+    assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.' and pg.input_value('#cf-cr') == '123456'
+    assert pg.input_value('#cf-contact-phone') == '+20 2 5550 0000' and pg.input_value('#cf-signer-name_en') == 'Dr. Sample Person'
+    assert 'cr.pdf' in pg.inner_text('#cmarks-cr') and 'cr.pdf' in pg.inner_text('#cmarks-contact')
+    assert pg.input_value('#f-name') == ''                                       # the product sheet is not touched
+
+
+def test_without_the_asset_store_the_files_say_so(make):
+    pg = make(no_assets=True)
+    company_tab(pg)
+    assert pg.locator('#company .pick.off').count() == 3 and 'رفع الملفات غير متاح' in pg.inner_text('#cfile-stamp-msg')
+
+
+def saved_all(pg):
+    return pg.evaluate("[...window.__docs.entries()].map(([p, d]) => Object.assign({ path: p }, d))")

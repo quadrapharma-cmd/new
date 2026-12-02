@@ -1,14 +1,14 @@
-<title>ورقة بيانات المستحضر</title>
+<title>أوراق بيانات الملف</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
 /* VOICE work: a regulatory form, filled with care
-   IDEA the authority's own application form: numbered rows on a ruled sheet, filled by hand or from a paper
-   PICTURE the sheet itself, rows ١–١٢, open at the top
+   IDEA the authority's own application forms: numbered rows on ruled sheets, one for the product and one for the company
+   PICTURE the open sheet itself, its rows numbered, the two steps as tabs above it
    COLOUR the eBOX desk's ground and green; blue for what came from a paper, amber where a paper differs
    TYPE IBM Plex Sans Arabic for headings and text
-   LAYOUT laptop: the sheet in the wide column, the paper reader and the saved sheets beside it; phone: title, reader, sheet, saved */
+   LAYOUT laptop: the sheet in the wide column, the paper reader and the saved sheets beside it; phone: title, steps, reader, sheet, saved */
 :root { --bg: #f3f6f5; --card: #ffffff; --ink: #18231f; --soft: #5b6a64; --line: #dbe3df; --chip: #e7eeeb;
   --accent: #0f6b5c; --accent-ink: #ffffff; --accent-soft: #d8ebe6; --paper: #1f5fa8; --paper-soft: #e4eefa;
   --warn: #8a5100; --warn-soft: #fbf0df; --bad: #b3261e; --ok: #1d7a4a;
@@ -25,13 +25,18 @@
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--font); overflow-x: clip; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--accent); }
 button, input, select, textarea { font: inherit; color: inherit; }
-.top { background: var(--accent); color: var(--accent-ink); padding-block: 18px 22px;
+.top { background: var(--accent); color: var(--accent-ink); padding-block: 18px 0;
   padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
 .top-in { max-width: 1180px; margin: 0 auto; display: flex; gap: 14px; align-items: center; }
 .mark { width: 40px; height: 40px; flex: none; border-radius: 11px; background: var(--accent-ink); color: var(--accent); display: grid; place-items: center;
   font-weight: 700; font-size: 11px; direction: ltr; }
 .top h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.15; font-weight: 700; text-wrap: balance; }
 .top p { margin: 4px 0 0; font-size: 14px; opacity: .9; }
+.tabs { max-width: 1180px; margin: 16px auto 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { border: 0; border-radius: 12px 12px 0 0; padding: 10px 16px; min-height: 44px; cursor: pointer; font-weight: 700;
+  background: color-mix(in srgb, var(--accent-ink) 16%, transparent); color: var(--accent-ink); }
+.tabs button[aria-selected="true"] { background: var(--bg); color: var(--accent); }
+.tabs button span { font-weight: 500; }
 main { max-width: 1180px; margin: 0 auto; padding-block: 18px 40px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start;
   padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
 @media (min-width: 960px) {
@@ -40,6 +45,7 @@ main { max-width: 1180px; margin: 0 auto; padding-block: 18px 40px; display: gri
 }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; align-content: start; }
 .panel h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.pane { display: grid; gap: 12px; }
 .hint { margin: 0; font-size: 13.5px; color: var(--soft); }
 .sheet-h { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .pill { font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
@@ -54,30 +60,31 @@ ol.rows { list-style: none; margin: 0; padding: 0; }
 .lab small { font-size: 12.5px; color: var(--soft); }
 .req { font-size: 11.5px; font-weight: 500; color: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-inline-start: 6px; white-space: nowrap; }
 .ctl { display: grid; gap: 6px; }
-@media (max-width: 640px) { .row { grid-template-columns: 28px minmax(0, 1fr); } .ctl { grid-column: 2; } .lab { padding-top: 2px; } .no { margin-top: 0; } }
+.row.wide { grid-template-columns: 32px minmax(0, 1fr); }
+.row.wide .ctl { grid-column: 2; }
+@media (max-width: 640px) { .row, .row.wide { grid-template-columns: 28px minmax(0, 1fr); } .ctl { grid-column: 2; } .lab { padding-top: 2px; } .no { margin-top: 0; } }
 input[type=text], select, textarea { width: 100%; font-size: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
 textarea { min-height: 76px; resize: vertical; }
-input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible, .sv:focus-visible, .choices label:focus-within, .drop:focus-within {
-  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible, .sv:focus-visible, .tabs button:focus-visible, .choices label:focus-within,
+.drop:focus-within, .pick:focus-within, .consent:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices label { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; background: var(--card); min-height: 44px; }
 .choices label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
-.choices input { accent-color: var(--accent); margin: 0; }
+.choices input, .consent input { accent-color: var(--accent); margin: 0; }
 .list { display: grid; gap: 8px; }
-.row.wide { grid-template-columns: 32px minmax(0, 1fr); }
-.row.wide .ctl { grid-column: 2; }
 .item { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--chip) 55%, transparent); }
 .item .cell { display: grid; gap: 2px; flex: 1 1 140px; }
+.item .cell > span { font-size: 12px; color: var(--soft); }
+.item select, .item input[type=text] { background: var(--card); }
 .item-manufacturers .k-role { flex: 0 1 200px; }
 .item-manufacturers .k-name { flex: 2 1 180px; }
 .item-manufacturers .k-country { flex: 1 1 110px; }
 .item-substances .k-name, .item-substances .k-maker { flex: 2 1 55%; }
 .item-substances .k-strength, .item-substances .k-maker_country { flex: 1 1 25%; }
 .item-packs .k-v { flex: 1 1 auto; }
+.item-signer .cell, .item-agent .cell { flex: 1 1 40%; }
 .item .del { flex: 0 0 auto; }
-.item .cell > span { font-size: 12px; color: var(--soft); }
-.item select, .item input[type=text] { background: var(--card); }
-@media (max-width: 640px) { .row.wide { grid-template-columns: 28px minmax(0, 1fr); } .item .cell { flex: 1 1 100% !important; } }
+@media (max-width: 640px) { .item .cell { flex: 1 1 100% !important; } }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 10px;
   padding: 9px 14px; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -91,7 +98,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .conf b { color: var(--warn); }
 .conf .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .row.need .no { background: var(--bad); color: #fff; }
-.row.need input[type=text], .row.need .choices label { border-color: var(--bad); }
+.row.need input[type=text], .row.need .choices label, .row.need .pick { border-color: var(--bad); }
+.file { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.file img { width: 88px; height: 88px; object-fit: contain; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.file .fname { display: grid; gap: 1px; font-size: 14px; }
+.file .fname span { color: var(--soft); font-size: 12.5px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; border: 1.5px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; padding: 9px 14px;
+  min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 600; background: var(--bg); }
+.pick.off { opacity: .55; cursor: default; }
+.consent { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.consent input { margin-top: 5px; }
+.consent.off { opacity: .55; cursor: default; }
 .foot { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; background: var(--card);
   border-top: 1px solid var(--line); margin: 0 -18px -18px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 0 0 14px 14px; }
 .msg { margin: 0; font-size: 14px; }
@@ -131,13 +148,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
   <header class="top">
     <div class="top-in">
       <div class="mark" aria-hidden="true">eBOX</div>
-      <div><h1>ورقة بيانات المستحضر</h1><p>البيانات الأساسية للملف قبل أن يبدأ العمل عليه.</p></div>
+      <div><h1>أوراق بيانات الملف</h1><p>البيانات الأساسية قبل أن يبدأ العمل على الملف: المستحضر، ثم الشركة.</p></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="الخطوات">
+      <button type="button" role="tab" id="tab-product" data-tab="product" aria-selected="true">١ <span>بيانات المستحضر</span></button>
+      <button type="button" role="tab" id="tab-company" data-tab="company" aria-selected="false">٢ <span>بيانات الشركة</span></button>
     </div>
   </header>
   <main>
     <section class="panel reader" id="reader" aria-labelledby="reader-h">
       <h2 id="reader-h">ارفع ورقة يقرؤها Claude</h2>
-      <p class="hint">مثل نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.</p>
+      <p class="hint" id="read-hint"></p>
       <label class="drop" id="drop">
         <b>اختر ملفًا أو اسحبه إلى هنا</b>
         <span>PDF أو Word (.docx) أو صورة، حتى ٤ ملفات</span>
@@ -150,77 +171,34 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
       <p class="hint" id="read-off" hidden>قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.</p>
     </section>
 
-    <section class="panel sheet" aria-labelledby="sheet-h">
-      <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
-      <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها Claude. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
+    <section class="panel sheet" aria-label="الورقة المفتوحة">
       <div class="ask" id="ask" hidden role="alert">
         <span>في الورقة الحالية تعديلات لم تُحفظ.</span>
         <button type="button" class="btn sm" id="ask-go">تابِع دون حفظها</button>
         <button type="button" class="btn sm" id="ask-no">ارجع إليها</button>
       </div>
-      <form id="sheet" novalidate>
-        <ol class="rows">
-          <li class="row" id="row-country"><span class="no">١</span>
-            <div class="lab"><label for="f-country">الدولة المقدَّم إليها الملف</label><small>تُبنى المتطلبات على هيئة هذه الدولة.</small></div>
-            <div class="ctl"><select id="f-country" data-k="country">
-              <option value="EG">مصر — هيئة الدواء المصرية</option><option value="SA">المملكة العربية السعودية</option>
-              <option value="AE">الإمارات العربية المتحدة</option><option value="KW">الكويت</option><option value="BH">البحرين</option>
-              <option value="OM">عُمان</option><option value="QA">قطر</option><option value="JO">الأردن</option><option value="IQ">العراق</option>
-              <option value="LB">لبنان</option><option value="DE">ألمانيا</option><option value="FR">فرنسا</option><option value="IT">إيطاليا</option>
-              <option value="ES">إسبانيا</option><option value="NL">هولندا</option><option value="US">الولايات المتحدة الأمريكية</option>
-              <option value="XX">دولة أخرى</option></select><div class="marks" id="marks-country"></div></div></li>
-          <li class="row" id="row-name"><span class="no">٢</span>
-            <div class="lab"><label for="f-name">الاسم التجاري للمستحضر<span class="req">مطلوب</span></label><small>كما سيُسجَّل، دون التركيز والشكل.</small></div>
-            <div class="ctl"><input type="text" id="f-name" data-k="name" dir="auto" maxlength="200" autocomplete="off"><div class="marks" id="marks-name"></div></div></li>
-          <li class="row" id="row-dosage_form"><span class="no">٣</span>
-            <div class="lab"><label for="f-dosage_form">الشكل الصيدلي</label><small>اختر من القائمة، أو اكتبه كما في النشرة.</small></div>
-            <div class="ctl"><input type="text" id="f-dosage_form" data-k="dosage_form" list="forms" dir="auto" maxlength="200" autocomplete="off"><div class="marks" id="marks-dosage_form"></div></div></li>
-          <li class="row" id="row-product_class"><span class="no">٤</span>
-            <div class="lab"><span class="t" id="lab-product_class">نوع المستحضر<span class="req">مطلوب</span></span></div>
-            <div class="ctl"><div class="choices" role="radiogroup" aria-labelledby="lab-product_class">
-              <label><input type="radio" name="product_class" value="human">مستحضر بشري غير حيوي</label>
-              <label><input type="radio" name="product_class" value="biological">مستحضر حيوي</label>
-              <label><input type="radio" name="product_class" value="vaccine">لقاح</label></div><div class="marks" id="marks-product_class"></div></div></li>
-          <li class="row" id="row-submission"><span class="no">٥</span>
-            <div class="lab"><span class="t" id="lab-submission">نوع الطلب<span class="req">مطلوب</span></span></div>
-            <div class="ctl"><div class="choices" role="radiogroup" aria-labelledby="lab-submission">
-              <label><input type="radio" name="submission" value="new">تسجيل جديد</label>
-              <label><input type="radio" name="submission" value="renewal">إعادة تسجيل</label>
-              <label><input type="radio" name="submission" value="sample">ملف عينة أو استيفاء ملاحظات المعامل</label></div><div class="marks" id="marks-submission"></div></div></li>
-          <li class="row" id="row-registration"><span class="no">٦</span>
-            <div class="lab"><span class="t" id="lab-registration">التصنيع<span class="req">مطلوب</span></span></div>
-            <div class="ctl"><div class="choices" role="radiogroup" aria-labelledby="lab-registration">
-              <label><input type="radio" name="registration" value="local">تصنيع محلي</label>
-              <label><input type="radio" name="registration" value="imported">مستورد تام الصنع</label>
-              <label><input type="radio" name="registration" value="toll">تصنيع لدى الغير (Toll)</label></div><div class="marks" id="marks-registration"></div></div></li>
-          <li class="row" id="row-applicant"><span class="no">٧</span>
-            <div class="lab"><label for="f-applicant">مقدِّم الطلب<span class="req">مطلوب</span></label><small>الشركة التي تتقدّم بالملف إلى الهيئة.</small></div>
-            <div class="ctl"><input type="text" id="f-applicant" data-k="applicant" dir="auto" maxlength="200" autocomplete="off"><div class="marks" id="marks-applicant"></div></div></li>
-          <li class="row" id="row-holder"><span class="no">٨</span>
-            <div class="lab"><label for="f-holder">صاحب الترخيص</label><small>الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.</small></div>
-            <div class="ctl"><input type="text" id="f-holder" data-k="holder" dir="auto" maxlength="200" autocomplete="off"><div class="marks" id="marks-holder"></div></div></li>
-          <li class="row wide" id="row-manufacturers"><span class="no">٩</span>
-            <div class="lab"><span class="t">مواقع التصنيع<span class="req">مطلوب</span></span><small>موقع تصنيع المستحضر النهائي أولًا، ثم مواقع التعبئة والإفراج إن اختلفت.</small></div>
-            <div class="ctl"><div class="list" id="list-manufacturers"></div>
-              <button type="button" class="btn sm add" data-add="manufacturers">إضافة موقع</button><div class="marks" id="marks-manufacturers"></div></div></li>
-          <li class="row wide" id="row-substances"><span class="no">١٠</span>
-            <div class="lab"><span class="t">المواد الفعالة<span class="req">مطلوب</span></span><small>كل مادة بتركيزها في الوحدة أو الجرعة، ومصنِّعها وبلده.</small></div>
-            <div class="ctl"><div class="list" id="list-substances"></div>
-              <button type="button" class="btn sm add" data-add="substances">إضافة مادة فعالة</button><div class="marks" id="marks-substances"></div></div></li>
-          <li class="row wide" id="row-packs"><span class="no">١١</span>
-            <div class="lab"><span class="t">العبوات المقدَّمة<span class="req">مطلوب</span></span><small>كل عبوة في سطر.</small></div>
-            <div class="ctl"><div class="list" id="list-packs"></div>
-              <button type="button" class="btn sm add" data-add="packs">إضافة عبوة</button><div class="marks" id="marks-packs"></div></div></li>
-          <li class="row wide" id="row-notes"><span class="no">١٢</span>
-            <div class="lab"><label for="f-notes">ملاحظات</label><small>ما تريد أن يعرفه Claude عن هذا الملف.</small></div>
-            <div class="ctl"><textarea id="f-notes" data-k="notes" maxlength="2000" dir="auto"></textarea><div class="marks" id="marks-notes"></div></div></li>
-        </ol>
-        <div class="foot">
-          <button type="submit" class="btn primary" id="save">حفظ الورقة</button>
-          <button type="button" class="btn" id="new">ورقة جديدة</button>
-          <p class="msg" id="save-msg" role="status" aria-live="polite"></p>
-        </div>
-      </form>
+      <div class="pane" data-pane="product">
+        <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
+        <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها Claude. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
+        <form id="sheet" data-t="product" novalidate>
+          <div class="foot">
+            <button type="submit" class="btn primary" id="save">حفظ الورقة</button>
+            <button type="button" class="btn" id="new" data-fresh="product">ورقة جديدة</button>
+            <p class="msg" id="save-msg" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </div>
+      <div class="pane" data-pane="company" hidden>
+        <div class="sheet-h"><h2 id="csheet-h">بيانات الشركة</h2><span class="pill" id="cstate">ورقة جديدة</span></div>
+        <p class="hint">تُكتب بها مستندات الشركة كاملة: على ورقها الرسمي، باسم المفوَّض بالتوقيع ووظيفته، وبالختم والتوقيع إن وافقتَ على ذلك.</p>
+        <form id="company" data-t="company" novalidate>
+          <div class="foot">
+            <button type="submit" class="btn primary" id="csave">حفظ بيانات الشركة</button>
+            <button type="button" class="btn" id="cnew" data-fresh="company">شركة جديدة</button>
+            <p class="msg" id="csave-msg" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </div>
     </section>
 
     <section class="panel saved" aria-labelledby="saved-h">
@@ -245,68 +223,183 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
   };
   const AR = (n) => Number(n).toLocaleString('ar-EG');
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
-  const uid = () => 's-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
+  const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
   const clean = (v, n = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
   // a counted noun in formal Arabic: واحدة، اثنتان، ٣–١٠ جمع، ١١ فأكثر مفرد
   const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? AR(n) + ' ' + few : AR(n) + ' ' + many);
-  const COUNTRIES = { EG: 'مصر', SA: 'السعودية', AE: 'الإمارات', KW: 'الكويت', BH: 'البحرين', OM: 'عُمان', QA: 'قطر', JO: 'الأردن', IQ: 'العراق',
-                      LB: 'لبنان', DE: 'ألمانيا', FR: 'فرنسا', IT: 'إيطاليا', ES: 'إسبانيا', NL: 'هولندا', US: 'الولايات المتحدة', XX: 'دولة أخرى' };
-  const ENUMS = { product_class: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' },
-                  submission: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل' },
-                  registration: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } };
-  const ROLES = { finished: 'تصنيع المستحضر النهائي', packaging: 'التعبئة والتغليف', release: 'الإفراج عن التشغيلات' };
-  const LISTS = {
-    manufacturers: { blank: () => ({ role: 'finished', name: '', country: '' }), cols: [['role', 'الدور'], ['name', 'اسم الموقع'], ['country', 'البلد']] },
-    substances: { blank: () => ({ name: '', strength: '', maker: '', maker_country: '' }),
-                  cols: [['name', 'المادة الفعالة'], ['strength', 'التركيز'], ['maker', 'مصنِّع المادة'], ['maker_country', 'بلد المصنِّع']] },
-    packs: { blank: () => '', cols: [['', 'العبوة']] },
-  };
-  const NAMES = { country: 'الدولة', name: 'الاسم التجاري', dosage_form: 'الشكل الصيدلي', product_class: 'نوع المستحضر', submission: 'نوع الطلب',
-                  registration: 'التصنيع', applicant: 'مقدِّم الطلب', holder: 'صاحب الترخيص', manufacturers: 'مواقع التصنيع', substances: 'المواد الفعالة',
-                  packs: 'العبوات', notes: 'الملاحظات' };
-  const REQUIRED = ['name', 'product_class', 'submission', 'registration', 'applicant', 'manufacturers', 'substances', 'packs'];
-  const TEXTS = ['country', 'name', 'dosage_form', 'applicant', 'holder', 'notes'];
-  const blank = () => ({ country: 'EG', name: '', dosage_form: '', product_class: '', submission: '', registration: '', applicant: '', holder: '',
-                         manufacturers: [LISTS.manufacturers.blank()], substances: [LISTS.substances.blank()], packs: [''], notes: '' });
-  const S = { form: blank(), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], sheets: [], loading: true,
-              db: null, sample: null, ready: false, files: [], busy: false, dirty: false, pending: null };
-
-  const isEmpty = (k, v = S.form[k]) => (k === 'manufacturers' || k === 'substances' ? !v.some((x) => clean(x.name)) : k === 'packs' ? !v.some((x) => clean(x)) : !clean(v));
-  const norm = (k, v) => JSON.stringify(Array.isArray(v) ? v.filter((x) => !isEmpty(k, [x])).map((x) => (typeof x === 'string' ? clean(x).toLowerCase()
-    : Object.fromEntries(Object.entries(x).map(([a, b]) => [a, clean(b).toLowerCase()])))) : clean(v).toLowerCase());
-  const missing = () => REQUIRED.filter((k) => isEmpty(k));
-  const tidy = (f) => ({ country: f.country, name: clean(f.name, 200), dosage_form: clean(f.dosage_form, 200), product_class: f.product_class,
-    submission: f.submission, registration: f.registration, applicant: clean(f.applicant, 200), holder: clean(f.holder, 200),
-    manufacturers: f.manufacturers.map((m) => ({ role: m.role, name: clean(m.name, 200), country: clean(m.country, 80) })).filter((m) => m.name),
-    substances: f.substances.map((s) => ({ name: clean(s.name, 200), strength: clean(s.strength, 120), maker: clean(s.maker, 200), maker_country: clean(s.maker_country, 80) })).filter((s) => s.name),
-    packs: f.packs.map((p) => clean(p, 200)).filter(Boolean), notes: String(f.notes || '').trim().slice(0, 2000) });
-  const shown = (k, v) => {                                   // a value as the page says it (a paper's value beside his)
-    if (ENUMS[k]) return ENUMS[k][v] || v;
-    if (k === 'country') return COUNTRIES[v] || v;
-    if (k === 'manufacturers') return v.map((m) => (ROLES[m.role] || '') + ': ' + m.name + (m.country ? ' (' + m.country + ')' : '')).join('؛ ');
-    if (k === 'substances') return v.map((s) => s.name + (s.strength ? ' ' + s.strength : '') + (s.maker ? ' — ' + s.maker : '') + (s.maker_country ? ' (' + s.maker_country + ')' : '')).join('؛ ');
-    if (k === 'packs') return v.join('؛ ');
-    return v;
-  };
+  const size = (b) => (b >= 1048576 ? AR(+(b / 1048576).toFixed(1)) + ' ميجابايت' : AR(Math.max(1, Math.round(b / 1024))) + ' كيلوبايت');
   const say = (sel, kind, text) => { const p = $(sel); p.className = 'msg' + (kind ? ' ' + kind : ''); p.textContent = text || ''; };
 
-  // ------------------------------------------------------------------ the sheet on the screen
-  function paintTexts() {
-    for (const k of TEXTS) { const x = $('#f-' + k); if (x.value !== (S.form[k] || '')) x.value = S.form[k] || ''; }
-    for (const k of Object.keys(ENUMS)) for (const r of document.querySelectorAll('input[name="' + k + '"]')) r.checked = r.value === S.form[k];
+  // ------------------------------------------------------------------ the two sheets, as rows
+  const COUNTRIES = [['EG', 'مصر — هيئة الدواء المصرية'], ['SA', 'المملكة العربية السعودية'], ['AE', 'الإمارات العربية المتحدة'], ['KW', 'الكويت'],
+    ['BH', 'البحرين'], ['OM', 'عُمان'], ['QA', 'قطر'], ['JO', 'الأردن'], ['IQ', 'العراق'], ['LB', 'لبنان'], ['DE', 'ألمانيا'], ['FR', 'فرنسا'],
+    ['IT', 'إيطاليا'], ['ES', 'إسبانيا'], ['NL', 'هولندا'], ['US', 'الولايات المتحدة الأمريكية'], ['XX', 'دولة أخرى']];
+  const ROLES = { finished: 'تصنيع المستحضر النهائي', packaging: 'التعبئة والتغليف', release: 'الإفراج عن التشغيلات' };
+  const CONSENT = 'أوافق على أن يضع Claude صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.';
+  const PRODUCT_PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
+Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
+Write names exactly as the documents write them; do not translate names of products, companies or substances.
+
+Answer with one JSON object of exactly this shape:
+{
+  "country": the ISO 3166-1 alpha-2 code of the country whose authority this dossier is for, only if the documents say so (for example "EG" for the Egyptian Drug Authority), else null,
+  "name": the product's trade name, without its strength or form,
+  "dosage_form": the pharmaceutical form as written (for example "Film-coated tablet", "Suspension for injection"),
+  "product_class": "human" for a non-biological medicine, "biological" for a biological medicine that is not a vaccine, "vaccine" for a vaccine, or null,
+  "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, or null,
+  "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country, or null,
+  "applicant": the company that applies to the authority,
+  "holder": the marketing authorisation holder or product owner, only if different from the applicant,
+  "manufacturers": [{"role": "finished" (manufacture of the finished product) or "packaging" or "release" (batch release), "name": the site's name, "country": its country}],
+  "substances": [{"name": the active substance, "strength": its amount per unit or per dose as written, "maker": the active substance's manufacturer, "maker_country": its country}],
+  "packs": [each pack size or presentation, as written],
+  "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
+}`;
+  const COMPANY_PROMPT = `You are reading a company's own papers (its commercial register extract, tax card, licences, or a letter on its letterhead), to fill the company data sheet below.
+Use only what the papers state. Never guess or infer a value that is not written; give null instead.
+Write names and addresses exactly as the papers write them: Arabic stays in Arabic, English in English; do not translate one into the other.
+
+Answer with one JSON object of exactly this shape:
+{
+  "name_ar": the company's name in Arabic, "name_en": the company's name in English,
+  "address_ar": its address in Arabic, "address_en": its address in English,
+  "cr": its commercial register number, "tax": its tax card (tax registration) number,
+  "license": its licence as written: the kind, the number and the authority that issued it,
+  "phone": its telephone number(s), "email": its e-mail address,
+  "signer": {"name_ar", "name_en", "title_ar", "title_en"}: the person authorised to sign for the company and that person's job title, only if the papers name them,
+  "agent": {"name", "address", "license", "contact", "phone", "email"}: the company's agent in the country, only if the papers name one,
+  "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
+}`;
+  const SPECS = {
+    product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
+      savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
+      readHint: 'مثل نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
+      title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
+      rows: [
+        { k: 'country', type: 'select', label: 'الدولة المقدَّم إليها الملف', hint: 'تُبنى المتطلبات على هيئة هذه الدولة.', options: COUNTRIES, dflt: 'EG' },
+        { k: 'name', type: 'text', req: true, label: 'الاسم التجاري للمستحضر', hint: 'كما سيُسجَّل، دون التركيز والشكل.' },
+        { k: 'dosage_form', type: 'text', list: 'forms', label: 'الشكل الصيدلي', hint: 'اختر من القائمة، أو اكتبه كما في النشرة.' },
+        { k: 'product_class', type: 'radio', req: true, label: 'نوع المستحضر', options: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' } },
+        { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل' } },
+        { k: 'registration', type: 'radio', req: true, label: 'التصنيع', options: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } },
+        { k: 'applicant', type: 'text', req: true, label: 'مقدِّم الطلب', hint: 'الشركة التي تتقدّم بالملف إلى الهيئة.' },
+        { k: 'holder', type: 'text', label: 'صاحب الترخيص', hint: 'الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.' },
+        { k: 'manufacturers', type: 'list', req: true, label: 'مواقع التصنيع', hint: 'موقع تصنيع المستحضر النهائي أولًا، ثم مواقع التعبئة والإفراج إن اختلفت.',
+          cols: [['role', 'الدور'], ['name', 'اسم الموقع'], ['country', 'البلد']], blank: () => ({ role: 'finished', name: '', country: '' }), add: 'إضافة موقع',
+          fromPaper: (m) => (m && typeof m === 'object' && clean(m.name) ? { role: ROLES[clean(m.role, 20)] ? clean(m.role, 20) : 'finished', name: clean(m.name, 200), country: clean(m.country, 80) } : null),
+          show: (m) => (ROLES[m.role] || '') + ': ' + m.name + (m.country ? ' (' + m.country + ')' : '') },
+        { k: 'substances', type: 'list', req: true, label: 'المواد الفعالة', hint: 'كل مادة بتركيزها في الوحدة أو الجرعة، ومصنِّعها وبلده.',
+          cols: [['name', 'المادة الفعالة'], ['strength', 'التركيز'], ['maker', 'مصنِّع المادة'], ['maker_country', 'بلد المصنِّع']],
+          blank: () => ({ name: '', strength: '', maker: '', maker_country: '' }), add: 'إضافة مادة فعالة',
+          fromPaper: (s) => (s && typeof s === 'object' && clean(s.name) ? { name: clean(s.name, 200), strength: clean(s.strength, 120), maker: clean(s.maker, 200), maker_country: clean(s.maker_country, 80) } : null),
+          show: (s) => s.name + (s.strength ? ' ' + s.strength : '') + (s.maker ? ' — ' + s.maker : '') + (s.maker_country ? ' (' + s.maker_country + ')' : '') },
+        { k: 'packs', type: 'list', req: true, label: 'العبوات المقدَّمة', hint: 'كل عبوة في سطر.', cols: [['', 'العبوة']], blank: () => '', add: 'إضافة عبوة',
+          ph: 'مثال: علبة بها ٣ شرائط × ١٠ أقراص', fromPaper: (p) => clean(p, 200) || null, show: (p) => p },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن هذا الملف.' },
+      ] },
+    company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
+      savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
+      readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ Claude ما يجده، وتراجعه أنت قبل الحفظ.',
+      title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
+      rows: [
+        { k: 'name_ar', type: 'text', req: true, label: 'اسم الشركة بالعربية', hint: 'كما في السجل التجاري.' },
+        { k: 'name_en', type: 'text', req: true, label: 'اسم الشركة بالإنجليزية' },
+        { k: 'address_ar', type: 'text', req: true, label: 'العنوان بالعربية' },
+        { k: 'address_en', type: 'text', label: 'العنوان بالإنجليزية' },
+        { k: 'cr', type: 'text', label: 'رقم السجل التجاري' },
+        { k: 'tax', type: 'text', label: 'رقم البطاقة الضريبية' },
+        { k: 'license', type: 'text', label: 'الترخيص', hint: 'نوعه ورقمه والجهة التي أصدرته، مثل: ترخيص مصنع رقم ١٢٣ — هيئة الدواء المصرية.' },
+        { k: 'contact', type: 'group', label: 'الهاتف والبريد الإلكتروني', fields: [['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']], from: ['phone', 'email'] },
+        { k: 'signer', type: 'group', req: true, label: 'المفوَّض بالتوقيع', hint: 'الاسم والوظيفة كما يُكتبان تحت التوقيع؛ يكفي أحد الاسمين وإحدى الوظيفتين.',
+          fields: [['name_ar', 'الاسم بالعربية'], ['name_en', 'الاسم بالإنجليزية'], ['title_ar', 'الوظيفة بالعربية'], ['title_en', 'الوظيفة بالإنجليزية']],
+          need: (v) => !!((clean(v.name_ar) || clean(v.name_en)) && (clean(v.title_ar) || clean(v.title_en))) },
+        { k: 'letterhead', type: 'file', label: 'الورق الرسمي', hint: 'ملف Word فيه الترويسة والتذييل هو الأفضل؛ أو PDF أو صورة لورقة رسمية فارغة.',
+          accept: '.docx,.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document', pick: 'ارفع الورق الرسمي' },
+        { k: 'stamp', type: 'file', image: true, label: 'صورة الختم', hint: 'صورة PNG أو JPEG للختم وحده، ويُفضَّل أن تكون خلفيتها شفافة.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة الختم' },
+        { k: 'signature', type: 'file', image: true, label: 'صورة التوقيع', hint: 'توقيع المفوَّض بالتوقيع، بصيغة PNG أو JPEG.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة التوقيع' },
+        { k: 'consent', type: 'consent', label: 'الموافقة على الختم والتوقيع', hint: 'بدون الموافقة تبقى مستندات الشركة مسودات تطبعها وتوقّعها بنفسك.' },
+        { k: 'agent', type: 'group', label: 'الوكيل', hint: 'إن كان للشركة وكيل في البلد يتقدّم بالملفات أو يستورد المستحضرات.',
+          fields: [['name', 'اسم الوكيل'], ['address', 'العنوان'], ['license', 'الترخيص أو السجل التجاري'], ['contact', 'المسؤول للتواصل'], ['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']] },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن الشركة.' },
+      ] },
+  };
+  const TABS = Object.keys(SPECS);
+  const rowOf = (t, k) => SPECS[t].rows.find((r) => r.k === k);
+  const blankOf = (r) => (r.type === 'select' ? r.dflt || r.options[0][0] : r.type === 'list' ? [r.blank()] : r.type === 'group' ? Object.fromEntries(r.fields.map(([f]) => [f, '']))
+    : r.type === 'file' ? null : r.type === 'consent' ? { given: false, at: null } : '');
+  const blank = (t) => Object.fromEntries(SPECS[t].rows.map((r) => [r.k, blankOf(r)]));
+  const emptyVal = (r, v) => {
+    if (r.type === 'list') return !(v || []).some((x) => (typeof x === 'string' ? clean(x) : clean(x && x.name)));
+    if (r.type === 'group') return !Object.values(v || {}).some((x) => clean(x));
+    if (r.type === 'file') return !v;
+    if (r.type === 'consent') return !(v && v.given);
+    return !clean(v);
+  };
+  const low = (x) => (typeof x === 'string' ? clean(x).toLowerCase() : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((a) => [a, low(x[a])])) : x);
+  const norm = (r, v) => JSON.stringify(Array.isArray(v) ? v.filter((x) => !emptyVal(r, [x])).map(low) : low(v));
+  const shown = (r, v) => (r.type === 'radio' ? r.options[v] || v : r.type === 'select' ? (r.options.find(([o]) => o === v) || [v, v])[1]
+    : r.type === 'list' ? v.map(r.show).join('؛ ') : r.type === 'group' ? r.fields.map(([f]) => clean(v[f])).filter(Boolean).join('؛ ') : v);
+  const tidyOf = (r, v) => {
+    if (r.type === 'list') return v.map((x) => (typeof x === 'string' ? clean(x, 200) : Object.fromEntries(Object.entries(x).map(([a, b]) => [a, clean(b, 200)])))).filter((x) => !emptyVal(r, [x]));
+    if (r.type === 'group') return Object.fromEntries(r.fields.map(([f]) => [f, clean(v[f], 200)]));
+    if (r.type === 'file') return v ? { id: v.id, name: clean(v.name, 200), type: v.type || '', size: v.size || 0 } : null;
+    if (r.type === 'consent') return { given: !!(v && v.given), at: (v && v.at) || null, words: CONSENT };
+    if (r.type === 'area') return String(v || '').trim().slice(0, 2000);
+    return clean(v, 200);
+  };
+  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], dirty: false, items: [], loading: true, stale: false });
+  const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, files: [], busy: false, pending: null };
+  const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
+
+  // ------------------------------------------------------------------ building and painting a sheet
+  function build(t) {
+    const sp = SPECS[t], P = sp.pfx, ol = el('ol', { class: 'rows' });
+    sp.rows.forEach((r, i) => {
+      const req = r.req ? el('span', { class: 'req', text: 'مطلوب' }) : null, id = ids(t, r.k);
+      const lab = el('div', { class: 'lab' }, ['text', 'select', 'area'].includes(r.type) ? el('label', { for: id }, r.label, req)
+        : el('span', { class: 't', id: P + 'lab-' + r.k }, r.label, req), r.hint ? el('small', { text: r.hint }) : null);
+      const ctl = el('div', { class: 'ctl' });
+      if (r.type === 'text') ctl.append(el('input', { type: 'text', id, 'data-k': r.k, dir: 'auto', maxlength: 200, autocomplete: 'off', list: r.list || null }));
+      else if (r.type === 'area') ctl.append(el('textarea', { id, 'data-k': r.k, dir: 'auto', maxlength: 2000 }));
+      else if (r.type === 'select') { const s = el('select', { id, 'data-k': r.k }); r.options.forEach(([v, x]) => s.append(el('option', { value: v, text: x }))); ctl.append(s); }
+      else if (r.type === 'radio') ctl.append(el('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': P + 'lab-' + r.k },
+        Object.entries(r.options).map(([v, x]) => el('label', {}, el('input', { type: 'radio', name: P + r.k, value: v, 'data-k': r.k }), x))));
+      else if (r.type === 'list') ctl.append(el('div', { class: 'list', id: P + 'list-' + r.k }), el('button', { type: 'button', class: 'btn sm add', 'data-add': r.k }, r.add));
+      else if (r.type === 'group') ctl.append(el('div', { class: 'item item-' + r.k, role: 'group', 'aria-labelledby': P + 'lab-' + r.k },
+        r.fields.map(([f, cap]) => el('label', { class: 'cell k-' + f, for: ids(t, r.k, f) }, el('span', { text: cap }),
+          el('input', { type: 'text', id: ids(t, r.k, f), dir: 'auto', maxlength: 200, autocomplete: 'off', 'data-g': r.k, 'data-f': f })))));
+      else if (r.type === 'file') ctl.append(el('div', { class: 'file', id: P + 'file-' + r.k }), el('p', { class: 'msg', id: P + 'file-' + r.k + '-msg', role: 'status' }));
+      else if (r.type === 'consent') ctl.append(el('label', { class: 'consent', id: P + 'consent-box' }, el('input', { type: 'checkbox', id, 'data-consent': r.k }), el('span', { text: CONSENT })));
+      ctl.append(el('div', { class: 'marks', id: P + 'marks-' + r.k }));
+      ol.append(el('li', { class: 'row' + (['list', 'group', 'area', 'file', 'consent'].includes(r.type) ? ' wide' : ''), id: P + 'row-' + r.k },
+        el('span', { class: 'no', text: AR(i + 1) }), lab, ctl));
+    });
+    const form = $('form[data-t="' + t + '"]');
+    form.insertBefore(ol, form.firstChild);
   }
-  function paintList(k) {
-    const box = $('#list-' + k); box.replaceChildren();
-    S.form[k].forEach((row, i) => {
+  function paintValues(t) {
+    const st = S.f[t];
+    for (const r of SPECS[t].rows) {
+      const v = st.form[r.k];
+      if (['text', 'area', 'select'].includes(r.type)) { const x = $('#' + ids(t, r.k)); if (x.value !== (v || '')) x.value = v || ''; }
+      else if (r.type === 'radio') for (const x of document.querySelectorAll('input[name="' + SPECS[t].pfx + r.k + '"]')) x.checked = x.value === v;
+      else if (r.type === 'group') for (const [f] of r.fields) { const x = $('#' + ids(t, r.k, f)); if (x.value !== (v[f] || '')) x.value = v[f] || ''; }
+      else if (r.type === 'list') paintList(t, r.k);
+      else if (r.type === 'file') paintFile(t, r.k);
+    }
+    paintConsent(t);
+  }
+  function paintList(t, k) {
+    const r = rowOf(t, k), box = $('#' + SPECS[t].pfx + 'list-' + k); box.replaceChildren();
+    S.f[t].form[k].forEach((row, i) => {
       const item = el('div', { class: 'item item-' + k });
-      for (const [f, cap] of LISTS[k].cols) {
-        const id = 'f-' + k + '-' + i + (f ? '-' + f : '');
+      for (const [f, cap] of r.cols) {
+        const id = ids(t, k, i + (f ? '-' + f : ''));
         let input;
         if (f === 'role') { input = el('select', { id, 'data-list': k, 'data-i': i, 'data-f': f });
-          for (const [v, t] of Object.entries(ROLES)) input.append(el('option', { value: v, text: t }));
+          for (const [v, x] of Object.entries(ROLES)) input.append(el('option', { value: v, text: x }));
           input.value = row.role || 'finished'; }
-        else { input = el('input', { type: 'text', id, dir: 'auto', autocomplete: 'off', maxlength: 200, 'data-list': k, 'data-i': i, 'data-f': f,
-          placeholder: k === 'packs' ? 'مثال: علبة بها ٣ شرائط × ١٠ أقراص' : null });
+        else { input = el('input', { type: 'text', id, dir: 'auto', autocomplete: 'off', maxlength: 200, 'data-list': k, 'data-i': i, 'data-f': f, placeholder: r.ph || null });
           input.value = (f ? row[f] : row) || ''; }
         item.append(el('label', { class: 'cell k-' + (f || 'v'), for: id }, el('span', { text: cap }), input));
       }
@@ -314,128 +407,178 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
       box.append(item);
     });
   }
-  function paintMarks(k) {
-    const box = $('#marks-' + k); box.replaceChildren();
-    $('#row-' + k).classList.toggle('paper', !!S.from[k]);
-    const w = S.from[k];
+  function paintFile(t, k) {
+    const r = rowOf(t, k), P = SPECS[t].pfx, v = S.f[t].form[k], box = $('#' + P + 'file-' + k); box.replaceChildren();
+    const off = !S.assets;
+    const pick = el('label', { class: 'pick' + (off ? ' off' : '') }, v ? 'استبدال' : r.pick,
+      el('input', { type: 'file', class: 'vh', accept: r.accept, 'data-file': k, disabled: off || null, 'aria-label': r.pick }));
+    if (v) {
+      if (r.image) box.append(el('img', { src: v.url || '/_blob/' + v.id, alt: r.label }));
+      box.append(el('div', { class: 'fname' }, el('bdi', { text: v.name }), el('span', { text: size(v.size || 0) })), pick,
+        el('button', { type: 'button', class: 'del', 'data-unfile': k }, 'إزالة'));
+    } else box.append(pick);
+    if (off && S.ready) say('#' + P + 'file-' + k + '-msg', 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
+  }
+  function paintConsent(t) {
+    const r = SPECS[t].rows.find((x) => x.type === 'consent'); if (!r) return;
+    const st = S.f[t], x = $('#' + ids(t, r.k)), on = !!(st.form.stamp || st.form.signature);
+    x.disabled = !on; x.checked = on && !!(st.form[r.k] && st.form[r.k].given);
+    $('#' + SPECS[t].pfx + 'consent-box').classList.toggle('off', !on);
+  }
+  function paintMarks(t, k) {
+    const P = SPECS[t].pfx, st = S.f[t], r = rowOf(t, k), box = $('#' + P + 'marks-' + k); box.replaceChildren();
+    $('#' + P + 'row-' + k).classList.toggle('paper', !!st.from[k]);
+    const w = st.from[k];
     if (w) box.append(el('span', { class: 'from' }, 'من الورقة', w.file ? [': ', el('bdi', { text: w.file }), w.page ? ' — ص ' + AR(w.page) : ''] : ''));
-    const c = S.conflicts[k];
+    const c = st.conflicts[k];
     if (c) box.append(el('div', { class: 'conf' },
-      el('div', {}, el('b', { text: 'في الورقة: ' }), el('bdi', { dir: 'auto', text: shown(k, c.value) }),
+      el('div', {}, el('b', { text: 'في الورقة: ' }), el('bdi', { dir: 'auto', text: shown(r, c.value) }),
         c.where && c.where.file ? [' (', el('bdi', { text: c.where.file }), c.where.page ? ' — ص ' + AR(c.where.page) : '', ')'] : ''),
       el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-use': k }, 'استعمل ما في الورقة'),
         el('button', { type: 'button', class: 'btn sm', 'data-keep': k }, 'أبقِ ما كتبتُه'))));
   }
-  function paintState() {
-    const p = $('#state');
-    p.className = 'pill' + (S.dirty ? ' dirty' : S.id ? ' saved' : '');
-    p.textContent = S.id ? (S.dirty ? 'تعديلات لم تُحفظ' : 'محفوظة') : (S.dirty ? 'ورقة جديدة لم تُحفظ' : 'ورقة جديدة');
+  function paintState(t) {
+    const st = S.f[t], p = $('#' + SPECS[t].stateEl);
+    p.className = 'pill' + (st.dirty ? ' dirty' : st.id ? ' saved' : '');
+    p.textContent = st.id ? (st.dirty ? 'تعديلات لم تُحفظ' : 'محفوظة') : (st.dirty ? 'ورقة جديدة لم تُحفظ' : 'ورقة جديدة');
   }
   function paintSaved() {
-    const box = $('#saved-list'); box.replaceChildren();
+    const t = S.tab, sp = SPECS[t], st = S.f[t], box = $('#saved-list'); box.replaceChildren();
+    $('#saved-h').textContent = sp.savedTitle;
     if (!S.ready) { box.append(el('p', { class: 'muted', text: 'جارٍ تحميل الأوراق…' })); return; }
     if (!S.db) { box.append(el('p', { class: 'muted', text: 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.' })); return; }
-    if (S.loading) { box.append(el('p', { class: 'muted', text: S.stale ? 'تعذّر الوصول إلى الأوراق المحفوظة الآن.' : 'جارٍ تحميل الأوراق…' })); return; }
-    if (!S.sheets.length) { box.append(el('p', { class: 'muted', text: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.' })); return; }
-    for (const s of S.sheets) box.append(el('button', { type: 'button', class: 'sv' + (s.id === S.id ? ' on' : ''), 'data-open': s.id, 'aria-current': s.id === S.id ? 'true' : null },
-      el('b', { dir: 'auto', text: s.name || 'بلا اسم' }), s.applicant ? el('span', { dir: 'auto', text: s.applicant }) : null,
-      el('span', { text: 'حُفظت ' + when(s.updated) })));
+    if (st.loading) { box.append(el('p', { class: 'muted', text: st.stale ? 'تعذّر الوصول إلى الأوراق المحفوظة الآن.' : 'جارٍ تحميل الأوراق…' })); return; }
+    if (!st.items.length) { box.append(el('p', { class: 'muted', text: sp.none })); return; }
+    for (const s of st.items) box.append(el('button', { type: 'button', class: 'sv' + (s.id === st.id ? ' on' : ''), 'data-open': s.id, 'aria-current': s.id === st.id ? 'true' : null },
+      el('b', { dir: 'auto', text: sp.title(s) }), sp.sub(s) ? el('span', { dir: 'auto', text: sp.sub(s) }) : null, el('span', { text: 'حُفظت ' + when(s.updated) })));
   }
-  function paintFiles() {
-    const box = $('#files'); box.replaceChildren();
-    const KIND = { pdf: 'PDF', docx: 'Word', image: 'صورة' };
-    S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'),
-      el('span', { text: KIND[kindOf(f)] + '، ' + (f.size >= 1048576 ? AR(+(f.size / 1048576).toFixed(1)) + ' ميجابايت' : AR(Math.max(1, Math.round(f.size / 1024))) + ' كيلوبايت') })),
-      el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
-    const b = $('#read'); b.disabled = S.busy || !S.files.length || !S.sample; b.textContent = S.busy ? 'يقرأ…' : 'اقرأ الورقة';
-    $('#read-off').hidden = !S.ready || !!S.sample;
+  function paintAll(t) {
+    paintValues(t);
+    for (const r of SPECS[t].rows) paintMarks(t, r.k);
+    paintState(t); if (t === S.tab) paintSaved();
   }
-  function paintAll() {
-    paintTexts();
-    for (const k of Object.keys(LISTS)) paintList(k);
-    for (const k of Object.keys(NAMES)) paintMarks(k);
-    paintState(); paintSaved();
+  function setTab(t) {
+    S.tab = t;
+    for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+    for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== t;
+    $('#read-hint').textContent = SPECS[t].readHint;
+    if (!S.busy) say('#read-msg', '', '');
+    paintSaved();
+    try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch (e) { /* the address is a convenience */ }
   }
 
-  // ------------------------------------------------------------------ his own hand on the sheet
-  const DRAFT = 'ebox-sheet-draft';
+  // ------------------------------------------------------------------ his own hand on a sheet
   let draftT = 0;
-  const keepDraft = () => { clearTimeout(draftT); draftT = setTimeout(() => {
-    try { localStorage.setItem(DRAFT, JSON.stringify({ form: S.form, from: S.from, id: S.id, created: S.created, papers: S.papers })); } catch (e) {} }, 400); };
-  const dropDraft = () => { clearTimeout(draftT); try { localStorage.removeItem(DRAFT); } catch (e) {} };
-  const changed = () => { S.dirty = true; paintState(); keepDraft(); };
-  const mine = (k) => { S.touched.add(k); delete S.from[k]; delete S.conflicts[k]; paintMarks(k); $('#row-' + k).classList.remove('need'); changed(); };
-  const form = $('#sheet');
-  const onEdit = (e) => {
-    const t = e.target;
-    if (t.dataset.list) { const k = t.dataset.list, i = +t.dataset.i, L = S.form[k];
-      if (i >= L.length) return;
-      if (k === 'packs') L[i] = t.value; else L[i][t.dataset.f] = t.value;
-      return mine(k); }
-    if (t.type === 'radio') { if (t.checked && S.form[t.name] !== t.value) { S.form[t.name] = t.value; mine(t.name); } return; }
-    if (t.dataset.k && S.form[t.dataset.k] !== t.value) { S.form[t.dataset.k] = t.value; mine(t.dataset.k); }
-  };
-  form.addEventListener('input', onEdit);
-  form.addEventListener('change', onEdit);
-  form.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
-    const d = b.dataset;
-    if (d.add) { S.form[d.add].push(LISTS[d.add].blank()); paintList(d.add); mine(d.add);
-      const last = document.querySelector('#list-' + d.add + ' .item:last-child input'); if (last) last.focus(); }
-    else if (d.del) { const L = S.form[d.del]; if (L.length > 1) L.splice(+d.i, 1); else S.form[d.del] = [LISTS[d.del].blank()]; paintList(d.del); mine(d.del); }
-    else if (d.use) { const c = S.conflicts[d.use]; if (!c) return; S.form[d.use] = c.value; delete S.conflicts[d.use]; S.from[d.use] = c.where || {};
-      S.touched.add(d.use); if (LISTS[d.use]) paintList(d.use); else paintTexts(); paintMarks(d.use); changed(); }
-    else if (d.keep) { delete S.conflicts[d.keep]; paintMarks(d.keep); }
-  });
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    for (const r of document.querySelectorAll('.row.need')) r.classList.remove('need');
-    const miss = missing();
-    if (miss.length) {
-      miss.forEach((k) => $('#row-' + k).classList.add('need'));
-      say('#save-msg', 'bad', 'أكمل قبل الحفظ: ' + miss.map((k) => NAMES[k]).join('، ') + '.');
-      const first = document.querySelector('#row-' + miss[0] + ' input, #row-' + miss[0] + ' select'); if (first) first.focus();
-      return;
-    }
-    if (!S.db) { say('#save-msg', 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return; }
-    const btn = $('#save'); btn.disabled = true;
-    const now = new Date().toISOString(), id = S.id || uid();
-    const data = Object.assign(tidy(S.form), { from_paper: S.from, papers: S.papers.slice(-20), created: S.created || now, updated: now });
+  const keepDraft = (t) => { clearTimeout(draftT); draftT = setTimeout(() => { const st = S.f[t];
+    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers })); } catch (e) {} }, 400); };
+  const dropDraft = (t) => { clearTimeout(draftT); try { localStorage.removeItem(SPECS[t].draft); } catch (e) {} };
+  const changed = (t) => { S.f[t].dirty = true; paintState(t); keepDraft(t); };
+  const mine = (t, k) => { const st = S.f[t]; st.touched.add(k); delete st.from[k]; delete st.conflicts[k]; paintMarks(t, k);
+    $('#' + SPECS[t].pfx + 'row-' + k).classList.remove('need'); changed(t); };
+  async function upload(t, k, file) {
+    const r = rowOf(t, k), msg = '#' + SPECS[t].pfx + 'file-' + k + '-msg', ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!S.assets) return say(msg, 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
+    if (r.image ? !/^image\/(png|jpeg)$/.test(file.type) : !['docx', 'pdf', 'png', 'jpg', 'jpeg'].includes(ext)) return say(msg, 'bad', r.image ? 'ارفع صورة بصيغة PNG أو JPEG.' : 'ارفع ملف Word (.docx) أو PDF أو صورة.');
+    if (file.size > 15 * 1048576) return say(msg, 'bad', 'الملف أكبر من ١٥ ميجابايت.');
+    say(msg, 'run', 'جارٍ رفع «' + file.name + '»…');
     try {
-      await S.db.doc('sheets/' + id).set(data);
-      S.id = id; S.created = data.created; S.dirty = false; dropDraft(); paintState(); paintSaved();
-      say('#save-msg', 'ok', 'حُفظت الورقة. أخبر Claude في المحادثة بأنها جاهزة.');
-    } catch (err) { say('#save-msg', 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); }
-    finally { btn.disabled = false; }
-  });
-  const guard = (go) => { if (!S.dirty) return go(); S.pending = go; $('#ask').hidden = false; $('#ask-go').focus(); };
+      const a = await S.assets.upload(file);
+      S.f[t].form[k] = { id: a.id, name: file.name, type: a.contentType || file.type, size: a.sizeBytes || file.size, url: a.url };
+      mine(t, k); paintFile(t, k); paintConsent(t); say(msg, 'ok', 'رُفع الملف.');
+    } catch (e) { say(msg, 'bad', 'تعذّر رفع الملف (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); }
+  }
+  const clearNeeds = (t) => { for (const r of document.querySelectorAll('form[data-t="' + t + '"] .row.need')) r.classList.remove('need'); };
+  const guard = (t, go) => { if (!S.f[t].dirty) return go(); S.pending = go; $('#ask').hidden = false; $('#ask-go').focus(); };
+  function load(t, s) {
+    const st = S.f[t], f = blank(t);
+    for (const r of SPECS[t].rows) {
+      const v = s[r.k];
+      if (['text', 'area'].includes(r.type) && typeof v === 'string') f[r.k] = v;
+      else if (r.type === 'select' && r.options.some(([o]) => o === v)) f[r.k] = v;
+      else if (r.type === 'radio' && r.options[v]) f[r.k] = v;
+      else if (r.type === 'list' && Array.isArray(v) && v.length) f[r.k] = v.map((x) => (typeof x === 'string' ? clean(x) : Object.assign(r.blank(), x)));
+      else if (r.type === 'group' && v && typeof v === 'object') f[r.k] = Object.fromEntries(r.fields.map(([g]) => [g, clean(v[g])]));
+      else if (r.type === 'file' && v && v.id) f[r.k] = v;
+      else if (r.type === 'consent' && v && typeof v === 'object') f[r.k] = { given: !!v.given, at: v.at || null };
+    }
+    Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
+      papers: Array.isArray(s.papers) ? s.papers : [], dirty: false });
+  }
+  function wire(t) {
+    const form = $('form[data-t="' + t + '"]'), st = () => S.f[t];
+    const onEdit = (e) => {
+      const x = e.target, F = st().form;
+      if (x.dataset.file) { if (e.type === 'change' && x.files && x.files[0]) upload(t, x.dataset.file, x.files[0]); return; }
+      if (x.dataset.consent) { if (e.type !== 'change') return; F[x.dataset.consent] = { given: x.checked, at: new Date().toISOString() }; return mine(t, x.dataset.consent); }
+      if (x.dataset.list) { const k = x.dataset.list, i = +x.dataset.i, L = F[k]; if (i >= L.length) return;
+        if (x.dataset.f) L[i][x.dataset.f] = x.value; else L[i] = x.value; return mine(t, k); }
+      if (x.dataset.g) { if (F[x.dataset.g][x.dataset.f] !== x.value) { F[x.dataset.g][x.dataset.f] = x.value; mine(t, x.dataset.g); } return; }
+      if (x.type === 'radio') { if (x.checked && F[x.dataset.k] !== x.value) { F[x.dataset.k] = x.value; mine(t, x.dataset.k); } return; }
+      if (x.dataset.k && F[x.dataset.k] !== x.value) { F[x.dataset.k] = x.value; mine(t, x.dataset.k); }
+    };
+    form.addEventListener('input', onEdit);
+    form.addEventListener('change', onEdit);
+    form.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
+      const d = b.dataset, s = st();
+      if (d.add) { s.form[d.add].push(rowOf(t, d.add).blank()); paintList(t, d.add); mine(t, d.add);
+        const last = document.querySelector('#' + SPECS[t].pfx + 'list-' + d.add + ' .item:last-child input'); if (last) last.focus(); }
+      else if (d.del) { const L = s.form[d.del]; if (L.length > 1) L.splice(+d.i, 1); else s.form[d.del] = [rowOf(t, d.del).blank()]; paintList(t, d.del); mine(t, d.del); }
+      else if (d.unfile) { s.form[d.unfile] = null; mine(t, d.unfile); paintFile(t, d.unfile);
+        if (!s.form.stamp && !s.form.signature && s.form.consent) s.form.consent = { given: false, at: null };
+        paintConsent(t); say('#' + SPECS[t].pfx + 'file-' + d.unfile + '-msg', '', ''); }
+      else if (d.use) { const c = s.conflicts[d.use]; if (!c) return; s.form[d.use] = c.value; delete s.conflicts[d.use]; s.from[d.use] = c.where || {};
+        s.touched.add(d.use); paintValues(t); paintMarks(t, d.use); changed(t); }
+      else if (d.keep) { delete s.conflicts[d.keep]; paintMarks(t, d.keep); }
+      else if (d.fresh) guard(t, () => { load(t, {}); s.id = null; s.created = null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); });
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sp = SPECS[t], s = st(); clearNeeds(t);
+      const miss = sp.rows.filter((r) => r.req && (r.need ? !r.need(s.form[r.k]) : emptyVal(r, s.form[r.k])));
+      if (miss.length) {
+        miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
+        say('#' + sp.msgEl, 'bad', 'أكمل قبل الحفظ: ' + miss.map((r) => r.label).join('، ') + '.');
+        const first = document.querySelector('#' + sp.pfx + 'row-' + miss[0].k + ' input, #' + sp.pfx + 'row-' + miss[0].k + ' select'); if (first) first.focus();
+        return;
+      }
+      if (!S.db) { say('#' + sp.msgEl, 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return; }
+      const btn = $('#' + sp.saveBtn); btn.disabled = true;
+      const now = new Date().toISOString(), id = s.id || uid(sp.idp);
+      const data = Object.fromEntries(sp.rows.map((r) => [r.k, tidyOf(r, s.form[r.k])]));
+      Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), created: s.created || now, updated: now });
+      try {
+        await S.db.doc(sp.coll + '/' + id).set(data);
+        s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
+        say('#' + sp.msgEl, 'ok', sp.saved + '. أخبر Claude في المحادثة بأنها جاهزة.');
+      } catch (err) { say('#' + sp.msgEl, 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); }
+      finally { btn.disabled = false; }
+    });
+  }
   $('#ask-go').addEventListener('click', () => { $('#ask').hidden = true; const go = S.pending; S.pending = null; if (go) go(); });
   $('#ask-no').addEventListener('click', () => { $('#ask').hidden = true; S.pending = null; });
-  const load = (s) => {
-    const f = blank();
-    for (const k of TEXTS) if (typeof s[k] === 'string') f[k] = s[k];
-    for (const k of Object.keys(ENUMS)) if (ENUMS[k][s[k]]) f[k] = s[k];
-    if (!COUNTRIES[f.country]) f.country = 'EG';
-    if (Array.isArray(s.manufacturers) && s.manufacturers.length) f.manufacturers = s.manufacturers.map((m) => ({ role: ROLES[m.role] ? m.role : 'finished', name: clean(m.name), country: clean(m.country) }));
-    if (Array.isArray(s.substances) && s.substances.length) f.substances = s.substances.map((x) => ({ name: clean(x.name), strength: clean(x.strength), maker: clean(x.maker), maker_country: clean(x.maker_country) }));
-    if (Array.isArray(s.packs) && s.packs.length) f.packs = s.packs.map((p) => clean(p));
-    S.form = f; S.from = (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}; S.conflicts = {}; S.touched = new Set();
-    S.papers = Array.isArray(s.papers) ? s.papers : []; S.dirty = false;
-  };
-  const fresh = () => { load({}); S.id = null; S.created = null; dropDraft(); say('#save-msg', '', ''); for (const r of document.querySelectorAll('.row.need')) r.classList.remove('need'); paintAll(); };
-  $('#new').addEventListener('click', () => guard(fresh));
   $('#saved-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-open]'); if (!b) return;
-    const s = S.sheets.find((x) => x.id === b.dataset.open); if (!s || s.id === S.id && !S.dirty) return;
-    guard(() => { load(s); S.id = s.id; S.created = s.created || null; dropDraft(); say('#save-msg', '', ''); paintAll(); $('#sheet-h').scrollIntoView({ block: 'start' }); });
+    const t = S.tab, st = S.f[t], s = st.items.find((x) => x.id === b.dataset.open); if (!s || (s.id === st.id && !st.dirty)) return;
+    guard(t, () => { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t);
+      $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' }); });
   });
+  for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => setTab(b.dataset.tab));
 
-  // ------------------------------------------------------------------ a paper, read by Claude
+  // ------------------------------------------------------------------ a paper, read by Claude for the open sheet
   const kindOf = (f) => { const ext = (f.name.split('.').pop() || '').toLowerCase();
     if (f.type === 'application/pdf' || ext === 'pdf') return 'pdf';
     if (ext === 'docx' || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
     if (/^image\/(jpeg|png|webp)$/.test(f.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'image';
     return null; };
+  function paintFiles() {
+    const box = $('#files'); box.replaceChildren();
+    const KIND = { pdf: 'PDF', docx: 'Word', image: 'صورة' };
+    S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'), el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) })),
+      el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
+    const b = $('#read'); b.disabled = S.busy || !S.files.length || !S.sample; b.textContent = S.busy ? 'يقرأ…' : 'اقرأ الورقة';
+    $('#read-off').hidden = !S.ready || !!S.sample;
+  }
   function addFiles(list) {
     const notes = [];
     for (const f of list) {
@@ -496,7 +639,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
     want.images.push(await jpeg(c)); want.budget--;
     want.notes.push('Image ' + want.images.length + ': file "' + f.name + '" (a photo or scan of a paper)');
   }
-  // a .docx is a zip: its text is word/document.xml (paragraphs, table cells, tabs)
+  // a .docx is a zip: its text is word/document.xml (paragraphs, table rows «cell | cell», tabs)
   async function docxText(f) {
     try {
       const buf = new Uint8Array(await f.arrayBuffer()), dv = new DataView(buf.buffer);
@@ -504,15 +647,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
       if (e < 0) throw new Error('zip');
       const count = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
       for (let i = 0; i < count; i++) {
-        const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true),
+        const method = dv.getUint16(p + 10, true), sz = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true),
               xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
         const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
         if (name === 'word/document.xml') {
-          const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = buf.subarray(start, start + size);
+          const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = buf.subarray(start, start + sz);
           const xml = method === 0 ? new TextDecoder().decode(raw)
             : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
           return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>\s*<\/w:tc>/g, ' | ').replace(/<\/w:tc>/g, ' | ')
-            .replace(/<\/w:tr>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replace(/ \| *\n/g, '\n')    // a table row on one line: «cell | cell»
+            .replace(/<\/w:tr>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replace(/ \| *\n/g, '\n')
             .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
         }
         p += 46 + nlen + xlen + clen;
@@ -520,25 +663,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
       throw new Error('document.xml');
     } catch (e) { throw { code: 'docx_failed', file: f.name }; }
   }
-  const PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
-Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
-Write names exactly as the documents write them; do not translate names of products, companies or substances.
-
-Answer with one JSON object of exactly this shape:
-{
-  "country": the ISO 3166-1 alpha-2 code of the country whose authority this dossier is for, only if the documents say so (for example "EG" for the Egyptian Drug Authority), else null,
-  "name": the product's trade name, without its strength or form,
-  "dosage_form": the pharmaceutical form as written (for example "Film-coated tablet", "Suspension for injection"),
-  "product_class": "human" for a non-biological medicine, "biological" for a biological medicine that is not a vaccine, "vaccine" for a vaccine, or null,
-  "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, or null,
-  "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country, or null,
-  "applicant": the company that applies to the authority,
-  "holder": the marketing authorisation holder or product owner, only if different from the applicant,
-  "manufacturers": [{"role": "finished" (manufacture of the finished product) or "packaging" or "release" (batch release), "name": the site's name, "country": its country}],
-  "substances": [{"name": the active substance, "strength": its amount per unit or per dose as written, "maker": the active substance's manufacturer, "maker_country": its country}],
-  "packs": [each pack size or presentation, as written],
-  "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
-}`;
+  const FINAL = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled'];
   const WHY = { not_granted: 'لم يُؤذَن لهذه الصفحة باستعمال Claude. اسمح بذلك من «الأذونات» في الصفحة، أو املأ الخانات بنفسك.',
                 sampling_disabled: 'قراءة الأوراق غير متاحة في هذا الحساب الآن؛ املأ الخانات بنفسك.',
                 not_declared: 'قراءة الأوراق غير مفعّلة في هذه الصفحة؛ املأ الخانات بنفسك.',
@@ -549,36 +674,35 @@ Answer with one JSON object of exactly this shape:
                 no_images: 'في الورقة صفحات ممسوحة، وهذا العرض لا يرسل الصور إلى Claude. ارفع نسخة فيها نص، أو املأ الخانات بنفسك.',
                 empty: 'لم يُقرأ من الورقة نص ولا صورة.',
                 bad_answer: 'جاء رد Claude بصيغة غير متوقعة؛ أعد المحاولة.' };
-  const FINAL = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled'];
   const whyAr = (e) => { const c = (e && e.code) || '';
     if (c === 'pdf_failed') return 'تعذّر فتح ملف PDF «' + e.file + '». تأكّد من أنه غير محمي بكلمة مرور، أو املأ الخانات بنفسك.';
     if (c === 'docx_failed') return 'تعذّرت قراءة ملف Word «' + e.file + '». احفظه بصيغة PDF وارفعه مرة أخرى.';
     if (c === 'image_failed') return 'تعذّر فتح الصورة «' + e.file + '». ارفعها بصيغة JPG أو PNG.';
     return WHY[c] || 'تعذّرت القراءة' + (c ? ' (' + c + ')' : '') + '. أعد المحاولة، أو املأ الخانات بنفسك.'; };
-  function apply(r) {
+  function apply(t, r) {
     if (!r || typeof r !== 'object' || Array.isArray(r)) throw { code: 'bad_answer' };
+    const st = S.f[t];
     const where = (k) => { const w = (r.where && typeof r.where === 'object' && r.where[k]) || {};
       const page = parseInt(w.page, 10); return { file: clean(w.file, 120), page: page > 0 ? page : null }; };
     let filled = 0, differs = 0;
-    const put = (k, v) => {
-      if (k === 'country' ? !S.touched.has('country') : isEmpty(k)) { S.form[k] = v; S.from[k] = where(k); delete S.conflicts[k]; filled++; }
-      else if (norm(k, S.form[k]) !== norm(k, v)) { S.conflicts[k] = { value: v, where: where(k) }; differs++; }
+    const put = (row, v) => {
+      const k = row.k;
+      if (row.type === 'select' ? !st.touched.has(k) : emptyVal(row, st.form[k])) { st.form[k] = v; st.from[k] = where(row.from ? row.from[0] : k); delete st.conflicts[k]; filled++; }
+      else if (norm(row, st.form[k]) !== norm(row, v)) { st.conflicts[k] = { value: v, where: where(row.from ? row.from[0] : k) }; differs++; }
     };
-    const c = clean(r.country, 2).toUpperCase(); if (COUNTRIES[c] && c !== 'XX') put('country', c);
-    for (const k of ['name', 'dosage_form', 'applicant', 'holder']) { const v = clean(r[k], 200); if (v) put(k, v); }
-    for (const k of Object.keys(ENUMS)) { const v = clean(r[k], 20).toLowerCase(); if (ENUMS[k][v]) put(k, v); }
-    const ms = (Array.isArray(r.manufacturers) ? r.manufacturers : []).filter((m) => m && typeof m === 'object')
-      .map((m) => ({ role: ROLES[clean(m.role, 20)] ? clean(m.role, 20) : 'finished', name: clean(m.name, 200), country: clean(m.country, 80) })).filter((m) => m.name).slice(0, 8);
-    if (ms.length) put('manufacturers', ms);
-    const ss = (Array.isArray(r.substances) ? r.substances : []).filter((s) => s && typeof s === 'object')
-      .map((s) => ({ name: clean(s.name, 200), strength: clean(s.strength, 120), maker: clean(s.maker, 200), maker_country: clean(s.maker_country, 80) })).filter((s) => s.name).slice(0, 12);
-    if (ss.length) put('substances', ss);
-    const ps = (Array.isArray(r.packs) ? r.packs : []).map((p) => clean(p, 200)).filter(Boolean).slice(0, 12);
-    if (ps.length) put('packs', ps);
+    for (const row of SPECS[t].rows) {
+      const x = row.from ? Object.fromEntries(row.from.map((f) => [f, r[f]])) : r[row.k];
+      if (row.type === 'text') { const v = clean(x, 200); if (v) put(row, v); }
+      else if (row.type === 'select') { const v = clean(x, 10).toUpperCase(); if (v !== 'XX' && row.options.some(([o]) => o === v)) put(row, v); }
+      else if (row.type === 'radio') { const v = clean(x, 20).toLowerCase(); if (row.options[v]) put(row, v); }
+      else if (row.type === 'list') { const v = (Array.isArray(x) ? x : []).map(row.fromPaper).filter(Boolean).slice(0, 12); if (v.length) put(row, v); }
+      else if (row.type === 'group' && x && typeof x === 'object') { const v = Object.fromEntries(row.fields.map(([f]) => [f, clean(x[f], 200)])); if (Object.values(v).some(Boolean)) put(row, v); }
+    }
     return { filled, differs };
   }
   async function read() {
     if (S.busy || !S.files.length || !S.sample) return;
+    const t = S.tab;
     S.busy = true; paintFiles();
     const want = { images: [], notes: [], budget: 0 }, parts = [], files = S.files.slice();
     try {
@@ -595,7 +719,7 @@ Answer with one JSON object of exactly this shape:
       const skipped = parts.reduce((n, p) => n + p.skipped.length, 0);
       if (!parts.some((p) => p.text.trim()) && !want.images.length) throw { code: skipped ? 'no_images' : 'empty' };
       say('#read-msg', 'run', 'يقرأ Claude ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…');
-      let prompt = PROMPT + '\n\nTHE DOCUMENTS\n' + parts.map((p) => '=== FILE "' + p.name + '" (' + p.note + ') ===' + (p.text.trim() ? p.text : '\n(no text: see its picture)')).join('\n\n');
+      let prompt = SPECS[t].prompt + '\n\nTHE DOCUMENTS\n' + parts.map((p) => '=== FILE "' + p.name + '" (' + p.note + ') ===' + (p.text.trim() ? p.text : '\n(no text: see its picture)')).join('\n\n');
       if (want.images.length) prompt += '\n\nPAGE PICTURES (attached images, in this order):\n' + want.notes.join('\n');
       const opts = { modelTier: 'default', cache: false };
       if (want.images.length) opts.images = want.images;
@@ -605,42 +729,53 @@ Answer with one JSON object of exactly this shape:
         if (!opts.images || FINAL.includes(e && e.code) || !parts.some((p) => p.text.trim())) throw e;
         delete opts.images; answer = await S.sample.json(prompt.replace(/\n\nPAGE PICTURES[\s\S]*$/, ''), opts);
       }
-      const got = apply(answer);
-      S.papers = S.papers.concat(files.map((f) => ({ name: f.name, at: new Date().toISOString() })));
+      const got = apply(t, answer), st = S.f[t];
+      st.papers = st.papers.concat(files.map((f) => ({ name: f.name, at: new Date().toISOString() })));
       S.files = [];
-      paintAll(); if (got.filled) changed();
-      const parts2 = [];
-      if (got.filled) parts2.push('مُلئت ' + counted(got.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
-      if (got.differs) parts2.push('وتختلف الورقة عمّا كتبتَه في ' + counted(got.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
-      let text = parts2.length ? parts2.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ الورقة.' : 'لم يجد Claude في الورقة بيانات لهذه الخانات.';
+      paintAll(t); if (got.filled) changed(t);
+      const said = [];
+      if (got.filled) said.push('مُلئت ' + counted(got.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
+      if (got.differs) said.push('وتختلف الورقة عمّا كتبتَه في ' + counted(got.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
+      let text = said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الورقة بيانات لهذه الخانات.';
       if (skipped) text += ' ولم تُرسل صور ' + counted(skipped, 'صفحة ممسوحة واحدة', 'صفحتين ممسوحتين', 'صفحات ممسوحة', 'صفحة ممسوحة') + ' لأن العرض يقبل ' + AR(8) + ' صور على الأكثر.';
-      say('#read-msg', parts2.length ? 'ok' : 'bad', text);
+      say('#read-msg', said.length ? 'ok' : 'bad', text);
     } catch (e) { say('#read-msg', 'bad', whyAr(e)); }
     finally { S.busy = false; paintFiles(); }
   }
 
-  // ------------------------------------------------------------------ start: the sheet at once, the database and Claude when they answer
-  const restore = (d) => { if (!d || !d.form) return false; load(Object.assign({}, d.form, { from_paper: d.from, papers: d.papers }));
-    S.id = d.id || null; S.created = d.created || null; S.dirty = true; return true; };
-  const draft = () => { try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { return null; } };
-  const start = (data) => { if (restore(data && data.form ? data : draft())) say('#save-msg', '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(); };
-  paintAll();
+  // ------------------------------------------------------------------ start: the sheets at once, the database and Claude when they answer
+  for (const t of TABS) { build(t); wire(t); }
+  const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers }));
+    Object.assign(S.f[t], { id: d.id || null, created: d.created || null, dirty: true }); return true; };
+  const draft = (t) => { try { return JSON.parse(localStorage.getItem(SPECS[t].draft) || 'null'); } catch (e) { return null; } };
+  const start = (data) => {
+    for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
+  };
+  for (const t of TABS) paintAll(t);
+  setTab(location.hash === '#company' ? 'company' : 'product');
+  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (SPECS[t] && t !== S.tab) setTab(t); });
   try {
     const hot = window.claude && window.claude.hot;
-    if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => ({ form: S.form, from: S.from, id: S.id, created: S.created, papers: S.papers }));
+    if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];
+      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers }]; })));
     if (hot && typeof hot.ready === 'function') hot.ready(start); else start(hot && hot.data);
   } catch (e) { start(null); }
   (async () => {
     const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null)).catch(() => null);
-    const [db, sample] = await Promise.all(['db', 'sample'].map(use));
-    S.db = db; S.sample = sample; S.ready = true; paintFiles(); paintSaved();
+    const [db, sample, assets] = await Promise.all(['db', 'sample', 'assets'].map(use));
+    Object.assign(S, { db, sample, assets, ready: true });
+    paintFiles(); for (const t of TABS) for (const r of SPECS[t].rows) if (r.type === 'file') paintFile(t, r.k);
+    paintSaved();
     if (!db) return;
-    const timer = setTimeout(() => { if (S.loading) { S.stale = true; paintSaved(); } }, 10000);
-    db.collection('sheets').onSnapshot((snap) => {
-      clearTimeout(timer); S.loading = false;
-      S.sheets = snap.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
-      paintSaved();
-    }, () => { clearTimeout(timer); S.loading = false; paintSaved(); });
+    for (const t of TABS) {
+      const st = S.f[t];
+      const timer = setTimeout(() => { if (st.loading) { st.stale = true; if (t === S.tab) paintSaved(); } }, 10000);
+      db.collection(SPECS[t].coll).onSnapshot((snap) => {
+        clearTimeout(timer); st.loading = false;
+        st.items = snap.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+        if (t === S.tab) paintSaved();
+      }, () => { clearTimeout(timer); st.loading = false; if (t === S.tab) paintSaved(); });
+    }
   })();
 }
 </script>
