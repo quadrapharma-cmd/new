@@ -1,6 +1,6 @@
 """The numbers of a validation report checked against its raw printouts (his words of 2/12: «زود النتايج اللي تقفل بيها نقاط و تعمل منها
-مستندات»; Claude's reading of the Dramrin validations found an injection copied twice, one data set used for three experiments, and RSDs
-that do not follow from their numbers). Every page of a chromatography printout is read — the injection it belongs to (data file, sample,
+مستندات»; a validation report can carry an injection copied twice, one data set used for three experiments, and RSDs that do not follow
+from their numbers). Every page of a chromatography printout is read — the injection it belongs to (data file, sample,
 date) and its peaks (retention time, area, and height, symmetry and plates where the report prints them) — from an Agilent ChemStation
 report (area percent, or with performance) or a Waters Empower report; pages without text are listed apart, to be looked at as pictures.
 Then the numbers the report states, as Claude read them (CLAIMS.json), are checked: a value no injection has (with the nearest raw value

@@ -87,10 +87,10 @@ def test_the_register_says_what_is_wrong_with_itself():
 # the state -------------------------------------------------------------------------------------------------------------------------
 
 def test_one_company_under_two_spellings_and_two_companies_with_one_word():
-    assert F.same_maker('Jpn Pharma Pvt. Ltd.', 'JPN PHARMA PVT. LTD')
+    assert F.same_maker('Kappa Labs Pvt. Ltd.', 'KAPPA LABS PVT. LTD')
     assert not F.same_maker('Pharma Co. Ltd.', 'Pharmaceutical Industries Co.')        # generic words alone decide nothing
     assert F.same_maker('Gamma Contract Manufacturing Co.', 'GAMMA CONTRACT MANUFACTURING')
-    assert not F.same_maker('Weifang Ensign Industry Co., Ltd.', 'Shandong Ensign Industry Co., Ltd.')
+    assert not F.same_maker('Northfield Ensign Industry Co., Ltd.', 'Southfield Ensign Industry Co., Ltd.')
     assert F.same_substance('Citric acid monohydrate', 'Citric acid anhydrous')
     assert not F.same_substance('Citric acid', 'Ascorbic acid')
 

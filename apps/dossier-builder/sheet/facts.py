@@ -46,8 +46,8 @@ def maker_words(name):
 
 
 def same_maker(a, b):
-    """One company under two spellings (Jpn Pharma Pvt. Ltd. / JPN PHARMA PVT. LTD; EGYPCO PHARMA / Egypco Pharma for Pharmaceutical
-    Industries): the first distinctive word the same, or two distinctive words in common. Weifang Ensign and Shandong Ensign are two."""
+    """One company under two spellings (Kappa Labs Pvt. Ltd. / KAPPA LABS PVT. LTD; DELTA PHARMA / Delta Pharma for Pharmaceutical
+    Industries): the first distinctive word the same, or two distinctive words in common. Northfield Ensign and Southfield Ensign are two."""
     x, y = maker_words(a), maker_words(b)
     if not x or not y:
         return False

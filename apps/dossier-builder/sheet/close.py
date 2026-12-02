@@ -18,6 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import compare as CMP  # noqa: E402
 import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
@@ -43,6 +44,7 @@ class Context:
         self.today = today or datetime.date.today().isoformat()
         self.docs = list(RD.docs(readings))
         self.S = F.state(readings, answers, self.today)
+        self.compared = CMP.compare(readings)                     # what two papers that should agree say otherwise
         self.submission = submission
 
     def of(self, *types, pred=None):
@@ -237,7 +239,10 @@ def r_spec(i, C):
     if not fds:
         return missing('product_spec')
     f, d = fds[0]
-    return found('ready' if d.get('signed') else 'partial', f"{title(d)} ({at(d)})" + ('' if d.get('signed') else '، غير موقعة') + '.', fds)
+    diffs = [x['ar'] for x in C.compared if x['what'] == 'spec']
+    state = 'ready' if d.get('signed') and not diffs else 'partial'
+    return found(state, f"{title(d)} ({at(d)})" + ('' if d.get('signed') else '، غير موقعة') + '.'
+                 + (f" وتختلف المواصفات المقروءة في {len(diffs)} موضعًا: " + ' '.join(diffs[:6]) + (' …' if len(diffs) > 6 else '') if diffs else ''), fds)
 
 
 def r_description(i, C):
@@ -281,6 +286,7 @@ def r_methods(i, C):
         why.append('غير موقع: ' + '، '.join(unsigned))
     why += [f"نسختان مختلفتان برقم واحد {r}" for r, xs in twins.items() if len(set(xs)) > 1]
     why += [f"«{title(d)}»: {n}" for f, d in meth + val for n in d.get('notes') or []]
+    why += [x['ar'] for x in C.compared if x['what'] == 'method']
     return found('partial' if len(why) > 1 else 'ready', '؛ '.join(why) + '.', meth + val)
 
 

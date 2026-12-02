@@ -43,7 +43,7 @@ def amount(r):
 
 
 def total_mg(total):
-    """«15.08 g» → 15080 (mg); None when the total is not a weight read."""
+    """«20.5 g» → 20500 (mg); None when the total is not a weight read."""
     m = re.match(r'\s*(\d+(?:\.\d+)?)\s*([a-zµ]+)?', str(total or '').lower())
     if not m:
         return None

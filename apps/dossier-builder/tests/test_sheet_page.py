@@ -276,7 +276,7 @@ def test_a_text_pdf_fills_the_sheet_and_says_where(make, tmp_path):
 
 
 def test_a_long_pdf_is_read_whole(make, tmp_path):
-    """His Dramrin file of 2/12 held the licence in its middle; reading pages 1–6 and the last two missed its substances' makers."""
+    """A combined file may hold the licence in its middle; reading pages 1–6 and the last two missed its substances' makers."""
     pg = make()
     pages = [[f'Page {i} of a made-up leaflet: Examplin film-coated tablets, each with 500 mg of Examplinol.'] for i in range(1, 10)]
     read(pg, text_pdf(tmp_path / 'leaflet.pdf', pages))
@@ -569,7 +569,7 @@ def test_what_claude_read_and_found_shows_on_the_list(make, made_list):
 
 
 # ------------------------------------------------------------------ his word on every item (2/12: «خلي كل المستندات فيها اوبشن ان اليوزر يعفيها
-# او يرفعها او يقولك اعملها»), and the case read from the dosage form (Dramrin, a powder for an oral solution, is exempt from a BE study)
+# او يرفعها او يقولك اعملها»), and the case read from the dosage form (a powder for an oral solution is exempt from a BE study)
 def test_a_powder_for_an_oral_solution_is_exempt_from_the_equivalence_study(made_list):
     requirements, _ = made_list
     lst = requirements.make_list(dict(MADE_UP_SHEET, dosage_form='Powder for oral solution'))

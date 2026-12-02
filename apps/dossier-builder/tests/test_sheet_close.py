@@ -43,7 +43,7 @@ def made_up(*more):
 def the_list(rd):
     S = F.state(rd, today=TODAY)
     filled, _ = F.fill(sheet(), S)
-    filled['substances'] = F.rows(S, pending=True)            # his sheet with the pending maker too, as his Dramrin sheet had
+    filled['substances'] = F.rows(S, pending=True)            # a sheet that lists the pending maker too, as a sheet may
     return RQ.make_list(filled, at=TODAY + 'T00:00:00Z')
 
 
@@ -283,3 +283,28 @@ def test_specification_and_batch_tables_come_from_the_tests_read(tmp_path):
     s44 = done[keys['S-10@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']]
     assert 'Assay (anhydrous) | 98.5–100.5 %' in text_of(s41['files'][0]) and 'A77' in text_of(s44['files'][0]) and '99.6 %' in text_of(s44['files'][0])
     assert keys['S-08@Light magnesium oxide|Beta Minerals Co., Ltd.'] not in done                 # no tests read for it: nothing invented
+
+
+def test_two_specifications_and_two_methods_that_should_agree_are_compared():
+    import compare as CMP
+    a = {'pages': '8', 'type': 'product_spec', 'title': 'Spec A', 'date': '2023-06-14', 'facts': {'tests': [
+        {'test': 'Mass uniformity', 'limit': '20.0 gm ± 5 %'}, {'test': 'Water (KF)', 'limit': 'NMT 5.0 %'}, {'test': 'pH', 'limit': '3.5–6.5'},
+        {'test': 'Assay of sodium picosulphate', 'limit': '90–110 %'}]}}
+    b = {'pages': '9', 'type': 'product_spec', 'title': 'Spec B', 'date': '2025-11-20', 'signed': True, 'facts': {'tests': [
+        {'test': 'Uniformity of mass', 'limit': '20.0 g ±7.5 %'}, {'test': 'Water', 'limit': 'not more than 7.5%'},
+        {'test': 'Assay — sodium picosulfate (HPLC)', 'limit': '90-110%'}]}}
+    m1 = {'pages': '10', 'type': 'method', 'title': 'Method 1', 'facts': {'params': {'Sodium picosulfate': {
+        'technique': 'HPLC', 'column': 'C18 100 × 4.6 mm, 5 µm', 'flow': '1.5 ml/min', 'wavelength': '263 nm'}}}}
+    m2 = {'pages': '11', 'type': 'method', 'title': 'Method 2', 'facts': {'params': {'sodium picosulphate': {
+        'technique': 'HPLC', 'column': 'C18 150 × 4.6 mm, 4 µm', 'flow': '1.2 ml/min', 'wavelength': '263 nm'}}}}
+    rd = made_up(a, b, m1, m2)
+    found = CMP.compare(rd)
+    specs = [x['ar'] for x in found if x['what'] == 'spec']
+    assert len(specs) == 3                                                    # mass, water, and pH in one only — not the assay
+    assert any('Mass uniformity' in s and '±7.5' in s for s in specs) and any('«pH» في «Spec A»' in s for s in specs)
+    meth = [x['ar'] for x in found if x['what'] == 'method']
+    assert len(meth) == 1 and 'العمود' in meth[0] and 'معدل التدفق' in meth[0] and 'الطول الموجي' not in meth[0]
+    lst = the_list(rd)
+    s = by_slot(lst, CL.close(rd, lst, today=TODAY)['status'])
+    assert s['P-09']['state'] == 'partial' and 'تختلف المواصفات المقروءة في 3' in s['P-09']['why']
+    assert 'معدل التدفق' in s['P-10']['why']

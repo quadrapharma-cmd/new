@@ -181,6 +181,9 @@ def run(folder, today=None, letterhead=None, build=False):
             L.append(f"- «{n['title']}» («{n['file']}»، ص{n['pages']}): حُقن مقروءة {n['injections']}؛ ملاحظات {len(n['findings'])}"
                      + (f"؛ مطبوعات لم توجد: {', '.join(n['missing'])}" if n['missing'] else '') + '.')
             L += ['  • ' + x['ar'] for x in n['findings']]
+    diffs = CL.CMP.compare(rd)
+    if diffs:
+        L += ['', f'■ ما تختلف فيه الأوراق التي يلزم أن تتفق ({len(diffs)})'] + ['- ' + x['ar'] for x in diffs]
     L += ['', '■ طلبات الأوراق من الجهات (خطاب لكل جهة، في out/requests)']
     L += [f"- {x['party']} ({'بالعربية' if x['lang'] == 'ar' else 'بالإنجليزية'}): " + '، '.join(x['items']) for x in asks['letters']]
     if asks['own']:

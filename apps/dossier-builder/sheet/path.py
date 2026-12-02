@@ -28,7 +28,7 @@ OPTION_AR = {'CEP': 'شهادة CEP', 'DMF': 'ملف DMF', 'PQ': 'اعتماد W
 
 
 def norm(slot):
-    """An item's key that a hydrate or a spelling of the maker does not change: «M1-35@Citric acid anhydrous|Shandong …» and
+    """An item's key that a hydrate or a spelling of the maker does not change: «M1-35@Citric acid anhydrous|Southfield …» and
     «M1-35@Citric acid monohydrate|SHANDONG …» are one item."""
     if '@' not in slot:
         return slot
