@@ -259,3 +259,27 @@ def test_an_item_he_exempted_takes_the_justification_of_his_own_reason(tmp_path)
     assert after['status'][ins['key']]['state'] == 'partial' and 'علة الإعفاء' in after['status'][ins['key']]['why']
     pl = json.loads((folder / 'out' / 'placement.json').read_text(encoding='utf-8'))
     assert any(p['key'] == att['key'] for p in pl['placed'])                           # it takes the item's place in the dossier
+
+
+def test_specification_and_batch_tables_come_from_the_tests_read(tmp_path):
+    spec = {'pages': '8', 'type': 'product_spec', 'title': 'Spec', 'issuer': 'company', 'date': '2025-02-01', 'signed': True, 'facts': {'tests': [
+        {'test': 'Assay of sodium picosulfate', 'limit': '90.0–110.0 %', 'method': 'HPLC (in-house)'},
+        {'test': 'Water (KF)', 'limit': 'NMT 5.0 %', 'method': 'Ph. Eur. 2.5.12'}]}}
+    coa = {'pages': '9', 'type': 'product_coa', 'title': 'CoA', 'issuer': 'lab', 'date': '2025-03-01', 'signed': True,
+           'facts': {'batch': 'F001', 'mfg': '2025-02', 'results': {'Assay of sodium picosulfate': '99.1 %', 'Water (KF)': '1.2 %'}}}
+    api = {'pages': '10', 'type': 'api_coa', 'title': 'API CoA', 'issuer': 'maker', 'date': '2026-03-01', 'signed': True,
+           'facts': {'substance': 'Sodium picosulfate', 'maker': 'Alpha Fine Chem Pvt. Ltd.', 'batch': 'A77', 'mfg': '2026-03', 'exp': '2029-02',
+                     'tests': [{'test': 'Assay (anhydrous)', 'limit': '98.5–100.5 %', 'result': '99.6 %'}]}}
+    rd = made_up(spec, coa, api)
+    lst = the_list(rd)
+    keys = {i['slot']: i['key'] for i in lst['items']}
+    done = DC.write(rd, lst, tmp_path, today=TODAY)
+    p51, p54 = done[keys['P-09']], done[keys['P-11']]
+    assert p51['keep_state'] and p54['keep_state']
+    t1, t2 = text_of(p51['files'][0]), text_of(p54['files'][0])
+    assert '3.2.P.5.1' in t1 and 'Assay of sodium picosulfate | 90.0–110.0 % | HPLC (in-house)' in t1
+    assert '3.2.P.5.4' in t2 and 'F001' in t2 and 'Water (KF) | NMT 5.0 % | 1.2 %' in t2
+    s41 = done[keys['S-08@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']]
+    s44 = done[keys['S-10@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']]
+    assert 'Assay (anhydrous) | 98.5–100.5 %' in text_of(s41['files'][0]) and 'A77' in text_of(s44['files'][0]) and '99.6 %' in text_of(s44['files'][0])
+    assert keys['S-08@Light magnesium oxide|Beta Minerals Co., Ltd.'] not in done                 # no tests read for it: nothing invented

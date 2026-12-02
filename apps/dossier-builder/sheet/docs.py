@@ -23,7 +23,7 @@ import topdf  # noqa: E402
 import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
-from dossier_engine.generate import letters  # noqa: E402
+from dossier_engine.generate import letters, m3tables  # noqa: E402
 
 BLANK = '……………………'
 TO_MG = {'mg': Decimal(1), 'g': Decimal(1000), 'gm': Decimal(1000), 'kg': Decimal(1000000), 'mcg': Decimal('0.001'), 'µg': Decimal('0.001'),
@@ -282,8 +282,78 @@ def write_translation(i, C, out, company, letterhead):
             'files': [str(path)], 'blanks': left}
 
 
+def tests_of(facts):
+    """[{test, limit, method}] a specification (or a certificate printing its limits) reads as."""
+    return [t for t in (facts or {}).get('tests') or [] if isinstance(t, dict) and t.get('test')]
+
+
+def results_of(facts):
+    """{test: result} a certificate of analysis gives: from `results` ({test: value} or [{test, result}]) or its tests' `result`."""
+    r = (facts or {}).get('results')
+    if isinstance(r, dict):
+        return {str(k): v for k, v in r.items()}
+    out = {x.get('test'): x.get('result') for x in r or [] if isinstance(x, dict) and x.get('test')}
+    out.update({t['test']: t['result'] for t in tests_of(facts) if t.get('result') not in (None, '')})
+    return out
+
+
+def table_done(path, why, fds):
+    return {'why': why, 'files': [str(path)], 'keep_state': True, 'sources': [CL.src(*fd) for fd in fds]}
+
+
+def write_spec_table(i, C, out, company, letterhead):
+    """3.2.P.5.1 as a table, from the specification read with its tests (the approved one first)."""
+    fds = [fd for fd in CL.latest_spec(C) if tests_of(fd[1].get('facts'))] or \
+          [fd for fd in sorted(C.of('product_spec'), key=lambda fd: str(fd[1].get('date') or '')) if tests_of(fd[1].get('facts'))][-1:]
+    if not fds:
+        return None
+    f, d = fds[0]
+    path = Path(out) / 'P.5.1-specification-table.docx'
+    m3tables.spec_table('Specification(s)', '3.2.P.5.1', tests_of(d['facts']), path, (C.S['product'].get('name') or {}).get('value'))
+    return table_done(path, f"وكُتب جدول المواصفات من «{CL.title(d)}» ({len(tests_of(d['facts']))} اختبارًا).", fds)
+
+
+def write_batch_table(i, C, out, company, letterhead):
+    """3.2.P.5.4 as a table: each batch's results against the specification's tests."""
+    specs = [fd for fd in CL.latest_spec(C) if tests_of(fd[1].get('facts'))]
+    coas = [(f, d) for f, d in C.of('product_coa') if results_of(d.get('facts')) and (d.get('facts') or {}).get('batch')]
+    if not specs or not coas:
+        return None
+    spec = tests_of(specs[0][1]['facts'])
+    batches = [{'no': d['facts']['batch'], 'date': d['facts'].get('mfg') or '', 'site': d['facts'].get('site') or C.maker() or '',
+                'use': d['facts'].get('use') or ''} for f, d in coas]
+    results = {d['facts']['batch']: results_of(d['facts']) for f, d in coas}
+    path = Path(out) / 'P.5.4-batch-analyses-table.docx'
+    m3tables.batch_table('Batch analyses', '3.2.P.5.4', spec, batches, results, path, (C.S['product'].get('name') or {}).get('value'))
+    return table_done(path, f"وكُتب جدول تحليل التشغيلات ({len(batches)} تشغيلة) مقابل المواصفات.", specs + coas)
+
+
+def write_api_tables(kind):
+    def w(i, C, out, company, letterhead):
+        it = i.get('item') or {}
+        docs_ = C.of('api_spec', 'api_coa', pred=CL.match(it))
+        spec = next((tests_of(d['facts']) for f, d in reversed(docs_) if d.get('type') == 'api_spec' and tests_of(d.get('facts'))), None) or \
+            next((tests_of(d['facts']) for f, d in reversed(docs_) if tests_of(d.get('facts'))), None)
+        if not spec:
+            return None
+        name = f"{it.get('name')} — {it.get('manufacturer')}"
+        if kind == 's41':
+            path = Path(out) / f"S.4.1-specification-{CL.safe_name(it.get('name'))}-{CL.safe_name(it.get('manufacturer'))}.docx"
+            m3tables.spec_table('Specification', '3.2.S.4.1', spec, path, name)
+            return table_done(path, f'وكُتب جدول مواصفات المادة ({len(spec)} اختبارًا).', docs_)
+        coas = [(f, d) for f, d in docs_ if d.get('type') == 'api_coa' and results_of(d.get('facts')) and (d.get('facts') or {}).get('batch')]
+        if not coas:
+            return None
+        batches = [{'no': d['facts']['batch'], 'date': d['facts'].get('mfg') or '', 'site': it.get('manufacturer'), 'use': ''} for f, d in coas]
+        path = Path(out) / f"S.4.4-batch-analyses-{CL.safe_name(it.get('name'))}-{CL.safe_name(it.get('manufacturer'))}.docx"
+        m3tables.batch_table('Batch analyses', '3.2.S.4.4', spec, batches, {d['facts']['batch']: results_of(d['facts']) for f, d in coas}, path, name)
+        return table_done(path, f'وكُتب جدول تحليل تشغيلات المادة ({len(batches)} تشغيلة).', coas)
+    return w
+
+
 WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver, 'M1-01': write_annex1, 'M1-43': write_cover, 'M1-44': write_tracking,
-           'M1-32': write_salt, 'P-16': write_stability, 'M1-40': write_cep, 'M1-10': write_translation}
+           'M1-32': write_salt, 'P-16': write_stability, 'M1-40': write_cep, 'M1-10': write_translation,
+           'P-09': write_spec_table, 'P-11': write_batch_table, 'S-08': write_api_tables('s41'), 'S-10': write_api_tables('s44')}
 
 
 def write_exemption(i, C, out, company, reason):

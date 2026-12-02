@@ -10,7 +10,9 @@ one of its pages belongs to a document (a blank page too, said so), and a fact i
 READINGS.json: {"sheet": id, "files": [{"name", "pages": n | null, "how": "pictures" | "text" | "parsed" | "mixed",
 "pending": optional words (a file read from its text while its pictures wait), "docs": [{"pages": "1-3, 5", "type": one of TYPES,
 "title", "issuer", "date": "YYYY-MM-DD" | "YYYY-MM" | "YYYY", "ref", "stage": "final" | "preliminary" (an approval), "signed": bool,
-"facts": {...}, "notes": [...]}]}]}."""
+"facts": {...}, "notes": [...]}]}]}. A specification (product_spec, api_spec) gives its tests as facts.tests [{test, limit, method}]; a
+certificate of analysis its results as facts.results {test: result} (or its tests with a result each) — the tables of 3.2.P.5.1/5.4 and
+3.2.S.4.1/4.4 are written from them, and two specifications of one product are compared test by test."""
 import argparse
 import json
 import re
