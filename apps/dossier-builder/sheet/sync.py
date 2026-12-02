@@ -71,6 +71,12 @@ def pull(dump, sheet_id, folder):
     if company:
         save(folder / 'company.json', company)
         out['company'] = str(folder / 'company.json')
+        need = {k: {'id': v['id'], 'name': v.get('name'), 'type': v.get('type')} for k in ('letterhead', 'stamp', 'signature')
+                for v in [company.get(k)] if isinstance(v, dict) and v.get('id')
+                and not list((folder / 'company').glob(f"{v['id']}.*"))}
+        if need:                                          # the page's files to fetch into FOLDER/company, named by their asset id
+            save(folder / 'company_files.json', need)
+            out['company_files'] = str(folder / 'company_files.json')
     return out
 
 

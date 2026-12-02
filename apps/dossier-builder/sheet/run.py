@@ -57,6 +57,19 @@ def numbers(folder, rd):
     return out
 
 
+def company_files(folder, company):
+    """The company's letterhead, stamp and signature as local files: each saved by its asset id in PRODUCT_DIR/company (sync.py pull lists
+    what to fetch in company_files.json)."""
+    out = {}
+    for k in ('letterhead', 'stamp', 'signature'):
+        v = (company or {}).get(k)
+        if isinstance(v, dict) and v.get('id'):
+            hit = sorted((Path(folder) / 'company').glob(f"{v['id']}.*"))
+            if hit:
+                out[k] = str(hit[0])
+    return out
+
+
 def run(folder, today=None, letterhead=None, build=False):
     """Every step on the product in PRODUCT_DIR; the summary (run.json) returned and every result written to PRODUCT_DIR/out."""
     folder = Path(folder)
@@ -101,7 +114,7 @@ def run(folder, today=None, letterhead=None, build=False):
     step('القائمة')
     closed = CL.close(rd, lst, answers, today)
     step('قفل البنود')
-    written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today)
+    written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today, company_files(folder, company))
     step('المستندات')
     nums = numbers(folder, rd)
     step('أرقام التحقق')

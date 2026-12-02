@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import close as CL  # noqa: E402
+import marks as MK  # noqa: E402
 import topdf  # noqa: E402
 import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
@@ -136,8 +137,11 @@ def write_waiver(i, C, out, company, letterhead):
 WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver}
 
 
-def write(readings, lst, out, company=None, letterhead=None, answers=None, today=None):
-    """{item key: finding with its files} for the items a writer covers and the papers allow."""
+def write(readings, lst, out, company=None, letterhead=None, answers=None, today=None, files=None):
+    """{item key: finding with its files} for the items a writer covers and the papers allow. `files`: the company's letterhead, stamp
+    and signature as local files ({letterhead, stamp, signature}); `letterhead` a file that stands for the company's."""
+    files = {**(files or {}), **({'letterhead': letterhead} if letterhead else {})}
+    consent = bool(((RD.unwrap(company) if company else {}).get('consent') or {}).get('given'))
     lst = RD.unwrap(lst)
     Path(out).mkdir(parents=True, exist_ok=True)
     C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'))
@@ -146,8 +150,13 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
         w = WRITERS.get(i.get('req'))
         if w is None or i.get('word') == 'exempt':
             continue
-        r = w(i, C, out, company, letterhead)
+        r = w(i, C, out, company, None)                  # the engine's letterhead is a line of text; the company's paper goes on after
         if r:
+            said = []
+            for f in r['files']:
+                said = MK.apply(f, files.get('letterhead'), files.get('stamp'), files.get('signature'), consent) or said
+            if said:
+                r = {**r, 'why': r['why'] + ' ' + '؛ '.join(said) + '.'}
             done[i['key']] = {**r, **pdfs_of(r['files'], Path(out) / 'pdf'), 'at': C.today + 'T00:00:00Z'}
     return done
 
