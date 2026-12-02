@@ -1283,6 +1283,11 @@ When a part is done or an open item is closed, update «What exists» and «Open
   no letter goes to it (`asks.py` lists its items as his own), no CEP question is asked about it (`path.py`), and the list's notes
   ask for its maker. Only when no substance has a maker written are their papers asked of the product's manufacturer, as the list
   says. A reading's table written as text (a reference's composition in words) is not a table (`facts.table_rows`).
+  How a maker's substance is filed — a CEP or a DMF read, or his «yes» to «هل لدى المصنِّع CEP؟» — goes onto the rows of substances
+  he wrote himself too (`facts.fill`; before, his answer reached the path but the list still asked each maker for a full DMF), and
+  the CEP the list then asks for (M1-39, S-16) is judged by the CEP papers read (`per_api('cep')`). One maker is one maker by
+  `facts.same_maker`: the same first distinctive word and nothing after it that differs, so two companies of one city (a city's name
+  first) are two, while one word written in two parts is still one maker (both found on his papers, 2/12).
   The page writes his inputs as a merge of only what changed (`update`), one write at a time.
   **The sheet's reader reads a paper whole (2/12, his Dramrin licence file: «معرفتش تقرا اسماء الموردين»):** it used to send pages 1–6
   and the last two, so in his combined file (approvals, price letter, the final licence, certificates) the licence with «Manufacturer Of

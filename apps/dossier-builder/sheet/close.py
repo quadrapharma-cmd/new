@@ -640,6 +640,7 @@ RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_lette
          'M1-20': paper('toll_licence'), 'M1-24': lambda i, C: for_maker(C, 'contract'), 'M1-31': r_composition, 'M1-36': r_spec,
          'M1-37': lambda i, C: for_maker(C, 'gmp_certificate'), 'M1-41': paper('reference'), 'M1-42': paper('reference'),
          'M1-13': per_api('import_approval'), 'M1-35': per_api('api_coa', recent_years=2), 'M1-38': per_api('api_gmp'),
+         'M1-39': per_api('cep'), 'S-16': per_api('cep'),     # a maker filed by its CEP: the certificate itself, read or still missing
          'P-01': r_description, 'P-03': r_manufacturers, 'P-04': r_making, 'P-05': r_making, 'P-06': r_making, 'P-07': r_making,
          'R-01': r_making, 'R-02': r_making, 'P-09': r_spec, 'P-10': r_methods, 'P-11': r_batches, 'P-16': r_stability,
          'S-01': r_monograph, 'S-02': r_monograph, 'S-03': r_monograph, 'S-04': r_api_maker, 'S-05': r_api_file, 'S-08': r_api_spec,

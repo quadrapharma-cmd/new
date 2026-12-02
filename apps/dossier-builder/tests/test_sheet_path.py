@@ -91,6 +91,12 @@ def test_one_company_under_two_spellings_and_two_companies_with_one_word():
     assert not F.same_maker('Pharma Co. Ltd.', 'Pharmaceutical Industries Co.')        # generic words alone decide nothing
     assert F.same_maker('Gamma Contract Manufacturing Co.', 'GAMMA CONTRACT MANUFACTURING')
     assert not F.same_maker('Northfield Ensign Industry Co., Ltd.', 'Southfield Ensign Industry Co., Ltd.')
+    # a city's name first is not the company: two makers of one town are two (found on his papers, 2/12), whatever the spelling
+    assert not F.same_maker('Rivertown Alba Chemical Co., Ltd', 'Rivertown Albion Chemical Co., Ltd')
+    assert not F.same_maker('RIVERTOWN ALBA', 'Rivertown Albion Pharmaceutical Co.')
+    assert F.same_maker('Rivertown Al Ba Chemical Co. Ltd', 'Rivertown Alba Chemical Co., Ltd')            # one word written in two parts
+    assert F.same_maker('Rivertown Alba', 'RIVERTOWN ALBA CHEMICAL CO., LTD.')                             # the shorter name of one maker
+    assert F.same_maker('Delta Pharma', 'Delta Pharma for Pharmaceutical Industries')
     assert F.same_substance('Citric acid monohydrate', 'Citric acid anhydrous')
     assert not F.same_substance('Citric acid', 'Ascorbic acid')
 
@@ -235,6 +241,35 @@ def test_a_cep_read_or_said_changes_how_the_substance_is_filed():
     assert next(a for a in said['apis'] if a['name'] == 'Sodium picosulfate')['makers'][0]['option'] == 'CEP'
     q = next(q for q in P.assess(papers(), sheet(), today=TODAY)['questions'] if q['id'].startswith('cep:'))
     assert 'يتغير المطلوب' in q['effect'] and 'غير مطلوب' in q['effect']
+
+
+def test_his_cep_word_reaches_the_list_where_he_wrote_the_substances_himself():
+    """Found on his papers (2/12): he answered that the makers hold a CEP and the list still asked each of them for its full DMF, because
+    the sheet's rows he wrote were kept as he wrote them, without how each maker's substance is filed."""
+    import requirements as RQ
+    mine = [{'name': 'Sodium picosulfate', 'strength': '10 mg', 'maker': 'Alpha Fine Chem Pvt. Ltd.', 'maker_country': 'India'},
+            {'name': 'Light magnesium oxide', 'strength': '3 g', 'maker': 'Beta Minerals Co., Ltd.', 'maker_country': 'China'}]
+    S = F.state(papers(), {'cep:sodium picosulfate|alpha fine': 'yes'}, TODAY)
+    filled, _ = F.fill(sheet(substances=mine, manufacturers=[{'role': 'finished', 'name': MAKER, 'country': 'Egypt'}], applicant='Testa Pharma',
+                             packs=['Sachet of 20 g']), S)
+    rows = {r['name']: r for r in filled['substances']}
+    assert rows['Sodium picosulfate'] == dict(mine[0], option='CEP') and 'option' not in rows['Light magnesium oxide']   # his row, the filing added
+    items = [i for i in RQ.make_list(filled, at=TODAY + 'T00:00:00Z')['items'] if (i.get('from') or {}).get('kind') == 'api']
+    opts = {(i.get('item') or {}).get('name'): (i.get('item') or {}).get('option') for i in items}
+    assert opts == {'Sodium picosulfate': 'CEP', 'Light magnesium oxide': 'FULL'}
+    other = [dict(mine[0], maker='Alpha Organics Ltd.'), mine[1]]                  # a maker he names otherwise does not take the CEP said of another
+    assert not any(r.get('option') for r in F.fill(sheet(substances=other), S)[0]['substances'])
+    import close as CL                                                             # the CEP the list then asks for is judged, never left unjudged
+    lst = RQ.make_list(filled, at=TODAY + 'T00:00:00Z')
+    asked = [i for i in lst['items'] if i.get('req') in ('M1-39', 'S-16')]
+    assert len(asked) == 2 and all(i['item']['manufacturer'] == 'Alpha Fine Chem Pvt. Ltd.' for i in asked)
+    answers = {'cep:sodium picosulfate|alpha fine': 'yes'}
+    st = CL.close(papers(), lst, answers, TODAY)['status']
+    assert all(st[i['key']]['state'] == 'not_ready' and 'شهادة CEP' in st[i['key']]['why'] for i in asked)
+    cep = {'pages': '2', 'type': 'cep', 'title': 'CEP', 'issuer': 'other', 'date': '2024-01-01',
+           'facts': {'substance': 'Sodium picosulfate', 'maker': 'ALPHA FINE CHEM', 'number': 'R0-CEP 0000-000'}}
+    st = CL.close(papers(cep), lst, answers, TODAY)['status']
+    assert all(st[i['key']]['state'] == 'ready' for i in asked)
 
 
 def test_where_the_sheet_says_otherwise_than_the_papers_the_path_follows_the_papers_and_says_so():

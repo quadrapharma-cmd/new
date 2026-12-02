@@ -45,13 +45,25 @@ def maker_words(name):
     return [w for w in re.findall(r'[a-z0-9ء-ي]+', (name or '').lower()) if len(w) > 2 and w not in GENERIC]
 
 
+def tail(name):
+    """What follows a maker's first distinctive word, its words run together (a word written in two parts is one word)."""
+    ws = [w for w in re.findall(r'[a-z0-9ء-ي]+', (name or '').lower()) if w not in GENERIC]
+    first = maker_words(name)[:1]
+    return ''.join(ws[ws.index(first[0]) + 1:]) if first and first[0] in ws else ''
+
+
 def same_maker(a, b):
     """One company under two spellings (Kappa Labs Pvt. Ltd. / KAPPA LABS PVT. LTD; DELTA PHARMA / Delta Pharma for Pharmaceutical
-    Industries): the first distinctive word the same, or two distinctive words in common. Northfield Ensign and Southfield Ensign are two."""
+    Industries): the same first distinctive word and nothing after it that differs (two more words in common will do), or two
+    distinctive words in common in another order. Northfield Ensign and Southfield Ensign are two; so are Rivertown Alba and Rivertown
+    Albion Chemical (a city's name first, two companies), while Rivertown Al Ba Chemical is Rivertown Alba Chemical."""
     x, y = maker_words(a), maker_words(b)
     if not x or not y:
         return False
-    return x[0] == y[0] or len(set(x) & set(y)) >= 2
+    if x[0] != y[0]:
+        return len(set(x) & set(y)) >= 2
+    s, t = tail(a), tail(b)
+    return not s or not t or s.startswith(t) or t.startswith(s) or len(set(x[1:]) & set(y[1:])) >= 2
 
 
 def same_substance(a, b):
@@ -411,6 +423,16 @@ def fill(sheet, S, prefer='sheet'):
             out[k] = p['value']
         page = first_page(p['from'])
         src[k] = {'file': p['from'].get('file'), **({'page': page} if page else {})}
+    # how a maker's substance is filed (a CEP or a DMF read, or his word that the maker holds a CEP) goes onto the rows he wrote too:
+    # his rows are kept as he wrote them, and without this his «yes, a CEP» never reached the list (found on his papers, 2/12)
+    filed = [r for r in rows(S, pending=True) if r.get('option')]
+    if filed and isinstance(out.get('substances'), list):
+        mine = []
+        for r in out['substances']:
+            o = next((x['option'] for x in filed if same_substance(r.get('name'), x['name']) and same_maker(r.get('maker'), x['maker'])), None) \
+                if isinstance(r, dict) and not r.get('option') else None
+            mine.append({**r, 'option': o} if o else r)
+        out['substances'] = mine
     out['from_paper'] = src
     return out, diffs
 
