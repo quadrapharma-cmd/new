@@ -3,6 +3,7 @@
 frame's (scripts and workers from the page's own origin only), with pdf.js published beside the page as it is on claude.ai, and a
 stand-in for claude.ai's runtime: its database and Claude in the page («sample»: what it is sent, what it answers). Every paper here
 is made up; none is a real company's or product's."""
+import base64
 import io
 import json
 import re
@@ -54,7 +55,30 @@ STAND_IN = r"""
   window.__uploads = [];
   const assets = { upload: async (f) => { const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     window.__uploads.push({ id, name: f.name, size: f.size, type: f.type }); return { id, url: '/_blob/' + id, sizeBytes: f.size, contentType: f.type }; } };
-  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? (window.__noSample ? null : sample) : n === 'assets' ? (window.__noAssets ? null : assets) : null) };
+  window.__sent = []; window.__canSend = 'available'; window.__sendFail = null;      // the shell's comments, sent to Claude
+  const comments = { canSendToClaude: async () => window.__canSend,
+    anchorFor: async (node) => ({ path: 'body > ' + (node.dataset.ask || 'x'), x: 1, y: 1 }),
+    sendToClaude: async (target) => { if (window.__sendFail) { const code = window.__sendFail; window.__sendFail = null; throw { code, message: code }; }
+      window.__sent.push(copy(target)); return { threadId: 't' + window.__sent.length, commentId: 'c' + window.__sent.length }; } };
+  window.__drive = { files: {}, children: {} }; window.__mcpCalls = []; window.__mcpFail = null;   // his Google Drive, as its connector answers
+  const meta = (x) => { const m = Object.assign({}, x); delete m.content; delete m.exported; return m; };
+  const mcp = { callTool: async (server, tool, input, opts) => {
+    window.__mcpCalls.push({ server, tool, input: copy(input), opts: copy(opts) });
+    if (server !== 'Google Drive') throw { code: 'not_in_manifest', message: server };
+    if (window.__mcpFail) { const f = window.__mcpFail; window.__mcpFail = f.again ? f : null; throw Object.assign({ message: f.code }, f); }
+    const D = window.__drive, x = D.files[input && input.fileId];
+    if (tool === 'get_file_metadata') { if (!x) throw { code: 'tool_error', message: 'File not found: ' + input.fileId }; return { content: [], payload: meta(x) }; }
+    if (tool === 'search_files') { const m = /^parentId = '([^']+)'$/.exec(input.query || '');
+      return { content: [], payload: { files: ((m && D.children[m[1]]) || []).map((id) => meta(D.files[id])) } }; }
+    if (tool === 'download_file_content') { if (!x) throw { code: 'tool_error', message: 'File not found: ' + input.fileId };
+      if (input.exportMimeType) return { content: [{ type: 'text', text: JSON.stringify({ content: x.exported, id: x.id, mimeType: input.exportMimeType,
+        title: x.title }) }] };                                                         // the bytes in the JSON, and no payload: the page reads the text
+      const told = { id: x.id, title: x.title, mimeType: x.mimeType, content: '(file sent separately)' };   // as the connector sends a file (2/12):
+      return { content: [{ type: 'resource', resource: { uri: 'googledrive://file/' + x.id, mimeType: x.mimeType, blob: x.content } },   // its bytes
+        { type: 'text', text: JSON.stringify(told) }], payload: told }; }                                                               // apart
+    throw { code: 'not_in_manifest', message: tool }; } };
+  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? (window.__noSample ? null : sample) : n === 'assets' ? (window.__noAssets ? null : assets)
+    : n === 'comments' ? (window.__noComments ? null : comments) : n === 'mcp' ? (window.__noMcp ? null : mcp) : null) };
 })();
 """
 
@@ -176,7 +200,7 @@ def serve(route):
 def make(browser):
     made = []
 
-    def open_page(width=390, dark=False, no_sample=False, no_assets=False, hash=''):
+    def open_page(width=390, dark=False, no_sample=False, no_assets=False, no_comments=False, no_mcp=False, hash=''):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
         ctx.route('**/*', serve)
         pg = ctx.new_page()
@@ -187,6 +211,10 @@ def make(browser):
             pg.add_init_script('window.__noSample = true;')
         if no_assets:
             pg.add_init_script('window.__noAssets = true;')
+        if no_comments:
+            pg.add_init_script('window.__noComments = true;')
+        if no_mcp:
+            pg.add_init_script('window.__noMcp = true;')
         pg.add_init_script(STAND_IN)
         pg.goto(ORIGIN + 'index.html' + hash)
         pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا شركات"), #saved-list .sv, '
@@ -338,13 +366,189 @@ def test_a_refusal_is_said_plainly(make, tmp_path):
     assert 'الأذونات' in msg and pg.input_value('#f-name') == '' and len(sampled(pg)) == 1   # no second try after his «no»
 
 
-def test_an_old_word_file_and_other_kinds_are_refused_with_the_way(make, tmp_path):
+OLD_WORD = Path(__file__).resolve().parent / 'data' / 'dermacure-undertaking.doc'     # made up: «Dermacure» of «إكزامبل فارم», saved as Word 97–2003
+
+
+def test_an_old_word_file_is_read_and_other_kinds_are_refused_with_the_way(make, tmp_path):
+    """His «CTD - Overall Table of Contents (template).doc» was refused (2/12): an old Word file is read in the page, Arabic and tables too."""
     pg = make()
-    (tmp_path / 'old.doc').write_bytes(b'\xd0\xcf\x11\xe0 made up')
     (tmp_path / 'sheet.xlsx').write_bytes(b'PK made up')
-    pg.set_input_files('#paper', [str(tmp_path / 'old.doc'), str(tmp_path / 'sheet.xlsx')])
-    msg = pg.inner_text('#read-msg')
-    assert '.docx أو PDF' in msg and 'نوع لا يُقرأ هنا' in msg and pg.locator('#files li').count() == 0 and pg.is_disabled('#read')
+    pg.set_input_files('#paper', [str(OLD_WORD), str(tmp_path / 'sheet.xlsx')])
+    assert 'نوع لا يُقرأ هنا' in pg.inner_text('#read-msg') and pg.locator('#files li').count() == 1
+    assert 'Word' in pg.inner_text('#files li') and pg.is_enabled('#read')
+    pg.click('#read')
+    pg.wait_for_selector('#read-msg.ok, #read-msg.bad', timeout=30000)
+    [call] = sampled(pg)
+    assert 'إقرار' in call['prompt'] and 'نتعهد ببدء دراسة الثبات' in call['prompt'] and 'Trade name | Dermacure' in call['prompt']
+    assert 'اسم الشركة | إكزامبل فارم' in call['prompt'] and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', call['prompt'])
+
+
+def test_an_old_word_files_letterhead_comes_first_once_and_a_table_row_is_one_line(make):
+    """Made up with python-docx and saved as Word 97–2003 by LibreOffice: a letterhead of two lines, a table, a second page. The page reads
+    a .doc as the engine does (engine/dossier_engine/msdoc.py: the same text, character for character, on his own files too) and puts
+    the letterhead first, where a company writes its name."""
+    pg = make()
+    pg.set_input_files('#paper', str(Path(__file__).resolve().parent / 'data' / 'examplin-coa-letterhead.doc'))
+    pg.click('#read')
+    pg.wait_for_function('() => window.__sampled.length === 1', timeout=30000)
+    text = sampled(pg)[0]['prompt'].split('(Word document) ===', 1)[1].strip().split('\n')
+    assert text[:3] == ['إكزامبل فارم — Example Pharma S.A.E.', 'Cairo, Egypt', 'Certificate of analysis (made up for a test)']
+    assert 'Product | Examplin 500 mg film-coated tablets' in text and 'Batch | EX-0001' in text and text[-1] == 'Second page of the made-up certificate.'
+    assert sum('Example Pharma' in line for line in text) == 1
+
+
+def word_style_rtf(path):
+    """An RTF as Word writes Arabic (code page 1256, a font of charset 178), under a .doc name: a header, a table, a field, a \\u."""
+    ar = lambda s: ''.join("\\'%02x" % b for b in s.encode('cp1256'))
+    path.write_bytes(('{\\rtf1\\ansi\\ansicpg1256\\deff0{\\fonttbl{\\f0\\fnil\\fcharset178 Arial;}{\\f1\\fnil\\fcharset0 Arial;}}{\\*\\generator Made up;}'
+                      '{\\header {\\f1 Example Pharma letterhead\\par}}\\f0\\rtlpar ' + ar('إقرار وتعهد') + '\\par\\trowd\\cellx3000\\cellx6000\\intbl '
+                      + ar('اسم الشركة') + '\\cell\\f1 Example Pharma\\cell\\row\\pard\\f1 Field: {\\field{\\*\\fldinst PAGE}{\\fldrslt 1}} done'
+                      '\\uc1\\u8212?end\\par}').encode('latin-1'))
+    return path
+
+
+def web_page_doc(path):
+    """A page Word saved as «Web Page» under a .doc name, in Windows-1256."""
+    path.write_bytes(('<html><head><meta http-equiv=Content-Type content="text/html; charset=windows-1256"><title>Made up</title></head><body>'
+                      '<p>إقرار</p><table><tr><td><p>Trade name</p></td><td><p>Examplin</p><p>500 mg</p></td></tr><tr><td>اسم الشركة</td>'
+                      '<td>Example Pharma</td></tr></table><p>End of the made-up page.</p></body></html>').encode('cp1256'))
+    return path
+
+
+def test_a_doc_is_read_by_what_it_is_inside_as_the_engine_reads_it(make, tmp_path):
+    """His Module 1 «.doc» (2/12) is RTF under a .doc name, and the page refused it. A «.doc» may be Word 97–2003, RTF or a page
+    Word saved for the web: each is read by what it is inside, to the same text the engine gives, character for character."""
+    from dossier_engine import msdoc, officefiles
+    data = Path(__file__).resolve().parent / 'data'
+    files = {'module-1-examplin-rtf.doc': (data / 'module-1-examplin-rtf.doc', officefiles.rtf_text),     # made up, saved as RTF by LibreOffice
+             'word-style-ar.doc': (word_style_rtf(tmp_path / 'word-style-ar.doc'), officefiles.rtf_text),
+             'web-page.doc': (web_page_doc(tmp_path / 'web-page.doc'), officefiles.html_text),
+             'dermacure-protocol.doc': (data / 'dermacure-protocol.doc', msdoc.doc_text)}
+    pg = make()
+    pg.set_input_files('#paper', [str(f) for f, _ in files.values()])
+    assert pg.locator('#files li').count() == 4
+    pg.click('#read')
+    pg.wait_for_function('() => window.__sampled.length === 1', timeout=30000)
+    prompt = sampled(pg)[0]['prompt']
+    got = dict(re.findall(r'=== FILE "([^"]+)" \(Word document\) ===\n(.*?)(?=\n=== FILE "|\Z)', prompt, re.S))
+    for name, (path, engine) in files.items():
+        assert got[name].strip() == engine(path.read_bytes()).strip(), name
+    assert 'اسم الشركة | إكزامبل فارم' in got['module-1-examplin-rtf.doc'] and 'اسم الشركة | Example Pharma' in got['word-style-ar.doc']
+    assert 'Field: 1 done—end' in got['word-style-ar.doc'] and 'letterhead' not in got['word-style-ar.doc']
+    assert 'Trade name | Examplin  500 mg' in got['web-page.doc'] and 'Made up' not in got['web-page.doc']
+
+
+def test_a_damaged_old_word_file_is_said_plainly(make, tmp_path):
+    pg = make()
+    (tmp_path / 'old.doc').write_bytes(b'\xd0\xcf\x11\xe0 made up, not a Word file')
+    msg = read(pg, tmp_path / 'old.doc')
+    assert 'تعذّرت قراءة ملف Word «old.doc»؛ قد يكون تالفًا' in msg and not sampled(pg)
+    pg.click('#files button[data-drop]')
+    renamed = tmp_path / 'data.doc'                                    # a .docx under an old name is read as what it is
+    renamed.write_bytes(word_file(tmp_path / 'data.docx').read_bytes())
+    read(pg, renamed)
+    [call] = sampled(pg)
+    assert 'Trade name | Examplin' in call['prompt']
+
+
+# ------------------------------------------------------------------ a paper on his Google Drive, fetched by the page with his connector
+def b64(path):
+    return base64.b64encode(Path(path).read_bytes()).decode()
+
+
+def drive_with(pg, tmp_path):
+    """A made-up Drive: a PDF, an old Word file, a Google document, a spreadsheet the reader does not take and a sub-folder, in one folder."""
+    form = b64(text_pdf(tmp_path / 'form.pdf', FORM))
+    files = {
+        'F1formpdf0001': {'id': 'F1formpdf0001', 'title': 'Examplin registration form.pdf', 'mimeType': 'application/pdf', 'fileSize': '2048', 'content': form},
+        'W1olddoc00001': {'id': 'W1olddoc00001', 'title': 'Dermacure undertaking', 'mimeType': 'application/msword', 'fileSize': '19456', 'content': b64(OLD_WORD)},
+        'G1gdoc0000001': {'id': 'G1gdoc0000001', 'title': 'Examplin plan', 'mimeType': 'application/vnd.google-apps.document', 'exported': form},
+        'X1sheet000001': {'id': 'X1sheet000001', 'title': 'prices.xlsx', 'fileSize': '900',
+                          'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content': 'UEs='},
+        'D2sub00000001': {'id': 'D2sub00000001', 'title': 'old', 'mimeType': 'application/vnd.google-apps.folder'},
+        'D1folder00001': {'id': 'D1folder00001', 'title': 'Examplin', 'mimeType': 'application/vnd.google-apps.folder'},
+    }
+    pg.evaluate('(f) => { window.__drive = { files: f, children: { D1folder00001: ["X1sheet000001", "W1olddoc00001", "D2sub00000001", "G1gdoc0000001", "F1formpdf0001"] } }; }',
+                files)
+
+
+def fetch(pg, link):
+    pg.fill('#drive-link', link)
+    pg.click('#drive-go')
+    pg.wait_for_function("() => !document.querySelector('#read-msg').classList.contains('run') && document.querySelector('#read-msg').textContent")
+    return pg.inner_text('#read-msg')
+
+
+def test_a_drive_file_link_brings_the_paper_into_the_reader_and_the_sheet_keeps_where_it_came_from(make, tmp_path):
+    pg = make(width=1280)
+    drive_with(pg, tmp_path)
+    assert pg.is_visible('#drive-link')
+    assert 'ضع رابط ملف أو مجلد على Google Drive' in fetch(pg, 'https://example.com/form.pdf') and not pg.evaluate('window.__mcpCalls.length')
+    msg = fetch(pg, 'https://drive.google.com/file/d/F1formpdf0001/view?usp=sharing')
+    assert 'أُحضر من Google Drive: «Examplin registration form.pdf»' in msg and 'من Google Drive' in pg.inner_text('#files li')
+    assert pg.input_value('#drive-link') == ''
+    calls = pg.evaluate('window.__mcpCalls')
+    assert [(c['server'], c['tool'], c['input']) for c in calls] == [
+        ('Google Drive', 'get_file_metadata', {'fileId': 'F1formpdf0001', 'excludeContentSnippets': True}),
+        ('Google Drive', 'download_file_content', {'fileId': 'F1formpdf0001'})] and all(c['opts'] == {'cache': False} for c in calls)
+    pg.evaluate('(a) => { window.__answer = a; }', ANSWER)
+    pg.click('#read')
+    pg.wait_for_selector('#read-msg.ok:has-text("من الورقة")', timeout=30000)     # (the fetch's own word was «ok» too)
+    [call] = sampled(pg)
+    assert 'Example Pharma S.A.E.' in call['prompt'] and '"Examplin registration form.pdf"' in call['prompt'] and pg.input_value('#f-name') == 'Examplin'
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    [s] = saved(pg)
+    assert s['papers'][0] == dict(s['papers'][0], name='Examplin registration form.pdf', drive='https://drive.google.com/open?id=F1formpdf0001')
+
+
+def test_a_drive_folder_shows_its_files_to_choose_and_a_google_document_comes_as_pdf(make, tmp_path):
+    pg = make()
+    drive_with(pg, tmp_path)
+    msg = fetch(pg, 'https://drive.google.com/drive/u/0/folders/D1folder00001?usp=drive_link')
+    assert 'اختر من ملفات المجلد' in msg and pg.is_visible('#drive-pick')
+    head = pg.inner_text('#drive-pick-h')
+    assert 'في المجلد ٣ ملفات تُقرأ' in head and 'وما سواها (٢) لا يُقرأ هنا' in head
+    names = pg.locator('#drive-list li bdi').all_inner_texts()
+    assert names == ['Dermacure undertaking', 'Examplin plan', 'Examplin registration form.pdf']        # by name; the spreadsheet and the folder left out
+    assert 'مستند Google، يُحضَر بصيغة PDF' in pg.inner_text('#drive-list li:nth-child(2)')
+    pg.uncheck('#dp-2')
+    assert pg.inner_text('#drive-take') == 'أحضر المختار (٢)'
+    pg.click('#drive-take')
+    pg.wait_for_selector('#read-msg.ok')
+    assert pg.locator('#files li bdi').all_inner_texts() == ['Dermacure undertaking.doc', 'Examplin plan.pdf'] and pg.is_hidden('#drive-pick')
+    calls = pg.evaluate('window.__mcpCalls')
+    assert calls[0]['tool'] == 'search_files' and calls[0]['input'] == {'query': "parentId = 'D1folder00001'", 'pageSize': 100, 'excludeContentSnippets': True}
+    assert calls[-1]['input'] == {'fileId': 'G1gdoc0000001', 'exportMimeType': 'application/pdf'}
+    pg.set_input_files('#paper', [str(photo(tmp_path / 'a.jpg')), str(photo(tmp_path / 'b.jpg'))])   # four now: the folder's choice stops there
+    fetch(pg, 'https://drive.google.com/drive/folders/D1folder00001')
+    assert 'تُقرأ ٤ ملفات على الأكثر' in pg.inner_text('#read-msg') and pg.is_hidden('#drive-pick')
+
+
+def test_drive_refusals_are_said_by_their_cause_and_a_busy_drive_is_asked_once_more(make, tmp_path):
+    pg = make()
+    drive_with(pg, tmp_path)
+    link = 'https://drive.google.com/file/d/F1formpdf0001/view'
+    for code, said in (('server_not_connected', 'الموصلات (Connectors)'), ('needs_reauth', 'أعد وصله'), ('not_in_manifest', '«الأذونات»'),
+                       ('blocked_by_policy', 'سياسة مؤسستك')):
+        pg.evaluate('(c) => { window.__mcpFail = { code: c }; }', code)
+        assert said in fetch(pg, link) and pg.locator('#files li').count() == 0, code
+    assert 'File not found: N0such000001' in fetch(pg, 'https://drive.google.com/open?id=N0such000001')
+    pg.evaluate("() => { window.__mcpCalls.length = 0; window.__mcpFail = { code: 'server_unavailable', retryable: true, retryAfterMs: 5 }; }")
+    assert 'أُحضر من Google Drive' in fetch(pg, link)
+    assert [c['tool'] for c in pg.evaluate('window.__mcpCalls')] == ['get_file_metadata', 'get_file_metadata', 'download_file_content']
+    pg.evaluate("() => { window.__mcpFail = { code: 'server_unavailable', retryable: true, again: true }; }")
+    pg.click('#files button[data-drop]')
+    assert 'لا يستجيب Google Drive الآن' in fetch(pg, link) and pg.locator('#files li').count() == 0
+    pg.evaluate('() => { window.__mcpFail = null; }')
+    assert '«prices.xlsx»: نوع لا يُقرأ هنا' in fetch(pg, 'https://docs.google.com/spreadsheets/d/X1sheet000001/edit')
+
+
+def test_without_his_drive_in_this_view_the_link_is_not_offered(make):
+    pg = make(no_mcp=True)
+    assert pg.is_hidden('#drive') and pg.is_visible('#drop')
+    off = make(no_sample=True)
+    assert off.is_hidden('#drive')
 
 
 def test_a_saved_sheet_opens_and_unsaved_work_is_not_lost_by_a_click(make):
@@ -526,7 +730,7 @@ def test_files_given_on_an_item_in_general_and_by_links_round_after_round(make, 
     files = pg.evaluate('window.__docs.get("inputs/s-test").files')
     assert files[key]['name'] == 'gmp.pdf' and 'وصل، وينتظر الفحص' in pg.inner_text(f'li[data-key="{key}"]')
     pg.set_input_files('input[data-general]', [str(text_pdf(tmp_path / 'part1.pdf', [['Made-up part one']])), str(text_pdf(tmp_path / 'part2.pdf', [['Made-up part two']]))])
-    pg.wait_for_selector('#l-msg.ok:has-text("كمل")')
+    pg.wait_for_selector('#l-msg.ok:has-text("أرسل إلى Claude")')           # «كمل» is now a click on the page, not a word in the chat
     general = pg.evaluate('window.__docs.get("inputs/s-test").general')
     assert [g['name'] for g in general] == ['part1.pdf', 'part2.pdf'] and 'لم يقرأ Claude بعد: ٢' in pg.inner_text('#l-body .give')
     pg.fill('#l-link', 'https://example.com/folder')
@@ -654,7 +858,7 @@ def test_a_list_older_than_his_sheets_says_so(make, made_list):
     pg.evaluate('(s) => window.__seed("sheets/s-test", s)', dict(MADE_UP_SHEET, updated='2026-12-02T10:00:00Z'))
     pg.wait_for_selector('#l-body .stale')
     text = pg.inner_text('#l-body .stale')
-    assert 'عُدّلت ورقة المستحضر بعد إعداد القائمة' in text and '«أعدّ القائمة»' in text and 'ما رفعته وما قررته' in text
+    assert 'عُدّلت ورقة المستحضر بعد إعداد القائمة' in text and 'أرسل إلى Claude» في أعلى الصفحة ليعيدها' in text and 'ما رفعته وما قررته' in text
     pg.evaluate('(c) => window.__seed("companies/c-test", c)', {'name': 'Example Pharma S.A.E.', 'updated': '2026-12-02T08:30:00Z'})
     pg.wait_for_selector('#l-body .stale:has-text("حُفظت ورقة الشركة ولم تدخل في هذه القائمة")')
 
@@ -822,3 +1026,44 @@ def test_the_authoritys_letters_after_submission_are_shown_point_by_point(make):
     assert 'مسودة الرد: reply-q-1.docx' in text and 'النقطة 1: تُقدَّم المواصفات المعتمدة. ← 3.2.P.5.1 المواصفات' in text
     assert pg.locator('[data-letter="Q-1"] li[data-state=answered]').count() == 1 and 'لم يذكر الخطاب قسمًا' in text
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def test_the_work_goes_to_claude_from_the_page_and_says_it_is_working_till_the_results_come(make, made_list):
+    _, lst = made_list
+    pg = list_page(make, lst)
+    pg.wait_for_selector('[data-ask="go"]:not([disabled])')
+    pg.click('[data-ask="go"]')
+    pg.wait_for_selector('[data-working]')
+    [sent] = pg.evaluate('window.__sent')
+    assert sent['text'] == 'أكمل العمل — الملف «Examplin» (s-test).' and sent['anchor']['path'] == 'body > go'
+    assert pg.evaluate('window.__docs.get("inputs/s-test").asked.what') == 'go'
+    assert 'أُرسل إلى Claude: يقرأ الجديد' in pg.inner_text('#l-msg') and 'ويعمل الآن' in pg.inner_text('[data-working]')
+    later = dict(lst, made_at='2999-01-01T00:00:00Z')                        # Claude's results written after the click: no longer working
+    pg.evaluate('(l) => window.__seed("lists/s-test", l)', later)
+    pg.wait_for_selector('[data-ask="go"]')
+    pg.wait_for_function('() => !document.querySelector("[data-working]")')
+    assert 'اضغط «أرسل إلى Claude»' in pg.inner_text('#l-body')            # the messages point at the button, not the chat
+
+
+def test_a_new_sheet_asks_claude_for_its_list_and_the_chat_is_said_where_sending_is_not_possible(make):
+    pg = make(width=390, hash='#list')
+    pg.evaluate('(s) => window.__seed("sheets/s-test", s)', MADE_UP_SHEET)
+    pg.wait_for_selector('[data-ask="list"]:not([disabled])')
+    assert 'اطلب منه إعدادها' in pg.inner_text('#l-body')
+    pg.evaluate('window.__sendFail = "consent_required"')
+    pg.click('[data-ask="list"]')
+    pg.wait_for_selector('#l-msg.bad')
+    assert 'تسمح للصفحة بأن تعلّق باسمك' in pg.inner_text('#l-msg') and not pg.evaluate('window.__sent.length')
+    pg.click('[data-ask="list"]')
+    pg.wait_for_function('() => window.__sent.length === 1')
+    assert pg.evaluate('window.__sent[0].text') == 'أعدَّ قائمة المتطلبات — الملف «Examplin» (s-test).'
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    none = make(width=1280, hash='#list')                                    # no Claude session watching: the button waits, the chat is said
+    none.evaluate('window.__canSend = "no_session"')
+    none.evaluate('(s) => window.__seed("sheets/s-test", s)', MADE_UP_SHEET)
+    none.wait_for_selector('[data-ask="list"][disabled]')
+    assert 'لا تتصل الآن جلسة Claude بهذه الصفحة' in none.inner_text('#l-body')
+    off = make(width=1280, hash='#list', no_comments=True)                 # no comments in this view: no button, the chat as before
+    off.evaluate('(s) => window.__seed("sheets/s-test", s)', MADE_UP_SHEET)
+    off.wait_for_selector('#l-body p.muted:has-text("لم يُعدّ Claude")')
+    assert not off.locator('[data-ask]').count() and 'قل له في المحادثة: «أعدّ قائمة المتطلبات»' in off.inner_text('#l-body')

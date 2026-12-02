@@ -124,6 +124,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .files li span { color: var(--soft); font-size: 12.5px; }
 .files li bdi { overflow-wrap: anywhere; }
 .read-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.drive { display: grid; gap: 6px; font-size: 13.5px; }
+.drive > label { color: var(--soft); }
+.drive .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.drive .line input { flex: 1 1 220px; width: auto; min-width: 0; }
+.dpick { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
+.dpick legend { padding: 0 4px; font-weight: 600; }
+.dpick li { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
+.dpick li.off { opacity: .55; cursor: default; }
 .sv { display: grid; gap: 1px; width: 100%; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; color: var(--ink); }
 .sv b { font-size: 15px; overflow-wrap: anywhere; }
 .sv span { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
@@ -132,6 +140,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 main.full { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sheet"; }
 main.full .reader, main.full .saved { display: none; }
 .lsel { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.askc { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
 .lsel select { width: auto; max-width: 100%; }
 .case { margin: 0; font-size: 14px; color: var(--soft); }
 .notes, .remarks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -208,10 +217,18 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
       <p class="hint" id="read-hint"></p>
       <label class="drop" id="drop">
         <b>اختر ملفًا أو اسحبه إلى هنا</b>
-        <span>PDF أو Word (.docx) أو صورة، حتى ٤ ملفات</span>
+        <span>PDF أو Word (.docx أو .doc) أو صورة، حتى ٤ ملفات</span>
         <input type="file" id="paper" class="vh" multiple
-          accept=".pdf,.docx,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp">
+          accept=".pdf,.docx,.doc,.rtf,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/rtf,image/jpeg,image/png,image/webp">
       </label>
+      <div class="drive" id="drive" hidden>
+        <label for="drive-link">أو ضع رابط ملف أو مجلد على Google Drive</label>
+        <div class="line"><input type="text" id="drive-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/…">
+          <button type="button" class="btn sm" id="drive-go">أحضره من Drive</button></div>
+        <fieldset class="dpick" id="drive-pick" hidden><legend>ملفات المجلد</legend><p class="hint" id="drive-pick-h"></p><ul class="files" id="drive-list"></ul>
+          <div class="read-acts"><button type="button" class="btn sm" id="drive-take">أحضر المختار</button>
+            <button type="button" class="btn sm" id="drive-close">إلغاء</button></div></fieldset>
+      </div>
       <ul class="files" id="files"></ul>
       <div class="read-acts"><button type="button" class="btn primary" id="read" disabled>اقرأ الورقة</button></div>
       <p class="msg" id="read-msg" role="status" aria-live="polite"></p>
@@ -619,7 +636,7 @@ Answer with one JSON object of exactly this shape:
       try {
         await S.db.doc(sp.coll + '/' + id).set(data);
         s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
-        say('#' + sp.msgEl, 'ok', sp.saved + '. أخبر Claude في المحادثة بأنها جاهزة.');
+        say('#' + sp.msgEl, 'ok', sp.saved + '. ' + (canAsk() ? 'ثم اضغط «أرسل إلى Claude» في «قائمة المتطلبات» (الخطوة ٣).' : 'أخبر Claude في المحادثة بأنها جاهزة.'));
       } catch (err) { say('#' + sp.msgEl, 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); }
       finally { btn.disabled = false; }
     });
@@ -638,28 +655,37 @@ Answer with one JSON object of exactly this shape:
   const kindOf = (f) => { const ext = (f.name.split('.').pop() || '').toLowerCase();
     if (f.type === 'application/pdf' || ext === 'pdf') return 'pdf';
     if (ext === 'docx' || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+    if (['doc', 'rtf'].includes(ext) || ['application/msword', 'application/rtf', 'text/rtf'].includes(f.type)) return 'doc';
     if (/^image\/(jpeg|png|webp)$/.test(f.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'image';
     return null; };
+  const MAX_FILES = 4;
   function paintFiles() {
     const box = $('#files'); box.replaceChildren();
-    const KIND = { pdf: 'PDF', docx: 'Word', image: 'صورة' };
-    S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'), el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) })),
+    const KIND = { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' };
+    S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'),
+      el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) + (f.drive ? '، من Google Drive' : '') })),
       el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
-    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
+    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
     $('#read-off').hidden = !S.ready || !!S.sample;
+    $('#drive').hidden = !S.ready || !S.sample || !S.mcp;                         // a link is fetched with his own Google Drive, then read here
+    $('#drive-go').disabled = !!(S.busy || S.fetching);
+    $('#drive-go').textContent = S.fetching ? 'يُحضر من Drive…' : 'أحضره من Drive';
+    if (S.pick) limitPick();
   }
-  function addFiles(list) {
-    const notes = [];
+  // the files to read, as many as one reading takes: what could not be taken is said
+  function takeFiles(list) {
+    const notes = [], took = [];
     for (const f of list) {
-      const k = kindOf(f), ext = (f.name.split('.').pop() || '').toLowerCase();
-      if (!k) { notes.push('«' + f.name + '»: ' + (ext === 'doc' ? 'ملف Word القديم (.doc) لا يُقرأ هنا؛ احفظه بصيغة .docx أو PDF.' : 'نوع لا يُقرأ هنا؛ ارفع PDF أو Word (.docx) أو صورة.')); continue; }
+      if (!kindOf(f)) { notes.push('«' + f.name + '»: نوع لا يُقرأ هنا؛ ارفع PDF أو Word أو صورة.'); continue; }
       if (f.size > 50 * 1048576) { notes.push('«' + f.name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
       if (S.files.some((x) => x.name === f.name && x.size === f.size)) continue;
-      if (S.files.length >= 4) { notes.push('تُقرأ ٤ ملفات على الأكثر في المرة الواحدة.'); break; }
-      S.files.push(f);
+      if (S.files.length >= MAX_FILES) { notes.push('تُقرأ ٤ ملفات على الأكثر في المرة الواحدة.'); break; }
+      S.files.push(f); took.push(f);
     }
-    paintFiles(); say('#read-msg', notes.length ? 'bad' : '', notes.join(' '));
+    paintFiles();
+    return { notes, took };
   }
+  function addFiles(list) { const { notes } = takeFiles(list); say('#read-msg', notes.length ? 'bad' : '', notes.join(' ')); }
   $('#paper').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   const drop = $('#drop');
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -667,6 +693,153 @@ Answer with one JSON object of exactly this shape:
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (!S.busy) addFiles([...e.dataTransfer.files]); });
   $('#files').addEventListener('click', (e) => { const b = e.target.closest('[data-drop]'); if (!b || S.busy) return; S.files.splice(+b.dataset.drop, 1); paintFiles(); });
   $('#read').addEventListener('click', () => read());
+
+  // a paper on Google Drive (his words of 2/12: «ليه التبيوبات مش فيها لينك يتم اضافته بدلا من رفع الملف بس»): the page fetches it with his
+  // own Google Drive connector — claude.ai asks him once to allow it — and it is read as an uploaded paper is. A folder's link shows its
+  // files to choose from. Google's own documents come as PDF. What the connector sends is data, set as text only.
+  const DRIVE = 'Google Drive', GAPPS = 'application/vnd.google-apps.', NATIVE = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/;
+  const TYPE_EXT = { 'application/pdf': 'pdf', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/rtf': 'rtf', 'text/rtf': 'rtf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  function driveLink(v) {
+    const u = clean(v, 600); let m;
+    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(u)) return null;
+    if ((m = u.match(/\/folders\/([A-Za-z0-9_-]{10,})/))) return { id: m[1], folder: true };
+    if ((m = u.match(/\/d\/([A-Za-z0-9_-]{10,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{10,})/))) return { id: m[1], folder: false };
+    return null;
+  }
+  const ALLOW = 'لم يُسمح لهذه الصفحة باستعمال Google Drive؛ اسمح بذلك حين تسألك claude.ai، أو من «الأذونات» في الصفحة، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
+  const NOT_HERE = 'إحضار الملفات من Google Drive غير متاح في هذا العرض؛ افتح الصفحة في claude.ai، أو نزّل الملف وارفعه هنا.';
+  const ADD_DRIVE = 'Google Drive غير موصول بحسابك في claude.ai؛ أضِفه من الإعدادات ← الموصلات (Connectors)، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
+  const BUSY_DRIVE = 'لا يستجيب Google Drive الآن؛ أعد المحاولة بعد قليل.';
+  const DRIVE_WHY = { server_not_connected: ADD_DRIVE, server_not_found: ADD_DRIVE,
+    needs_reauth: 'انقطع اتصال Google Drive بحسابك؛ أعد وصله من إعدادات claude.ai ← الموصلات (Connectors)، ثم أعد المحاولة.',
+    selection_required: 'في حسابك أكثر من موصل باسم Google Drive؛ اختر واحدًا حين تسألك claude.ai، ثم أعد المحاولة.',
+    not_in_manifest: ALLOW, approval_required: ALLOW, consent_required: ALLOW,
+    blocked_by_policy: 'تمنع سياسة مؤسستك هذه الصفحة من استعمال Google Drive؛ نزّل الملف وارفعه هنا.',
+    server_unavailable: BUSY_DRIVE, rate_limited: BUSY_DRIVE, not_granted: NOT_HERE, capability_disabled: NOT_HERE, capability_removed: NOT_HERE,
+    cancelled: 'أُلغي الإحضار.' };
+  const DRIVE_STOP = ['server_not_connected', 'server_not_found', 'needs_reauth', 'selection_required', 'not_in_manifest', 'approval_required',
+    'consent_required', 'blocked_by_policy', 'not_granted', 'capability_disabled', 'capability_removed', 'user_changed'];   // no use trying the next file
+  const driveWhy = (e) => { const c = (e && e.code) || '';
+    if (c === 'tool_error') { const m = clean(e.message, 160);
+      return 'لم يُعطِ Google Drive الملف' + (m ? ' («' + m + '»)' : '') + '؛ تأكّد أن الرابط صحيح وأنك تصل إليه بحسابك.'; }
+    return DRIVE_WHY[c] || 'تعذّر الإحضار من Google Drive' + (c ? ' (' + c + ')' : '') + '؛ أعد المحاولة، أو نزّل الملف وارفعه هنا.'; };
+  const payloadOf = (r) => {
+    let p = r && typeof r === 'object' && 'payload' in r ? r.payload : undefined;
+    if (p === undefined && r && Array.isArray(r.content)) { const t = r.content.find((c) => c && c.type === 'text'); p = t ? t.text : undefined; }
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { /* text as it came */ } }
+    return p;
+  };
+  async function drive(tool, input, whole) {            // reads only: a call the shell marks retryable is made once more, after a short wait
+    const once = async () => { const r = await S.mcp.callTool(DRIVE, tool, input, { cache: false }); return whole ? r : payloadOf(r); };
+    try { return await once(); }
+    catch (e) {
+      if (!e || e.retryable !== true) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(Math.max(+e.retryAfterMs || 0, 700 + Math.random() * 900), 8000)));
+      return once();
+    }
+  }
+  const asFile = (x) => ({ name: String((x && x.title) || ''), type: String((x && x.mimeType) || '') });
+  const readable = (x) => !!x && typeof x.id === 'string' && !x.trashed && (NATIVE.test(x.mimeType || '') || (!String(x.mimeType || '').startsWith(GAPPS) && !!kindOf(asFile(x))));
+  const kindAr = (x) => (NATIVE.test(x.mimeType || '') ? 'مستند Google، يُحضَر بصيغة PDF' : { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' }[kindOf(asFile(x))] || '');
+  // the file's bytes as the connector sends them: beside its JSON as a resource of their own (the JSON's «content» then says «(file sent
+  // separately)»), as a picture, or as the JSON's «content» itself
+  function b64Of(r) {
+    for (const c of (r && Array.isArray(r.content) ? r.content : [])) {
+      if (!c || typeof c !== 'object') continue;
+      if (c.type === 'resource' && c.resource && typeof c.resource.blob === 'string') return c.resource.blob;
+      if (c.type === 'image' && typeof c.data === 'string') return c.data;
+      if (typeof c.blob === 'string') return c.blob;
+    }
+    const p = payloadOf(r);
+    return p && typeof p === 'object' && typeof p.content === 'string' ? p.content : '';
+  }
+  async function fetchOne(x) {                                         // one Drive file, as a file the reader takes
+    const native = NATIVE.test(x.mimeType || '');
+    const r = await drive('download_file_content', native ? { fileId: x.id, exportMimeType: 'application/pdf' } : { fileId: x.id }, true);
+    const p = payloadOf(r) || {}, b64 = b64Of(r).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    let bin = '';
+    try { bin = b64 ? atob(b64 + '==='.slice((b64.length + 3) % 4)) : ''; } catch (e) { bin = ''; }
+    if (!bin) throw { code: 'no_content' };
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const type = native ? 'application/pdf' : String(x.mimeType || p.mimeType || ''), ext = TYPE_EXT[type];
+    let name = clean(x.title || p.title, 150) || 'Google Drive';
+    if (ext && !name.toLowerCase().endsWith('.' + ext) && !(ext === 'jpg' && /\.jpeg$/i.test(name))) name += '.' + ext;
+    const f = new File([bytes], name, { type });
+    f.drive = 'https://drive.google.com/open?id=' + x.id;
+    return f;
+  }
+  async function take(list) {                                          // fetch these, then they wait in the list like uploaded files
+    const got = [], notes = [];
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i], name = clean(x.title, 150);
+      if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
+      say('#read-msg', 'run', 'يُحضر «' + name + '» من Google Drive' + (list.length > 1 ? ' (' + AR(i + 1) + ' من ' + AR(list.length) + ')' : '') + '…');
+      try { got.push(await fetchOne(x)); }
+      catch (e) {
+        if (DRIVE_STOP.includes(e && e.code)) throw e;
+        notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : '«' + name + '»: ' + driveWhy(e));
+      }
+    }
+    const r = takeFiles(got), took = r.took.map((f) => '«' + f.name + '»');
+    if (took.length) $('#drive-link').value = '';
+    say('#read-msg', took.length ? 'ok' : 'bad', [took.length ? 'أُحضر من Google Drive: ' + took.join('، ') + '. اضغط «اقرأ الورقة».' : '', ...notes, ...r.notes].filter(Boolean).join(' '));
+  }
+  function closePick() { S.pick = null; $('#drive-pick').hidden = true; $('#drive-list').replaceChildren(); }
+  function limitPick() {                                               // as many as the reading still takes
+    const room = MAX_FILES - S.files.length, boxes = [...document.querySelectorAll('#drive-list input[data-pick]')], on = boxes.filter((b) => b.checked).length;
+    for (const b of boxes) { b.disabled = !b.checked && on >= room; b.closest('li').classList.toggle('off', b.disabled); }
+    const t = $('#drive-take'); t.disabled = !on || on > room || !!S.fetching || !!S.busy;
+    t.textContent = on ? 'أحضر المختار (' + AR(on) + ')' : 'أحضر المختار';
+  }
+  function showPick(list, others) {
+    S.pick = list;
+    const room = Math.max(0, MAX_FILES - S.files.length);
+    $('#drive-pick-h').textContent = 'في المجلد ' + counted(list.length, 'ملف واحد يُقرأ', 'ملفان يُقرآن', 'ملفات تُقرأ', 'ملفًا يُقرأ')
+      + (others ? '، وما سواها (' + AR(others) + ') لا يُقرأ هنا: مجلدات فرعية أو أنواع أخرى' : '')
+      + '. اختر منها ما يصل إلى ' + AR(room) + '.';
+    $('#drive-list').replaceChildren(...list.map((x, i) => el('li', {}, el('input', { type: 'checkbox', id: 'dp-' + i, 'data-pick': i, checked: i < room || null }),
+      el('label', { for: 'dp-' + i }, el('bdi', { text: clean(x.title, 150) }), el('br'), el('span', { text: kindAr(x) + (+x.fileSize ? '، ' + size(+x.fileSize) : '') })))));
+    $('#drive-pick').hidden = false; limitPick();
+  }
+  async function fromDrive() {
+    if (S.busy || S.fetching) return;
+    const link = driveLink($('#drive-link').value);
+    if (!link) return say('#read-msg', 'bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!S.mcp) return say('#read-msg', 'bad', NOT_HERE);
+    if (S.files.length >= MAX_FILES) return say('#read-msg', 'bad', 'تُقرأ ٤ ملفات على الأكثر في المرة الواحدة؛ أزل ملفًا، أو اقرأ ما اخترته أولًا.');
+    closePick(); S.fetching = true; paintFiles(); say('#read-msg', 'run', 'يفتح Google Drive الرابط…');
+    try {
+      const item = link.folder ? null : await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true });
+      if (!link.folder && !(item && typeof item === 'object')) throw { code: 'tool_error', message: '' };
+      if (link.folder || item.mimeType === GAPPS + 'folder') {
+        const res = await drive('search_files', { query: "parentId = '" + link.id + "'", pageSize: 100, excludeContentSnippets: true });
+        const all = (res && Array.isArray(res.files) ? res.files : []).filter((x) => x && typeof x.id === 'string' && !x.trashed);
+        const ok = all.filter(readable).sort((a, b) => String(a.title).localeCompare(String(b.title), 'ar', { numeric: true }));
+        if (!ok.length) return say('#read-msg', 'bad', all.length ? 'لا ملف في هذا المجلد يُقرأ هنا (PDF أو Word أو صورة أو مستند Google)؛ ضع رابط الملف نفسه.'
+          : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+        if (ok.length === 1) return await take(ok);
+        showPick(ok, all.length - ok.length);
+        return say('#read-msg', '', 'اختر من ملفات المجلد ما يُقرأ، ثم اضغط «أحضر المختار».');
+      }
+      if (!readable(item)) return say('#read-msg', 'bad', '«' + clean(item.title, 150) + '»: نوع لا يُقرأ هنا؛ ضع رابط ملف PDF أو Word أو صورة أو مستند Google.');
+      await take([item]);
+    } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    finally { S.fetching = false; paintFiles(); }
+  }
+  $('#drive-go').addEventListener('click', () => fromDrive());
+  $('#drive-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fromDrive(); } });
+  $('#drive-list').addEventListener('change', limitPick);
+  $('#drive-close').addEventListener('click', () => { closePick(); say('#read-msg', '', ''); });
+  $('#drive-take').addEventListener('click', async () => {
+    if (!S.pick || S.fetching || S.busy) return;
+    const list = [...document.querySelectorAll('#drive-list input[data-pick]:checked')].map((b) => S.pick[+b.dataset.pick]).filter(Boolean);
+    if (!list.length) return;
+    closePick(); S.fetching = true; paintFiles();
+    try { await take(list); } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    finally { S.fetching = false; paintFiles(); }
+  });
 
   // pdf.js, published beside this page (same origin: its worker may run)
   const abs = (rel) => new URL(rel, document.baseURI).href;
@@ -774,6 +947,231 @@ Write the one sheet they give together, as the documents stand at the latest dat
       throw new Error('document.xml');
     } catch (e) { throw { code: 'docx_failed', file: f.name }; }
   }
+  // an old Word file (.doc: Word 97–2003, and Word 6/95 when it was not fast-saved), read as the program's engine reads it
+  // (engine/dossier_engine/msdoc.py, from [MS-CFB] and [MS-DOC] «Retrieving Text»): a paragraph a line, a table row one line «cell | cell»
+  // with a cell's own paragraphs joined, a field as what it shows (never its code), the text boxes after the body; and the header's lines
+  // first, each once (a company writes its name there)
+  const LAST = 0xfffffffa, W1252 = new TextDecoder('windows-1252'), U16LE = new TextDecoder('utf-16le');
+  const u16 = (x, o) => x[o] | (x[o + 1] << 8), u32 = (x, o) => (x[o] | (x[o + 1] << 8) | (x[o + 2] << 16) | (x[o + 3] << 24)) >>> 0;
+  const cat = (parts) => { const o = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let k = 0; for (const x of parts) { o.set(x, k); k += x.length; } return o; };
+  function cfbOf(d) {                                                  // the compound file's top-level streams, by name
+    if (d.length < 1024 || u32(d, 0) !== 0xe011cfd0 || u32(d, 4) !== 0xe11ab1a1) throw new Error('cfb');
+    const ss = 1 << u16(d, 0x1e), mss = 1 << u16(d, 0x20);
+    if ((ss !== 512 && ss !== 4096) || mss !== 64) throw new Error('sector size');
+    const dirStart = u32(d, 0x30), cutoff = u32(d, 0x38), miniStart = u32(d, 0x3c), limit = Math.floor(d.length / ss) + 2;
+    const sector = (n) => d.subarray((n + 1) * ss, (n + 2) * ss);
+    const ints = (b) => { const out = []; for (let o = 0; o + 4 <= b.length; o += 4) out.push(u32(b, o)); return out; };
+    const difat = Array.from({ length: 109 }, (_, i) => u32(d, 0x4c + i * 4));
+    for (let sec = u32(d, 0x44), seen = new Set(); sec < LAST && !seen.has(sec) && seen.size < limit;) {
+      seen.add(sec); const vals = ints(sector(sec));
+      if (!vals.length) break;
+      difat.push(...vals.slice(0, -1)); sec = vals[vals.length - 1];
+    }
+    const fat = [];
+    for (const x of difat) if (x < LAST) fat.push(...ints(sector(x)));
+    const chain = (start) => { const parts = []; for (let sec = start, n = 0; sec < LAST && sec < fat.length && n < limit; n++) { parts.push(sector(sec)); sec = fat[sec]; } return cat(parts); };
+    const dir = chain(dirStart);
+    const entry = (i) => { const b = dir.subarray(i * 128, (i + 1) * 128);
+      if (b.length < 128) return null;
+      return { name: U16LE.decode(b.subarray(0, Math.max(0, Math.min(u16(b, 0x40), 64) - 2))), type: b[0x42], left: u32(b, 0x44), right: u32(b, 0x48),
+        child: u32(b, 0x4c), start: u32(b, 0x74), size: u32(b, 0x78) }; };
+    const root = entry(0);
+    const mini = root && root.start < LAST ? chain(root.start).subarray(0, root.size) : new Uint8Array(0);
+    const minifat = miniStart < LAST ? ints(chain(miniStart)) : [];
+    const streams = new Map();
+    for (const todo = root ? [root.child] : [], seen = new Set(); todo.length;) {   // the root storage's own children (a tree of siblings)
+      const i = todo.pop();
+      if (i >= LAST || seen.has(i) || seen.size > 4096) continue;
+      seen.add(i); const e = entry(i);
+      if (!e) continue;
+      todo.push(e.left, e.right);
+      if (e.type === 2 && !streams.has(e.name)) streams.set(e.name, e);
+    }
+    return (name) => {
+      const e = streams.get(name);
+      if (!e) return null;
+      if (e.size >= cutoff) return chain(e.start).subarray(0, e.size);
+      const parts = [];                                                // a small stream lives in the mini stream, in 64-byte sectors
+      for (let sec = e.start, n = 0; sec < LAST && sec < minifat.length && n < minifat.length + 1; n++) { parts.push(mini.subarray(sec * mss, (sec + 1) * mss)); sec = minifat[sec]; }
+      return cat(parts).subarray(0, e.size);
+    };
+  }
+  function wordPieces(table, fc, lcb) {                                // where each run of the text is stored, 8-bit or 16-bit
+    for (let p = fc, end = Math.min(fc + lcb, table.length); p + 5 <= end;) {
+      if (table[p] === 1) { p += 3 + u16(table, p + 1); continue; }    // property changes of a fast save: skipped
+      if (table[p] !== 2) break;
+      const n = Math.floor((u32(table, p + 1) - 4) / 12), q = p + 5;
+      if (n <= 0 || q + 4 * (n + 1) + 8 * n > table.length) return [];
+      return Array.from({ length: n }, (_, i) => { const v = u32(table, q + 4 * (n + 1) + 8 * i + 2);
+        return { c0: u32(table, q + 4 * i), c1: u32(table, q + 4 * (i + 1)), fc: v & 0x3fffffff, small: !!(v & 0x40000000) }; });
+    }
+    return [];
+  }
+  function wordRange(wd, pieces, a, b) {
+    let out = '';
+    for (const x of pieces) {
+      const s = Math.max(a, x.c0), e = Math.min(b, x.c1);
+      if (s >= e) continue;
+      if (x.small) { const o = Math.floor(x.fc / 2) + (s - x.c0); out += W1252.decode(wd.subarray(o, o + (e - s))); }   // Windows-1252, at fc / 2
+      else { const o = x.fc + 2 * (s - x.c0); out += U16LE.decode(wd.subarray(o, o + 2 * (e - s))); }
+    }
+    return out;
+  }
+  function wordRows(text) {        // a cell ends with \x07, a row with one more; before the first cell's last paragraph, in a table's first row, is text
+    const chunks = text.split('\x07\x07');
+    if (chunks.length < 2) return text;
+    let out = '', prev = null;
+    chunks.slice(0, -1).forEach((chunk, i) => {
+      const cells = chunk.split('\x07');
+      let head = '';
+      if (cells[0].includes('\r') && !(i > 0 && prev === cells.length && !cells[0].startsWith('\r'))) {
+        const k = cells[0].lastIndexOf('\r'); head = cells[0].slice(0, k) + '\r'; cells[0] = cells[0].slice(k + 1);
+      }
+      out += head + cells.map((c) => c.replace(/\s*[\r\x0b]+\s*/g, ' ').trim()).join(' | ') + '\r';
+      prev = cells.length;
+    });
+    return out + chunks[chunks.length - 1];
+  }
+  function wordClean(raw) {
+    let out = ''; const state = [];                                    // each open field: false while in its code, true in its result
+    for (const ch of raw) {
+      if (ch === '\x13') state.push(false);
+      else if (ch === '\x14') { if (state.length) state[state.length - 1] = true; }
+      else if (ch === '\x15') { if (state.length) state.pop(); }
+      else if (state.every(Boolean)) out += ch;
+    }
+    const text = wordRows(out).replace(/\x07\x07/g, '\n').replace(/\x07/g, ' | ').replace(/[\r\x0b\x0c]/g, '\n').replace(/\x1e/g, '-').replace(/ /g, ' ')
+      .replace(/[\x00-\x08\x0e-\x1d\x1f\x7f\x81\x8d\x8f\x90\x9d�﻿]/g, '');
+    return text.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).map((l) => (l.includes('|') ? l.replace(/^(?:\| )+|(?: \|)+$/g, '').trim() : l))
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  const LID_CP = { 0x01: 'windows-1256', 0x20: 'windows-1256', 0x29: 'windows-1256', 0x0d: 'windows-1255', 0x19: 'windows-1251', 0x22: 'windows-1251',
+    0x08: 'windows-1253', 0x1f: 'windows-1254', 0x1e: 'windows-874', 0x05: 'windows-1250', 0x0e: 'windows-1250', 0x15: 'windows-1250' };
+  function word6(wd, flags) {                                          // Word 6/95: one byte a character, in the code page of its language
+    if (flags & 0x0004) return '';                                     // fast-saved: its text is in pieces not followed here
+    const lid = u16(wd, 0x06), fcMin = u32(wd, 0x18), fcMac = u32(wd, 0x1c);
+    if (!(fcMin > 0 && fcMin < fcMac && fcMac <= wd.length)) return '';
+    return wordClean(new TextDecoder(LID_CP[lid & 0x3ff] || 'windows-1252').decode(wd.subarray(fcMin, fcMac)));
+  }
+  function word97Text(d) {                                             // the text, or a throw with its reason
+    const stream = cfbOf(d), wd = stream('WordDocument');
+    if (!wd || wd.length < 0x60) throw { why: 'damaged' };            // (an Excel or PowerPoint file under a .doc name)
+    const ident = u16(wd, 0), flags = u16(wd, 0x0a);
+    if (flags & 0x0100) throw { why: 'password' };
+    if (ident === 0xa5dc) { const t = word6(wd, flags); if (!t) throw { why: 'old' }; return t; }
+    if (ident !== 0xa5ec) throw { why: 'damaged' };
+    const table = stream(flags & 0x0200 ? '1Table' : '0Table') || stream('0Table') || stream('1Table');
+    if (!table) throw { why: 'damaged' };
+    let p = 0x22 + 2 * u16(wd, 0x20);
+    const lw = p + 2; p = lw + 4 * u16(wd, p);
+    const fc0 = p + 2, ccp = Array.from({ length: 8 }, (_, i) => u32(wd, lw + 12 + 4 * i) | 0);   // text, footnotes, headers, macros,
+    const pieces = wordPieces(table, u32(wd, fc0 + 33 * 8), u32(wd, fc0 + 33 * 8 + 4));           // comments, endnotes, text boxes, header boxes
+    if (!pieces.length) throw { why: 'damaged' };
+    const pos = (n) => Math.max(0, n), body = wordClean(wordRange(wd, pieces, 0, pos(ccp[0])));
+    const boxAt = ccp.slice(0, 6).reduce((a, n) => a + pos(n), 0);
+    const boxes = ccp[6] > 0 ? wordClean(wordRange(wd, pieces, boxAt, boxAt + ccp[6])) : '';
+    const hAt = pos(ccp[0]) + pos(ccp[1]), head = ccp[2] > 0 ? wordClean(wordRange(wd, pieces, hAt, hAt + ccp[2])) : '';
+    return [...new Set(head.split('\n').filter(Boolean)), (body + (boxes ? '\n' + boxes : '')).trim()].join('\n');
+  }
+  // RTF — Word's «Rich Text», often saved under a .doc name (his Module 1 files were, 2/12) — read as the engine reads it
+  // (engine/dossier_engine/officefiles.py rtf_text): a paragraph or a row a line, a table's cells joined with « | », each run in its
+  // font's code page (Arabic too), and the font table, styles, pictures, headers, footnotes and field codes left out
+  const RTF_SKIP = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'objdata', 'header', 'headerl', 'headerr', 'headerf', 'footer',
+    'footerl', 'footerr', 'footerf', 'footnote', 'generator', 'xmlnstbl', 'listtable', 'listoverridetable', 'rsidtbl', 'themedata', 'colorschememapping',
+    'datastore', 'latentstyles', 'pgdsctbl', 'fldinst', 'template', 'operator', 'author', 'title', 'bkmkstart', 'bkmkend', 'datafield', 'panose', 'falt',
+    'revtbl', 'mmathPr', 'defchp', 'defpap', 'wgrffmtfilter', 'filetbl', 'nonshppict', 'shpinst', 'nonesttables', 'userprops', 'xe', 'tc']);
+  const RTF_CHARS = { par: '\n', sect: '\n', page: '\n', line: '\n', row: '\n', cell: ' | ', nestcell: ' | ', nestrow: '\n', tab: '\t', emdash: '—', endash: '–',
+    lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”', bullet: '•', emspace: ' ', enspace: ' ', qmspace: ' ' };
+  const RTF_CHARSETS = { 0: null, 1: null, 2: 'windows-1252', 77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253',
+    162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874',
+    238: 'windows-1250' };
+  const CODEPAGES = { 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 866: 'ibm866', 10000: 'macintosh', 65001: 'utf-8' };
+  const DECODERS = new Map();
+  const decoderOf = (label) => { if (!DECODERS.has(label)) { let x = null; try { x = new TextDecoder(label); } catch (e) { x = null; } DECODERS.set(label, x); }
+    return DECODERS.get(label); };
+  const latin1 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
+  function rtfText(d) {
+    const s = latin1(d), TOKEN = /\\([a-zA-Z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-fA-F]{2})|\\([^a-zA-Z])|([{}])|([\r\n]+)|([^\\{}\r\n]+)/y;
+    let def = 'windows-1252', state = { skip: false, cp: null, uc: 1, fonttbl: false }, star = false, font = null, eat = 0, pos = 0;
+    const fonts = {}, stack = [], out = [], raw = [];
+    const flush = () => { if (raw.length) { out.push((decoderOf(state.cp || def) || decoderOf('windows-1252')).decode(new Uint8Array(raw))); raw.length = 0; } };
+    while (pos < s.length) {
+      TOKEN.lastIndex = pos;
+      const m = TOKEN.exec(s);
+      if (!m) { pos++; continue; }
+      pos = TOKEN.lastIndex;
+      const [, word, num, hx, sym, brace, , plain] = m;
+      if (brace === '{') { flush(); stack.push(Object.assign({}, state)); star = false; }
+      else if (brace === '}') { flush(); if (stack.length) state = stack.pop(); }
+      else if (word) {
+        const n = num ? parseInt(num, 10) : null;
+        if (word === 'bin' && n) pos += n;                             // binary data: passed over
+        else if (word === 'fonttbl') Object.assign(state, { skip: true, fonttbl: true });
+        else if (RTF_SKIP.has(word) || star) state.skip = true;
+        else if (word === 'ansicpg' && n) { const label = CODEPAGES[n] || 'windows-' + n; if (decoderOf(label)) def = label; }
+        else if (word === 'f' && n !== null) { if (state.fonttbl) font = n; else { flush(); state.cp = fonts[n] || null; } }
+        else if (word === 'fcharset' && state.fonttbl && font !== null && n in RTF_CHARSETS) fonts[font] = RTF_CHARSETS[n];
+        else if (word === 'uc' && n !== null) state.uc = n;
+        else if (word === 'u' && n !== null && !state.skip) { flush(); out.push(String.fromCharCode(n < 0 ? n + 65536 : n)); eat = state.uc; }
+        else if (word in RTF_CHARS && !state.skip) { flush(); out.push(RTF_CHARS[word]); }
+        star = false;
+      } else if (hx) { if (eat) eat--; else if (!state.skip) raw.push(parseInt(hx, 16)); }
+      else if (sym) {
+        if (sym === '*') star = true;
+        else if (!state.skip) { flush(); out.push({ '~': ' ', _: '-', '-': '', '\n': '\n', '\r': '\n' }[sym] ?? ('\\{}'.includes(sym) ? sym : '')); }
+      } else if (plain && !state.skip) {
+        let t = plain;
+        if (eat) { t = plain.slice(eat); eat = Math.max(0, eat - plain.length); }   // the stand-in characters after a \u
+        if (t) { flush(); out.push(t); }
+      }
+    }
+    flush();
+    return out.join('').split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).map((l) => l.replace(/(?:\s*\|)+\s*$/, '').trim()).join('\n');
+  }
+  // a web page saved by Word under a .doc name, read by the engine's rules (officefiles.py html_text): a block a line, a row's cells joined
+  function textOf(d) {
+    if (d[0] === 0xef && d[1] === 0xbb && d[2] === 0xbf) return decoderOf('utf-8').decode(d.subarray(3));
+    if ((d[0] === 0xff && d[1] === 0xfe) || (d[0] === 0xfe && d[1] === 0xff)) return decoderOf(d[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(d.subarray(2));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(d); } catch (e) { /* not UTF-8: Arabic Windows-1256 or 1252, by its letters */ }
+    let high = 0, arabic = 0;
+    for (const b of d.subarray(0, 20000)) if (b >= 0x80) { high++; if ((b >= 0xc1 && b <= 0xdb) || (b >= 0xdd && b <= 0xdf) || [0xe1, 0xe3, 0xe4, 0xe5, 0xe6, 0xec, 0xed].includes(b)) arabic++; }
+    return decoderOf(high && arabic > high / 2 ? 'windows-1256' : 'windows-1252').decode(d);
+  }
+  function htmlText(d) {
+    const m = /charset\s*=\s*["']?\s*([A-Za-z0-9_-]+)/i.exec(latin1(d.subarray(0, 4000)));
+    const dec = m && !(d[0] === 0xff && d[1] === 0xfe) && !(d[0] === 0xfe && d[1] === 0xff) ? decoderOf(m[1].toLowerCase()) : null;
+    const doc = new DOMParser().parseFromString(dec ? dec.decode(d) : textOf(d), 'text/html');
+    const BLOCK = new Set(['p', 'div', 'br', 'tr', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'ul', 'ol', 'section', 'article', 'title', 'blockquote', 'pre',
+      'hr', 'dt', 'dd', 'caption']), SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'head']), out = [];
+    let cell = 0;
+    const walk = (node) => {
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3) { out.push(c.data.replace(/\s+/g, ' ')); continue; }
+        if (c.nodeType !== 1 || SKIP.has(c.localName)) continue;
+        const tag = c.localName, isCell = tag === 'td' || tag === 'th', isBlock = BLOCK.has(tag);
+        if (isCell) { cell++; out.push('\x00'); } else if (isBlock) out.push(cell && tag !== 'tr' ? ' ' : '\n');   // a paragraph in a cell stays in its row
+        walk(c);
+        if (isCell) cell = Math.max(0, cell - 1); else if (isBlock) out.push(cell && tag !== 'tr' ? ' ' : '\n');
+      }
+    };
+    walk(doc.documentElement);
+    return out.join('').split('\n').map((ln) => { const cells = ln.split('\x00').map((c) => c.trim());
+      return (cells.length > 1 ? (cells[0] ? cells : cells.slice(1)).join(' | ') : cells[0]).replace(/(?:\s*\|)+\s*$/, '').trim(); })
+      .filter((ln) => ln.replace(/[ |]/g, '')).join('\n');
+  }
+  async function docText(f) {                                          // a «.doc» by what it is inside, not by its name
+    const d = new Uint8Array(await f.arrayBuffer());
+    if (d[0] === 0x50 && d[1] === 0x4b) return docxText(f);              // a .docx under an old name
+    let i = 0;
+    while (i < Math.min(d.length, 3000) && [0xef, 0xbb, 0xbf, 0x20, 0x09, 0x0d, 0x0a].includes(d[i])) i++;
+    const head = latin1(d.subarray(i, i + 3000)), cfb = u32(d, 0) === 0xe011cfd0 && u32(d, 4) === 0xe11ab1a1;
+    try {
+      const text = (head.startsWith('{\\rtf') ? rtfText(d) : cfb ? word97Text(d)
+        : /<(!doctype\s+html|html[\s>]|body[\s>]|table[\s>])/i.test(head) && !head.startsWith('<?mso-application') ? htmlText(d) : (() => { throw { why: 'damaged' }; })()).trim();
+      if (!text) throw { why: 'empty' };
+      return text;
+    } catch (e) { throw { code: 'doc_failed', why: (e && e.why) || 'damaged', file: f.name }; }
+  }
   const FINAL = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled'];
   const WHY = { not_granted: 'لم يُؤذَن لهذه الصفحة باستعمال Claude. اسمح بذلك من «الأذونات» في الصفحة، أو املأ الخانات بنفسك.',
                 sampling_disabled: 'قراءة الأوراق غير متاحة في هذا الحساب الآن؛ املأ الخانات بنفسك.',
@@ -788,6 +1186,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const whyAr = (e) => { const c = (e && e.code) || '';
     if (c === 'pdf_failed') return 'تعذّر فتح ملف PDF «' + e.file + '». تأكّد من أنه غير محمي بكلمة مرور، أو املأ الخانات بنفسك.';
     if (c === 'docx_failed') return 'تعذّرت قراءة ملف Word «' + e.file + '». احفظه بصيغة PDF وارفعه مرة أخرى.';
+    if (c === 'doc_failed') return { password: 'ملف Word «' + e.file + '» محميّ بكلمة مرور؛ احفظه دون كلمة المرور، أو بصيغة PDF، وارفعه مرة أخرى.',
+      old: 'ملف Word «' + e.file + '» من إصدار قديم جدًّا (Word 6 أو Word 95)؛ افتحه في Word واحفظه بصيغة .docx أو PDF، ثم ارفعه.',
+      empty: 'لا نصّ في ملف Word «' + e.file + '»؛ إن كان صورًا ممسوحة فاحفظه بصيغة PDF وارفعه.' }[e.why]
+      || 'تعذّرت قراءة ملف Word «' + e.file + '»؛ قد يكون تالفًا أو ليس ملف Word. احفظه بصيغة .docx أو PDF وارفعه مرة أخرى.';
     if (c === 'image_failed') return 'تعذّر فتح الصورة «' + e.file + '». ارفعها بصيغة JPG أو PNG.';
     return WHY[c] || 'تعذّرت القراءة' + (c ? ' (' + c + ')' : '') + '. أعد المحاولة، أو املأ الخانات بنفسك.'; };
   function apply(t, r) {
@@ -814,7 +1216,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   async function read() {
     if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while Claude reads
-    if (!S.files.length || !S.sample) return;
+    if (!S.files.length || !S.sample || S.fetching) return;
     const t = S.tab, files = S.files.slice(), units = [];
     S.busy = true; S.abort = new AbortController(); paintFiles(); S.f[t].remarks = []; paintRemarks(t);
     try {
@@ -824,7 +1226,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       for (const f of files) {
         const k = kindOf(f);
         if (k === 'pdf') await pdfUnits(f, units, per > 0);
-        else if (k === 'docx') { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…'); units.push({ file: f.name, text: '\n' + (await docxText(f)).slice(0, 30000) }); }
+        else if (k === 'docx' || k === 'doc') { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…');
+          units.push({ file: f.name, text: '\n' + (await (k === 'doc' ? docText(f) : docxText(f))).slice(0, 30000) }); }
         else await imageUnit(f, units, per > 0);
       }
       stopped();
@@ -861,7 +1264,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
           + answers.map((a, j) => '=== PART ' + (j + 1) + ' ===\n' + JSON.stringify(a)).join('\n\n'), opts);
       }
       const res = apply(t, answer), st = S.f[t];
-      st.papers = st.papers.concat(files.map((f) => ({ name: f.name, at: new Date().toISOString() })));
+      st.papers = st.papers.concat(files.map((f) => Object.assign({ name: f.name, at: new Date().toISOString() }, f.drive ? { drive: f.drive } : {})));
       S.files = [];
       paintAll(t); paintRemarks(t); if (res.filled) changed(t);
       const said = [];
@@ -903,6 +1306,53 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (up) return ['wait', 'وصل، وينتظر الفحص'];
     return it.word === 'provide' ? ['bad', 'لم يصل'] : it.word === 'make' ? ['make', 'يكتبه Claude'] : it.word === 'optional' ? ['', 'اختياري'] : ['', 'غير مطلوب'];
   };
+  // sending the work to Claude from the page (his words of 2/12: «مينفعش اشتغل هناك و اجي اقولك هنا»): a comment sent to Claude wakes
+  // the session that watches this page, which reads what is new, runs the program and writes the results here. Where it cannot be sent
+  // (no comments in this view, no session watching), the messages say the chat as before.
+  S.ask = null;                                               // 'available' | 'writers_only' | 'no_session' | 'off'; null: not known yet
+  const canAsk = () => S.ask === 'available';
+  const tell = (word, then = ' حين تنتهي') => (canAsk() ? 'اضغط «أرسل إلى Claude» في أعلى الصفحة' + then : 'قل لـ Claude في المحادثة: «' + word + '»');
+  let asking = false;
+  async function refreshAsk() {                               // a cheap snapshot, taken again whenever the control is shown
+    if (!S.comments || asking) return;
+    asking = true;
+    let st = 'off';
+    try { st = await S.comments.canSendToClaude(); } catch (e) { st = 'off'; }
+    asking = false;
+    if (st !== S.ask) { S.ask = st; if (S.tab === 'list') paintReqs(); else if (S.tab === 'assess') paintAssess(); }
+  }
+  const ASK = { list: ['اطلب من Claude إعداد القائمة', 'أعدَّ قائمة المتطلبات'], go: ['أرسل إلى Claude ليكمل', 'أكمل العمل'] };
+  const ASK_ERR = { consent_required: 'لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.',
+    claude_unavailable: 'لم يُرسل: لا تتصل الآن جلسة Claude بهذه الصفحة؛ قل له في المحادثة: «كمل».',
+    rate_limited: 'أُرسل طلب قبل قليل؛ انتظر قليلًا ثم أعد المحاولة.' };
+  function askBox(id, what) {
+    if (S.comments) refreshAsk();
+    if (!S.comments || S.ask === 'writers_only' || S.ask === 'off') return null;       // then the messages say the chat
+    const sh = S.f.product.items.find((s) => s.id === id) || {}, IN = S.L.inputs[id] || {}, asked = IN.asked || null;
+    const latest = [S.L.lists[id], S.L.paths[id], S.L.outputs[id]].map((x) => (x && x.made_at) || '').sort().pop();
+    const working = !!(asked && asked.at && (!latest || asked.at > latest));       // sent, and no result written since
+    const b = el('button', { type: 'button', class: 'btn primary', 'data-ask': what, disabled: canAsk() ? null : true }, ASK[what][0]);
+    b.addEventListener('click', async () => {
+      if (!canAsk()) return;
+      b.disabled = true;
+      try {
+        const anchor = await S.comments.anchorFor(b);           // at his click: a comment of his, sent to Claude, who replies in its thread
+        await S.comments.sendToClaude({ anchor, text: ASK[what][1] + ' — الملف «' + (sh.name || 'بلا اسم') + '» (' + id + ').' });
+        await saveInputs(id, { asked: { at: new Date().toISOString(), what } });
+        lsay('ok', 'أُرسل إلى Claude: يقرأ الجديد ويحدّث هذه الصفحة بنفسه، ويرد عليك في تعليق عليها.');
+        if (S.tab === 'list') paintReqs(); else if (S.tab === 'assess') paintAssess();
+      } catch (e) {
+        b.disabled = false;
+        const code = e && e.code;
+        if (['forbidden', 'not_granted', 'capability_disabled', 'capability_removed', 'unavailable'].includes(code)) S.ask = 'off';
+        lsay('bad', ASK_ERR[code] || ('لم يُرسل (' + (code || (e && e.message) || 'خطأ') + '). '
+          + (S.ask === 'off' ? 'قل لـ Claude في المحادثة: «كمل».' : 'أعد المحاولة.')));
+      }
+    });
+    return el('div', { class: 'askc', 'data-askbox': id }, b,
+      working ? el('span', { class: 'chip wait', 'data-working': '1', text: 'أُرسل إلى Claude ' + when(asked.at) + '، ويعمل الآن' }) : null,
+      S.ask === 'no_session' ? el('span', { class: 'hint', text: 'لا تتصل الآن جلسة Claude بهذه الصفحة؛ قل له في المحادثة: «كمل».' }) : null);
+  }
   const lsay = (kind, text) => { S.L.msg = [kind, text]; const m = $('#l-msg'); if (m) say('#l-msg', kind, text);
     if (S.tab === 'assess') say('#a-msg', kind, text); };    // kept across the list's redraws
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -945,7 +1395,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.db) return empty('لا تُقرأ القوائم في هذا العرض؛ افتح الصفحة من claude.ai.');
     if (!sheets.length) return empty('احفظ ورقة المستحضر أولًا (الخطوة ١)، ثم ورقة الشركة (الخطوة ٢)؛ ثم يُعدّ Claude قائمة المتطلبات.');
     const L = S.L.lists[S.L.sel];
-    if (!L || !Array.isArray(L.items)) return empty('لم يُعدّ Claude قائمة هذا الملف بعد. بعد حفظ ورقتي المستحضر والشركة، قل له في المحادثة: «أعدّ قائمة المتطلبات».');
+    if (!L || !Array.isArray(L.items)) {
+      const ab = askBox(S.L.sel, 'list');
+      box.append(...[el('p', { class: 'muted', text: 'لم يُعدّ Claude قائمة هذا الملف بعد. بعد حفظ ورقتي المستحضر والشركة، '
+        + (ab ? 'اطلب منه إعدادها:' : 'قل له في المحادثة: «أعدّ قائمة المتطلبات».') }), ab,
+        el('p', { class: 'msg' + (S.L.msg && S.L.msg[0] ? ' ' + S.L.msg[0] : ''), id: 'l-msg', role: 'status', text: (S.L.msg && S.L.msg[1]) || null })].filter(Boolean));
+      return;
+    }
     const IN = S.L.inputs[S.L.sel] || {}, files = IN.files || {}, status = L.status || {}, c = L.case || {}, CH = IN.choices || {};
     const NT = IN.notes || {}, IL = IN.item_links || {}, VD = IN.verdicts || {};          // his word on Claude's result, item by item
     const after = (x, st) => !!(x && x.at && (!st || !st.at || x.at > st.at));            // given after Claude's last look at the item
@@ -955,13 +1411,15 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (c.variation && c.variation.class) box.append(el('p', { class: 'case', 'data-var-class': c.variation.class },     // a variation: its class decides
       el('bdi', { dir: 'auto', text: 'فئة التغيير: ' + (c.variation.class_ar || c.variation.class) + '؛ نوع التقديم في eCTD: ' + (c.variation.submission_type || '')
         + '؛ البنود: ' + (c.variation.changes || []).map((x) => (x.items || []).join(' ')).join(' ، ') + '.' })));
+    const ask = askBox(S.L.sel, 'go');
+    if (ask) box.append(ask);
     const sh = sheets.find((s) => s.id === S.L.sel) || {}, cos = S.f.company.items || [], late = [];      // a sheet saved after the list was made
     if (sh.updated && L.made_at && sh.updated > L.made_at) late.push('عُدّلت ورقة المستحضر بعد إعداد القائمة (' + when(sh.updated) + ').');
     const co = L.company ? cos.find((x) => x.id === L.company) : null;
     if (co && co.updated && L.made_at && co.updated > L.made_at) late.push('عُدّلت ورقة الشركة بعد إعداد القائمة (' + when(co.updated) + ').');
     if (!L.company && cos.length) late.push('حُفظت ورقة الشركة ولم تدخل في هذه القائمة.');
     if (late.length) box.append(el('div', { class: 'conf stale', role: 'note' }, el('b', { text: 'القائمة أقدم من أوراقك' }),
-      el('span', { text: late.join(' ') + ' قد تتغير بذلك بنود؛ قل لـ Claude في المحادثة: «أعدّ القائمة». ويبقى على كل بند ما رفعته وما قررته فيه.' })));
+      el('span', { text: late.join(' ') + ' قد تتغير بذلك بنود؛ ' + tell('أعدّ القائمة', ' ليعيدها') + '. ويبقى على كل بند ما رفعته وما قررته فيه.' })));
     if ((L.notes || []).length) box.append(el('ul', { class: 'notes' }, L.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
     const ready = L.items.filter((it) => (VD[it.key] || {}).state === 'ready' || (status[it.key] || {}).state === 'ready').length;
     const n = (w) => L.items.filter((it) => eff(it) === w).length;
@@ -979,9 +1437,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const waiting = general.filter((g) => !seen[g.id]).length + links.filter((x) => !seen[x.url]).length;
     box.append(el('div', { class: 'give' },
       el('b', { text: 'أعطني الملفات' }),
-      el('p', { class: 'hint', text: 'ارفع ما عندك من ملفات، أو ضع روابط مجلدات أو ملفات على Google Drive، كما وصلتك ولو كانت ملفًا واحدًا مجمّعًا أو صورًا ممسوحة؛ أو ارفع مستند بند بعينه على بنده أدناه. ويمكنك أن تضيف جديدًا في أي وقت لتكمل الناقص. وبعد كل إضافة قل لـ Claude في المحادثة: «كمل»؛ فيقرأ الجديد، ويضع كل مستند في بنده، ويكتب تقييم كل بند هنا.' }),
+      el('p', { class: 'hint', text: 'ارفع ما عندك من ملفات، أو ضع روابط مجلدات أو ملفات على Google Drive، كما وصلتك ولو كانت ملفًا واحدًا مجمّعًا أو صورًا ممسوحة؛ أو ارفع مستند بند بعينه على بنده أدناه. ويمكنك أن تضيف جديدًا في أي وقت لتكمل الناقص. وبعد الإضافة ' + tell('كمل', '') + '؛ فيقرأ Claude الجديد، ويضع كل مستند في بنده، ويكتب تقييم كل بند هنا.' }),
       last ? el('p', { class: 'case' }, 'آخر قراءة ' + when(last.at) + ': ' + (last.note || ('قرأ Claude ' + AR(last.files || 0) + ' من الملفات والروابط، ووجد مستندات ' + AR(last.found || 0) + ' من البنود.'))) : null,
-      waiting ? el('p', { class: 'case', text: 'لم يقرأ Claude بعد: ' + AR(waiting) + '. قل له في المحادثة: «كمل».' }) : null,
+      waiting ? el('p', { class: 'case', text: 'لم يقرأ Claude بعد: ' + AR(waiting) + '. ' + tell('كمل') + '.' }) : null,
       el('label', { class: 'drop' }, el('b', { text: 'ارفع ملفات' }), el('span', { text: 'أي عدد من الملفات: PDF أو Word أو Excel أو صور، حتى ٢٠ ميجابايت للملف؛ والأكبر يوضع في مجلد Drive.' }),
         el('input', { type: 'file', class: 'vh', multiple: true, 'data-general': '1', disabled: S.assets ? null : true,
           accept: '.pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,.zip,application/pdf,image/png,image/jpeg,application/zip' })),
@@ -1065,13 +1523,20 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.db) return empty('لا يُقرأ التقييم في هذا العرض؛ افتح الصفحة من claude.ai.');
     if (!sheets.length) return empty('احفظ ورقة المستحضر أولًا (الخطوة ١).');
     const id = S.L.sel, P = S.L.paths[id], R = S.L.registers[id], O = S.L.outputs[id], IN = S.L.inputs[id] || {}, ANS = IN.answers || {};
-    if (!P && !R && !O) return empty('لم يقرأ Claude أوراق هذا الملف بعد. ارفع الأوراق في قائمة المتطلبات (الخطوة ٣)، ثم قل له في المحادثة: «كمل».');
+    if (!P && !R && !O) {
+      const ab = askBox(id, 'go');
+      box.append(...[el('p', { class: 'muted', text: 'لم يقرأ Claude أوراق هذا الملف بعد. ارفع الأوراق في قائمة المتطلبات (الخطوة ٣)، ثم '
+        + (ab ? 'أرسلها إليه:' : 'قل له في المحادثة: «كمل».') }), ab].filter(Boolean));
+      return;
+    }
     const made = (P || R || O).made_at, sh = sheets.find((s) => s.id === id) || {}, late = [];
     box.append(el('p', { class: 'case', text: 'أعدّ Claude هذا التقييم ' + when(made) + '، من الأوراق التي قرأها صفحة صفحة.' }));
+    const ab = askBox(id, 'go');
+    if (ab) box.append(ab);
     if (sh.updated && made && sh.updated > made) late.push('عُدّلت ورقة المستحضر بعد التقييم (' + when(sh.updated) + ').');
     if (Object.values(ANS).some((a) => a && a.at && made && a.at > made)) late.push('أجبت عن أسئلة بعد التقييم.');
     if (late.length) box.append(el('div', { class: 'conf stale', role: 'note' }, el('b', { text: 'التقييم أقدم مما فعلت' }),
-      el('span', { text: late.join(' ') + ' قل لـ Claude في المحادثة: «كمل»، فيعيده بالأوراق وإجاباتك.' })));
+      el('span', { text: late.join(' ') + ' ' + tell('كمل', '') + '، فيعيده بالأوراق وإجاباتك.' })));
     if (R) {                                                  // 3. the reading register: no page unaccounted for
       const files = R.files || [], done = files.filter((f) => f.complete).length;
       const d = sect(box, 'سجل القراءة: ' + done + ' من ' + files.length + ' ملفًا مقروءة كاملة', done < files.length);
@@ -1119,7 +1584,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
               b.addEventListener('click', async () => {
                 const all = Object.assign({}, (S.L.inputs[id] || {}).answers || {}, { [x.id]: { choice: k, at: new Date().toISOString() } });
                 const ok = await saveInputs(id, { answers: all });     // the whole map: saveInputs writes only the answer that changed
-                if (ok) { S.L.msg = ['ok', 'حُفظت إجابتك. قل لـ Claude في المحادثة: «كمل»، فيعيد التقييم بها.']; paintAssess(); }
+                if (ok) { S.L.msg = ['ok', 'حُفظت إجابتك. ' + tell('كمل', ' حين تنتهي من الأسئلة') + '، فيعيد التقييم بها.']; paintAssess(); }
               });
               return b;
             })));
@@ -1168,7 +1633,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (IN.drive && !links.some((x) => x.url === IN.drive)) links.unshift({ url: IN.drive, at: IN.updated || null });
       if (links.some((x) => x.url === v)) return lsay('bad', 'هذا الرابط مضاف من قبل.');
       links.push({ url: v, at: new Date().toISOString() });
-      if (await saveInputs(id, { links, drive: null })) { paintReqs(); lsay('ok', 'أُضيف الرابط. قل لـ Claude في المحادثة: «كمل».'); }
+      if (await saveInputs(id, { links, drive: null })) { paintReqs(); lsay('ok', 'أُضيف الرابط. ' + tell('كمل') + '.'); }
     } else if (b.dataset.ilink) {
       const k = b.dataset.ilink, inp = document.querySelector('#l-body input[data-ilink-in="' + k + '"]'), v = clean(inp && inp.value, 500);
       if (!v) return lsay('bad', 'ضع رابط المستند أولًا.');
@@ -1176,7 +1641,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const IL = Object.assign({}, (S.L.inputs[id] || {}).item_links), list = (IL[k] || []).slice();
       if (list.some((x) => x.url === v)) return lsay('bad', 'هذا الرابط مضاف لهذا البند من قبل.');
       list.push({ url: v, at: new Date().toISOString() }); IL[k] = list; S.L.fixOpen = k;
-      if (await saveInputs(id, { item_links: IL })) { paintReqs(); lsay('ok', 'أُضيف الرابط إلى البند. قل لـ Claude في المحادثة: «كمل».'); }
+      if (await saveInputs(id, { item_links: IL })) { paintReqs(); lsay('ok', 'أُضيف الرابط إلى البند. ' + tell('كمل') + '.'); }
     } else if (b.dataset.unilink) {
       const k = b.dataset.unilink, IL = Object.assign({}, (S.L.inputs[id] || {}).item_links);
       IL[k] = (IL[k] || []).filter((x) => x.url !== b.dataset.url); if (!IL[k].length) IL[k] = null; S.L.fixOpen = k;
@@ -1217,7 +1682,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (x.dataset && x.dataset.note && S.L.sel) {                       // his note to Claude on an item's result
       const id = S.L.sel, NT = Object.assign({}, (S.L.inputs[id] || {}).notes), v = clean(x.value, 500); S.L.fixOpen = x.dataset.note;
       NT[x.dataset.note] = v ? { text: v, at: new Date().toISOString() } : null;
-      if (await saveInputs(id, { notes: NT })) { paintReqs(); lsay('ok', v ? 'حُفظت ملاحظتك. قل لـ Claude في المحادثة: «كمل».' : 'أُزيلت ملاحظتك.'); }
+      if (await saveInputs(id, { notes: NT })) { paintReqs(); lsay('ok', v ? 'حُفظت ملاحظتك. ' + tell('كمل') + '.' : 'أُزيلت ملاحظتك.'); }
       return;
     }
     if (x.dataset && x.dataset.reason && S.L.sel) {                     // why he exempts an item, in his words
@@ -1238,7 +1703,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       }
       x.value = '';
       if (got.length && await saveInputs(id, { general: ((S.L.inputs[id] || {}).general || []).concat(got) })) paintReqs();
-      return lsay(big.length ? 'bad' : 'ok', (got.length ? 'رُفع ' + counted(got.length, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا') + '. قل لـ Claude في المحادثة: «كمل».' : '')
+      return lsay(big.length ? 'bad' : 'ok', (got.length ? 'رُفع ' + counted(got.length, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا') + '. ' + tell('كمل') + '.' : '')
         + (big.length ? ' لم يُرفع: ' + big.join('، ') + ' (أكبر من ٢٠ ميجابايت أو تعذّر رفعه)؛ ضعه في مجلد Drive وأضف رابطه.' : ''));
     }
     if (!x.dataset || !x.dataset.up || !x.files || !x.files[0] || !S.L.sel) return;
@@ -1249,7 +1714,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     try {
       const a = await S.assets.upload(f);
       const files = Object.assign({}, (S.L.inputs[id] || {}).files, { [key]: { id: a.id, name: f.name, size: a.sizeBytes || f.size, type: a.contentType || f.type, at: new Date().toISOString() } });
-      if (await saveInputs(id, { files })) { paintReqs(); lsay('ok', 'رُفع «' + f.name + '». قل لـ Claude في المحادثة: «افحص» حين تنتهي.'); }
+      if (await saveInputs(id, { files })) { paintReqs(); lsay('ok', 'رُفع «' + f.name + '». ' + tell('افحص') + '.'); }
     } catch (err) { lsay('bad', 'تعذّر رفع الملف (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); }
   });
 
@@ -1273,8 +1738,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
   } catch (e) { start(null); }
   (async () => {
     const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null)).catch(() => null);
-    const [db, sample, assets] = await Promise.all(['db', 'sample', 'assets'].map(use));
-    Object.assign(S, { db, sample, assets, ready: true });
+    const [db, sample, assets, comments, mcp] = await Promise.all(['db', 'sample', 'assets', 'comments', 'mcp'].map(use));
+    Object.assign(S, { db, sample, assets, comments, mcp, ready: true });
+    refreshAsk();
     paintFiles(); for (const t of TABS) for (const r of SPECS[t].rows) if (r.type === 'file') paintFile(t, r.k);
     paintSaved();
     if (!db) return;

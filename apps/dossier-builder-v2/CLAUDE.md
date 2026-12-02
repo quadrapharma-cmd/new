@@ -1347,7 +1347,29 @@ When a part is done or an open item is closed, update «What exists» and «Open
     SHEET_ID` after it (the page's lists, paths, registers and outputs as an ArtifactData batch); writing his company's results into
     the page needs his yes.
   Tests (all made up): tests/test_sheet_{run,close,chroma,path,variations,countries,reply,sync,place,marks,asks,intake,dossier,page}.py
-  — about 150, six minutes; run them all after any change, and say the count.
+  — about 160, seven minutes; run them all after any change, and say the count.
+  **The page drives the work, not the chat (2/12, his words: «مينفعش اشتغل هناك و اجي اقولك هنا حل الموضوع ده»).** The list and the
+  assessment have «اطلب من Claude إعداد القائمة» / «أرسل إلى Claude ليكمل»: the `comments` capability posts a comment that is sent to
+  Claude (his consent once, on the first click) with the text «أعدَّ قائمة المتطلبات — الملف «NAME» (SHEET_ID).» or «أكمل العمل — …», saves
+  `inputs/<sheet>.asked`, and shows «يعمل الآن» until a newer list, path or outputs arrive; where sending is not possible it says to
+  write in the chat. This session watches the page (`ArtifactComments` `watch`; at most 10 watches a session — stop an old one with
+  `on: false` to make room, and check the listing, never the publish line). **On a comment wake:** read the thread (`ArtifactComments`
+  `read` with its id); take SHEET_ID from its text; dump the page's documents with `ArtifactData` (sheets, companies, lists, inputs, paths,
+  registers, outputs) and `sync.py pull DUMP SHEET_ID FOLDER`; read every new file (`Artifact` `read` with the asset id) and link (his
+  Drive, with the Google Drive connector) he added since the last run, page by page, into readings; `run.py FOLDER`; `sync.py push
+  FOLDER SHEET_ID` and write the batch; then reply in the thread, in formal Arabic, what was done and what still waits on him, and
+  resolve it. His company's files and results stay in the scratchpad.
+  **Tabs 1 and 2 take a Google Drive link and old Word files (2/12, his words: «ليه التبيوبات مش فيها لينك يتم اضافته بدلا من رفع الملف
+  بس», and his «CTD - Overall Table of Contents (template).doc» refused).** The page fetches a link with the viewer's own Google Drive
+  connector (the `mcp` capability: `get_file_metadata`, `search_files` with `parentId = '<folder>'`, `download_file_content`; a Google
+  document comes as PDF; a folder's readable files are listed to choose, up to the four a reading takes); the connector sends a file's
+  bytes as a resource beside its JSON, whose `content` then reads «(file sent separately)» — the page reads either shape. Each refusal
+  is said by its code (connector not added, reconnect, not allowed, policy, busy: asked once more). A very large file (his 15 MB
+  combined licence) may not pass through the connector: then download it and upload it. A «.doc» is read by what it is inside, as
+  the engine reads it (his «MODULE - I DTP HB.doc» was refused on 2/12: it is RTF under a .doc name, like all six of that dossier):
+  Word 97–2003 (and 6/95 not fast-saved) by a port of `msdoc.py`, with the letterhead's lines first, once; RTF by a port of
+  `officefiles.rtf_text`; a page Word saved for the web by `html_text`'s rules; a `.docx` under an old name as a `.docx`. The same text,
+  character for character, as the engine's on his two Dramrin `.doc` files and on every made-up kind (test_sheet_page.py checks it).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
