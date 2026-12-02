@@ -1,8 +1,11 @@
 """The numbers of a validation report checked against its raw printouts (his words of 2/12: «زود النتايج اللي تقفل بيها نقاط و تعمل منها
 مستندات»; a validation report can carry an injection copied twice, one data set used for three experiments, and RSDs that do not follow
 from their numbers). Every page of a chromatography printout is read — the injection it belongs to (data file, sample,
-date) and its peaks (retention time, area, and height, symmetry and plates where the report prints them) — from an Agilent ChemStation
-report (area percent, or with performance) or a Waters Empower report; pages without text are listed apart, to be looked at as pictures.
+date, operator) and its peaks (retention time, area, and height, symmetry and plates where the report prints them) — from an Agilent
+ChemStation report (area percent, or with performance), a Waters Empower report, a Thermo Chromeleon «Integration Results» or a
+Shimadzu LabSolutions «Peak Table» (these two read by their table's own header line, whatever order its columns were set up in; a table
+whose header names no number, retention time and area reads no peak, and that is said by its count); pages without text are listed
+apart, to be looked at as pictures.
 Then the numbers the report states, as Claude read them (CLAIMS.json), are checked: a value no injection has (with the nearest raw value
 and its page), values copied the same where the raw ones differ, one set of results used for two experiments, and a mean or an RSD that
 does not follow from the numbers given.
@@ -28,6 +31,10 @@ from pathlib import Path
 NUM = r'\d+(?:\.\d+)?(?:e[+-]?\d+)?'
 EMPOWER = re.compile(rf'^\s*(\d+)\s+(.+?)\s+(\d+\.\d+)\s+({NUM})\s+({NUM})\s+({NUM})\s+({NUM})\s+(\d+(?:\.\d+)?)\s*$', re.I)
 AREA_PCT = re.compile(rf'^\s*(\d+)\s+(\d+\.\d+)\s+([A-Z]{{1,4}})\s+(\d+\.\d+)\s+({NUM})\s+(\d+\.\d+)\s*(.*?)\s*$', re.I)
+DEC, NUMBER = re.compile(r'\d+\.\d+'), re.compile(NUM, re.I)
+KINDS = (('no', r'no\.?|peak ?#|peak no\.?|#'), ('name', r'(?:peak )?name|component(?: name)?'),
+         ('rt', r'(?:ret(?:ention|\.)? ?\.? ?time|r\.? ?t\.?)(?: ?\[?min\]?)?'),
+         ('area', r'area(?: ?\[[^\]]*\])?'), ('height', r'height(?: ?\[[^\]]*\])?'))
 PERFORMANCE = re.compile(rf'^\s*(\d+\.\d+)\s+(\S+)\s+({NUM})\s+({NUM})\s+(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s*$', re.I)
 
 
@@ -39,17 +46,68 @@ def field(t, label):
 def header(t):
     """The injection a page names: ChemStation's «Data File … Sample Name … Injection Date … Inj», or Empower's «Sample Name … Injection #
     … Date Acquired»; None when the page names none (a continuation page)."""
-    df = re.search(r'Data File\s+(.+)', t)
-    sample = field(t, r'Sample Name')
+    df = re.search(r'Data File(?i:\s*name)?\s*:?\s+(.+)', t)
+    sample = field(t, r'Sample Name') or field(t, r'Injection Name')
     if not df and not sample:
         return None
     inj = re.search(r'\bInj(?:ection)?\s*#?\s*:\s*(\d+)', t)       # «Inj :   1», «Injection #: 3» — not «Injection Date», «Inj Volume»
     return {'file': re.split(r'[\\/]', df.group(1).strip())[-1] if df else None, 'sample': sample,
-            'injected': field(t, r'Injection Date') or field(t, r'Date Acquired'), 'inj': inj.group(1) if inj else None,
-            'operator': field(t, r'Acq\. Operator') or field(t, r'Acquired By')}
+            'injected': (field(t, r'Injection Date/Time') or field(t, r'Injection Date(?!/)') or field(t, r'Date Acquired')
+                         or field(t, r'(?<!Date )Acquired(?=\s*:)')), 'inj': inj.group(1) if inj else None,
+            'operator': field(t, r'Acq\. Operator') or field(t, r'(?i:Acquired By)') or field(t, r'(?<!\. )Operator(?=\s*:)')}
+
+
+def kind(head):
+    """What a column's header names: the peak's number, its name, retention time, area or height; None for any other column (relative
+    area, amount, type…), which is passed over."""
+    h = re.sub(r'\s+', ' ', head.strip().lower())
+    return next((k for k, rx in KINDS if re.fullmatch(rx, h)), None)
+
+
+def columns(line):
+    """The kinds of a table's header line, split where two spaces or more stand — None unless it starts with the peak's number and
+    names a retention time and an area, each once (a header read wrongly is a table not read, never one read into the wrong columns)."""
+    kinds = [kind(h) for h in re.split(r'\s{2,}', line.strip()) if h]
+    named = [k for k in kinds if k]
+    return kinds if kinds and kinds[0] == 'no' and 'rt' in named and 'area' in named and len(set(named)) == len(named) else None
+
+
+def by_columns(t):
+    """The peaks of a Chromeleon or LabSolutions table, read by the table's own header line (its columns come in whatever order the
+    report was set up with; a later header line, another detector's table, takes over). A row is a line that starts with the peak's
+    number; a name of several words runs up to the first decimal number after it; a row reads only when its retention time is a decimal
+    and its area (and its height, where printed) are numbers — a row out of line is passed over, never read into the wrong columns."""
+    out, kinds = [], None
+    for line in t.splitlines():
+        k = columns(line)
+        if k:
+            kinds = k
+            continue
+        tokens = line.split()
+        if not kinds or not tokens or not tokens[0].isdigit():
+            continue
+        if 'name' in kinds:
+            b = kinds.index('name')
+            j = next((i for i in range(b, len(tokens)) if DEC.fullmatch(tokens[i])), len(tokens))
+            tokens = tokens[:b] + [' '.join(tokens[b:j])] + tokens[j:]
+        row = {k2: v for k2, v in zip(kinds, tokens) if k2}
+        rt, area, height = row.get('rt'), row.get('area'), row.get('height')
+        if not (rt and DEC.fullmatch(rt) and area and NUMBER.fullmatch(area) and (height is None or NUMBER.fullmatch(height))):
+            continue
+        pk = {'rt': float(rt), 'area': float(area)}
+        if height is not None:
+            pk['height'] = float(height)
+        if row.get('name') and row['name'].lower() not in ('n.a.', 'n.a', '-', '--'):
+            pk['name'] = row['name']
+        out.append(pk)
+    return out
 
 
 def peaks(t):
+    """The peak rows of a page: Empower, Chromeleon («Integration Results»), LabSolutions («Peak Table»), ChemStation (area percent,
+    performance) — a layout's rows read only on its own page, so one program's numbers are never taken for another's."""
+    if 'Integration Results' in t or re.search(r'Peak\s*Table|Peak#', t):
+        return by_columns(t)
     out = []
     for line in t.splitlines():
         m = EMPOWER.match(line)

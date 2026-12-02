@@ -158,3 +158,79 @@ def test_a_second_day_injected_on_the_first_day_and_two_analysts_under_one_opera
     assert kinds == ['same_day', 'same_operator'] and '14/06/2025' in found[0]['ar'] and 'SYSTEM' in found[1]['ar']
     p2 = CH.read_pages(pages[:2] + [pages[3]])
     assert [f['kind'] for f in CH.check(p2, [claims[0], {**claims[1], 'analyst': 1}])] == []       # another day, one analyst: nothing to say
+
+
+CHROMELEON = """Injection Details
+Injection Name:        {name}                     Run Time (min):      10.00
+Vial Number:           RA1                        Injection Volume:    10.00
+Injection Type:        Standard                   Channel:             UV_VIS_1
+Injection Date/Time:   {when}                     Sample Weight:       1.0000
+Operator:              lab user 1
+
+Integration Results
+ No.  Peak Name        Retention Time  Area       Height   Relative Area  Relative Height  Amount
+                       min             mAU*min    mAU      %              %                n.a.
+   1  Analyte Z        4.725           {area}     40.323   100.00         100.00           n.a.
+Total:                                 {area}     40.323   100.00         100.00
+"""
+
+LABSOLUTIONS = """Sample Name    : {name}
+Sample ID      : made-up
+Data Filename  : {name}.lcd
+Acquired       : {when}
+Operator       : analyst A
+
+<Peak Table>
+Detector A 214nm
+Peak#  Ret. Time   Area      Height   Area%
+1      2.686       {area}    45678    100.000
+Total              {area}    45678
+"""
+
+
+def test_chromeleon_and_labsolutions_printouts_are_read_too():
+    p = CH.read_pages([CHROMELEON.format(name='Std 1', when='16/Oct/25 16:20', area='12.345'),
+                       CHROMELEON.format(name='Test 1', when='16/Oct/25 16:40', area='12.111'),
+                       LABSOLUTIONS.format(name='Std A', when='6/14/2025 9:51:52 AM', area='606042'),
+                       LABSOLUTIONS.format(name='Test A', when='6/14/2025 10:01:52 AM', area='604100')])
+    inj = p['injections']
+    assert [(x['sample'], x['peaks'][0]['area']) for x in inj] == [('Std 1', 12.345), ('Test 1', 12.111), ('Std A', 606042.0), ('Test A', 604100.0)]
+    assert inj[0]['injected'] == '16/Oct/25 16:20' and inj[0]['operator'] == 'lab user 1' and inj[0]['peaks'][0]['rt'] == 4.725
+    assert inj[2]['file'] == 'Std A.lcd' and inj[2]['injected'] == '6/14/2025 9:51:52 AM' and inj[2]['operator'] == 'analyst A'
+    assert CH.check(p, [{'name': 'areas', 'of': 'area', 'values': [12.345, 606042]}]) == []
+    assert not CH.peaks('Total: 12.345 40.323 100.00 100.00') and not CH.peaks('1      2.686       606042    45678    100.000')   # out of their layout
+
+
+def test_a_table_is_read_by_its_own_header_and_a_row_out_of_line_is_passed_over():
+    old = """Sample Name:  Std 2      Injection Date/Time:  17/Oct/25 09:05
+Integration Results
+ No.  Ret.Time  Peak Name      Height   Area     Rel.Area  Amount  Type
+      min                      mAU      mAU*min  %
+   1  3.10      Impurity 1     0.812    0.201    1.60      n.a.    BMB
+   2  4.73      Analyte Z      40.323   12.345   98.40     n.a.    BMB
+   3  5.50      n.a.           0.050    0.010    0.08      n.a.    BMB
+ Total:                        41.185   12.556   100.00
+"""
+    p = CH.peaks(old)                                       # the retention time before the name, the height before the area
+    assert p == [{'rt': 3.10, 'area': 0.201, 'height': 0.812, 'name': 'Impurity 1'},
+                 {'rt': 4.73, 'area': 12.345, 'height': 40.323, 'name': 'Analyte Z'}, {'rt': 5.50, 'area': 0.010, 'height': 0.050}]
+    assert CH.header(old)['sample'] == 'Std 2' and CH.header(old)['injected'] == '17/Oct/25 09:05'
+    shimadzu = """<Sample Information>
+Sample Name             : Test B
+Data File Name          : C:\\Data\\made-up\\Test B.lcd
+Date Acquired           : 6/15/2025 8:01:02 AM
+Acquired by             : analyst B
+<Peak Table>
+Detector A Ch1 254nm
+Peak#  Ret. Time  Area     Height  Conc.   Unit  Mark  Name
+1      2.686      606042   45678   99.876  %           Analyte
+2      3.900      701      55      0.124   %     V
+Total             606743   45733
+"""
+    h = CH.header(shimadzu)
+    assert (h['file'], h['injected'], h['operator']) == ('Test B.lcd', '6/15/2025 8:01:02 AM', 'analyst B')
+    assert CH.peaks(shimadzu) == [{'rt': 2.686, 'area': 606042.0, 'height': 45678.0}, {'rt': 3.9, 'area': 701.0, 'height': 55.0}]
+    merged = "Integration Results\n No. Peak Name Retention Time  Area  Height\n   1  Analyte Z  4.725  12.345  40.323\n"
+    assert CH.peaks(merged) == []                           # a header whose columns ran together: not read rather than misread
+    out_of_line = "Integration Results\n No.  Peak Name  Retention Time  Area  Height\n   1  Analyte Z  4.725  n.a.  40.323\n"
+    assert CH.peaks(out_of_line) == []
