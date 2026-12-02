@@ -135,7 +135,18 @@ def write_waiver(i, C, out, company, letterhead):
 
 
 ZONE_IVA = '30 °C ± 2 °C / 65 % RH ± 5 % (climatic zone IVa, EDA stability guidelines)'
-SUBMISSION_EN = {'renewal': 'Re-registration', 'new': 'New registration', 'sample': 'Sample / response to laboratory remarks'}
+SUBMISSION_EN = {'renewal': 'Re-registration', 'new': 'New registration', 'sample': 'Sample / response to laboratory remarks', 'variation': 'Variation'}
+
+
+def kind_of(C, name, form):
+    """The request as the cover letter and the tracking table name it: (submission type, description). A variation says its class
+    and the authority's items it files."""
+    V = C.variation or {}
+    if C.submission == 'variation' and V.get('class'):
+        ids = [i for c in V.get('changes') or [] for i in c.get('items') or []]
+        return f"Variation {V['class']}", f"Variation ({V['class']}) of {name} ({form}): EDA variation item(s) {', '.join(ids)}"
+    kind = SUBMISSION_EN.get(C.submission, C.submission)
+    return kind, f"{kind} dossier of {name} ({form})"
 
 
 def blanks(data, keys):
@@ -208,9 +219,9 @@ def write_annex1(i, C, out, company, letterhead):
 
 def write_cover(i, C, out, company, letterhead):
     firm, who, title, _, c, v = facts_of(C, company)
-    kind = SUBMISSION_EN.get(C.submission, C.submission)
+    kind, desc = kind_of(C, v('name'), v('dosage_form'))
     data, left = blanks({'trade_name': v('name'), 'sequence': '0000', 'submission_type': kind, 'unit': 'initial', 'tracking': None,
-                         'description': f"{kind} dossier of {v('name')} ({v('dosage_form')})", 'company': firm, 'signatory': who,
+                         'description': desc, 'company': firm, 'signatory': who,
                          'signatory_title': title}, ['trade_name', 'tracking', 'submission_type'])
     path = Path(out) / 'cover-letter.docx'
     letters.cover_letter(data, path)
@@ -219,10 +230,10 @@ def write_cover(i, C, out, company, letterhead):
 
 def write_tracking(i, C, out, company, letterhead):
     _, _, _, _, _, v = facts_of(C, company)
-    kind = SUBMISSION_EN.get(C.submission, C.submission)
+    kind, desc = kind_of(C, v('name'), v('dosage_form'))
     path = Path(out) / 'tracking-table.docx'
     letters.tracking_table({'trade_name': v('name') or BLANK, 'sequences': [{'sequence': '0000', 'related': '', 'type': kind or BLANK, 'unit': 'initial',
-                                                                              'description': f"{kind} dossier", 'date': '', 'tracking': BLANK,
+                                                                              'description': desc, 'date': '', 'tracking': BLANK,
                                                                               'status': 'to be submitted'}]}, path)
     return {**CL.found('written', 'كُتب جدول التتبع بالتسلسل 0000؛ ويُملأ رقم التتبع وتاريخ التقديم.', []), 'files': [str(path)], 'blanks': ['tracking']}
 
@@ -378,7 +389,7 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
     consent = bool(((RD.unwrap(company) if company else {}).get('consent') or {}).get('given'))
     lst = RD.unwrap(lst)
     Path(out).mkdir(parents=True, exist_ok=True)
-    C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'))
+    C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'), variation=(lst.get('case') or {}).get('variation'))
     C.case = lst.get('case') or {}
     done = {}
     choices = ((RD.unwrap(inputs) if inputs else {}) or {}).get('choices') or {}

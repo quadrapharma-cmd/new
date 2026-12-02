@@ -89,6 +89,8 @@ def where(r):
         return ''
     if r.get('his_word'):
         return 'بقولك'
+    if r.get('filed'):
+        return 'كما يطلبه طلب التغيير المقدَّم'
     bits = [b for b in (r.get('title'), when(r['date']) if r.get('date') else '') if b]
     at = f"ص{r['pages']}" if r.get('pages') else (f"الوثيقة {r['part']}" if r.get('part') else 'صفحاته لم تُحدَّد')
     return f"«{r.get('file')}»، {at}" + (f" ({'، '.join(bits)})" if bits else '')
@@ -258,8 +260,8 @@ def state(readings, answers=None, today=None):
         if word == 'dropped':
             S['notes'].append(f"{what_of(x)} ({where(r)}): عدلت الشركة عنه، بقولك.")
             continue
-        if v.get('stage') == 'final' or word == 'final':
-            apply(S, v, r if v.get('stage') == 'final' else {**r, 'his_word': True})
+        if v.get('stage') == 'final' or word in ('final', 'filed'):          # filed: the variation request takes it as given
+            apply(S, v, r if v.get('stage') == 'final' else {**r, 'filed': True} if word == 'filed' else {**r, 'his_word': True})
             continue
         p = {'id': q, 'kind': x.get('kind'), 'what': what_of(x), 'from': r, 'since': v.get('date'), 'stage': 'preliminary',
              'change': v, 'evidence': evidence_for(docs, v, x), 'lapse': lapse_of(docs, v, x, today), 'deadline': None, 'overdue': False}
@@ -304,8 +306,8 @@ def state(readings, answers=None, today=None):
         v = {'type': 'variation', 'date': d.get('date'), 'stage': 'inferred',
              'facts': {'kind': 'site_transfer', 'manufacturer': m, 'old_manufacturer': known}}
         q = qid(v)
-        if answers.get(q) == 'final':
-            apply(S, v, {**ref(f, d), 'his_word': True})
+        if answers.get(q) in ('final', 'filed'):
+            apply(S, v, {**ref(f, d), 'filed': True} if answers[q] == 'filed' else {**ref(f, d), 'his_word': True})
             known = m
             continue
         if answers.get(q) == 'dropped':

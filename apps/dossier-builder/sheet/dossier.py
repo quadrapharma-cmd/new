@@ -27,7 +27,7 @@ from dossier_engine.app.store import Store, StoreError  # noqa: E402
 from dossier_engine.combined.ectd40 import IG_ZIP  # noqa: E402
 from dossier_engine.writers.ectd40 import Profile40  # noqa: E402
 
-SUBMISSION = {'new': 'maa', 'renewal': 'renewal', 'sample': 'maa'}
+SUBMISSION = {'new': 'maa', 'renewal': 'renewal', 'sample': 'maa'}       # a variation: its class's type (var-pac-n … var-pac-ii), from the list
 
 
 def pages(path):
@@ -51,7 +51,8 @@ def build(sheet, lst, placement, out, final=False, at=None, inputs=None):
     product = {'name': sheet.get('name') or '', 'dosageform': sheet.get('dosage_form') or '', 'manufacturer': finished, 'indication': None}
     envelope = {'applicant': sheet.get('applicant') or '', 'invented_name': sheet.get('name') or '',
                 'inn': [s['name'] for s in sheet.get('substances') or [] if s.get('name')], 'marketing': 'local', 'tracking': '',
-                'country': country, 'submission_type': SUBMISSION.get(sheet.get('submission'), 'maa'), 'description': ''}
+                'country': country, 'description': '',
+                'submission_type': ((lst.get('case') or {}).get('variation') or {}).get('submission_type') or SUBMISSION.get(sheet.get('submission'), 'maa')}
     st = Store(out / 'store')
     try:
         did = st.create_dossier(sheet.get('name') or 'Dossier', dataclasses.asdict(prof), product, envelope, pack=meta['id'])
@@ -75,12 +76,14 @@ def build(sheet, lst, placement, out, final=False, at=None, inputs=None):
             refused.append({'key': it['key'], 'ctd': it['ctd'], 'file': f.name, 'why': ex.args[0] if ex.args else str(ex)})
     gate = st.gate(did)
     working, stopped = not final, None
+    variation = (lst.get('case') or {}).get('variation') or {}
+    sub = {'mode': variation['mode']} if variation.get('mode') else {}     # a variation's sequence says single or grouping (EG-PF-E04)
     try:
-        res = exporter.export(st, did, list(pack.outputs_for(country)), True, {}, Profile40(), IG_ZIP, working=working)
+        res = exporter.export(st, did, list(pack.outputs_for(country)), True, sub, Profile40(), IG_ZIP, working=working)
     except exporter.ExportError as ex:                     # the gate stops a submission: said, and a working copy all the same
         stopped = {'code': getattr(ex, 'code', None), 'ar': getattr(ex, 'ar', None) or str(ex)}
         working = True
-        res = exporter.export(st, did, list(pack.outputs_for(country)), True, {}, Profile40(), IG_ZIP, working=True)
+        res = exporter.export(st, did, list(pack.outputs_for(country)), True, sub, Profile40(), IG_ZIP, working=True)
     base = Path(st.root) / 'exports' / did / res['id']
     outputs = {}
     for k, v in (res.get('downloads') or {}).items():
@@ -93,6 +96,8 @@ def build(sheet, lst, placement, out, final=False, at=None, inputs=None):
     missing, exempted = [], []
     for m in gate.get('missing_required') or []:                        # the gate names the items by their slot
         sid = m if isinstance(m, str) else (m.get('slot_id') or m.get('slot'))
+        if variation and sid not in by_slot:                            # a variation asks only its own list's items
+            continue
         it = by_slot.get(sid) or {}
         row = {'key': it.get('key'), 'slot': sid, 'ctd': it.get('ctd'), 'title': it.get('title_ar') or sid}
         mine = choices.get(it.get('key')) or {}

@@ -28,7 +28,7 @@ from dossier_engine.resolver import resolve  # noqa: E402
 
 import model as M  # noqa: E402   desk/model.py: who issues an item, whether the program writes it (one rule for the whole program)
 
-ACTIVITY = {'new': 'new', 'renewal': 're_registration', 'sample': 'new'}        # the sheet's words → the authority's rules' words
+ACTIVITY = {'new': 'new', 'renewal': 're_registration', 'sample': 'new', 'variation': 'variation'}   # the sheet's words → the rules' words
 LICENCE = {'local': 'own', 'toll': 'toll', 'imported': 'imported'}
 WORD_AR = {'make': 'يكتبه Claude', 'provide': 'يلزم أن يُوفَّر', 'exempt': 'غير مطلوب في هذه الحالة', 'optional': 'اختياري'}
 
@@ -143,7 +143,8 @@ def case_of(sheet):
     return prof, pack, meta, notes
 
 
-def items_of(sheet):
+def slots_of(sheet):
+    """The authority's slots for the sheet's case: (slots as dicts, pack meta, the authority's name, notes)."""
     prof, pack, meta, notes = case_of(sheet)
     try:
         slots = resolve(prof, pack)
@@ -151,37 +152,44 @@ def items_of(sheet):
         notes.append('بيانات الورقة لا تكفي لبعض قواعد الهيئة (' + '؛ '.join(p['ar'] for p in ex.problems) + ')؛ القائمة مبنية بلا هذا الفحص.')
         slots = resolve(prof, pack, validate=False)       # all the same, and the reason said
     au = pack.authority.get('name') if isinstance(pack.authority.get('name'), dict) else {}
-    authority = au.get('ar') or au.get('en')
-    out = []
-    for s in slots:
-        x = s.to_dict()
-        issuer = M.issuer_of({'doc_class': x['doc_class'], 'item': x.get('item')}, authority)
-        whys = [plain_reason(r.get('ar') or r.get('en') or '') for r in x['reasons']]
-        whys = [w for w in whys if w]
-        waiver = next((w for w in whys if 'مبرر الإعفاء' in w), None)
-        local = not waiver and any('موضعي التأثير' in w for w in whys)          # GL.CAPP.024 §3.13: shown otherwise than in plasma
-        why = waiver or ' '.join(whys)
-        if x['level'] in ('NA', 'NR'):
-            word, note = 'exempt', why or 'لا تطلبه قواعد الهيئة في هذه الحالة.'
-        elif x['level'] == 'O':
-            word, note = 'optional', why or None
-        elif waiver:                                           # exempt from a study: the item holds the exemption's justification,
-            word, note = 'make', why                           # which Claude writes from the dossier's own data
-        elif issuer['kind'] == 'company':
-            ok, how = M.program_writes(x['req_id'])
-            word, note = ('make', how) if ok else ('provide', ' '.join(t for t in (why, how) if t) or None)
-        else:
-            word, note = 'provide', why or None
-        title = x['title'] if isinstance(x['title'], dict) else {'en': str(x['title'])}
-        if waiver and x['level'] not in ('NA', 'NR'):
-            title = {**title, 'ar': 'مبرر الإعفاء من الدراسة (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
-        elif local and x['level'] not in ('NA', 'NR'):
-            title = {**title, 'ar': 'إثبات تكافؤ المستحضر الموضعي (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
-        out.append({'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'module': x['module'], 'level': x['level'],
-                    'title_ar': title.get('ar') or title.get('en') or '', 'title_en': title.get('en') or '',
-                    'word': word, 'from': issuer if word == 'provide' else None, 'note': note, 'item': x.get('item'),
-                    'key': hashlib.sha1(x['slot_id'].encode('utf-8')).hexdigest()[:10]})    # the page's uploads and Claude's checks name the item by it
-    return out, meta, authority, notes
+    return [s.to_dict() for s in slots], meta, au.get('ar') or au.get('en'), notes
+
+
+def item_of(x, authority, required=False):
+    """One item of the list from one slot: who prepares it and why. required: the item is asked whatever its level in the
+    authority's table (a variation asks the sections it changes, and its approvals, though a registration would not)."""
+    issuer = M.issuer_of({'doc_class': x['doc_class'], 'item': x.get('item')}, authority)
+    whys = [plain_reason(r.get('ar') or r.get('en') or '') for r in x['reasons']]
+    whys = [w for w in whys if w]
+    waiver = next((w for w in whys if 'مبرر الإعفاء' in w), None)
+    local = not waiver and any('موضعي التأثير' in w for w in whys)          # GL.CAPP.024 §3.13: shown otherwise than in plasma
+    why = waiver or ' '.join(whys)
+    level = 'R' if required else x['level']
+    if level in ('NA', 'NR'):
+        word, note = 'exempt', why or 'لا تطلبه قواعد الهيئة في هذه الحالة.'
+    elif level == 'O':
+        word, note = 'optional', why or None
+    elif waiver:                                           # exempt from a study: the item holds the exemption's justification,
+        word, note = 'make', why                           # which Claude writes from the dossier's own data
+    elif issuer['kind'] == 'company':
+        ok, how = M.program_writes(x['req_id'])
+        word, note = ('make', how) if ok else ('provide', ' '.join(t for t in (why, how) if t) or None)
+    else:
+        word, note = 'provide', why or None
+    title = x['title'] if isinstance(x['title'], dict) else {'en': str(x['title'])}
+    if waiver and level not in ('NA', 'NR'):
+        title = {**title, 'ar': 'مبرر الإعفاء من الدراسة (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
+    elif local and level not in ('NA', 'NR'):
+        title = {**title, 'ar': 'إثبات تكافؤ المستحضر الموضعي (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
+    return {'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'module': x['module'], 'level': level,
+            'title_ar': title.get('ar') or title.get('en') or '', 'title_en': title.get('en') or '',
+            'word': word, 'from': issuer if word == 'provide' else None, 'note': note, 'item': x.get('item'),
+            'key': hashlib.sha1(x['slot_id'].encode('utf-8')).hexdigest()[:10]}    # the page's uploads and Claude's checks name the item by it
+
+
+def items_of(sheet):
+    slots, meta, authority, notes = slots_of(sheet)
+    return [item_of(x, authority) for x in slots], meta, authority, notes
 
 
 def plain(name):
@@ -204,10 +212,15 @@ def checks_of(sheet):
     return out
 
 
-def make_list(sheet, company=None, at=None, keep=None):
+def make_list(sheet, company=None, at=None, keep=None, variation=None):
+    """The list for the sheet's case. variation: when the request is a variation, its own list as variations.list_of made it
+    ({'items', 'meta', 'authority', 'notes', 'case'}), in place of the registration's."""
     sheet = unwrap(sheet)
     company = unwrap(company) if company else None
-    items, meta, authority, notes = items_of(sheet)
+    if variation:
+        items, meta, authority, notes = variation['items'], variation['meta'], variation['authority'], list(variation['notes'])
+    else:
+        items, meta, authority, notes = items_of(sheet)
     notes = checks_of(sheet) + notes
     counts = {w: sum(1 for i in items if i['word'] == w) for w in WORD_AR}
     if not company:
@@ -227,7 +240,8 @@ def make_list(sheet, company=None, at=None, keep=None):
                 f'تغيّر المطلوب في {len(changed)} ({show([now[k]["ctd"] for k in changed])})، ويُفحص من جديد' if changed else '') if t) + '.')
     return {'sheet': sheet.get('id'), 'company': (company or {}).get('id'), 'made_at': at or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'case': {'country': (sheet.get('country') or 'EG').upper(), 'authority': authority, 'pack': meta['id'], 'name': sheet.get('name'),
-                     'product_class': sheet.get('product_class'), 'submission': sheet.get('submission'), 'registration': sheet.get('registration')},
+                     'product_class': sheet.get('product_class'), 'submission': sheet.get('submission'), 'registration': sheet.get('registration'),
+                     **({'variation': variation['case']} if variation else {})},
             'counts': counts, 'notes': notes, 'items': items, **kept}
 
 

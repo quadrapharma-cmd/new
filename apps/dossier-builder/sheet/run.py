@@ -32,6 +32,7 @@ import asks as RQS  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
 import round as RO  # noqa: E402
+import variations as VA  # noqa: E402
 
 STATE_AR = {'ready': 'جاهز', 'partial': 'ناقص جزئيًا', 'not_ready': 'غير موجود', 'written': 'كتبه البرنامج', 'checking': 'قيد الفحص'}
 METHODS = ('P-10', 'R-03')                                  # the items the validation numbers belong to
@@ -111,11 +112,17 @@ def run(folder, today=None, letterhead=None, build=False):
     step('الحال')
     P = PA.assess(rd, sheet, answers, today)
     step('المسار')
-    lst = RQ.make_list(filled, company, at=at, keep=old)
+    work, case = answers, filled                              # the answers and the sheet the list, the closing and the documents see
+    if filled.get('submission') == 'variation':               # a variation: its own list, made from the state after the change it files
+        work = {**answers, **{i: 'filed' for i in VA.to_file(P['variations'])}}
+        case, _ = F.fill(sheet, F.state(rd, work, today), prefer='papers')
+        lst = RQ.make_list(case, company, at=at, keep=old, variation=VA.list_of(case, P['variations']))
+    else:
+        lst = RQ.make_list(filled, company, at=at, keep=old)
     step('القائمة')
-    closed = CL.close(rd, lst, answers, today, company=company)
+    closed = CL.close(rd, lst, work, today, company=company)
     step('قفل البنود')
-    written = DC.write(rd, lst, out / 'docs', company, letterhead, answers, today, company_files(folder, company), load('inputs.json'))
+    written = DC.write(rd, lst, out / 'docs', company, letterhead, work, today, company_files(folder, company), load('inputs.json'))
     step('المستندات')
     nums = numbers(folder, rd)
     step('أرقام التحقق')
@@ -142,7 +149,7 @@ def run(folder, today=None, letterhead=None, build=False):
     record = None
     if build:                                                 # the working copy of the dossier: CTD, eCTD and their checks
         import dossier as DO
-        record = DO.build(filled, final, placement['placed'], out / 'dossier', at=at, inputs=load('inputs.json'))
+        record = DO.build(case, final, placement['placed'], out / 'dossier', at=at, inputs=load('inputs.json'))
         step('بناء نسخة العمل')
 
     states = Counter(v['state'] for v in final['status'].values() if v)

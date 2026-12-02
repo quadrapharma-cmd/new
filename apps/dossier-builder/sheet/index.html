@@ -310,7 +310,7 @@ Answer with one JSON object of exactly this shape:
   "name": the product's trade name, without its strength or form,
   "dosage_form": the pharmaceutical form as written (for example "Film-coated tablet", "Suspension for injection"),
   "product_class": "human" for a non-biological medicine, "biological" for a biological medicine that is not a vaccine, "vaccine" for a vaccine, or null,
-  "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, or null,
+  "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, "variation" only when the papers are an application for a change to a registered product (a past approval of a change is not), or null,
   "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country (an authority's licence may write it "Toll" or «تصنيع لدى الغير»; its "Type of Marketing: Local" is the market, not this), or null,
   "applicant": the company that applies to the authority,
   "holder": the marketing authorisation holder or product owner, only if different from the applicant,
@@ -347,7 +347,8 @@ Answer with one JSON object of exactly this shape:
         { k: 'name', type: 'text', req: true, label: 'الاسم التجاري للمستحضر', hint: 'كما سيُسجَّل، دون التركيز والشكل.' },
         { k: 'dosage_form', type: 'text', list: 'forms', label: 'الشكل الصيدلي', hint: 'اختر من القائمة، أو اكتبه كما في النشرة.' },
         { k: 'product_class', type: 'radio', req: true, label: 'نوع المستحضر', options: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' } },
-        { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل' } },
+        { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل', variation: 'تغيير على مستحضر مسجّل' } },
+        { k: 'variations', type: 'text', label: 'بنود التغيير في أداة الهيئة', hint: 'إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها Claude من الأوراق.' },
         { k: 'registration', type: 'radio', req: true, label: 'التصنيع', options: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } },
         { k: 'applicant', type: 'text', req: true, label: 'مقدِّم الطلب', hint: 'الشركة التي تتقدّم بالملف إلى الهيئة.' },
         { k: 'holder', type: 'text', label: 'صاحب الترخيص', hint: 'الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.' },
@@ -887,7 +888,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
   // ------------------------------------------------------------------ step 3: the authority's list, made by Claude (lists/<sheet>), and his files (inputs/<sheet>)
   S.L = { lists: {}, inputs: {}, paths: {}, registers: {}, outputs: {}, loaded: {}, sel: null };
-  const SUB_AR = { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل' };
+  const SUB_AR = { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل', variation: 'تغيير على مستحضر مسجّل' };
   const REG_AR = { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' };
   const WORD_AR = { provide: 'يلزم أن يُوفَّر', make: 'يكتبه Claude', exempt: 'غير مطلوب', optional: 'اختياري' };
   const CHOICES = [['provide', 'سأوفّره'], ['make', 'اعمله أنت'], ['exempt', 'غير مطلوب']];
@@ -951,6 +952,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const eff = (it) => ((CH[it.key] || {}).choice) || it.word;      // his word on an item comes first
     box.append(el('p', { class: 'case' }, 'قائمة ', el('bdi', { text: c.authority || 'الهيئة' }), ' لطلب «' + (SUB_AR[c.submission] || '') + '» لمستحضر «'
       + (REG_AR[c.registration] || '') + '»، أعدّها Claude ' + when(L.made_at) + '.'));
+    if (c.variation && c.variation.class) box.append(el('p', { class: 'case', 'data-var-class': c.variation.class },     // a variation: its class decides
+      el('bdi', { dir: 'auto', text: 'فئة التغيير: ' + (c.variation.class_ar || c.variation.class) + '؛ نوع التقديم في eCTD: ' + (c.variation.submission_type || '')
+        + '؛ البنود: ' + (c.variation.changes || []).map((x) => (x.items || []).join(' ')).join(' ، ') + '.' })));
     const sh = sheets.find((s) => s.id === S.L.sel) || {}, cos = S.f.company.items || [], late = [];      // a sheet saved after the list was made
     if (sh.updated && L.made_at && sh.updated > L.made_at) late.push('عُدّلت ورقة المستحضر بعد إعداد القائمة (' + when(sh.updated) + ').');
     const co = L.company ? cos.find((x) => x.id === L.company) : null;
@@ -1087,6 +1091,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if ((P.branches || []).length) {
         d.append(el('h4', { text: 'ما يتوقف على موافقات لم تُقرأ' }));
         d.append(el('ul', { class: 'notes' }, P.branches.map((b) => el('li', { 'data-branch': b.id }, el('bdi', { dir: 'auto', text: [b.ar, ...(b.notes || [])].join(' — ') })))));
+      }
+      const V = P.variations || {};                           // each change not yet approved finally, set against the authority's items
+      if ((V.changes || []).length) {
+        d.append(el('h4', { text: 'مسار التغييرات: ' + (V.class_ar || '') + (V.submission_type ? ' (نوع التقديم ' + V.submission_type + ')' : '') }));
+        d.append(items(V.changes.map((ch) => row(ch.what, ['make', ch.class || ''],
+          ({ preliminary: 'موافقته مبدئية', inferred: 'لم تُقرأ له موافقة: يُقدَّم طلب تغيير', sheet: 'من ورقة المستحضر' }[ch.stage] || '')
+            + (ch.deadline ? '؛ مهلة الموافقة النهائية حتى ' + ch.deadline + (ch.overdue ? '، وقد انقضت' : '') : ''),
+          el('ul', { class: 'notes mk', 'data-var': ch.id }, [...(ch.items || []).map((v) => v.id + ' (' + v.pac + '): ' + v.request + ' — عدد ما يطلبه: ' + (v.asks || []).length
+            + (v.conditions && v.conditions.length ? '، وعدد شروطه: ' + v.conditions.length : '')), ...(ch.notes || [])].map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x }))))))));
+        if ((V.notes || []).length) d.append(el('ul', { class: 'notes' }, V.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
       }
       if ((P.differences || []).length) {
         d.append(el('h4', { text: 'ما تقوله ورقة المستحضر بخلاف الأوراق' }));

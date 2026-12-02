@@ -34,18 +34,27 @@ KIND_AR = {'registration_licence': 'إخطار التسجيل', 'variation': 'م
            'api_spec': 'مواصفة المادة الفعالة', 'api_process': 'وصف عملية تصنيع المادة الفعالة', 'packaging_spec': 'مواصفات مواد التعبئة',
            'power_of_attorney': 'توكيل ممثل الشركة', 'letter': 'خطاب من الهيئة', 'chromatograms': 'مطبوعات الحقن', 'other': 'ورقة أخرى',
            'development': 'تقرير التطوير الصيدلي', 'api_stability': 'بيانات ثبات المادة الفعالة', 'other_report': 'تقرير آخر'}
-FOR_AR = {'renewal': 'إعادة التسجيل', 'new': 'التسجيل', 'site_transfer': 'نقل التصنيع', 'source_added': 'إضافة مصدر',
+FOR_AR = {'renewal': 'إعادة التسجيل', 'new': 'التسجيل', 'variation': 'طلب التغيير', 'site_transfer': 'نقل التصنيع', 'source_added': 'إضافة مصدر',
           'composition_change': 'تغيير التركيب', 'source_renamed': 'تغيير اسم مصدر'}
 
 
 class Context:
-    def __init__(self, readings, answers=None, today=None, submission=None, company=None):
+    def __init__(self, readings, answers=None, today=None, submission=None, company=None, variation=None):
         self.company = RD.unwrap(company) if company else {}
         self.today = today or datetime.date.today().isoformat()
         self.docs = list(RD.docs(readings))
         self.S = F.state(readings, answers, self.today)
         self.compared = CMP.compare(readings)                     # what two papers that should agree say otherwise
         self.submission = submission
+        self.variation = variation or {}                          # a variation request: its class and the changes it files
+        self.filing = {c.get('kind') for c in self.variation.get('changes') or [] if c.get('kind')}
+
+    def dates_of(self, sources):
+        """The dates of the papers a finding names (by file and pages)."""
+        out = []
+        for s in sources or []:
+            out += [d.get('date') for f, d in self.docs if f.get('name') == s.get('name') and (d.get('pages') or '') == (s.get('pages') or '')]
+        return [x for x in out if x]
 
     def of(self, *types, pred=None):
         return [(f, d) for f, d in self.docs if d.get('type') in types and (pred is None or pred(d.get('facts') or {}, d))]
@@ -68,7 +77,7 @@ def src(f, d=None):
 def found(state, why, fds):
     out = []
     for x in fds:
-        s = src(*x) if isinstance(x, tuple) else src(x) if isinstance(x, dict) and not x.get('his_word') else None
+        s = src(*x) if isinstance(x, tuple) else src(x) if isinstance(x, dict) and not x.get('his_word') and not x.get('filed') else None
         if s and s not in out:
             out.append(s)
     return {'state': state, 'why': why, 'sources': out}
@@ -157,6 +166,11 @@ def r_letters(i, C):
 
 def r_variations(i, C):
     fds = C.of('variation')
+    if C.variation:                                          # a variation request: the preliminary approval of what it files
+        pre = [(f, d) for f, d in fds if d.get('stage') == 'preliminary']
+        if not pre:
+            return {'state': 'not_ready', 'why': 'لا موافقة مبدئية مقروءة على التغيير المقدَّم.', 'sources': []}
+        return found('ready', 'الموافقة المبدئية: ' + '؛ '.join(f"{F.what_of(d.get('facts') or {})} ({at(d)})" for f, d in pre) + '.', pre)
     if not fds and not C.S['pending']:
         return {'state': 'ready', 'why': 'لم تُقرأ تغييرات بعد إخطار التسجيل.', 'sources': []}
     final = [f"{F.what_of(d['facts'])} ({at(d)})" for f, d in fds if d.get('stage') == 'final']
@@ -167,9 +181,10 @@ def r_variations(i, C):
 
 def r_fees(i, C):
     fds = C.of('fee_receipt')
-    mine = [(f, d) for f, d in fds if (d.get('facts') or {}).get('for') == C.submission]
+    wanted = {C.submission} | C.filing                       # a variation's fees may be paid for the change itself (a site transfer)
+    mine = [(f, d) for f, d in fds if (d.get('facts') or {}).get('for') in wanted]
     if mine:
-        return found('ready', '؛ '.join(f"إيصال {d['facts'].get('no')} لرسوم {FOR_AR.get(C.submission, C.submission)}" for f, d in mine) + '.', mine)
+        return found('ready', '؛ '.join(f"إيصال {d['facts'].get('no')} لرسوم {FOR_AR.get(d['facts'].get('for'), d['facts'].get('for'))}" for f, d in mine) + '.', mine)
     other = '؛ '.join(f"إيصال {d['facts'].get('no')} ({FOR_AR.get(d['facts'].get('for'), d['facts'].get('for') or 'غرض غير مقروء')})" for f, d in fds)
     return {'state': 'not_ready', 'why': f"لا إيصال لرسوم {FOR_AR.get(C.submission, 'هذا الطلب')}" + (f'؛ المقروء: {other}' if other else '') + '.',
             'sources': [src(f, d) for f, d in fds]}
@@ -298,6 +313,21 @@ def r_batches(i, C):
     bits = [f"{d['facts'].get('batch')} (إنتاج {F.when(d['facts'].get('mfg'))}" + ('، غير موقعة' if d.get('signed') is False else '') + ')' for f, d in fds]
     bits += [f"ومطبوعات {title(d)}" for f, d in more]
     return found('partial' if any(d.get('signed') is False for f, d in fds) else 'ready', 'شهادات تحليل التشغيلات: ' + '؛ '.join(bits) + '.', fds + more)
+
+
+def r_authority_certs(i, C):
+    """1.2.2: the authority's own certificates the file carries — an analysis by its central laboratories (CADC), a stability
+    approval, an equivalence or a technical approval."""
+    cadc = C.of('product_coa', pred=lambda x, d: d.get('issuer') == 'authority')
+    fds = C.of('stability_decision') + cadc
+    if not cadc and any('cadc' in a.lower() for a in i.get('asks') or []):     # a variation asks the laboratories' own analysis
+        return {'state': 'partial' if fds else 'not_ready', 'sources': [src(f, d) for f, d in fds],
+                'why': ('؛ '.join(f"{title(d)} ({at(d)})" for f, d in fds) + '، ولا ' if fds else 'لا ') +
+                       'شهادة تحليل من المعامل المركزية (CADC) للتشغيلات التي يطلبها التغيير بين الأوراق المقروءة.'}
+    if not fds:
+        return {'state': 'not_ready', 'why': 'لا شهادة تحليل من المعامل المركزية (CADC) ولا موافقة ثبات أو تكافؤ من الهيئة بين الأوراق المقروءة.',
+                'sources': []}
+    return found('ready', '؛ '.join(f"{title(d)} ({at(d)})" for f, d in fds) + '.', fds)
 
 
 def r_stability(i, C):
@@ -584,13 +614,26 @@ RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_lette
          'S-14': r_api_stability, 'P-02': r_development, 'P-12': r_impurities, 'P-13': r_spec_justified,
          'P-14': r_reference_standards('product'), 'A-01': r_facilities,
          'M5-01': lambda i, C: {'state': 'ready', 'why': 'يقوم مقامه ملف XML في تسلسل eCTD.', 'sources': []},
-         'M5-09': paper('other_report')}
+         'M5-09': paper('other_report'), 'M1-34': r_authority_certs}
+
+
+def for_change(i, r, C):
+    """A finding on an item that holds what a variation asks: «ready» only from a paper dated on or after the change; what is
+    asked is said either way, so the request letters carry it."""
+    since, asks = i.get('since'), '؛ '.join(i['asks'])
+    if r['state'] == 'ready':
+        if since and any(not F.before(d, since) for d in C.dates_of(r.get('sources'))):
+            return r
+        return {**r, 'state': 'partial', 'why': r['why'] + (f" والمقروء سابق للتغيير ({F.when(since)})؛" if since else ' ولا يُعرف أنه يخص التغيير؛')
+                + f" ويلزم في طلب التغيير: {asks}."}
+    return {**r, 'why': r['why'] + f" ويلزم في طلب التغيير: {asks}."}
 
 
 def close(readings, lst, answers=None, today=None, submission=None, company=None):
     """{'status': {item key: finding}, 'covered': n, 'left': [items no rule covers]} for the list's items that are not exempt."""
     lst = RD.unwrap(lst)
-    C = Context(readings, answers, today, submission or (lst.get('case') or {}).get('submission'), company)
+    case = lst.get('case') or {}
+    C = Context(readings, answers, today, submission or case.get('submission'), company, case.get('variation'))
     status, left, optional = {}, [], []
     for i in lst.get('items') or []:
         if i.get('word') == 'exempt':
@@ -603,6 +646,8 @@ def close(readings, lst, answers=None, today=None, submission=None, company=None
         if r is None:
             left.append(i)
             continue
+        if i.get('asks'):                                    # what a variation asks here: a paper from before the change is not it
+            r = for_change(i, r, C)
         status[i['key']] = {**r, 'at': C.today + 'T00:00:00Z'}
     return {'status': status, 'left': left, 'optional': optional, 'context': C}
 

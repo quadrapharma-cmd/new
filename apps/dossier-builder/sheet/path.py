@@ -4,7 +4,8 @@ are read, the case is set from them (facts.py): the licence type and the manufac
 of it — a typical substance its full file (DMF) from each maker, or the maker's CEP; an atypical one on the authority's list the shortened
 path; and equivalence — a study, its waiver, or a local proof. The decisions are the program's own rules (requirements.py → the engine),
 not sentences written here. What waits on an approval not yet read, or on a fact only he knows (a maker's CEP), is a branch: the list is
-made both ways and what changes between them is said item by item.
+made both ways and what changes between them is said item by item. Each change not yet approved finally is also set against the
+authority's own variation items (variations.py): its class, its conditions and what it asks.
 
     python3 sheet/path.py READINGS.json SHEET.json [--answers ANSWERS.json] [--today YYYY-MM-DD] [--json OUT.json]"""
 import argparse
@@ -18,12 +19,14 @@ sys.path.insert(0, str(HERE))
 
 import facts as F  # noqa: E402
 import requirements as RQ  # noqa: E402
+import variations as VA  # noqa: E402
 from dossier_engine import materials  # noqa: E402
 from dossier_engine.profile import ProfileError  # noqa: E402
 from dossier_engine.resolver import resolve  # noqa: E402
 
 WORD_AR = {'make': 'يكتبه Claude', 'provide': 'يُوفَّر', 'exempt': 'غير مطلوب', 'optional': 'اختياري'}
-ACTIVITY_AR = {'new': 'تسجيل جديد', 'renewal': 'إعادة تسجيل (تجديد)', 'sample': 'ملف عينة أو استيفاء ملاحظات'}
+ACTIVITY_AR = {'new': 'تسجيل جديد', 'renewal': 'إعادة تسجيل (تجديد)', 'sample': 'ملف عينة أو استيفاء ملاحظات',
+               'variation': 'طلب تغيير على مستحضر مسجّل (Variation)'}
 OPTION_AR = {'CEP': 'شهادة CEP', 'DMF': 'ملف DMF', 'PQ': 'اعتماد WHO PQ', 'FULL': 'بيانات كاملة'}
 
 
@@ -206,9 +209,10 @@ def assess(readings, sheet, answers=None, today=None):
         sh2, _ = F.fill(sheet, S2, prefer='papers')
         added, gone, changed = diff(items, RQ.items_of(sh2)[0])
         q['effect'] = branch_ar({'kind': 'cep'}, S, S2, added, gone, changed)
-    questions = S['questions'] + cep_q
+    V = VA.proposal(S, answers, sheet)
+    questions = S['questions'] + cep_q + V['questions']
     return {'product': (P.get('name') or {}).get('value') or sheet.get('name'), 'case': case, 'apis': A,
-            'equivalence': equivalence(base, S, items), 'branches': branches, 'differences': diffs, 'questions': questions,
+            'equivalence': equivalence(base, S, items), 'branches': branches, 'variations': V, 'differences': diffs, 'questions': questions,
             'notes': S['notes'], 'state': S, 'sheet': base, 'counts': Counter(i['word'] for i in items)}
 
 
@@ -236,10 +240,12 @@ def report(r):
         for b in r['branches']:
             L.append('- ' + b['ar'])
             L += ['  • ' + t for t in b['notes']]
+    if (r.get('variations') or {}).get('changes'):
+        L += ['', 'خامسًا: مسار التغييرات (Variations) — بنود أداة الهيئة لكل تغيير لم تصدر موافقته النهائية', VA.report(r['variations'])]
     if r['differences']:
-        L += ['', 'خامسًا: ما تقوله الورقة بخلاف الأوراق (بُني المسار على الأوراق)'] + ['- ' + d['ar'] for d in r['differences']]
+        L += ['', 'سادسًا: ما تقوله الورقة بخلاف الأوراق (بُني المسار على الأوراق)'] + ['- ' + d['ar'] for d in r['differences']]
     if r['questions']:
-        L += ['', 'سادسًا: أسئلة يتحدد بها المسار']
+        L += ['', 'سابعًا: أسئلة يتحدد بها المسار']
         for q in r['questions']:
             L.append(f"- [{q['id']}] {q['ar']}" + (f" ({'إن كانت: ' + q['effect']})" if q.get('effect') else ''))
     if r['notes']:

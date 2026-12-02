@@ -776,3 +776,35 @@ def test_before_claude_has_read_the_tab_says_what_to_do(make):
     pg = assess_page(make)
     pg.wait_for_selector('#a-body p.muted:has-text("لم يقرأ Claude أوراق هذا الملف بعد")')
     assert 'كمل' in pg.inner_text('#a-body')
+
+
+ASSESS_VARIATIONS = {'class': 'PAC-B', 'class_ar': 'PAC-B: تغيير أثره بسيط', 'submission_type': 'var-pac-b', 'mode': 'grouping', 'notes': [],
+                     'changes': [{'id': 'site_transfer:delta', 'kind': 'site_transfer', 'what': 'نقل التصنيع إلى «Delta Example Labs»', 'stage': 'inferred',
+                                  'deadline': None, 'overdue': False, 'class': 'PAC-B', 'notes': ['افتُرض أن التصنيع ينتقل كله حتى تجيب.'],
+                                  'items': [{'id': 'H-42', 'pac': 'PAC-B', 'request': 'Replacement or addition of a manufacturing site (made-up wording)',
+                                             'asks': [{'text': 'x', 'place': ['P-07']}, {'text': 'y', 'place': []}], 'conditions': ['a', 'b', 'c']}]}]}
+
+
+def test_a_variation_request_is_offered_in_the_sheet_and_its_path_and_class_are_shown(make, made_list):
+    requirements, _ = made_list
+    pg = make()
+    fill_by_hand(pg)
+    pg.check('input[name=submission][value=variation]')
+    pg.fill('#f-variations', 'H-42 H-45')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    [s] = saved(pg)
+    assert s['submission'] == 'variation' and s['variations'] == 'H-42 H-45'
+    pg = assess_page(make, width=390, **{'paths/s-test': dict(ASSESS_PATH, variations=ASSESS_VARIATIONS)})
+    pg.wait_for_selector('#a-body [data-var="site_transfer:delta"]')
+    text = pg.inner_text('#a-body')
+    assert 'مسار التغييرات: PAC-B: تغيير أثره بسيط (نوع التقديم var-pac-b)' in text and 'H-42 (PAC-B)' in text
+    assert 'عدد ما يطلبه: 2، وعدد شروطه: 3' in text and 'لم تُقرأ له موافقة' in text and 'ينتقل كله' in text
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    lst = requirements.make_list(dict(MADE_UP_SHEET, submission='variation'), variation={
+        'items': requirements.items_of(MADE_UP_SHEET)[0][:3], 'meta': {'id': 'eda.ctd.nta065.v5'}, 'authority': 'الهيئة', 'notes': [],
+        'case': {'class': 'PAC-B', 'class_ar': 'PAC-B: تغيير أثره بسيط', 'submission_type': 'var-pac-b', 'mode': 'single',
+                 'changes': [{'id': 'sheet', 'kind': None, 'what': 'x', 'stage': 'sheet', 'items': ['H-42']}]}})
+    pg = list_page(make, lst)
+    assert 'تغيير على مستحضر مسجّل' in pg.inner_text('#l-body')
+    assert 'فئة التغيير: PAC-B: تغيير أثره بسيط؛ نوع التقديم في eCTD: var-pac-b؛ البنود: H-42.' in pg.inner_text('[data-var-class="PAC-B"]')
