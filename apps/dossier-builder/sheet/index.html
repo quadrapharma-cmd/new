@@ -1040,8 +1040,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       else if (ch === '\x15') { if (state.length) state.pop(); }
       else if (state.every(Boolean)) out += ch;
     }
-    const text = wordRows(out).replace(/\x07\x07/g, '\n').replace(/\x07/g, ' | ').replace(/[\r\x0b\x0c]/g, '\n').replace(/\x1e/g, '-').replace(/ /g, ' ')
-      .replace(/[\x00-\x08\x0e-\x1d\x1f\x7f\x81\x8d\x8f\x90\x9d�﻿]/g, '');
+    const text = wordRows(out).replace(/\x07\x07/g, '\n').replace(/\x07/g, ' | ').replace(/[\r\x0b\x0c]/g, '\n').replace(/\x1e/g, '-').replace(/\u00a0/g, ' ')
+      .replace(/[\x00-\x08\x0e-\x1d\x1f\x7f\x81\x8d\x8f\x90\x9d\ufffd\ufeff]/g, '');
     return text.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).map((l) => (l.includes('|') ? l.replace(/^(?:\| )+|(?: \|)+$/g, '').trim() : l))
       .join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
