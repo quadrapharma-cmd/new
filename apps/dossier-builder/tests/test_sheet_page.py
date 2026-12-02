@@ -497,3 +497,36 @@ def test_files_given_on_an_item_and_by_a_folder(make, made_list, tmp_path):
     pg.click(f'li[data-key="{key}"] button[data-unup]')
     pg.wait_for_selector(f'li[data-key="{key}"] .chip:has-text("لم يصل")')
     assert pg.evaluate('window.__docs.get("inputs/s-test").files')[key] is None
+
+
+# ------------------------------------------------------------------ his word on every item (2/12: «خلي كل المستندات فيها اوبشن ان اليوزر يعفيها
+# او يرفعها او يقولك اعملها»), and the case read from the dosage form (Dramrin, a powder for an oral solution, is exempt from a BE study)
+def test_a_powder_for_an_oral_solution_is_exempt_from_the_equivalence_study(made_list):
+    requirements, _ = made_list
+    lst = requirements.make_list(dict(MADE_UP_SHEET, dosage_form='Powder for oral solution'))
+    be = next(i for i in lst['items'] if i['ctd'] == '5.3.1.2')
+    assert be['word'] == 'make' and 'مبرر الإعفاء' in be['title_ar'] and 'معفى' in be['note']
+    tablets = requirements.make_list(MADE_UP_SHEET)                     # a tablet is not: the study report is to be given
+    assert next(i for i in tablets['items'] if i['ctd'] == '5.3.1.2')['word'] == 'provide'
+    assert requirements.route_of('Cream')['local_action'] and not requirements.route_of('Oral suspension')['aqueous_solution']
+
+
+def test_his_word_on_an_item_comes_first(make, made_list):
+    _, lst = made_list
+    it = next(i for i in lst['items'] if i['word'] == 'provide')
+    pg = list_page(make, lst)
+    pg.click(f'li[data-key="{it["key"]}"] button[data-choose=exempt]')
+    pg.wait_for_selector(f'details[data-grp=exempt] li[data-key="{it["key"]}"]')          # moved to «غير مطلوب»
+    row = pg.locator(f'li[data-key="{it["key"]}"]')
+    assert 'بقرارك' in row.inner_text() and 'اقترح البرنامج: يلزم أن يُوفَّر' in row.inner_text()
+    assert pg.evaluate('window.__docs.get("inputs/s-test").choices')[it['key']]['choice'] == 'exempt'
+    pg.fill(f'input[data-reason="{it["key"]}"]', 'Not needed for a re-registration of this product.')
+    pg.press(f'input[data-reason="{it["key"]}"]', 'Tab')
+    pg.wait_for_selector('#l-msg:has-text("حُفظ سبب الإعفاء")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").choices')[it['key']]['reason'].startswith('Not needed')
+    pg.click(f'li[data-key="{it["key"]}"] button[data-choose=make]')
+    pg.wait_for_selector(f'details[data-grp=make] li[data-key="{it["key"]}"]')
+    pg.click(f'li[data-key="{it["key"]}"] button[data-choose=provide]')                  # the list's own word: his override removed
+    pg.wait_for_selector(f'details[data-grp=provide] li[data-key="{it["key"]}"]')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").choices')[it['key']] is None
+    assert 'بقرارك' not in pg.inner_text(f'li[data-key="{it["key"]}"]')

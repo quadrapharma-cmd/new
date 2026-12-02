@@ -39,6 +39,31 @@ def unwrap(doc):
     return doc
 
 
+COLUMN_AR = {'G_LOC': 'للمستحضر المثيل المحلي', 'G_IMP': 'للمستحضر المثيل المستورد', 'I': 'للمستحضر المبتكر'}
+LEVEL_AR = {'R': 'مطلوب', 'O': 'اختياري', 'NR': 'غير مطلوب', 'NA': 'لا ينطبق'}
+
+
+def plain_reason(t):
+    """The resolver's matrix line («مصفوفة NP.CAPP.065 العمود G_LOC: O») in words he reads."""
+    return re.sub(r'مصفوفة (\S+) العمود (\w+): (\w+)',
+                  lambda m: f'جدول الهيئة ({m.group(1)}) {COLUMN_AR.get(m.group(2), m.group(2))}: {LEVEL_AR.get(m.group(3), m.group(3))}.', t).strip()
+
+
+def route_of(form):
+    """The route and the facts the equivalence rules turn on (EDA GL.CAPP.024 §2.2, §3.13), from the dosage form as written: an
+    aqueous solution — and a powder for a solution — is exempt from an equivalence study; a locally acting product that is not a
+    solution is not. {admin_route, aqueous_solution, local_action}."""
+    f = (form or '').lower()
+    has = lambda *ws: any(w in f for w in ws)         # noqa: E731
+    route = ('parenteral' if has('inject', 'infusion', 'parenteral', 'حقن') else 'ophthalmic' if has('eye', 'ophthalm', 'عين')
+             else 'otic' if has('ear ', 'ear,', 'otic', 'أذن') else 'nasal' if has('nasal', 'أنف') else 'inhalation' if has('inhal', 'nebul', 'استنشاق')
+             else 'rectal_vaginal' if has('suppositor', 'rectal', 'vaginal', 'لبوس', 'مهبل') else
+             'topical' if has('cream', 'ointment', 'gel', 'lotion', 'cutaneous', 'topical', 'كريم', 'مرهم', 'جل') else 'oral')
+    solution = has('solution', 'syrup', 'محلول', 'شراب') and not has('suspension', 'emulsion', 'معلق', 'مستحلب')
+    local = route in ('topical', 'ophthalmic', 'otic', 'nasal', 'rectal_vaginal') and not has('transdermal', 'لاصق')
+    return {'admin_route': route, 'aqueous_solution': solution, 'local_action': local}
+
+
 def case_of(sheet):
     """The engine's profile and the authority's pack for the sheet's case, and what was assumed to make it."""
     notes = []
@@ -64,7 +89,7 @@ def case_of(sheet):
     if not pack.egypt:
         licence = 'own'
     prof = Profile(licence=licence, origin='imported' if licence.startswith('imported') else 'local', activity=ACTIVITY.get(sub, 'new'),
-                   biological=bio, apis=apis, extra=extra)
+                   biological=bio, apis=apis, extra=extra, **route_of(sheet.get('dosage_form')))
     return prof, pack, meta, notes
 
 
@@ -81,17 +106,24 @@ def items_of(sheet):
     for s in slots:
         x = s.to_dict()
         issuer = M.issuer_of({'doc_class': x['doc_class'], 'item': x.get('item')}, authority)
-        why = next((r.get('ar') or r.get('en') for r in x['reasons'] if r.get('ar') or r.get('en')), '')
+        whys = [plain_reason(r.get('ar') or r.get('en') or '') for r in x['reasons']]
+        whys = [w for w in whys if w]
+        waiver = next((w for w in whys if 'مبرر الإعفاء' in w), None)
+        why = waiver or ' '.join(whys)
         if x['level'] in ('NA', 'NR'):
             word, note = 'exempt', why or 'لا تطلبه قواعد الهيئة في هذه الحالة.'
         elif x['level'] == 'O':
             word, note = 'optional', why or None
+        elif waiver:                                           # exempt from a study: the item holds the exemption's justification,
+            word, note = 'make', why                           # which Claude writes from the dossier's own data
         elif issuer['kind'] == 'company':
             ok, how = M.program_writes(x['req_id'])
-            word, note = ('make', how) if ok else ('provide', how)
+            word, note = ('make', how) if ok else ('provide', ' '.join(t for t in (why, how) if t) or None)
         else:
-            word, note = 'provide', None
+            word, note = 'provide', why or None
         title = x['title'] if isinstance(x['title'], dict) else {'en': str(x['title'])}
+        if waiver and x['level'] not in ('NA', 'NR'):
+            title = {**title, 'ar': 'مبرر الإعفاء من الدراسة (في مكان: ' + (title.get('ar') or title.get('en') or '') + ')'}
         out.append({'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'module': x['module'], 'level': x['level'],
                     'title_ar': title.get('ar') or title.get('en') or '', 'title_en': title.get('en') or '',
                     'word': word, 'from': issuer if word == 'provide' else None, 'note': note, 'item': x.get('item'),
