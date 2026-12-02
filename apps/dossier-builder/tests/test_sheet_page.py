@@ -1,0 +1,319 @@
+"""The product data sheet («ورقة بيانات المستحضر», sheet/index.html): the first step of a dossier (his words of 2/12: «اعمل ده فورم يتم
+مليه بواسطة اليوزر او يرفعلك ورقه تقرا منها»). In Chromium, served from a made-up https origin under a policy like the artifact
+frame's (scripts and workers from the page's own origin only), with pdf.js published beside the page as it is on claude.ai, and a
+stand-in for claude.ai's runtime: its database and Claude in the page («sample»: what it is sent, what it answers). Every paper here
+is made up; none is a real company's or product's."""
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+pw = pytest.importorskip('playwright.sync_api')
+APP = Path(__file__).resolve().parents[1]
+PAGE = APP / 'sheet' / 'index.html'
+PDFJS = APP / 'web' / 'vendor' / 'pdfjs'
+ORIGIN = 'https://sheet.test/'
+CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' blob: data:; "
+       "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:")
+
+STAND_IN = r"""
+(() => {
+  window.__docs = new Map(); window.__sampled = []; window.__answer = null; window.__fail = null; window.__limits = { images: { maxCount: 5 } };
+  const docs = window.__docs, listeners = [];
+  const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+  const snap = (path) => ({ id: path.split('/').pop(), exists: docs.has(path), data: () => copy(docs.get(path)) });
+  const emit = () => setTimeout(() => listeners.forEach((l) => l()), 0);
+  window.__seed = (path, data) => { docs.set(path, data); emit(); };
+  const doc = (path) => ({ set: async (data) => { docs.set(path, copy(data)); emit(); }, get: async () => snap(path) });
+  const collection = (c) => ({ doc: (id) => doc(c + '/' + id), onSnapshot(cb) {
+    const l = () => cb({ docs: [...docs.keys()].filter((p) => p.startsWith(c + '/') && p.split('/').length === 2).map(snap) });
+    listeners.push(l); setTimeout(l, 0); return () => {}; } });
+  const db = { doc, collection };
+  const sample = Object.assign(async () => ({ text: '' }), {
+    limits: async () => window.__limits,
+    json: async (input, opts) => {
+      const imgs = (opts && opts.images) || [];
+      window.__sampled.push({ prompt: input, images: imgs.map((b) => ({ type: b.type, size: b.size })), tier: opts && opts.modelTier });
+      if (window.__fail) { const code = window.__fail; window.__fail = null; throw { code, message: code }; }
+      return copy(window.__answer);
+    } });
+  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? (window.__noSample ? null : sample) : null) };
+})();
+"""
+
+ANSWER = {'country': 'EG', 'name': 'Examplin', 'dosage_form': 'Film-coated tablet', 'product_class': 'human', 'submission': 'new',
+          'registration': 'imported', 'applicant': 'Example Pharma S.A.E.', 'holder': None,
+          'manufacturers': [{'role': 'finished', 'name': 'Example Labs GmbH', 'country': 'Germany'}],
+          'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Example API Co.', 'maker_country': 'India'}],
+          'packs': ['Carton of 3 blisters x 10 tablets'],
+          'where': {'name': {'file': 'form.pdf', 'page': 1}, 'applicant': {'file': 'form.pdf', 'page': 2}}}
+
+
+# ------------------------------------------------------------------ made-up papers
+def text_pdf(path, pages):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    for lines in pages:
+        y = 800
+        for line in lines:
+            c.drawString(60, y, line)
+            y -= 18
+        c.showPage()
+    c.save()
+    return path
+
+
+def scanned_pdf(path):
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    img = Image.new('RGB', (1200, 1600), 'white')
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(['REGISTRATION FORM', 'Trade name: Examplin', 'Applicant: Example Pharma S.A.E.']):
+        d.text((80, 100 + 60 * i), line, fill='black')
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    buf.seek(0)
+    c = canvas.Canvas(str(path))
+    c.drawImage(ImageReader(buf), 0, 0, width=595, height=842)
+    c.showPage()
+    c.save()
+    return path
+
+
+def word_file(path):
+    import docx
+    d = docx.Document()
+    d.add_paragraph('Product data for the registration file')
+    t = d.add_table(rows=2, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text = 'Trade name', 'Examplin'
+    t.cell(1, 0).text, t.cell(1, 1).text = 'Applicant', 'Example Pharma S.A.E.'
+    d.save(str(path))
+    return path
+
+
+def photo(path):
+    from PIL import Image
+    Image.new('RGB', (900, 1200), (250, 250, 245)).save(str(path), 'JPEG')
+    return path
+
+
+FORM = [['REGISTRATION APPLICATION FORM (made up for a test)', 'Trade name: Examplin', 'Dosage form: Film-coated tablet',
+         'Active substance: Examplinol 500 mg, made by Example API Co., India'],
+        ['Applicant: Example Pharma S.A.E., Cairo, Egypt', 'Manufacturer: Example Labs GmbH, Germany', 'Pack: Carton of 3 blisters x 10 tablets']]
+
+
+# ------------------------------------------------------------------ the page under the frame's policy
+@pytest.fixture(scope='module')
+def browser():
+    with pw.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+def serve(route):
+    url = route.request.url
+    if not url.startswith(ORIGIN):
+        return route.abort()                                              # fonts and anything else outside: as offline
+    rel = url[len(ORIGIN):].split('?')[0]
+    if rel in ('', 'index.html'):
+        body = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
+                '<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style></head><body>'
+                + PAGE.read_text(encoding='utf-8') + '</body></html>').encode('utf-8')
+        return route.fulfill(status=200, body=body, headers={'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP})
+    if rel.startswith('pdfjs/') and (PDFJS / rel[6:]).is_file():
+        return route.fulfill(status=200, body=(PDFJS / rel[6:]).read_bytes(),
+                             headers={'Content-Type': 'text/javascript', 'Content-Security-Policy': CSP})
+    return route.fulfill(status=404, body=b'')
+
+
+@pytest.fixture
+def make(browser):
+    made = []
+
+    def open_page(width=390, dark=False, no_sample=False):
+        ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
+        ctx.route('**/*', serve)
+        pg = ctx.new_page()
+        pg.errors = []
+        pg.on('pageerror', lambda e: pg.errors.append(str(e)))
+        pg.on('console', lambda m: pg.errors.append(m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
+        if no_sample:
+            pg.add_init_script('window.__noSample = true;')
+        pg.add_init_script(STAND_IN)
+        pg.goto(ORIGIN + 'index.html')
+        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list .sv')   # (no string predicates: the policy forbids eval)
+        made.append((ctx, pg))
+        return pg
+    yield open_page
+    for ctx, pg in made:
+        assert not pg.errors, pg.errors
+        ctx.close()
+
+
+def saved(pg):
+    return pg.evaluate("[...window.__docs.entries()].filter(([p]) => p.startsWith('sheets/')).map(([p, d]) => Object.assign({ path: p }, d))")
+
+
+def sampled(pg):
+    return pg.evaluate('window.__sampled')
+
+
+def read(pg, *files, answer=ANSWER):
+    pg.evaluate('(a) => { window.__answer = a; }', answer)
+    pg.set_input_files('#paper', [str(f) for f in files])
+    pg.click('#read')
+    pg.wait_for_selector('#read-msg.ok, #read-msg.bad', timeout=30000)
+    return pg.inner_text('#read-msg')
+
+
+def fill_by_hand(pg):
+    pg.fill('#f-name', 'Examplin')
+    pg.check('input[name=product_class][value=human]')
+    pg.check('input[name=submission][value=new]')
+    pg.check('input[name=registration][value=local]')
+    pg.fill('#f-applicant', 'Example Pharma S.A.E.')
+    pg.fill('#f-manufacturers-0-name', 'Example Pharma Plant')
+    pg.fill('#f-substances-0-name', 'Examplinol')
+    pg.fill('#f-substances-0-strength', '500 mg')
+    pg.fill('#f-packs-0', 'Carton of 3 blisters x 10 tablets')
+
+
+# ------------------------------------------------------------------ the tests
+def test_filled_by_hand_checked_and_saved(make):
+    pg = make()
+    pg.click('#save')
+    assert 'أكمل قبل الحفظ' in pg.inner_text('#save-msg') and pg.locator('.row.need').count() == 8 and not saved(pg)
+    fill_by_hand(pg)
+    pg.click('button[data-add=substances]')
+    pg.fill('#f-substances-1-name', 'Examplinol B')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    [s] = saved(pg)
+    assert s['name'] == 'Examplin' and s['country'] == 'EG' and s['registration'] == 'local' and s['packs'] == ['Carton of 3 blisters x 10 tablets']
+    assert [x['name'] for x in s['substances']] == ['Examplinol', 'Examplinol B'] and s['manufacturers'] == [{'role': 'finished', 'name': 'Example Pharma Plant', 'country': ''}]
+    assert pg.inner_text('#state') == 'محفوظة' and 'Examplin' in pg.inner_text('#saved-list') and pg.locator('.row.need').count() == 0
+    pg.fill('#f-name', 'Examplin Forte')                                   # the same sheet, saved again in its place
+    assert pg.inner_text('#state') == 'تعديلات لم تُحفظ'
+    pg.click('#save')
+    pg.wait_for_selector('#state.saved')
+    [s2] = saved(pg)
+    assert s2['path'] == s['path'] and s2['name'] == 'Examplin Forte' and s2['created'] == s['created']
+
+
+def test_a_text_pdf_fills_the_sheet_and_says_where(make, tmp_path):
+    pg = make(width=1280)
+    msg = read(pg, text_pdf(tmp_path / 'form.pdf', FORM))
+    [call] = sampled(pg)
+    assert call['images'] == [] and 'Example Pharma S.A.E.' in call['prompt'] and '--- page 2 ---' in call['prompt'] and '"form.pdf"' in call['prompt']
+    assert 'مُلئت' in msg and 'من الورقة' in msg
+    assert pg.input_value('#f-name') == 'Examplin' and pg.is_checked('input[name=registration][value=imported]')
+    assert pg.input_value('#f-manufacturers-0-name') == 'Example Labs GmbH' and pg.input_value('#f-substances-0-maker') == 'Example API Co.'
+    assert 'form.pdf' in pg.inner_text('#marks-applicant') and 'ص ٢' in pg.inner_text('#marks-applicant')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    [s] = saved(pg)
+    assert s['from_paper']['name'] == {'file': 'form.pdf', 'page': 1} and s['papers'][0]['name'] == 'form.pdf' and s['holder'] == ''
+
+
+def test_a_long_pdf_is_read_at_its_start_and_its_end(make, tmp_path):
+    pg = make()
+    pages = [[f'Page {i} of a made-up leaflet: Examplin film-coated tablets, each with 500 mg of Examplinol.'] for i in range(1, 10)]
+    read(pg, text_pdf(tmp_path / 'leaflet.pdf', pages))
+    prompt = sampled(pg)[0]['prompt']
+    assert all(f'--- page {p} ---' in prompt for p in (1, 6, 8, 9)) and '--- page 7 ---' not in prompt
+
+
+def test_a_scanned_page_goes_to_claude_as_a_picture(make, tmp_path):
+    pg = make()
+    read(pg, scanned_pdf(tmp_path / 'scan.pdf'))
+    [call] = sampled(pg)
+    assert len(call['images']) == 1 and call['images'][0]['type'] == 'image/jpeg' and call['images'][0]['size'] > 5000
+    assert 'Image 1: file "scan.pdf", page 1' in call['prompt'] and pg.input_value('#f-name') == 'Examplin'
+
+
+def test_where_pictures_cannot_go_a_scan_is_said_so(make, tmp_path):
+    pg = make()
+    pg.evaluate('window.__limits = {}')
+    msg = read(pg, scanned_pdf(tmp_path / 'scan.pdf'))
+    assert 'صفحات ممسوحة' in msg and not sampled(pg) and pg.input_value('#f-name') == ''
+
+
+def test_a_word_file_and_a_photo(make, tmp_path):
+    pg = make()
+    read(pg, word_file(tmp_path / 'data.docx'), photo(tmp_path / 'paper.jpg'))
+    [call] = sampled(pg)
+    assert 'Trade name | Examplin' in call['prompt'] and 'Applicant | Example Pharma S.A.E.' in call['prompt']
+    assert len(call['images']) == 1 and 'Image 1: file "paper.jpg"' in call['prompt']
+
+
+def test_what_he_wrote_stays_and_the_paper_is_shown_beside_it(make, tmp_path):
+    pg = make()
+    pg.fill('#f-name', 'Examplin Forte')
+    pg.check('input[name=registration][value=local]')
+    msg = read(pg, text_pdf(tmp_path / 'form.pdf', FORM))
+    assert 'تختلف الورقة' in msg and pg.input_value('#f-name') == 'Examplin Forte' and pg.is_checked('input[name=registration][value=local]')
+    assert 'Examplin' in pg.inner_text('#marks-name .conf') and 'مستورد تام الصنع' in pg.inner_text('#marks-registration .conf')
+    pg.click('#marks-name button[data-use]')
+    assert pg.input_value('#f-name') == 'Examplin' and 'من الورقة' in pg.inner_text('#marks-name') and not pg.locator('#marks-name .conf').count()
+    pg.click('#marks-registration button[data-keep]')
+    assert pg.is_checked('input[name=registration][value=local]') and not pg.locator('#marks-registration .conf').count()
+
+
+def test_without_claude_in_the_page_the_sheet_still_works(make, tmp_path):
+    pg = make(no_sample=True)
+    assert pg.is_visible('#read-off')
+    pg.set_input_files('#paper', str(text_pdf(tmp_path / 'form.pdf', FORM)))
+    assert pg.is_disabled('#read')
+    fill_by_hand(pg)
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    assert len(saved(pg)) == 1
+
+
+def test_a_refusal_is_said_plainly(make, tmp_path):
+    pg = make()
+    pg.evaluate("window.__fail = 'not_granted'")
+    msg = read(pg, text_pdf(tmp_path / 'form.pdf', FORM))
+    assert 'الأذونات' in msg and pg.input_value('#f-name') == '' and len(sampled(pg)) == 1   # no second try after his «no»
+
+
+def test_an_old_word_file_and_other_kinds_are_refused_with_the_way(make, tmp_path):
+    pg = make()
+    (tmp_path / 'old.doc').write_bytes(b'\xd0\xcf\x11\xe0 made up')
+    (tmp_path / 'sheet.xlsx').write_bytes(b'PK made up')
+    pg.set_input_files('#paper', [str(tmp_path / 'old.doc'), str(tmp_path / 'sheet.xlsx')])
+    msg = pg.inner_text('#read-msg')
+    assert '.docx أو PDF' in msg and 'نوع لا يُقرأ هنا' in msg and pg.locator('#files li').count() == 0 and pg.is_disabled('#read')
+
+
+def test_a_saved_sheet_opens_and_unsaved_work_is_not_lost_by_a_click(make):
+    pg = make()
+    pg.evaluate('''() => window.__seed('sheets/s-20261202-abc123', { name: 'Examplin', applicant: 'Example Pharma S.A.E.', country: 'SA',
+      product_class: 'vaccine', submission: 'renewal', registration: 'imported', manufacturers: [{ role: 'release', name: 'Example Labs GmbH', country: 'Germany' }],
+      substances: [{ name: 'Examplinol', strength: '0.5 ml', maker: 'Example API Co.', maker_country: 'India' }], packs: ['1 vial'],
+      from_paper: { name: { file: 'cpp.pdf', page: 1 } }, papers: [], created: '2026-12-02T08:00:00Z', updated: '2026-12-02T08:00:00Z' })''')
+    pg.click('.sv')
+    assert pg.input_value('#f-name') == 'Examplin' and pg.input_value('#f-country') == 'SA' and pg.is_checked('input[name=product_class][value=vaccine]')
+    assert pg.input_value('#f-manufacturers-0-role') == 'release' and 'cpp.pdf' in pg.inner_text('#marks-name') and pg.inner_text('#state') == 'محفوظة'
+    pg.fill('#f-name', 'Examplin 2')
+    pg.click('#new')
+    assert pg.is_visible('#ask')
+    pg.click('#ask-no')
+    assert pg.input_value('#f-name') == 'Examplin 2'
+    pg.click('#new')
+    pg.click('#ask-go')
+    assert pg.input_value('#f-name') == '' and pg.inner_text('#state') == 'ورقة جديدة'
+
+
+@pytest.mark.parametrize('width,dark', [(390, False), (390, True), (720, False), (1280, True)])
+def test_no_sideways_scroll_and_both_themes(make, width, dark):
+    pg = make(width=width, dark=dark)
+    assert pg.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+    bg = pg.evaluate('getComputedStyle(document.body).backgroundColor')
+    assert bg == ('rgb(15, 21, 19)' if dark else 'rgb(243, 246, 245)')
+    if width >= 960:                                                          # the sheet beside the reader on a laptop
+        a, b = pg.locator('.sheet').bounding_box(), pg.locator('.reader').bounding_box()
+        assert abs(a['y'] - b['y']) < 2 and a['x'] > b['x']                   # Arabic reads from the right: the sheet first
