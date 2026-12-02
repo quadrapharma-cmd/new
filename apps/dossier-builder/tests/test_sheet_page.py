@@ -477,26 +477,56 @@ def test_the_list_as_claude_made_it_with_his_checks(make, made_list):
     assert pg.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
 
 
-def test_files_given_on_an_item_and_by_a_folder(make, made_list, tmp_path):
+def test_files_given_on_an_item_in_general_and_by_links_round_after_round(make, made_list, tmp_path):
+    """His words of 2/12: «إمكانية رفع ملفات تاني في العام او لينك لفولدرات تانيه تكمل بيها الناقص ... و اليوزر يقولك كمل»."""
     _, lst = made_list
     key = next(i['key'] for i in lst['items'] if i['word'] == 'provide')
     pg = list_page(make, lst)
     pg.set_input_files(f'input[data-up="{key}"]', str(text_pdf(tmp_path / 'gmp.pdf', [['A made-up certificate for a test']])))
     pg.wait_for_selector('#l-msg.ok')
     files = pg.evaluate('window.__docs.get("inputs/s-test").files')
-    assert files[key]['name'] == 'gmp.pdf' and files[key]['id'] == pg.evaluate('window.__uploads[0].id')
-    assert 'وصل، وينتظر الفحص' in pg.inner_text(f'li[data-key="{key}"]')
-    pg.fill('#l-drive', 'https://example.com/folder')
-    pg.click('button[data-link=drive]')
-    assert 'ليس رابط Google Drive' in pg.inner_text('#l-msg') and not pg.evaluate('window.__docs.get("inputs/s-test").drive')
-    pg.fill('#l-drive', 'https://drive.google.com/drive/folders/MADEUP123')
-    pg.click('button[data-link=drive]')
-    pg.wait_for_selector('#l-msg.ok')
+    assert files[key]['name'] == 'gmp.pdf' and 'وصل، وينتظر الفحص' in pg.inner_text(f'li[data-key="{key}"]')
+    pg.set_input_files('input[data-general]', [str(text_pdf(tmp_path / 'part1.pdf', [['Made-up part one']])), str(text_pdf(tmp_path / 'part2.pdf', [['Made-up part two']]))])
+    pg.wait_for_selector('#l-msg.ok:has-text("كمل")')
+    general = pg.evaluate('window.__docs.get("inputs/s-test").general')
+    assert [g['name'] for g in general] == ['part1.pdf', 'part2.pdf'] and 'لم يقرأ Claude بعد: ٢' in pg.inner_text('#l-body .give')
+    pg.fill('#l-link', 'https://example.com/folder')
+    pg.click('button[data-addlink]')
+    assert 'ليس رابط Google Drive' in pg.inner_text('#l-msg')
+    for url in ('https://drive.google.com/drive/folders/MADEUP1', 'https://drive.google.com/drive/folders/MADEUP2'):
+        pg.fill('#l-link', url)
+        pg.click('button[data-addlink]')
+        pg.wait_for_selector(f'#l-body .give li:has-text("{url[-7:]}")')
+    pg.fill('#l-link', 'https://drive.google.com/drive/folders/MADEUP1')
+    pg.click('button[data-addlink]')
+    assert 'مضاف من قبل' in pg.inner_text('#l-msg')
     doc = pg.evaluate('window.__docs.get("inputs/s-test")')
-    assert doc['drive'] == 'https://drive.google.com/drive/folders/MADEUP123' and doc['files'][key]['name'] == 'gmp.pdf'   # the file kept
+    assert [x['url'][-7:] for x in doc['links']] == ['MADEUP1', 'MADEUP2'] and doc['files'][key]['name'] == 'gmp.pdf' and len(doc['general']) == 2
+    pg.click('button[data-unlink="https://drive.google.com/drive/folders/MADEUP2"]')
+    pg.wait_for_selector('#l-msg.ok:has-text("أُزيل الرابط")')
+    assert [x['url'][-7:] for x in pg.evaluate('window.__docs.get("inputs/s-test").links')] == ['MADEUP1']
     pg.click(f'li[data-key="{key}"] button[data-unup]')
     pg.wait_for_selector(f'li[data-key="{key}"] .chip:has-text("لم يصل")')
     assert pg.evaluate('window.__docs.get("inputs/s-test").files')[key] is None
+
+
+def test_what_claude_read_and_found_shows_on_the_list(make, made_list):
+    _, lst = made_list
+    prov = [i for i in lst['items'] if i['word'] == 'provide']
+    inputs = {'general': [{'id': 'a' * 32, 'name': 'combined.pdf', 'size': 4096, 'at': '2026-12-02T09:00:00Z'},
+                          {'id': 'b' * 32, 'name': 'late.pdf', 'size': 4096, 'at': '2026-12-02T10:00:00Z'}],
+              'drive': 'https://drive.google.com/drive/folders/OLDONE', 'updated': '2026-12-02T09:00:00Z'}
+    l2 = dict(lst, seen={'a' * 32: '2026-12-02T09:30:00Z', 'https://drive.google.com/drive/folders/OLDONE': '2026-12-02T09:30:00Z'},
+              reads=[{'at': '2026-12-02T09:30:00Z', 'files': 2, 'found': 14}],
+              status={prov[0]['key']: {'state': 'partial', 'why': 'ينقصه ختم الجهة.', 'sources': [{'name': 'combined.pdf', 'pages': '12–14'}]}})
+    pg = make(width=1280, hash='#list')
+    pg.evaluate('([s, l, i]) => { window.__seed("sheets/s-test", s); window.__seed("inputs/s-test", i); window.__seed("lists/s-test", l); }', [MADE_UP_SHEET, l2, inputs])
+    pg.wait_for_selector('#l-body details.grp')
+    give = pg.inner_text('#l-body .give')
+    assert 'آخر قراءة' in give and 'ووجد مستندات ١٤' in give and 'لم يقرأ Claude بعد: ١' in give and 'OLDONE' in give   # the first page's folder kept
+    assert pg.locator('#l-body .give li:has-text("late.pdf") .chip.wait').count() == 1 and pg.locator('#l-body .give li:has-text("combined.pdf") .chip.ready').count() == 1
+    row = pg.inner_text(f'li[data-key="{prov[0]["key"]}"]')
+    assert 'ناقص جزئيًا' in row and 'وُجد في' in row and 'combined.pdf' in row and '12–14' in row
 
 
 # ------------------------------------------------------------------ his word on every item (2/12: «خلي كل المستندات فيها اوبشن ان اليوزر يعفيها

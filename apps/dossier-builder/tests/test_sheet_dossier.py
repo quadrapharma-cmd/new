@@ -38,3 +38,21 @@ def test_placed_documents_become_the_ctd_folders_and_the_ectd_sequences(built):
 def test_the_final_dossier_is_stopped_by_the_gate_and_says_so(built):
     *_, final = built
     assert final['stopped'] and not final['final'] and final['outputs']                   # a working copy all the same
+
+
+def test_a_round_of_continue_reads_only_what_is_new_and_keeps_what_was_found():
+    import round as RD
+    lst = R.make_list(MADE_UP_SHEET)
+    k1, k2 = [i['key'] for i in lst['items'] if i['word'] == 'provide'][:2]
+    inputs = {'files': {k1: {'id': 'f' * 32, 'name': 'gmp.pdf'}}, 'general': [{'id': 'a' * 32, 'name': 'combined.pdf'}],
+              'drive': 'https://drive.google.com/drive/folders/OLD', 'links': [{'url': 'https://drive.google.com/drive/folders/NEW'}]}
+    assert [x['kind'] for x in RD.new_inputs(lst, inputs)] == ['item', 'general', 'link', 'link']
+    one = RD.apply(lst, {'read': ['f' * 32, 'a' * 32], 'status': {k1: {'state': 'partial', 'why': 'ينقصه ختم.', 'sources': [{'name': 'combined.pdf', 'pages': '3–4'}]}}})
+    assert [x['id'] for x in RD.new_inputs(one, inputs)] == ['https://drive.google.com/drive/folders/OLD', 'https://drive.google.com/drive/folders/NEW']
+    two = RD.apply(one, {'read': ['https://drive.google.com/drive/folders/NEW'], 'note': 'الجولة الثانية',
+                         'status': {k1: {'state': 'ready', 'why': 'ساري.', 'sources': [{'name': 'combined.pdf', 'pages': '3–4'}, {'name': 'gmp-signed.pdf'}]},
+                                    k2: {'state': 'not_ready', 'why': 'منتهي.'}}})
+    assert two['status'][k1]['state'] == 'ready' and [s['name'] for s in two['status'][k1]['sources']] == ['combined.pdf', 'gmp-signed.pdf']
+    assert len(two['reads']) == 2 and two['reads'][-1]['found'] == 1 and two['reads'][-1]['note'] == 'الجولة الثانية'
+    with pytest.raises(SystemExit):
+        RD.apply(two, {'status': {'no-such-key': {'state': 'ready'}}})

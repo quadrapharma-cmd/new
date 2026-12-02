@@ -261,7 +261,7 @@ details.grp h4 { margin: 8px 12px 4px; font-size: 13.5px; color: var(--soft); }
       if (v == null || v === false) continue;
       if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : v);
     }
-    for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
     return n;
   };
   const AR = (n) => Number(n).toLocaleString('ar-EG');
@@ -800,6 +800,7 @@ Answer with one JSON object of exactly this shape:
     if (st && st.state === 'ready') return ['ready', 'جاهز'];
     if (st && st.state === 'written') return ['make', 'كتبه Claude'];
     if (st && st.state === 'not_ready') return ['bad', 'غير جاهز'];
+    if (st && st.state === 'partial') return ['wait', 'ناقص جزئيًا'];
     if (st && st.state === 'checking') return ['wait', 'يفحصه Claude'];
     if (up) return ['wait', 'وصل، وينتظر الفحص'];
     return it.word === 'provide' ? ['bad', 'لم يصل'] : it.word === 'make' ? ['make', 'يكتبه Claude'] : it.word === 'optional' ? ['', 'اختياري'] : ['', 'غير مطلوب'];
@@ -837,11 +838,26 @@ Answer with one JSON object of exactly this shape:
       el('span', { class: 'count ready' }, el('b', { text: AR(ready) }), 'جاهز'),
       el('span', { class: 'count' }, el('b', { text: AR(n('exempt')) }), 'غير مطلوب'),
       el('span', { class: 'count' }, el('b', { text: AR(n('optional')) }), 'اختياري')));
+    const seen = L.seen || {}, general = IN.general || [];
+    const links = (IN.links || []).slice();
+    if (IN.drive && !links.some((x) => x.url === IN.drive)) links.unshift({ url: IN.drive, at: IN.updated });   // the first page's one folder
+    const fresh = (id) => (seen[id] ? el('span', { class: 'chip ready', text: 'قرأه Claude' }) : el('span', { class: 'chip wait', text: 'جديد' }));
+    const last = (L.reads || [])[(L.reads || []).length - 1];
+    const waiting = general.filter((g) => !seen[g.id]).length + links.filter((x) => !seen[x.url]).length;
     box.append(el('div', { class: 'give' },
       el('b', { text: 'أعطني الملفات' }),
-      el('p', { class: 'hint', text: 'ارفع كل مستند على بنده في القائمة أدناه، أو ضع رابط مجلد Google Drive فيه المستندات كما وصلتك، ولو كانت ملفًا واحدًا مجمّعًا أو صورًا ممسوحة. ثم قل لـ Claude في المحادثة: «افحص»، فيفحص كل مستند ويكتب أمام بنده: جاهز، أو غير جاهز وسببه.' }),
-      el('label', { class: 'line' }, el('span', { text: 'مجلد المستندات' }), el('input', { type: 'text', id: 'l-drive', dir: 'ltr', inputmode: 'url', placeholder: 'https://drive.google.com/drive/folders/…', value: IN.drive || '' }),
-        el('button', { type: 'button', class: 'btn sm', 'data-link': 'drive' }, 'حفظ الرابط')),
+      el('p', { class: 'hint', text: 'ارفع ما عندك من ملفات، أو ضع روابط مجلدات أو ملفات على Google Drive، كما وصلتك ولو كانت ملفًا واحدًا مجمّعًا أو صورًا ممسوحة؛ أو ارفع مستند بند بعينه على بنده أدناه. ويمكنك أن تضيف جديدًا في أي وقت لتكمل الناقص. وبعد كل إضافة قل لـ Claude في المحادثة: «كمل»؛ فيقرأ الجديد، ويضع كل مستند في بنده، ويكتب تقييم كل بند هنا.' }),
+      last ? el('p', { class: 'case' }, 'آخر قراءة ' + when(last.at) + ': ' + (last.note || ('قرأ Claude ' + AR(last.files || 0) + ' من الملفات والروابط، ووجد مستندات ' + AR(last.found || 0) + ' من البنود.'))) : null,
+      waiting ? el('p', { class: 'case', text: 'لم يقرأ Claude بعد: ' + AR(waiting) + '. قل له في المحادثة: «كمل».' }) : null,
+      el('label', { class: 'drop' }, el('b', { text: 'ارفع ملفات' }), el('span', { text: 'أي عدد من الملفات: PDF أو Word أو Excel أو صور، حتى ٢٠ ميجابايت للملف؛ والأكبر يوضع في مجلد Drive.' }),
+        el('input', { type: 'file', class: 'vh', multiple: true, 'data-general': '1', disabled: S.assets ? null : true,
+          accept: '.pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,.zip,application/pdf,image/png,image/jpeg,application/zip' })),
+      general.length ? el('ul', { class: 'files' }, general.map((g) => el('li', {}, el('div', {}, el('bdi', { text: g.name }), ' ', fresh(g.id), el('br'),
+        el('span', { text: size(g.size || 0) + '، أُضيف ' + when(g.at) })), el('button', { type: 'button', class: 'del', 'data-ungen': g.id }, 'إزالة')))) : null,
+      el('div', { class: 'line' }, el('input', { type: 'text', id: 'l-link', dir: 'ltr', inputmode: 'url', placeholder: 'https://drive.google.com/drive/folders/…', 'aria-label': 'رابط مجلد أو ملف على Google Drive' }),
+        el('button', { type: 'button', class: 'btn sm', 'data-addlink': '1' }, 'إضافة الرابط')),
+      links.length ? el('ul', { class: 'files' }, links.map((x) => el('li', {}, el('div', {}, el('bdi', { dir: 'ltr', text: x.url }), ' ', fresh(x.url),
+        x.at ? [el('br'), el('span', { text: 'أُضيف ' + when(x.at) })] : null), el('button', { type: 'button', class: 'del', 'data-unlink': x.url }, 'إزالة')))) : null,
       el('label', { class: 'line' }, el('span', { text: 'ملف مقبول من قبل (اختياري)' }), el('input', { type: 'text', id: 'l-ref', dir: 'ltr', inputmode: 'url', placeholder: 'https://drive.google.com/…', value: IN.reference || '' }),
         el('button', { type: 'button', class: 'btn sm', 'data-link': 'reference' }, 'حفظ الرابط')),
       el('p', { class: 'msg' + (S.L.msg && S.L.msg[0] ? ' ' + S.L.msg[0] : ''), id: 'l-msg', role: 'status', text: (S.L.msg && S.L.msg[1]) || null })));
@@ -858,6 +874,8 @@ Answer with one JSON object of exactly this shape:
             el('span', {}, el('span', { class: 'chip ' + cls, text: word }), mine ? [' ', el('span', { class: 'chip mine', text: 'بقرارك' })] : null),
             mine ? el('span', { class: 's', text: 'اقترح البرنامج: ' + WORD_AR[it.word] + '.' }) : null,
             st && st.why ? el('span', { class: 's' + (st.state === 'not_ready' ? ' bad-t' : '') }, el('bdi', { dir: 'auto', text: st.why })) : null,
+            st && (st.sources || []).length ? el('span', { class: 's' }, 'وُجد في: ', st.sources.map((x, i) => [i ? '، ' : '', el('bdi', { text: x.name }),
+              x.pages ? ' (ص ' + x.pages + ')' : ''])) : null,
             it.note && w !== 'make' ? el('span', { class: 's' }, el('bdi', { dir: 'auto', text: it.note })) : null,
             el('span', { class: 'acts' },
               el('span', { class: 'choose', role: 'group', 'aria-label': 'قرارك في هذا البند' },
@@ -880,10 +898,25 @@ Answer with one JSON object of exactly this shape:
   $('#l-body').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b || !S.L.sel) return;
     const id = S.L.sel;
-    if (b.dataset.link) {
-      const v = clean($(b.dataset.link === 'drive' ? '#l-drive' : '#l-ref').value, 500);
-      if (v && !/^https:\/\/(drive|docs)\.google\.com\//.test(v)) return lsay('bad', 'الرابط ليس رابط Google Drive.');
-      if (await saveInputs(id, { [b.dataset.link]: v || null })) { paintReqs(); lsay('ok', v ? 'حُفظ الرابط. قل لـ Claude في المحادثة: «افحص».' : 'أُزيل الرابط.'); }
+    const GOOGLE = /^https:\/\/(drive|docs)\.google\.com\//;
+    if (b.dataset.addlink) {
+      const v = clean($('#l-link').value, 500); if (!v) return lsay('bad', 'ضع الرابط أولًا.');
+      if (!GOOGLE.test(v)) return lsay('bad', 'الرابط ليس رابط Google Drive.');
+      const IN = S.L.inputs[id] || {}, links = (IN.links || []).slice();
+      if (IN.drive && !links.some((x) => x.url === IN.drive)) links.unshift({ url: IN.drive, at: IN.updated || null });
+      if (links.some((x) => x.url === v)) return lsay('bad', 'هذا الرابط مضاف من قبل.');
+      links.push({ url: v, at: new Date().toISOString() });
+      if (await saveInputs(id, { links, drive: null })) { paintReqs(); lsay('ok', 'أُضيف الرابط. قل لـ Claude في المحادثة: «كمل».'); }
+    } else if (b.dataset.unlink) {
+      const IN = S.L.inputs[id] || {}, links = (IN.links || []).filter((x) => x.url !== b.dataset.unlink);
+      if (await saveInputs(id, { links, drive: IN.drive === b.dataset.unlink ? null : IN.drive || null })) { paintReqs(); lsay('ok', 'أُزيل الرابط.'); }
+    } else if (b.dataset.ungen) {
+      const general = ((S.L.inputs[id] || {}).general || []).filter((g) => g.id !== b.dataset.ungen);
+      if (await saveInputs(id, { general })) { paintReqs(); lsay('ok', 'أُزيل الملف من القائمة.'); }
+    } else if (b.dataset.link) {
+      const v = clean($('#l-ref').value, 500);
+      if (v && !GOOGLE.test(v)) return lsay('bad', 'الرابط ليس رابط Google Drive.');
+      if (await saveInputs(id, { [b.dataset.link]: v || null })) { paintReqs(); lsay('ok', v ? 'حُفظ الرابط.' : 'أُزيل الرابط.'); }
     } else if (b.dataset.choose) {
       const L = S.L.lists[id], it = L && L.items.find((x) => x.key === b.dataset.key); if (!it) return;
       const CH = Object.assign({}, (S.L.inputs[id] || {}).choices), was = CH[it.key];
@@ -906,6 +939,21 @@ Answer with one JSON object of exactly this shape:
       CH[x.dataset.reason] = Object.assign({}, cur, { reason: clean(x.value, 300) || null });
       if (await saveInputs(id, { choices: CH })) lsay('ok', 'حُفظ سبب الإعفاء.');
       return;
+    }
+    if (x.dataset && x.dataset.general && x.files && x.files.length && S.L.sel) {
+      const id = S.L.sel, got = [], big = [];
+      if (!S.assets) return lsay('bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ضع رابط مجلد Drive.');
+      const files = [...x.files];
+      for (const [i, f] of files.entries()) {
+        if (f.size > 20 * 1048576) { big.push(f.name); continue; }
+        lsay('run', 'جارٍ رفع «' + f.name + '» (' + AR(i + 1) + ' من ' + AR(files.length) + ')…');
+        try { const a = await S.assets.upload(f); got.push({ id: a.id, name: f.name, size: a.sizeBytes || f.size, type: a.contentType || f.type, at: new Date().toISOString() }); }
+        catch (err) { big.push(f.name); }
+      }
+      x.value = '';
+      if (got.length && await saveInputs(id, { general: ((S.L.inputs[id] || {}).general || []).concat(got) })) paintReqs();
+      return lsay(big.length ? 'bad' : 'ok', (got.length ? 'رُفع ' + counted(got.length, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا') + '. قل لـ Claude في المحادثة: «كمل».' : '')
+        + (big.length ? ' لم يُرفع: ' + big.join('، ') + ' (أكبر من ٢٠ ميجابايت أو تعذّر رفعه)؛ ضعه في مجلد Drive وأضف رابطه.' : ''));
     }
     if (!x.dataset || !x.dataset.up || !x.files || !x.files[0] || !S.L.sel) return;
     const id = S.L.sel, key = x.dataset.up, f = x.files[0];
