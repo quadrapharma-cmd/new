@@ -144,3 +144,17 @@ def test_results_computed_again_from_the_injections_and_the_weights():
     assert [f['kind'] for f in bad] == ['computed'] and '103.0' in bad[0]['ar'] and '101.49' in bad[0]['ar']
     lost = CH.check(p, [{'name': 'assay', 'of': 'result', 'values': [97.5], 'compute': {**how, 'test': 'no such sample'}}])
     assert lost[0]['kind'] == 'compute' and 'لم تُوجد الحقن' in lost[0]['ar']
+
+
+def test_a_second_day_injected_on_the_first_day_and_two_analysts_under_one_operator_are_said():
+    pages = [chemstation(1, 'Day1 A', '14/06/2025 09:00:00', 600.0), chemstation(2, 'Day1 B', '14/06/2025 09:05:00', 601.0),
+             chemstation(3, '2nd Day A', '14/06/2025 17:30:00', 602.0), chemstation(4, '2nd Day B', '15/06/2025 09:00:00', 603.0)]
+    p = CH.read_pages(pages)
+    assert p['injections'][0]['operator'] == 'SYSTEM'
+    claims = [{'name': 'day 1', 'of': 'result', 'values': [100.1, 100.2], 'injections': [1, 2], 'day': 1, 'analyst': 1},
+              {'name': 'day 2', 'of': 'result', 'values': [100.3, 100.4], 'injections': '^2nd Day', 'day': 2, 'analyst': 2}]
+    found = CH.check(p, claims)
+    kinds = [f['kind'] for f in found]
+    assert kinds == ['same_day', 'same_operator'] and '14/06/2025' in found[0]['ar'] and 'SYSTEM' in found[1]['ar']
+    p2 = CH.read_pages(pages[:2] + [pages[3]])
+    assert [f['kind'] for f in CH.check(p2, [claims[0], {**claims[1], 'analyst': 1}])] == []       # another day, one analyst: nothing to say

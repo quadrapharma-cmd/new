@@ -10,7 +10,9 @@ does not follow from the numbers given.
     python3 sheet/chroma.py read PRINTOUTS.pdf OUT.json
     python3 sheet/chroma.py check OUT.json CLAIMS.json
 
-CLAIMS.json: [{"name": "system suitability", "of": "area" | "result", "values": [...], "mean": optional, "rsd": optional (%)}]. A group of
+CLAIMS.json: [{"name": "system suitability", "of": "area" | "result", "values": [...], "mean": optional, "rsd": optional (%),
+"injections": its injections (pages or a sample-name pattern), "day": 1 | 2 …, "analyst": 1 | 2 …}] — two groups of other days
+injected on one day, or of other analysts printed under one operator, are said. A group of
 results may say how they are computed from the injections (an external standard): "compute": {"std": pages or a sample-name pattern,
 "test": the same, "std_weight", "test_weight", "purity" (% of the standard, 100 if not said), "factor" (every other constant of the
 formula: dilutions, the label claim, the mean weight)} — each result = test area ÷ mean standard area × std weight ÷ test weight ×
@@ -43,7 +45,8 @@ def header(t):
         return None
     inj = re.search(r'\bInj(?:ection)?\s*#?\s*:\s*(\d+)', t)       # «Inj :   1», «Injection #: 3» — not «Injection Date», «Inj Volume»
     return {'file': re.split(r'[\\/]', df.group(1).strip())[-1] if df else None, 'sample': sample,
-            'injected': field(t, r'Injection Date') or field(t, r'Date Acquired'), 'inj': inj.group(1) if inj else None}
+            'injected': field(t, r'Injection Date') or field(t, r'Date Acquired'), 'inj': inj.group(1) if inj else None,
+            'operator': field(t, r'Acq\. Operator') or field(t, r'Acquired By')}
 
 
 def peaks(t):
@@ -81,7 +84,7 @@ def read_pages(texts):
     for p in pages:                                         # one injection may run over pages (area percent, then performance)
         k = (p.get('file'), p.get('sample'), p.get('injected'), p.get('inj'))
         x = inj.setdefault(k, {'file': p.get('file'), 'sample': p.get('sample'), 'injected': p.get('injected'), 'inj': p.get('inj'),
-                               'pages': [], 'peaks': []})
+                               'operator': p.get('operator'), 'pages': [], 'peaks': []})
         x['pages'].append(p['page'])
         for pk in p['peaks']:
             same = next((q for q in x['peaks'] if abs(q['rt'] - pk['rt']) < 1e-9 and abs(q['area'] - pk['area']) < 1e-9), None)
@@ -143,6 +146,30 @@ def computed(parsed, how):
     return [main_peak(x)['area'] / s * k * 100 for x in test]
 
 
+def day_of(x):
+    return str(x.get('injected') or '').split(' ')[0]
+
+
+def when_and_who(parsed, claims):
+    """A «second day» injected on the same day as the first, and two analysts' injections printed under one operator."""
+    out, groups = [], [(c, pick(parsed, c.get('injections'))) for c in claims if c.get('injections') and (c.get('day') or c.get('analyst'))]
+    for a in range(len(groups)):
+        for b in range(a + 1, len(groups)):
+            (ca, ia), (cb, ib) = groups[a], groups[b]
+            if ca.get('day') and cb.get('day') and ca['day'] != cb['day']:
+                same = sorted({day_of(x) for x in ia} & {day_of(x) for x in ib} - {''})
+                if same:
+                    out.append({'name': cb['name'], 'kind': 'same_day',
+                                'ar': f"«{ca['name']}» (اليوم {ca['day']}) و«{cb['name']}» (اليوم {cb['day']}) حُقنتا في يوم واحد: {'، '.join(same)}."})
+            if ca.get('analyst') and cb.get('analyst') and ca['analyst'] != cb['analyst']:
+                oa, ob = {x.get('operator') for x in ia} - {None, ''}, {x.get('operator') for x in ib} - {None, ''}
+                if oa and oa == ob:
+                    out.append({'name': cb['name'], 'kind': 'same_operator',
+                                'ar': f"طُبعت حقن «{ca['name']}» و«{cb['name']}» باسم مشغّل واحد («{'، '.join(sorted(oa))}»)؛ "
+                                      'يُتحقق من أن محللَين اثنين أجرياها.'})
+    return out
+
+
 def check(parsed, claims):
     """[{'name', 'kind', 'ar'}]: what in the report's numbers does not follow from the raw printouts or from themselves."""
     raw = [(pk['area'], x) for x in parsed.get('injections') or [] for pk in x['peaks']]     # every peak: a report of several signals prints several
@@ -184,6 +211,7 @@ def check(parsed, claims):
             if c.get('rsd') is not None and abs(s['rsd'] - float(c['rsd'])) > max(0.05, 10 ** -places(c['rsd']) * 0.51):
                 out.append({'name': c['name'], 'kind': 'rsd', 'ar': f"«{c['name']}»: الانحراف المعياري النسبي المكتوب {c['rsd']}%، "
                                                                      f"ومن القيم نفسها {s['rsd']:.2f}%."})
+    out += when_and_who(parsed, claims)
     seen = {}
     for c in claims:                                       # one set of results written for two experiments
         vals = tuple(round(float(v), 6) for v in c.get('values') or [])
