@@ -4,6 +4,7 @@ document in its pages with its type, issuer, date, reference, stage and the fact
 one of its pages belongs to a document (a blank page too, said so), and a fact is used later only with its file and pages.
 
     python3 sheet/readings.py check READINGS.json     # file by file: pages, pages read, missing; exit 1 while any is missing
+    python3 sheet/readings.py add READINGS.json FILE.json   # one file's reading added, or put in place of that file's earlier one
 
 READINGS.json: {"sheet": id, "files": [{"name", "pages": n | null, "how": "pictures" | "text" | "parsed" | "mixed",
 "pending": optional words (a file read from its text while its pictures wait), "docs": [{"pages": "1-3, 5", "type": one of TYPES,
@@ -98,6 +99,14 @@ def coverage(readings):
     return out
 
 
+def add(readings, entry):
+    """(the register with one file's reading added — or put in place of the same file's earlier reading —, replaced or not)."""
+    r = unwrap(readings) if readings else {}
+    files = [f for f in r.get('files') or [] if f.get('name') != entry.get('name')]
+    replaced = len(files) != len(r.get('files') or [])
+    return {**{k: v for k, v in r.items() if k != 'id'}, 'files': files + [entry]}, replaced
+
+
 def complete(readings):
     return all(c['complete'] for c in coverage(readings)) and not problems(readings)
 
@@ -106,7 +115,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('check').add_argument('readings')
+    ad = sub.add_parser('add')
+    ad.add_argument('readings')
+    ad.add_argument('entry')
     a = ap.parse_args(argv)
+    if a.cmd == 'add':
+        f = Path(a.readings)
+        entry = json.loads(Path(a.entry).read_text(encoding='utf-8'))
+        r, replaced = add(json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}, entry)
+        bad = problems({'files': [entry]})
+        for p in bad:
+            print('PROBLEM', p)
+        if bad:
+            return 2                                       # a broken reading is not put in the register
+        f.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding='utf-8')
+        c = coverage({'files': [entry]})[0]
+        print(f"{'replaced' if replaced else 'added'}: {c['file']} | pages {c['pages']} | read {c['read']} | "
+              + ('read' if c['complete'] else 'PENDING: ' + c['pending'] if c['pending'] else f"MISSING pages {c['missing']}"))
+        return 0
     r = json.loads(Path(a.readings).read_text(encoding='utf-8'))
     for p in problems(r):
         print('PROBLEM', p)

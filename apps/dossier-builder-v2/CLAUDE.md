@@ -1311,6 +1311,14 @@ When a part is done or an open item is closed, update «What exists» and «Open
   CLAIMS` checks a validation report's values as Claude read them: a value no injection gave, one written more often than the
   injections gave it, a data set used for two experiments, a mean or RSD that does not follow from its numbers. Tests:
   tests/test_sheet_close.py, tests/test_sheet_chroma.py (made up).
+  **One command per product, after every file (his words: «ازاي اللي انت عملته ده يبقي أوامر جوا الكود تتنفذ مع كل ملف»): the rule
+  is never to run the steps by hand.** For each product keep a folder (his company's: in the scratchpad) with readings.json,
+  sheet.json and, when there are, company.json, answers.json, list.json and the printouts. For every new paper: read it page by page,
+  write its reading as one file's entry and `python3 sheet/readings.py add FOLDER/readings.json ENTRY.json` (a broken entry is
+  refused), then `python3 sheet/run.py FOLDER` — the register checked (a broken one stops everything), the state, the path, the list
+  made again with what was found on unchanged items kept, the items closed, the documents written, the validation numbers checked
+  (a validation reading carries `claims` and `printouts`), the findings in the list — and FOLDER/out/report.txt in formal Arabic,
+  with run.json (counts and each step's seconds). Copy out/list.json over list.json for the next run. Tests: tests/test_sheet_run.py.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
