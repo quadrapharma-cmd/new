@@ -73,8 +73,9 @@ def run(folder, today=None, letterhead=None):
     if rd is None or sheet is None:
         raise SystemExit(f'readings.json and sheet.json are needed in {folder}')
     company, answers, old = load('company.json'), load('answers.json') or {}, load('list.json')
-    today = today or datetime.date.today().isoformat()
-    at = today + 'T00:00:00Z'
+    now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    at = (today + 'T00:00:00Z') if today else now          # a given day (a test, a rerun) is the run's time; else the moment it ran
+    today = today or now[:10]
     steps, t0 = [], time.perf_counter()
 
     def step(name):
@@ -121,7 +122,7 @@ def run(folder, today=None, letterhead=None):
             who = ('البيانات التي يكتب منها Claude (من شركتك أو المصنِّع)' if i['word'] == 'make'
                    else (i.get('from') or {}).get('name') or 'جهة لم تُحدَّد')
             by_party.setdefault(who, []).append(i)
-    summary = {'today': today, 'files': len(cover), 'files_read': sum(1 for c in cover if c['complete']),
+    summary = {'today': today, 'made_at': at, 'files': len(cover), 'files_read': sum(1 for c in cover if c['complete']),
                'items': len(need), 'states': dict(states), 'no_state': sum(1 for i in need if not final['status'].get(i['key'])),
                'documents': sum(len(v.get('files') or []) for v in written.values()), 'numbers': sum(len(n['findings']) for n in nums),
                'questions': len(P['questions']), 'steps': steps}
