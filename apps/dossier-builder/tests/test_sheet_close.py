@@ -1,0 +1,156 @@
+"""Items closed from the papers read and the documents written from them (his words of 2/12: «زود النتايج اللي تقفل بيها نقاط و تعمل
+منها مستندات»): each item's state by a rule that names its paper and pages — the right kind, party, substance and maker, valid on the day —
+and the documents the program writes through the engine's generators, with what is missing left as a line to fill. A made-up product,
+made-up companies and made-up papers only."""
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / 'sheet'))
+
+import close as CL  # noqa: E402
+import docs as DC  # noqa: E402
+import facts as F  # noqa: E402
+import requirements as RQ  # noqa: E402
+import round as RO  # noqa: E402
+from test_sheet_path import TODAY, licence, papers, sheet, variation  # noqa: E402
+
+COMP = {'pages': '2', 'type': 'composition', 'title': 'بيان التركيب', 'issuer': 'company', 'signed': True,
+        'facts': {'label': 'current', 'composition_total': '20.0 g', 'components': [
+            {'name': 'Sodium picosulfate', 'qty': 10, 'unit': 'mg', 'function': 'active', 'standard': 'BP 2020'},
+            {'name': 'Light magnesium oxide', 'qty': 3, 'unit': 'g', 'function': 'active', 'standard': 'BP 2020'},
+            {'name': 'Sucrose', 'qty': 16.89, 'unit': 'g', 'function': 'sweetener', 'standard': 'BP 2020'},
+            {'name': 'Orange flavour', 'qty': 0.1, 'unit': 'g', 'function': 'flavour', 'standard': 'In-House'}]}}
+
+
+def coa(pages, substance, maker, mfg, exp, standard='BP 2020'):
+    return {'pages': pages, 'type': 'api_coa', 'title': 'شهادة تحليل', 'issuer': 'maker', 'date': mfg, 'signed': True,
+            'facts': {'substance': substance, 'maker': maker, 'batch': f'B-{pages}', 'mfg': mfg, 'exp': exp, 'standard': standard}}
+
+
+def made_up(*more):
+    sites = {'pages': '3', 'type': 'letter', 'title': 'خطاب', 'issuer': 'authority', 'date': '2021-01-01',
+             'facts': {'sites': [{'maker': 'Alpha Fine Chem Pvt. Ltd.', 'site': 'Plot 1, Made-up Industrial Area'}]}}
+    fee = {'pages': '4', 'type': 'fee_receipt', 'title': 'إيصال', 'issuer': 'authority', 'facts': {'no': '777', 'for': 'site_transfer'}}
+    return papers(COMP, sites, fee, coa('5', 'Sodium picosulfate', 'ALPHA FINE CHEM', '2026-03', '2029-02'),
+                  coa('6', 'Light magnesium oxide', 'Beta Minerals Co., Ltd.', '2021-01', '2024-01'),
+                  variation('7', '2023-02-10', 'preliminary', kind='source_added', substance='Sodium picosulfate', maker='Omega Synth Pvt. Ltd.'),
+                  *more)
+
+
+def the_list(rd):
+    S = F.state(rd, today=TODAY)
+    filled, _ = F.fill(sheet(), S)
+    filled['substances'] = F.rows(S, pending=True)            # his sheet with the pending maker too, as his Dramrin sheet had
+    return RQ.make_list(filled, at=TODAY + 'T00:00:00Z')
+
+
+def by_slot(lst, findings):
+    return {i['slot']: findings.get(i['key']) for i in lst['items']}
+
+
+def test_compendial_standards_are_read_with_their_edition():
+    assert CL.compendial('BP2022') and CL.compendial('USP 42 / BP 2019') and CL.compendial('Ph. Eur. 11')
+    assert not CL.compendial('In-House') and not CL.compendial('step-by-step') and not CL.compendial('')
+
+
+def test_items_are_closed_by_their_rules_with_the_paper_and_pages():
+    rd = made_up()
+    lst = the_list(rd)
+    r = CL.close(rd, lst, today=TODAY)
+    s = by_slot(lst, r['status'])
+    assert s['M1-04']['state'] == 'ready' and s['M1-04']['sources'] == [{'name': 'made-up papers.pdf', 'pages': '1'}]
+    assert s['M1-03']['state'] == 'not_ready' and '777' in s['M1-03']['why'] and 'نقل التصنيع' in s['M1-03']['why']
+    assert s['M1-07']['state'] == 'partial' and 'Omega Synth' in s['M1-07']['why']
+    assert s['M1-35@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']['state'] == 'ready'
+    lmo = s['M1-35@Light magnesium oxide|Beta Minerals Co., Ltd.']
+    assert lmo['state'] == 'partial' and 'انتهت صلاحية' in lmo['why'] and lmo['sources'][0]['pages'] == '6'
+    assert s['M1-35@Sodium picosulfate|Omega Synth Pvt. Ltd.']['state'] == 'not_ready'
+    assert s['S-01@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']['state'] == 'ready'
+    assert s['S-04@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']['state'] == 'ready'
+    assert s['S-04@Light magnesium oxide|Beta Minerals Co., Ltd.']['state'] == 'partial'          # no site read
+    assert s['S-04@Sodium picosulfate|Omega Synth Pvt. Ltd.']['state'] == 'partial' and 'مبدئية' in s['S-04@Sodium picosulfate|Omega Synth Pvt. Ltd.']['why']
+    assert 'DMF' in s['S-05@Sodium picosulfate|Alpha Fine Chem Pvt. Ltd.']['why']
+    assert 'TSE/BSE' in s['S-05@Light magnesium oxide|Beta Minerals Co., Ltd.']['why']
+    assert s['M1-31']['state'] == 'ready' and 'الوزن الكلي 20.0 g' in s['M1-31']['why']
+    assert s['P-08']['state'] == 'partial' and 'Orange flavour' in s['P-08']['why']
+    assert s['M5-04']['state'] == 'ready' and 'GL.CAPP.024' in s['M5-04']['why']
+    exempt = [i['key'] for i in lst['items'] if i['word'] in ('exempt', 'optional')]
+    assert exempt and not any(k in r['status'] for k in exempt)
+    assert all(v['state'] in RO.STATES for v in r['status'].values())
+
+
+def test_a_recent_certificate_is_asked_for_an_old_batch():
+    rd = made_up(coa('8', 'Sodium picosulfate', 'Omega Synth Pvt. Ltd.', '2022-01', '2027-01'))
+    lst = the_list(rd)
+    s = by_slot(lst, CL.close(rd, lst, today=TODAY)['status'])
+    assert 'أكثر من سنتين' in s['M1-35@Sodium picosulfate|Omega Synth Pvt. Ltd.']['why']
+
+
+def test_the_findings_go_into_the_list_by_the_round(tmp_path):
+    rd = made_up()
+    lst = the_list(rd)
+    for name, x in (('r.json', rd), ('l.json', lst)):
+        (tmp_path / name).write_text(json.dumps(x, ensure_ascii=False), encoding='utf-8')
+    assert CL.main([str(tmp_path / 'r.json'), str(tmp_path / 'l.json'), str(tmp_path / 'f.json'), '--today', TODAY]) == 0
+    fnd = json.loads((tmp_path / 'f.json').read_text(encoding='utf-8'))
+    out = RO.apply(lst, fnd, at=TODAY + 'T00:00:00Z')
+    assert len(out['status']) == len(fnd['status']) > 40 and out['reads'][-1]['found'] > 10
+
+
+def text_of(path):
+    from docx import Document
+    d = Document(path)
+    return '\n'.join([p.text for p in d.paragraphs] + [' | '.join(c.text for c in r.cells) for t in d.tables for r in t.rows])
+
+
+def test_the_composition_certificate_and_the_waiver_are_written_with_the_lines_to_fill(tmp_path):
+    rd = made_up()
+    lst = the_list(rd)
+    done = DC.write(rd, lst, tmp_path, today=TODAY)
+    keys = {i['req']: i['key'] for i in lst['items']}
+    cert, waiver = done[keys['M1-31']], done[keys['M5-04']]
+    assert cert['state'] == waiver['state'] == 'written'
+    t = text_of(cert['files'][0])
+    assert 'Total unit weight: 20000 mg' in t and 'Orange flavour | flavour | 100' in t and DC.BLANK in t
+    assert 'اسم المفوَّض بالتوقيع' in cert['why'] and 'لا يساوي' not in cert['why']
+    w = text_of(waiver['files'][0])
+    assert 'GL.CAPP.024, §2.2' in w and 'Reference product: ' + DC.BLANK in w and 'Sodium picosulfate 10 mg' in w
+    company = {'name_en': 'Testa Pharma', 'signer': {'name_en': 'A. Example', 'title_en': 'Managing Director'}}
+    done2 = DC.write(rd, lst, tmp_path / 'signed', company=company, today=TODAY)
+    t2 = text_of(done2[keys['M1-31']]['files'][0])
+    assert 'Name: A. Example' in t2 and 'Title: Managing Director' in t2 and 'تُكمل' not in done2[keys['M1-31']]['why']
+
+
+def test_a_pending_change_of_composition_gets_both_certificates_named(tmp_path):
+    change = variation('9', '2024-01-01', 'preliminary', kind='composition_change', total='19.0 g', composition=[
+        {'name': 'Sodium picosulfate', 'qty': 10, 'unit': 'mg', 'function': 'active', 'standard': 'BP 2020'},
+        {'name': 'Light magnesium oxide', 'qty': 3, 'unit': 'g', 'function': 'active', 'standard': 'BP 2020'},
+        {'name': 'Sucrose', 'qty': 15.99, 'unit': 'g', 'function': 'sweetener', 'standard': 'BP 2020'}])
+    rd = made_up(change)
+    lst = the_list(rd)
+    keys = {i['req']: i['key'] for i in lst['items']}
+    cert = DC.write(rd, lst, tmp_path, today=TODAY)[keys['M1-31']]
+    assert [Path(f).name for f in cert['files']] == ['composition-certificate-approved.docx', 'composition-certificate-new.docx']
+    assert 'Total unit weight: 19000 mg' in text_of(cert['files'][1]) and 'وعلى الجديد' in cert['why']
+
+
+def test_a_total_that_does_not_add_up_is_said(tmp_path):
+    bad = json.loads(json.dumps(COMP))
+    bad['facts']['components'][2]['qty'] = 15.0
+    rd = papers(bad)
+    lst = the_list(rd)
+    keys = {i['req']: i['key'] for i in lst['items']}
+    cert = DC.write(rd, lst, tmp_path, today=TODAY)
+    assert 'لا يساوي' in cert[keys['M1-31']]['why'] and '18110' in cert[keys['M1-31']]['why']
+
+
+def test_a_dosage_form_that_is_not_a_solution_gets_no_waiver(tmp_path):
+    rd = {'files': [{'name': 'x.pdf', 'pages': 2, 'docs': [licence(dosage_form='Film-coated tablets'), COMP]}]}
+    S = F.state(rd, today=TODAY)
+    filled, _ = F.fill(sheet(dosage_form=''), S)
+    lst = RQ.make_list(filled, at=TODAY + 'T00:00:00Z')
+    done = DC.write(rd, lst, tmp_path, today=TODAY)
+    assert not any('be-waiver' in f for v in done.values() for f in v['files'])

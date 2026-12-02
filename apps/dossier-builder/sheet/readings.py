@@ -18,7 +18,8 @@ from pathlib import Path
 TYPES = {'registration_licence', 'variation', 'price_approval', 'composition', 'api_coa', 'product_coa', 'product_spec',
          'stability_decision', 'stability_data', 'fee_receipt', 'smpc', 'leaflet', 'artwork', 'method', 'validation', 'chromatograms',
          'cep', 'dmf', 'api_gmp', 'import_approval', 'gmp_certificate', 'manufacturing_licence', 'toll_licence', 'commercial_register',
-         'contract', 'inspection_report', 'pv_approval', 'reference', 'manufacturing_method', 'batch_record', 'letter', 'blank', 'other'}
+         'contract', 'inspection_report', 'pv_approval', 'reference', 'manufacturing_method', 'batch_record', 'letter', 'api_spec',
+         'api_process', 'packaging_spec', 'power_of_attorney', 'blank', 'other'}
 VARIATIONS = {'source_added', 'source_renamed', 'composition_change', 'site_transfer'}
 DATE = re.compile(r'^\d{4}(-\d{2}(-\d{2})?)?$')
 

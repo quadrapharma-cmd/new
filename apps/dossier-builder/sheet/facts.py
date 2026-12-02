@@ -270,6 +270,12 @@ def state(readings, answers=None, today=None):
         if x.get('kind') == 'source_added':
             add_maker(S, x.get('substance'), x.get('maker'), x.get('country'), r, state='pending')
         S['pending'].append(p)
+    for f, d in docs:                                    # a maker's site as a paper names it ({sites: [{maker, site}]})
+        for x in (d.get('facts') or {}).get('sites') or []:
+            for s in S['substances']:
+                for m in s['makers']:
+                    if same_maker(m['name'], x.get('maker')) and x.get('site'):
+                        m.update(site=x['site'], site_from=ref(f, d))
     for f, d in docs:                                    # a CEP or a DMF of a maker read: how its substance is filed
         y = d.get('facts') or {}
         if d.get('type') in ('cep', 'dmf'):

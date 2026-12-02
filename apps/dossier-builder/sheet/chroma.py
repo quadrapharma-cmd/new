@@ -1,0 +1,189 @@
+"""The numbers of a validation report checked against its raw printouts (his words of 2/12: «زود النتايج اللي تقفل بيها نقاط و تعمل منها
+مستندات»; Claude's reading of the Dramrin validations found an injection copied twice, one data set used for three experiments, and RSDs
+that do not follow from their numbers). Every page of a chromatography printout is read — the injection it belongs to (data file, sample,
+date) and its peaks (retention time, area, and height, symmetry and plates where the report prints them) — from an Agilent ChemStation
+report (area percent, or with performance) or a Waters Empower report; pages without text are listed apart, to be looked at as pictures.
+Then the numbers the report states, as Claude read them (CLAIMS.json), are checked: a value no injection has (with the nearest raw value
+and its page), values copied the same where the raw ones differ, one set of results used for two experiments, and a mean or an RSD that
+does not follow from the numbers given.
+
+    python3 sheet/chroma.py read PRINTOUTS.pdf OUT.json
+    python3 sheet/chroma.py check OUT.json CLAIMS.json
+
+CLAIMS.json: [{"name": "system suitability", "of": "area" | "result", "values": [...], "mean": optional, "rsd": optional (%)}]."""
+import argparse
+import json
+import re
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+NUM = r'\d+(?:\.\d+)?(?:e[+-]?\d+)?'
+EMPOWER = re.compile(rf'^\s*(\d+)\s+(.+?)\s+(\d+\.\d+)\s+({NUM})\s+({NUM})\s+({NUM})\s+({NUM})\s+(\d+(?:\.\d+)?)\s*$', re.I)
+AREA_PCT = re.compile(rf'^\s*(\d+)\s+(\d+\.\d+)\s+([A-Z]{{1,4}})\s+(\d+\.\d+)\s+({NUM})\s+(\d+\.\d+)\s*(.*?)\s*$', re.I)
+PERFORMANCE = re.compile(rf'^\s*(\d+\.\d+)\s+(\S+)\s+({NUM})\s+({NUM})\s+(\d+\.\d+)\s+(\d+\.\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s*$', re.I)
+
+
+def field(t, label):
+    m = re.search(label + r'\s*:?\s*(.+?)(?:\s{2,}|$)', t, re.M)
+    return m.group(1).strip() if m else None
+
+
+def header(t):
+    """The injection a page names: ChemStation's «Data File … Sample Name … Injection Date … Inj», or Empower's «Sample Name … Injection #
+    … Date Acquired»; None when the page names none (a continuation page)."""
+    df = re.search(r'Data File\s+(.+)', t)
+    sample = field(t, r'Sample Name')
+    if not df and not sample:
+        return None
+    inj = re.search(r'\bInj(?:ection)?\s*#?\s*:\s*(\d+)', t)       # «Inj :   1», «Injection #: 3» — not «Injection Date», «Inj Volume»
+    return {'file': re.split(r'[\\/]', df.group(1).strip())[-1] if df else None, 'sample': sample,
+            'injected': field(t, r'Injection Date') or field(t, r'Date Acquired'), 'inj': inj.group(1) if inj else None}
+
+
+def peaks(t):
+    out = []
+    for line in t.splitlines():
+        m = EMPOWER.match(line)
+        if m and 'e' in (m.group(6) + m.group(7)).lower():
+            out.append({'name': m.group(2), 'rt': float(m.group(3)), 'area': float(m.group(4)), 'height': float(m.group(5)),
+                        'symmetry': float(m.group(6)), 'plates': float(m.group(7))})
+            continue
+        m = AREA_PCT.match(line)
+        if m:
+            out.append({'name': m.group(7) or None, 'rt': float(m.group(2)), 'area': float(m.group(5)), 'width': float(m.group(4))})
+            continue
+        m = PERFORMANCE.match(line)
+        if m:
+            out.append({'rt': float(m.group(1)), 'area': float(m.group(3)), 'height': float(m.group(4)), 'symmetry': float(m.group(5)),
+                        'width': float(m.group(6)), 'plates': float(m.group(7))})
+    return out
+
+
+def read_pages(texts):
+    """{'pages': [{page, file, sample, injected, inj, peaks}], 'blank': [pages without text], 'injections': [...]} from the pages' texts."""
+    pages, blank, cur = [], [], {}
+    for n, t in enumerate(texts, 1):
+        if len(re.sub(r'\s', '', t or '')) < 30:
+            blank.append(n)
+            continue
+        h = header(t)
+        if h:                                               # the same data file over the next page keeps what that page does not repeat
+            same = h.get('file') and h.get('file') == cur.get('file') and h.get('sample') == cur.get('sample')
+            cur = {**cur, **{k: v for k, v in h.items() if v}} if same else h
+        pages.append({'page': n, **cur, 'peaks': peaks(t)})
+    inj = {}
+    for p in pages:                                         # one injection may run over pages (area percent, then performance)
+        k = (p.get('file'), p.get('sample'), p.get('injected'), p.get('inj'))
+        x = inj.setdefault(k, {'file': p.get('file'), 'sample': p.get('sample'), 'injected': p.get('injected'), 'inj': p.get('inj'),
+                               'pages': [], 'peaks': []})
+        x['pages'].append(p['page'])
+        for pk in p['peaks']:
+            same = next((q for q in x['peaks'] if abs(q['rt'] - pk['rt']) < 1e-9 and abs(q['area'] - pk['area']) < 1e-9), None)
+            if same is None:
+                x['peaks'].append(dict(pk))
+            else:
+                same.update({k2: v for k2, v in pk.items() if v is not None})
+    return {'pages': pages, 'blank': blank, 'injections': list(inj.values())}         # an injection without a peak is kept (a blank, a placebo)
+
+
+def read_pdf(path):
+    info = subprocess.run(['pdfinfo', str(path)], capture_output=True, text=True, check=True).stdout
+    n = int(re.search(r'Pages:\s+(\d+)', info).group(1))
+    return read_pages([subprocess.run(['pdftotext', '-f', str(p), '-l', str(p), '-layout', str(path), '-'], capture_output=True, text=True).stdout
+                       for p in range(1, n + 1)])
+
+
+def main_peak(x):
+    return max(x['peaks'], key=lambda p: p['area'])
+
+
+def stats(values):
+    v = [float(x) for x in values]
+    mean = statistics.fmean(v)
+    sd = statistics.stdev(v) if len(v) > 1 else 0.0
+    return {'n': len(v), 'mean': mean, 'sd': sd, 'rsd': 100 * sd / mean if mean else None}
+
+
+def times(n):
+    return 'مرة واحدة' if n == 1 else 'مرتين' if n == 2 else f'{n} مرات' if n <= 10 else f'{n} مرة'
+
+
+def values_ar(n):
+    return 'قيمة واحدة' if n == 1 else 'قيمتان' if n == 2 else f'{n} قيم' if n <= 10 else f'{n} قيمة'
+
+
+def places(x):
+    s = repr(float(x))
+    return len(s.split('.')[1].rstrip('0')) if '.' in s and 'e' not in s else 0
+
+
+def check(parsed, claims):
+    """[{'name', 'kind', 'ar'}]: what in the report's numbers does not follow from the raw printouts or from themselves."""
+    raw = [(pk['area'], x) for x in parsed.get('injections') or [] for pk in x['peaks']]     # every peak: a report of several signals prints several
+    out = []
+    for c in claims:
+        vals = [float(v) for v in c.get('values') or []]
+        if c.get('of', 'area') == 'area' and raw:
+            for v in vals:
+                d = max(places(v), 0)
+                if not any(round(a, d) == round(v, d) for a, _ in raw):
+                    a, x = min(raw, key=lambda r: abs(r[0] - v))
+                    out.append({'name': c['name'], 'kind': 'not_raw', 'value': v,
+                                'ar': f"«{c['name']}»: القيمة {v} ليست في أي حقنة خام؛ أقرب قيمة {round(a, max(d, 2))} "
+                                      f"(ص{','.join(map(str, x['pages']))}، {x.get('sample') or 'بلا اسم عينة'})."})
+            for v in sorted({v for v in vals if vals.count(v) > 1}):          # written more often than any injection gave it
+                d = places(v)
+                n = sum(1 for a, _ in raw if round(a, d) == round(v, d))
+                if 0 < n < vals.count(v):
+                    out.append({'name': c['name'], 'kind': 'copied', 'value': v,
+                                'ar': f"«{c['name']}»: القيمة {v} مكتوبة {times(vals.count(v))}، ولم تعطها الحقن الخام إلا {times(n)}؛ "
+                                      'نُسخت قيمة حقنة مكان أخرى.'})
+        if len(vals) > 1:
+            s = stats(vals)
+            if c.get('mean') is not None:
+                slack = 0.51 * 10 ** -places(c['mean']) + 0.5 * 10 ** -min(places(v) for v in vals)      # both roundings
+                if abs(s['mean'] - float(c['mean'])) > slack:
+                    out.append({'name': c['name'], 'kind': 'mean', 'ar': f"«{c['name']}»: المتوسط المكتوب {c['mean']}، ومتوسط القيم نفسها "
+                                                                         f"{round(s['mean'], max(2, min(places(c['mean']), 4)))}."})
+            if c.get('rsd') is not None and abs(s['rsd'] - float(c['rsd'])) > max(0.05, 10 ** -places(c['rsd']) * 0.51):
+                out.append({'name': c['name'], 'kind': 'rsd', 'ar': f"«{c['name']}»: الانحراف المعياري النسبي المكتوب {c['rsd']}%، "
+                                                                     f"ومن القيم نفسها {s['rsd']:.2f}%."})
+    seen = {}
+    for c in claims:                                       # one set of results written for two experiments
+        vals = tuple(round(float(v), 6) for v in c.get('values') or [])
+        if len(vals) >= 3:
+            if vals in seen:
+                out.append({'name': c['name'], 'kind': 'reused', 'ar': f"«{c['name']}» و«{seen[vals]}»: القيم نفسها مكتوبة لتجربتين ({values_ar(len(vals))})."})
+            else:
+                seen[vals] = c['name']
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    r = sub.add_parser('read')
+    r.add_argument('pdf')
+    r.add_argument('out')
+    c = sub.add_parser('check')
+    c.add_argument('parsed')
+    c.add_argument('claims')
+    a = ap.parse_args(argv)
+    if a.cmd == 'read':
+        p = read_pdf(a.pdf)
+        Path(a.out).write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding='utf-8')
+        none = [x['pages'][0] for x in p['injections'] if not x['peaks']]
+        print(f"صفحات بنص: {len(p['pages'])}؛ حقن: {len(p['injections'])}" + (f" (بلا قمة: ص{', '.join(map(str, none))})" if none else '') +
+              f"؛ صفحات بلا نص (تُقرأ صورًا): {p['blank'] or 'لا شيء'}.")
+        return 0
+    found = check(json.loads(Path(a.parsed).read_text(encoding='utf-8')), json.loads(Path(a.claims).read_text(encoding='utf-8')))
+    for f in found:
+        print('-', f['ar'])
+    print(f'ملاحظات الأرقام: {len(found)}.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

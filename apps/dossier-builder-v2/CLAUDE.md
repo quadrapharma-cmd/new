@@ -1298,6 +1298,19 @@ When a part is done or an open item is closed, update «What exists» and «Open
   shortened path of NP.CAPP.066 (atypical, with what each item asks), a CEP read or said changes the items; equivalence from the
   dosage form (waiver for an aqueous solution, local proof, or a study); every pending approval is a branch — the list made both ways
   and the items that come in, go out or change said. His company's READINGS stay in the scratchpad; tests/test_sheet_path.py is made up.
+  **Closing items and writing documents from the readings (same day):** `sheet/close.py READINGS LIST FINDINGS` gives each item its
+  state by a rule (RULES, keyed by the pack's requirement ids) that names the paper and pages — the right kind, party, substance and
+  maker, valid on the day, signed, saying what the state says (a certificate whose batch expired or is over two years old asks for a
+  recent one; an approved text that prints otherwise than the state says how); exempt and optional items are left alone, an item no
+  rule covers is left to Claude; FINDINGS go into the list by `round.py apply`. `sheet/docs.py READINGS LIST OUTDIR [--company C]
+  [--findings F]` writes through the engine's generators what the papers allow — the composition certificate (on the approved
+  composition and, while a change waits, on the new one too; its sum checked against the total read) and the equivalence-waiver
+  justification — leaving the signatory and the reference product as lines to fill until the company sheet says them; those items
+  become «written». `sheet/chroma.py read PRINTOUTS.pdf OUT` reads ChemStation (area percent, performance) and Empower printouts page
+  by page into injections and peaks (a blank or placebo kept without a peak, pages without text listed apart); `chroma.py check OUT
+  CLAIMS` checks a validation report's values as Claude read them: a value no injection gave, one written more often than the
+  injections gave it, a data set used for two experiments, a mean or RSD that does not follow from its numbers. Tests:
+  tests/test_sheet_close.py, tests/test_sheet_chroma.py (made up).
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
