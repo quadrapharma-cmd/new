@@ -23,7 +23,7 @@ sys.path.insert(0, str(APP / 'engine'))
 sys.path.insert(0, str(APP / 'desk'))
 
 from dossier_engine import packs  # noqa: E402
-from dossier_engine.profile import Api, Profile, ProfileError  # noqa: E402
+from dossier_engine.profile import API_OPTIONS, Api, Profile, ProfileError  # noqa: E402
 from dossier_engine.resolver import resolve  # noqa: E402
 
 import model as M  # noqa: E402   desk/model.py: who issues an item, whether the program writes it (one rule for the whole program)
@@ -125,8 +125,9 @@ def case_of(sheet):
     reg = sheet.get('registration') or 'local'
     makers = [m for m in sheet.get('manufacturers') or [] if (m.get('name') or '').strip()]
     finished = next((m['name'] for m in makers if m.get('role') == 'finished'), makers[0]['name'] if makers else '')
-    apis = [Api(name=s['name'].strip(), manufacturer=(s.get('maker') or '').strip() or finished or 'غير مذكور')
-            for s in sheet.get('substances') or [] if (s.get('name') or '').strip()]
+    apis = [Api(name=s['name'].strip(), manufacturer=(s.get('maker') or '').strip() or finished or 'غير مذكور',
+                option=(s.get('option') or 'FULL').upper() if (s.get('option') or 'FULL').upper() in API_OPTIONS else 'FULL')
+            for s in sheet.get('substances') or [] if (s.get('name') or '').strip()]       # option: a CEP or a DMF read for that maker
     extra = {}
     if bio:
         extra = {'bio_type': 'vaccine' if cls == 'vaccine' else 'other', 'bio_pathway': 'normal'}

@@ -1286,6 +1286,18 @@ When a part is done or an open item is closed, update «What exists» and «Open
   together by the dates of the approvals (`events`): a renamed source by its new name, an added one as a further row unless the latest
   licence leaves it out (said in `remarks`). One row per substance and maker. Its remarks show under the read message and are saved as
   `reading_notes`. «إيقاف القراءة» stops it. What was not read is said by file and page.
+  **From the papers read to the requirements path (2/12, his words: «حط نقطة مهمة في دا تقييم الملف بعد قرايته لبيان موقفه من مسار
+  المتطلبات يعني ايه اللي محتاج dmf و ايه الي مش محتاج التكافؤ الحيوي»):** Claude reads every page himself and writes what he read as
+  data, READINGS.json — each file with its pages, each document in its pages with its type, issuer, date, stage and facts
+  (`sheet/readings.py check` refuses «read» while a page belongs to no document). `sheet/facts.py state READINGS [--answers A]`
+  makes the state from the final licence and then every approval by its date: a final one applies, a preliminary one waits with its
+  deadline, its lapse condition and what later papers show of it; a later paper of the authority naming another manufacturer is a
+  transfer to ask about; each fact keeps its file and pages, and his answers (`final | pending | dropped`, `yes | no` for a maker's
+  CEP) decide what is open. `facts.py fill` puts it in the sheet: blanks filled, his word kept, differences said. `sheet/path.py
+  READINGS SHEET [--answers A]` sets the path from the papers by the engine's own rules: per substance a full DMF (typical) or the
+  shortened path of NP.CAPP.066 (atypical, with what each item asks), a CEP read or said changes the items; equivalence from the
+  dosage form (waiver for an aqueous solution, local proof, or a study); every pending approval is a branch — the list made both ways
+  and the items that come in, go out or change said. His company's READINGS stay in the scratchpad; tests/test_sheet_path.py is made up.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
