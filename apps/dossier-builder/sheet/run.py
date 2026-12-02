@@ -177,6 +177,10 @@ def run(folder, today=None, letterhead=None, build=False):
     L += ['', '■ الحال', F.report(S), '', '■ ' + PA.report(P), '', '■ البنود',
           f"- البنود المطلوب النظر فيها: {len(need)}؛ " + '، '.join(f"{STATE_AR.get(k, k)}: {n}" for k, n in states.most_common())
           + f"؛ بلا حكم بعد: {summary['no_state']}."]
+    loose = [i for i in need if not final['status'].get(i['key'])]
+    if loose:                                                  # no rule of the program judges them yet: Claude looks at them himself
+        L.append('- بلا حكم بعد، إذ لا قاعدة لها في البرنامج، فيحكم فيها Claude بنفسه من الأوراق: '
+                 + '، '.join(f"{i['ctd']} {i['title_ar']}" for i in loose) + '.')
     for who, xs in sorted(by_party.items(), key=lambda kv: -len(kv[1])):
         L.append((f"- تنقص {who}: " if who.startswith('البيانات') else f"- غير موجود، ويُطلب من {who}: ")
                  + '، '.join(sorted({f"{i['ctd']} {i['title_ar']}" for i in xs})))

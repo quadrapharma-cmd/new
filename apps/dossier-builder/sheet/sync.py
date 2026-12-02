@@ -96,7 +96,18 @@ def path_doc(P, made_at):
             'branches': [keep(b, ('id', 'what', 'kind', 'ar', 'notes')) for b in P.get('branches') or []],
             'differences': [{'field': d.get('field'), 'ar': d.get('ar')} for d in P.get('differences') or []],
             'questions': [keep(q, ('id', 'ar', 'choices', 'effect')) for q in P.get('questions') or []],
-            'notes': P.get('notes') or []}
+            'variations': variations_doc(P.get('variations')), 'notes': P.get('notes') or []}
+
+
+def variations_doc(V):
+    """The variations path as the page shows it: each change with the authority's items for it, their class, conditions and asks."""
+    if not V:
+        return {}
+    keep = lambda d, ks: {k: d.get(k) for k in ks}      # noqa: E731
+    return {**keep(V, ('class', 'class_ar', 'submission_type', 'mode', 'notes')),
+            'changes': [{**keep(c, ('id', 'kind', 'what', 'stage', 'deadline', 'overdue', 'class', 'notes')),
+                         'items': [{**keep(v, ('id', 'pac', 'request', 'conditions')), 'asks': [keep(a, ('text', 'place')) for a in v.get('asks') or []]}
+                                   for v in c.get('items') or []]} for c in V.get('changes') or []]}
 
 
 def outputs_doc(lst, findings, numbers, summary, made_at):

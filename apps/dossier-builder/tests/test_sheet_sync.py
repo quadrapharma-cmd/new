@@ -65,6 +65,8 @@ def test_run_push_and_the_page_shows_it_then_his_answer_changes_the_path(make, t
     assert all(Path(w['file_path']).exists() for w in writes)
     assert docs['paths']['questions'] and docs['registers']['files'][0]['complete'] and docs['outputs']['documents']
     q = next(q for q in docs['paths']['questions'] if q['id'].startswith('source_added:'))
+    var = docs['paths']['variations']                                    # the variations path reaches the page too
+    assert var['class'] == 'PAC-II' and [x['id'] for x in var['changes'][0]['items']] == ['H-05'] and var['changes'][0]['items'][0]['asks']
 
     pg = make(width=1280, hash='#assess')
     pg.evaluate('(d) => { for (const [p, v] of Object.entries(d)) window.__seed(p, v); }',
@@ -74,6 +76,7 @@ def test_run_push_and_the_page_shows_it_then_his_answer_changes_the_path(make, t
     text = pg.inner_text('#a-body')
     assert 'غير نمطية: بلا ملف DMF' in text and 'نمطية: ملف DMF كامل' in text and 'سجل القراءة: 2 من 2' in text
     assert 'composition-certificate-approved.docx' in text and 'نُسخت قيمة حقنة' in text
+    assert pg.locator(f'[data-var="{var["changes"][0]["id"]}"]').count() == 1 and 'مسار التغييرات: PAC-II' in text
     pg.click(f'[data-q="{q["id"]}"] button[data-answer=final]')
     pg.wait_for_selector(f'[data-q="{q["id"]}"] .chip.ready')
     pg.click('#tab-list')

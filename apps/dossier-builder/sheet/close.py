@@ -23,7 +23,7 @@ import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
 
-KIND_AR = {'registration_licence': 'إخطار التسجيل', 'variation': 'موافقة تغيير', 'price_approval': 'موافقة التسعير', 'fee_receipt': 'إيصال رسوم',
+KIND_AR = {'cpp': 'شهادة المستحضر الصيدلاني (CPP) أو شهادة حرية البيع', 'registration_licence': 'إخطار التسجيل', 'variation': 'موافقة تغيير', 'price_approval': 'موافقة التسعير', 'fee_receipt': 'إيصال رسوم',
            'pv_approval': 'موافقة اليقظة الدوائية', 'inspection_report': 'تقرير التفتيش', 'manufacturing_licence': 'رخصة المصنع',
            'commercial_register': 'السجل التجاري', 'toll_licence': 'رخصة التصنيع لدى الغير', 'contract': 'عقد التصنيع',
            'gmp_certificate': 'شهادة GMP للمصنع', 'reference': 'المرجع العلمي', 'api_coa': 'شهادة تحليل المادة الفعالة',
@@ -39,7 +39,7 @@ FOR_AR = {'renewal': 'إعادة التسجيل', 'new': 'التسجيل', 'vari
 
 
 class Context:
-    def __init__(self, readings, answers=None, today=None, submission=None, company=None, variation=None):
+    def __init__(self, readings, answers=None, today=None, submission=None, company=None, variation=None, case=None):
         self.company = RD.unwrap(company) if company else {}
         self.today = today or datetime.date.today().isoformat()
         self.docs = list(RD.docs(readings))
@@ -48,6 +48,8 @@ class Context:
         self.submission = submission
         self.variation = variation or {}                          # a variation request: its class and the changes it files
         self.filing = {c.get('kind') for c in self.variation.get('changes') or [] if c.get('kind')}
+        self.named = (case or {}).get('manufacturer')               # the sheet's manufacturer, when no paper names one
+        self.apis = []                                              # (substance, maker) of the list's own items (close sets them)
 
     def dates_of(self, sources):
         """The dates of the papers a finding names (by file and pages)."""
@@ -60,7 +62,7 @@ class Context:
         return [(f, d) for f, d in self.docs if d.get('type') in types and (pred is None or pred(d.get('facts') or {}, d))]
 
     def maker(self):
-        return (self.S['manufacturer'] or {}).get('name')
+        return (self.S['manufacturer'] or {}).get('name') or self.named
 
     def transfer(self):
         return next((p for p in self.S['pending'] if p['kind'] == 'site_transfer'), None)
@@ -122,12 +124,14 @@ def at(d):
 def for_maker(C, kind):
     """A paper of the product's manufacturer (its licence, GMP, contract): of the approved one, and said for the one a transfer names."""
     m, t = C.maker(), C.transfer()
-    fds = C.of(kind, pred=lambda x, d: F.same_maker(x.get('manufacturer') or x.get('party') or '', m or ''))
+    fds = C.of(kind, pred=lambda x, d: F.same_maker(x.get('manufacturer') or x.get('party') or '', m)) if m else C.of(kind)
     tail = f"وإن صدرت موافقة نقل التصنيع فلـ«{t['change']['facts']['manufacturer']}»" if t else ''
     if not fds:
-        return missing(kind, f'المطلوب لمصنِّع المستحضر «{m}»' + (f'، {tail}' if tail else ''))
+        return missing(kind, (f'المطلوب لمصنِّع المستحضر «{m}»' if m else 'ولم يُعرف مصنِّع المستحضر من الأوراق ولا من ورقة المستحضر')
+                       + (f'، {tail}' if tail else ''))
     f, d = fds[-1]
-    return found('partial' if t else 'ready', f"{title(d)} ({at(d)}) لـ«{m}»" + (f'؛ {tail}' if tail else '') + '.', fds)
+    who = m or (d.get('facts') or {}).get('manufacturer')
+    return found('partial' if t else 'ready', f"{title(d)} ({at(d)})" + (f" لـ«{who}»" if who else '') + (f'؛ {tail}' if tail else '') + '.', fds)
 
 
 def r_licence(i, C):
@@ -272,7 +276,12 @@ def r_manufacturers(i, C):
         return missing('registration_licence', 'لم يُقرأ مصنِّع المستحضر')
     if t:
         return {'state': 'partial', 'why': f"المصنِّع المعتمد «{m}»، وفي الأوراق {t['what']} بلا موافقة مقروءة.", 'sources': []}
-    return {'state': 'ready', 'why': f"المصنِّع «{m}» ({F.where(C.S['manufacturer']['from'])}).", 'sources': []}
+    if C.S['manufacturer']:
+        return {'state': 'ready', 'why': f"المصنِّع «{m}» ({F.where(C.S['manufacturer']['from'])}).", 'sources': []}
+    named = C.of('gmp_certificate', 'manufacturing_licence', pred=lambda x, d: F.same_maker(x.get('manufacturer') or '', m))
+    if named:                                                # a new registration: the sheet's maker, as its own papers name it
+        return found('ready', f"المصنِّع «{m}» كما في ورقة المستحضر، وتسمّيه {title(named[-1][1])} ({at(named[-1][1])}).", named)
+    return {'state': 'partial', 'why': f"المصنِّع «{m}» من ورقة المستحضر وحدها؛ لم تُقرأ ورقة تسمّيه (رخصة المصنع أو شهادة GMP).", 'sources': []}
 
 
 def r_making(i, C):
@@ -328,6 +337,33 @@ def r_authority_certs(i, C):
         return {'state': 'not_ready', 'why': 'لا شهادة تحليل من المعامل المركزية (CADC) ولا موافقة ثبات أو تكافؤ من الهيئة بين الأوراق المقروءة.',
                 'sources': []}
     return found('ready', '؛ '.join(f"{title(d)} ({at(d)})" for f, d in fds) + '.', fds)
+
+
+def r_coas(i, C):
+    """Certificates of analysis as another authority's Module 1 asks them in one item: of each drug substance from each approved
+    maker, of the product, or both, as the item's title says."""
+    t = (i.get('title_en') or '').lower()
+    api = bool(re.search(r'active|substance', t)) or 'finished' not in t
+    fpp = 'finished' in t or not re.search(r'active|substance', t)
+    have, lack, fds = [], [], []
+    if api:
+        pairs = C.apis or [(s['name'], m['name']) for s in C.S['substances'] for m in s['makers'] if m.get('state') == 'approved']
+        for name, maker in pairs:
+            got = C.of('api_coa', pred=lambda x, d, n=name, k=maker: F.same_substance(x.get('substance'), n) and (not k or F.same_maker(x.get('maker'), k)))
+            (have if got else lack).append(f"«{name}»" + (f" من «{maker}»" if maker else ''))
+            fds += got
+    if fpp:
+        got = C.of('product_coa')
+        (have if got else lack).append('المستحضر')
+        fds += got
+    if not have:
+        return {'state': 'not_ready', 'why': 'لا شهادة تحليل بين الأوراق المقروءة لـ: ' + '، '.join(lack) + '.', 'sources': []}
+    return found('partial' if lack else 'ready', 'شهادات تحليل: ' + '، '.join(have) + '.' + (f" وتنقص: {'، '.join(lack)}." if lack else ''), fds)
+
+
+def r_written(what):
+    """An item the program writes itself, as another authority asks it (its writer gives the finding once it has written it)."""
+    return lambda i, C: {'state': 'partial', 'why': f'يكتب Claude {what} من الأوراق وورقة الشركة.', 'sources': []}
 
 
 def r_stability(i, C):
@@ -593,7 +629,8 @@ def r_facilities(i, C):
     fds = for_maker(C, 'gmp_certificate')
     if fds['state'] != 'not_ready':
         return {**fds, 'state': 'partial', 'why': 'من وثائق المصنع: ' + fds['why'] + ' ويكتب Claude البند منها.'}
-    return {'state': 'not_ready', 'why': f'لا وثائق لمنشآت «{C.maker()}» ومعداتها (شهادة GMP أو ملف المصنع الرئيسي).', 'sources': []}
+    who = f"«{C.maker()}»" if C.maker() else 'مصنِّع المستحضر'
+    return {'state': 'not_ready', 'why': f'لا وثائق لمنشآت {who} ومعداتها (شهادة GMP أو ملف المصنع الرئيسي).', 'sources': []}
 
 
 RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_letters, 'M1-07': r_variations, 'M1-08': paper('pv_approval'),
@@ -614,7 +651,39 @@ RULES = {'M1-03': r_fees, 'M1-04': r_licence, 'M1-05': r_price, 'M1-06': r_lette
          'S-14': r_api_stability, 'P-02': r_development, 'P-12': r_impurities, 'P-13': r_spec_justified,
          'P-14': r_reference_standards('product'), 'A-01': r_facilities,
          'M5-01': lambda i, C: {'state': 'ready', 'why': 'يقوم مقامه ملف XML في تسلسل eCTD.', 'sources': []},
-         'M5-09': paper('other_report'), 'M1-34': r_authority_certs}
+         'M5-09': paper('other_report'), 'M1-34': r_authority_certs, 'M1-14': paper('cpp')}
+
+# another authority's own Module 1 items, and Egypt's list for biologicals, by what the item is (its English title): the program's
+# rule for the same paper, first that fits (a title the first line fits has no rule: a declaration, a comparison, a form of its own)
+BY_TITLE = (
+    (r'declaration|pledge|commitment|list of|pharmacovigilance|history|comprehension|foreign|promotional|comparison|comparative|'
+     r'listed drug|investigational|reference (model|product)|innovator|fda form|excipient|solvent', None),
+    (r'cover letter', r_written('خطاب التغطية')),
+    (r'composition certificate', r_composition),
+    (r'summary of product characteristics|\bsmpc\b|\bspc\b|labell?ing text|package insert|\binsert\b|leaflet', texts(('smpc', 'leaflet'))),
+    (r'mock-?ups?|artwork|carton|container label|^labell?ing$|layout', texts(('artwork',))),
+    (r'gmp certificate', lambda i, C: for_maker(C, 'gmp_certificate')),
+    (r'manufacturing licen[cs]e', lambda i, C: for_maker(C, 'manufacturing_licence')),
+    (r'certificates? of analysis', r_coas),
+    (r'\bcpp\b|certificate of pharmaceutical product|free[- ]sales? certificate', paper('cpp')),
+    (r'letter of attorney|power of attorney|authori[sz]ation letter|letter of authori[sz]ation|agency agreement', paper('power_of_attorney')),
+    (r'commercial register', paper('commercial_register')),
+    (r'pricing certificate', r_price),
+    (r'inspection report', paper('inspection_report')),
+    (r'proof of payment|fees? (payment )?receipt', r_fees),
+    (r'manufacturing agreement', lambda i, C: for_maker(C, 'contract')),
+    (r'variation approvals', r_variations),
+    (r'stability summary', r_stability),
+    (r'batch (manufacturing|record)|executed (batch|production)', paper('batch_record')),
+    (r'standard operating procedures? .*analysis|analytical procedures?', paper('method')))
+
+
+def rule_of(i):
+    """The rule for an item: by its number in Egypt's list, else by what another authority's item is."""
+    if i.get('req') in RULES:
+        return RULES[i['req']]
+    t = (i.get('title_en') or '').strip().lower()
+    return next((r for rx, r in BY_TITLE if re.search(rx, t)), None) if t else None
 
 
 def for_change(i, r, C):
@@ -633,7 +702,8 @@ def close(readings, lst, answers=None, today=None, submission=None, company=None
     """{'status': {item key: finding}, 'covered': n, 'left': [items no rule covers]} for the list's items that are not exempt."""
     lst = RD.unwrap(lst)
     case = lst.get('case') or {}
-    C = Context(readings, answers, today, submission or case.get('submission'), company, case.get('variation'))
+    C = Context(readings, answers, today, submission or case.get('submission'), company, case.get('variation'), case)
+    C.apis = list(dict.fromkeys((it['name'], it.get('manufacturer')) for it in ((i.get('item') or {}) for i in lst.get('items') or []) if it.get('name')))
     status, left, optional = {}, [], []
     for i in lst.get('items') or []:
         if i.get('word') == 'exempt':
@@ -641,7 +711,7 @@ def close(readings, lst, answers=None, today=None, submission=None, company=None
         if i.get('word') == 'optional':                    # optional in this case: looked at only when he asks for it
             optional.append(i)
             continue
-        rule = RULES.get(i.get('req'))
+        rule = rule_of(i)
         r = rule(i, C) if rule else None
         if r is None:
             left.append(i)

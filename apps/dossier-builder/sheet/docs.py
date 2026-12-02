@@ -367,6 +367,19 @@ WRITERS = {'M1-31': write_composition, 'M5-04': write_waiver, 'M1-01': write_ann
            'P-09': write_spec_table, 'P-11': write_batch_table, 'S-08': write_api_tables('s41'), 'S-10': write_api_tables('s44')}
 
 
+def by_title(i):
+    """The writer for another authority's item (or Egypt's list for biologicals) that is the same document as one the program writes:
+    the cover letter, the composition certificate (close.BY_TITLE says the same of its rule)."""
+    if i.get('req') in WRITERS or i.get('req', '').startswith('M1-'):
+        return None
+    t = (i.get('title_en') or '').lower()
+    if 'cover letter' in t and 'pharmacovigilance' not in t:
+        return write_cover
+    if 'composition certificate' in t:
+        return write_composition
+    return None
+
+
 def write_exemption(i, C, out, company, reason):
     """The justification in the place of an item the authority's rules require and he exempted, from his own reason (his word on the
     item in the page); without a reason, nothing is written and the finding asks him for it."""
@@ -389,7 +402,8 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
     consent = bool(((RD.unwrap(company) if company else {}).get('consent') or {}).get('given'))
     lst = RD.unwrap(lst)
     Path(out).mkdir(parents=True, exist_ok=True)
-    C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'), variation=(lst.get('case') or {}).get('variation'))
+    C = CL.Context(readings, answers, today, (lst.get('case') or {}).get('submission'), variation=(lst.get('case') or {}).get('variation'),
+                   case=lst.get('case'))
     C.case = lst.get('case') or {}
     done = {}
     choices = ((RD.unwrap(inputs) if inputs else {}) or {}).get('choices') or {}
@@ -398,7 +412,7 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
         if mine.get('choice') == 'exempt' and i.get('level') == 'R':   # his word: not here, though the rules require it
             w = lambda i_, C_, o_, c_, _l, why=mine.get('reason'): write_exemption(i_, C_, o_, c_, why)     # noqa: E731
         else:
-            w = WRITERS.get(i.get('req'))
+            w = WRITERS.get(i.get('req')) or by_title(i)
         if w is None or i.get('word') == 'exempt':
             continue
         r = w(i, C, out, company, None)                  # the engine's letterhead is a line of text; the company's paper goes on after

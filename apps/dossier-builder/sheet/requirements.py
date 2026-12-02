@@ -198,6 +198,12 @@ def plain(name):
                                             'ltd', 'llc', 'egypt', 'sae', 'شركة', 'للأدوية', 'الدوائية'})
 
 
+def finished_of(sheet):
+    """The finished product's manufacturer the sheet names (the closing step's fallback when no paper names it: a new registration)."""
+    makers = [m for m in sheet.get('manufacturers') or [] if (m.get('name') or '').strip()]
+    return next((m['name'] for m in makers if m.get('role') == 'finished'), makers[0]['name'] if makers else '')
+
+
 def checks_of(sheet):
     """What the sheet itself says against itself, before any document: said to him with the list."""
     out = []
@@ -241,7 +247,7 @@ def make_list(sheet, company=None, at=None, keep=None, variation=None):
     return {'sheet': sheet.get('id'), 'company': (company or {}).get('id'), 'made_at': at or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'case': {'country': (sheet.get('country') or 'EG').upper(), 'authority': authority, 'pack': meta['id'], 'name': sheet.get('name'),
                      'product_class': sheet.get('product_class'), 'submission': sheet.get('submission'), 'registration': sheet.get('registration'),
-                     **({'variation': variation['case']} if variation else {})},
+                     'manufacturer': finished_of(sheet) or None, **({'variation': variation['case']} if variation else {})},
             'counts': counts, 'notes': notes, 'items': items, **kept}
 
 
