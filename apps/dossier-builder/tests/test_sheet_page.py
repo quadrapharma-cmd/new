@@ -161,7 +161,8 @@ def make(browser):
             pg.add_init_script('window.__noAssets = true;')
         pg.add_init_script(STAND_IN)
         pg.goto(ORIGIN + 'index.html' + hash)
-        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا شركات"), #saved-list .sv')   # (no string predicates: the policy forbids eval)
+        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا شركات"), #saved-list .sv, '
+                             '#l-body p:has-text("احفظ ورقة"), #l-body p:has-text("لم يُعدّ"), #l-body details.grp')   # (no string predicates: the policy forbids eval)
         made.append((ctx, pg))
         return pg
     yield open_page
@@ -418,3 +419,81 @@ def test_without_the_asset_store_the_files_say_so(make):
 
 def saved_all(pg):
     return pg.evaluate("[...window.__docs.entries()].map(([p, d]) => Object.assign({ path: p }, d))")
+
+
+# ------------------------------------------------------------------ step 3: the authority's list (his words of 2/12: «٣ ديه انت تعملها و تقول
+# لليوزر جهز دول او اديني الملفات افحصها و ابلغك بجاهزيه المستندات»)
+MADE_UP_SHEET = {'id': 's-test', 'country': 'EG', 'name': 'Examplin', 'dosage_form': 'Film-coated tablet', 'product_class': 'human',
+                 'submission': 'renewal', 'registration': 'local', 'applicant': 'Example Pharma S.A.E.', 'holder': '',
+                 'manufacturers': [{'role': 'finished', 'name': 'Other Labs', 'country': 'Egypt'}],
+                 'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Example API Co.', 'maker_country': 'India'}],
+                 'packs': ['Carton of 3 x 10'], 'notes': '', 'updated': '2026-12-02T08:00:00Z', 'created': '2026-12-02T08:00:00Z'}
+
+
+@pytest.fixture(scope='module')
+def made_list():
+    import sys
+    sys.path.insert(0, str(APP / 'sheet'))
+    import requirements
+    return requirements, requirements.make_list(MADE_UP_SHEET, at='2026-12-02T09:00:00Z')
+
+
+def test_the_list_is_the_authoritys_for_the_case_in_the_sheet(made_list):
+    requirements, lst = made_list
+    items = lst['items']
+    assert len(items) > 50 and len({i['key'] for i in items}) == len(items) and all(i['word'] in ('make', 'provide', 'exempt', 'optional') for i in items)
+    assert lst['case']['authority'] == 'هيئة الدواء المصرية' and lst['counts']['make'] > 0 and lst['counts']['provide'] > 0
+    assert all(i['from'] for i in items if i['word'] == 'provide') and not any(i['from'] for i in items if i['word'] != 'provide')
+    assert any('Toll' in n for n in lst['notes'])                        # «تصنيع محلي» with another company's site: said to him
+    new = requirements.make_list(dict(MADE_UP_SHEET, submission='new'))  # a re-registration is not a new registration
+    assert {i['slot']: i['level'] for i in new['items']} != {i['slot']: i['level'] for i in items}
+    assert requirements.make_list(MADE_UP_SHEET)['items'][0]['key'] == items[0]['key']       # the same item, the same key, every time
+
+
+def list_page(make, lst, status=None):
+    pg = make(width=1280, hash='#list')
+    pg.evaluate('([s, l]) => { window.__seed("sheets/s-test", s); window.__seed("lists/s-test", l); }', [MADE_UP_SHEET, dict(lst, status=status or {})])
+    pg.wait_for_selector('#l-body details.grp')
+    return pg
+
+
+def test_the_list_tab_says_what_comes_first(make):
+    pg = make(hash='#list')
+    assert pg.is_visible('[data-pane=list]') and not pg.is_visible('#reader') and 'احفظ ورقة المستحضر أولًا' in pg.inner_text('#l-body')
+    pg.evaluate('(s) => window.__seed("sheets/s-test", s)', MADE_UP_SHEET)
+    pg.wait_for_selector('#l-body p:has-text("لم يُعدّ Claude قائمة هذا الملف بعد")')
+
+
+def test_the_list_as_claude_made_it_with_his_checks(make, made_list):
+    _, lst = made_list
+    prov = [i for i in lst['items'] if i['word'] == 'provide']
+    pg = list_page(make, lst, {prov[0]['key']: {'state': 'ready', 'why': 'ساري حتى ٢٠٢٧.'}, prov[1]['key']: {'state': 'not_ready', 'why': 'منتهي الصلاحية.'}})
+    assert pg.get_attribute('details[data-grp=provide]', 'open') is not None and pg.get_attribute('details[data-grp=exempt]', 'open') is None
+    one, two = pg.locator(f'li[data-key="{prov[0]["key"]}"]'), pg.locator(f'li[data-key="{prov[1]["key"]}"]')
+    assert 'جاهز' in one.inner_text() and 'ساري حتى' in one.inner_text() and 'غير جاهز' in two.inner_text() and 'منتهي' in two.inner_text()
+    assert 'Toll' in pg.inner_text('.notes') and 'هيئة الدواء المصرية' in pg.inner_text('.case') and 'إعادة تسجيل' in pg.inner_text('.case')
+    heads = pg.locator('details[data-grp=provide] h4').all_inner_texts()
+    assert 'هيئة الدواء المصرية' in heads and len(heads) >= 2                # grouped by who gives them
+    assert pg.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+
+
+def test_files_given_on_an_item_and_by_a_folder(make, made_list, tmp_path):
+    _, lst = made_list
+    key = next(i['key'] for i in lst['items'] if i['word'] == 'provide')
+    pg = list_page(make, lst)
+    pg.set_input_files(f'input[data-up="{key}"]', str(text_pdf(tmp_path / 'gmp.pdf', [['A made-up certificate for a test']])))
+    pg.wait_for_selector('#l-msg.ok')
+    files = pg.evaluate('window.__docs.get("inputs/s-test").files')
+    assert files[key]['name'] == 'gmp.pdf' and files[key]['id'] == pg.evaluate('window.__uploads[0].id')
+    assert 'وصل، وينتظر الفحص' in pg.inner_text(f'li[data-key="{key}"]')
+    pg.fill('#l-drive', 'https://example.com/folder')
+    pg.click('button[data-link=drive]')
+    assert 'ليس رابط Google Drive' in pg.inner_text('#l-msg') and not pg.evaluate('window.__docs.get("inputs/s-test").drive')
+    pg.fill('#l-drive', 'https://drive.google.com/drive/folders/MADEUP123')
+    pg.click('button[data-link=drive]')
+    pg.wait_for_selector('#l-msg.ok')
+    doc = pg.evaluate('window.__docs.get("inputs/s-test")')
+    assert doc['drive'] == 'https://drive.google.com/drive/folders/MADEUP123' and doc['files'][key]['name'] == 'gmp.pdf'   # the file kept
+    pg.click(f'li[data-key="{key}"] button[data-unup]')
+    pg.wait_for_selector(f'li[data-key="{key}"] .chip:has-text("لم يصل")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").files')[key] is None
