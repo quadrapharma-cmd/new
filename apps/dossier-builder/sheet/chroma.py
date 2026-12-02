@@ -10,7 +10,11 @@ does not follow from the numbers given.
     python3 sheet/chroma.py read PRINTOUTS.pdf OUT.json
     python3 sheet/chroma.py check OUT.json CLAIMS.json
 
-CLAIMS.json: [{"name": "system suitability", "of": "area" | "result", "values": [...], "mean": optional, "rsd": optional (%)}]."""
+CLAIMS.json: [{"name": "system suitability", "of": "area" | "result", "values": [...], "mean": optional, "rsd": optional (%)}]. A group of
+results may say how they are computed from the injections (an external standard): "compute": {"std": pages or a sample-name pattern,
+"test": the same, "std_weight", "test_weight", "purity" (% of the standard, 100 if not said), "factor" (every other constant of the
+formula: dilutions, the label claim, the mean weight)} — each result = test area ÷ mean standard area × std weight ÷ test weight ×
+purity ÷ 100 × factor × 100, and each value the report gives is compared with it."""
 import argparse
 import json
 import re
@@ -119,6 +123,26 @@ def places(x):
     return len(s.split('.')[1].rstrip('0')) if '.' in s and 'e' not in s else 0
 
 
+def pick(parsed, sel):
+    """The injections a selection names: a list of pages, or a pattern of the sample's name."""
+    inj = [x for x in parsed.get('injections') or [] if x['peaks']]
+    if isinstance(sel, (list, tuple)):
+        want = {int(p) for p in sel}
+        return [x for x in inj if want & set(x['pages'])]
+    rx = re.compile(str(sel or ''), re.I)
+    return [x for x in inj if rx.search(x.get('sample') or '')]
+
+
+def computed(parsed, how):
+    """[each test injection's result, %] by the external-standard formula, or [] when the injections named are not found."""
+    std, test = pick(parsed, how.get('std')), pick(parsed, how.get('test'))
+    if not std or not test:
+        return []
+    s = statistics.fmean(main_peak(x)['area'] for x in std)
+    k = float(how.get('std_weight') or 1) / float(how.get('test_weight') or 1) * float(how.get('purity') or 100) / 100 * float(how.get('factor') or 1)
+    return [main_peak(x)['area'] / s * k * 100 for x in test]
+
+
 def check(parsed, claims):
     """[{'name', 'kind', 'ar'}]: what in the report's numbers does not follow from the raw printouts or from themselves."""
     raw = [(pk['area'], x) for x in parsed.get('injections') or [] for pk in x['peaks']]     # every peak: a report of several signals prints several
@@ -140,6 +164,16 @@ def check(parsed, claims):
                     out.append({'name': c['name'], 'kind': 'copied', 'value': v,
                                 'ar': f"«{c['name']}»: القيمة {v} مكتوبة {times(vals.count(v))}، ولم تعطها الحقن الخام إلا {times(n)}؛ "
                                       'نُسخت قيمة حقنة مكان أخرى.'})
+        if c.get('compute'):                              # the results computed again from the injections, and compared one by one
+            got = computed(parsed, c['compute'])
+            if not got:
+                out.append({'name': c['name'], 'kind': 'compute', 'ar': f"«{c['name']}»: لم تُوجد الحقن المسمّاة لحساب النتائج؛ يُراجع الاختيار."})
+            for n, (v, g) in enumerate(zip(vals, got), 1):
+                if abs(v - g) > max(0.5, 0.51 * 10 ** -places(v)):
+                    out.append({'name': c['name'], 'kind': 'computed', 'value': v,
+                                'ar': f"«{c['name']}»: النتيجة {n} مكتوبة {v}%، ومحسوبة من الحقن والأوزان {g:.2f}%."})
+            if got and len(got) != len(vals):
+                out.append({'name': c['name'], 'kind': 'compute', 'ar': f"«{c['name']}»: {values_ar(len(vals))} مكتوبة و{len(got)} حقنة للعينة."})
         if len(vals) > 1:
             s = stats(vals)
             if c.get('mean') is not None:

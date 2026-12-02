@@ -131,3 +131,16 @@ def test_the_command_line_reads_a_pdf_and_checks(tmp_path, capsys):
     assert CH.main(['check', str(tmp_path / 'p.json'), str(tmp_path / 'c.json')]) == 0
     out = capsys.readouterr().out
     assert '501.55' in out and 'ملاحظات الأرقام: 1' in out
+
+
+def test_results_computed_again_from_the_injections_and_the_weights():
+    p = CH.read_pages([chemstation(1, 'Std 1', '01/01/2025 09:00:00', 100.0), chemstation(2, 'Std 2', '01/01/2025 09:05:00', 101.0),
+                       chemstation(3, 'Std 3', '01/01/2025 09:10:00', 99.0), chemstation(4, 'Test 1', '01/01/2025 09:15:00', 98.0),
+                       chemstation(5, 'Test 2', '01/01/2025 09:20:00', 102.0)])
+    how = {'std': '^Std', 'test': [4, 5], 'std_weight': 10.0, 'test_weight': 10.0, 'purity': 99.5, 'factor': 1}
+    assert [round(x, 2) for x in CH.computed(p, how)] == [97.51, 101.49]
+    assert CH.check(p, [{'name': 'assay', 'of': 'result', 'values': [97.5, 101.5], 'compute': how}]) == []
+    bad = CH.check(p, [{'name': 'assay', 'of': 'result', 'values': [97.5, 103.0], 'compute': how}])
+    assert [f['kind'] for f in bad] == ['computed'] and '103.0' in bad[0]['ar'] and '101.49' in bad[0]['ar']
+    lost = CH.check(p, [{'name': 'assay', 'of': 'result', 'values': [97.5], 'compute': {**how, 'test': 'no such sample'}}])
+    assert lost[0]['kind'] == 'compute' and 'لم تُوجد الحقن' in lost[0]['ar']
