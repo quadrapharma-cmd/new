@@ -45,7 +45,9 @@ def test_each_change_of_the_papers_gets_the_authoritys_item_its_class_and_what_t
     q = {x['id']: x for x in V['questions']}
     assert set(q) == {'var:composition_change:2023-06-01:item', 'var:site_transfer:delta:moves', 'var:site_transfer:delta:conditions'}
     assert set(q['var:composition_change:2023-06-01:item']['choices']) == {'H-61', 'H-64', 'H-62'}
-    assert 'No change in FPP container closure system.' in q['var:site_transfer:delta:conditions']['ar']
+    cond = q['var:site_transfer:delta:conditions']['ar']
+    assert 'No change in FPP container closure system.' in cond and cond.count('No change in FPP container closure system.') == 1   # once
+    assert '\u200e' not in cond and '(5)' in cond and '(6)' not in cond
     text = VA.report(V)
     assert '3.2.P.8 الثبات' in text and 'var-pac-ii' in text and 'PAC-II: تغيير أثره كبير' in text and 'السطر 5' in text
 

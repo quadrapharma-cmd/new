@@ -59,6 +59,11 @@ def named(req):
     return f"{next(iter(ctd.values())) if isinstance(ctd, dict) and ctd else ctd} {(r.get('title') or {}).get('ar') or (r.get('title') or {}).get('en') or ''}".strip()
 
 
+def clean(text):
+    """A text of the tool as it reads: without the invisible direction marks it carries, one space between words."""
+    return re.sub(r'\s+', ' ', str(text or '').replace('\u200e', '').replace('\u200f', '')).strip()
+
+
 def place_of(text):
     """The list's items that hold one thing the authority's item asks; None when no rule knows it."""
     return next((reqs for rx, reqs in PLACE if re.search(rx, (text or '').strip(), re.I)), None)
@@ -77,8 +82,9 @@ def top_class(ids):
 
 def item_view(i, part=''):
     v = VAR.by_id[i]
-    asks = [{'text': r, 'place': list(place_of(r) or ()), 'known': place_of(r) is not None} for r in v['requirements']]
-    return {'id': i, 'part': part, 'request': v['request'], 'pac': v['pac'], 'class_ar': CLASS_AR[v['pac']], 'conditions': v['conditions'],
+    asks = [{'text': clean(r), 'place': list(place_of(r) or ()), 'known': place_of(r) is not None} for r in v['requirements']]
+    return {'id': i, 'part': part, 'request': clean(v['request']), 'pac': v['pac'], 'class_ar': CLASS_AR[v['pac']],
+            'conditions': [clean(c) for c in v['conditions']],
             'asks': asks, 'source': f"{v['source']['doc']}، السطر {v['source']['row']}"}
 
 
@@ -113,7 +119,7 @@ def chosen(p, answers):
         qs.append({'id': q, 'ar': f"{p['what']}: أيّ بنود أداة الهيئة للتغييرات يصفه؟", 'choices': {i: f"{i}: {ITEM_AR.get(i, VAR.by_id[i]['request'])}" for i in ids}})
         notes.append(f"حتى تختار: يُعدّ بالبند الأشمل {top} ({VAR.by_id[top]['pac']})، فلا يفوت شيء مما قد تطلبه الهيئة.")
         out.append((part, top))
-    conds = [c for _, i in out for c in VAR.by_id[i]['conditions']]
+    conds = list(dict.fromkeys(clean(c) for _, i in out for c in VAR.by_id[i]['conditions']))    # each once, though items repeat them
     if conds:
         q = f"var:{p['id']}:conditions"
         word = answers.get(q)
