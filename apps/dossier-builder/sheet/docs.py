@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import close as CL  # noqa: E402
+import topdf  # noqa: E402
 import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
@@ -147,8 +148,22 @@ def write(readings, lst, out, company=None, letterhead=None, answers=None, today
             continue
         r = w(i, C, out, company, letterhead)
         if r:
-            done[i['key']] = {**r, 'at': C.today + 'T00:00:00Z'}
+            done[i['key']] = {**r, **pdfs_of(r['files'], Path(out) / 'pdf'), 'at': C.today + 'T00:00:00Z'}
     return done
+
+
+def pdfs_of(files, out):
+    """{'pdfs': [the PDF of each document written]} — what the dossier takes and what he opens anywhere; {'pdf_error'} when it
+    cannot be made here (no LibreOffice), and the Word files stay."""
+    if not topdf.office():
+        return {'pdf_error': 'LibreOffice غير موجود هنا؛ يبقى المستند Word ويُحوَّل عند التسكين.'}
+    pdfs = []
+    for f in files:
+        try:
+            pdfs.append(str(topdf.convert(f, out)))
+        except (RuntimeError, OSError) as ex:
+            return {'pdfs': pdfs, 'pdf_error': f'{Path(f).name}: {ex}'}
+    return {'pdfs': pdfs}
 
 
 def main(argv=None):

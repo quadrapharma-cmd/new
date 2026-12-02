@@ -154,3 +154,20 @@ def test_a_dosage_form_that_is_not_a_solution_gets_no_waiver(tmp_path):
     lst = RQ.make_list(filled, at=TODAY + 'T00:00:00Z')
     done = DC.write(rd, lst, tmp_path, today=TODAY)
     assert not any('be-waiver' in f for v in done.values() for f in v['files'])
+
+
+def test_every_document_written_has_its_pdf(tmp_path):
+    import topdf
+    if not topdf.office():
+        import pytest
+        pytest.skip('LibreOffice is not installed here')
+    from pypdf import PdfReader
+    rd = made_up()
+    lst = the_list(rd)
+    done = DC.write(rd, lst, tmp_path, today=TODAY)
+    for v in done.values():
+        assert len(v['pdfs']) == len(v['files']) and 'pdf_error' not in v
+        for f in v['pdfs']:
+            assert Path(f).suffix == '.pdf' and len(PdfReader(f).pages) >= 1
+    cert = next(v for v in done.values() if 'composition' in v['files'][0])
+    assert 'Composition certificate' in PdfReader(cert['pdfs'][0]).pages[0].extract_text()

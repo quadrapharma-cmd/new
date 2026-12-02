@@ -97,9 +97,11 @@ def outputs_doc(lst, findings, numbers, summary, made_at):
     by_key = {i['key']: i for i in lst.get('items') or []}
     docs = []
     for k, v in (findings.get('status') or {}).items():
+        pdf = {Path(x).stem: Path(x).name for x in v.get('pdfs') or []}
         for f in v.get('files') or []:
             i = by_key.get(k) or {}
-            docs.append({'name': Path(f).name, 'item': k, 'ctd': i.get('ctd'), 'title': i.get('title_ar'), 'why': v.get('why')})
+            docs.append({'name': Path(f).name, 'pdf': pdf.get(Path(f).stem), 'item': k, 'ctd': i.get('ctd'), 'title': i.get('title_ar'),
+                         'why': v.get('why')})
     return {'made_at': made_at, 'documents': docs, 'numbers': numbers or [],
             'counts': {k: summary.get(k) for k in ('items', 'states', 'no_state', 'documents', 'numbers', 'questions')}}
 

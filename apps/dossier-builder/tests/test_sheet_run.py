@@ -57,7 +57,10 @@ def test_one_command_runs_every_step_and_writes_one_report(tmp_path):
     assert s['states']['written'] == 2 and sum(s['states'].values()) + s['no_state'] == s['items']
     for name in ('report.txt', 'run.json', 'path.json', 'sheet.json', 'list.json', 'findings.json', 'numbers.json'):
         assert (out / name).exists(), name
-    assert sorted(p.name for p in (out / 'docs').iterdir()) == ['be-waiver-justification.docx', 'composition-certificate-approved.docx']
+    assert sorted(p.name for p in (out / 'docs').glob('*.docx')) == ['be-waiver-justification.docx', 'composition-certificate-approved.docx']
+    import topdf
+    if topdf.office():                                        # and each has its PDF
+        assert sorted(p.name for p in (out / 'docs' / 'pdf').glob('*.pdf')) == ['be-waiver-justification.pdf', 'composition-certificate-approved.pdf']
     report = (out / 'report.txt').read_text(encoding='utf-8')
     for head in ('■ القراءة', '■ الحال', '■ مسار المتطلبات — Fictorin', '■ البنود', '■ المستندات التي كتبها البرنامج', '■ أرقام التحقق'):
         assert head in report, head

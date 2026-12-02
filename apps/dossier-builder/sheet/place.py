@@ -68,7 +68,8 @@ def place(folder):
         title = i.get('title_en') or i.get('title_ar')
         name = f"{safe(i.get('ctd'))}-{i['key']}.pdf"
         if st['state'] == 'written':
-            made = [Path(p) for p in (findings.get(i['key']) or {}).get('files') or []]
+            f0 = findings.get(i['key']) or {}
+            made = [Path(p) for p in (f0.get('pdfs') or f0.get('files') or [])]        # its PDF when docs.py made one
             if not made:
                 unplaced.append({'key': i['key'], 'ctd': i.get('ctd'), 'title': i.get('title_ar'), 'why': 'كتبه البرنامج ولم يُعثر على ملفه.'})
                 continue
