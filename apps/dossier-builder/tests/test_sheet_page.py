@@ -46,7 +46,10 @@ STAND_IN = r"""
       const imgs = (opts && opts.images) || [];
       window.__sampled.push({ prompt: input, images: imgs.map((b) => ({ type: b.type, size: b.size })), tier: opts && opts.modelTier });
       if (window.__fail) { const code = window.__fail; window.__fail = null; throw { code, message: code }; }
-      return copy(window.__answer);
+      if (window.__failAt && window.__sampled.length === window.__failAt) throw { code: 'overloaded', message: 'overloaded' };
+      if (window.__hold) await new Promise((res, rej) => { window.__release = res;      // a long reading, stopped by its signal as the runtime does
+        if (opts && opts.signal) opts.signal.addEventListener('abort', () => rej({ code: 'cancelled', message: 'cancelled' })); });
+      return copy(Array.isArray(window.__answers) && window.__answers.length ? window.__answers.shift() : window.__answer);
     } });
   window.__uploads = [];
   const assets = { upload: async (f) => { const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -91,6 +94,24 @@ def scanned_pdf(path):
     c = canvas.Canvas(str(path))
     c.drawImage(ImageReader(buf), 0, 0, width=595, height=842)
     c.showPage()
+    c.save()
+    return path
+
+
+def scanned_pages_pdf(path, n):
+    """A made-up scanned file of n pages (a picture on each page, no text), like his combined licence files."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    for i in range(1, n + 1):
+        img = Image.new('RGB', (1200, 1600), 'white')
+        ImageDraw.Draw(img).text((80, 100), f'MADE-UP APPROVAL, PAGE {i}: Examplin', fill='black')
+        buf = io.BytesIO()
+        img.save(buf, 'PNG')
+        buf.seek(0)
+        c.drawImage(ImageReader(buf), 0, 0, width=595, height=842)
+        c.showPage()
     c.save()
     return path
 
@@ -206,6 +227,15 @@ def fill_by_hand(pg):
     pg.fill('#f-packs-0', 'Carton of 3 blisters x 10 tablets')
 
 
+def fill_by_hand_rest(pg):
+    """What a reading left empty, filled by hand before saving."""
+    pg.check('input[name=product_class][value=human]')
+    pg.check('input[name=submission][value=renewal]')
+    pg.fill('#f-applicant', 'Example Pharma S.A.E.')
+    pg.fill('#f-manufacturers-0-name', 'Example Pharma Plant')
+    pg.fill('#f-packs-0', 'Carton of 2 sachets')
+
+
 # ------------------------------------------------------------------ the tests
 def test_filled_by_hand_checked_and_saved(make):
     pg = make()
@@ -244,12 +274,13 @@ def test_a_text_pdf_fills_the_sheet_and_says_where(make, tmp_path):
     assert s['from_paper']['name'] == {'file': 'form.pdf', 'page': 1} and s['papers'][0]['name'] == 'form.pdf' and s['holder'] == ''
 
 
-def test_a_long_pdf_is_read_at_its_start_and_its_end(make, tmp_path):
+def test_a_long_pdf_is_read_whole(make, tmp_path):
+    """His Dramrin file of 2/12 held the licence in its middle; reading pages 1–6 and the last two missed its substances' makers."""
     pg = make()
     pages = [[f'Page {i} of a made-up leaflet: Examplin film-coated tablets, each with 500 mg of Examplinol.'] for i in range(1, 10)]
     read(pg, text_pdf(tmp_path / 'leaflet.pdf', pages))
-    prompt = sampled(pg)[0]['prompt']
-    assert all(f'--- page {p} ---' in prompt for p in (1, 6, 8, 9)) and '--- page 7 ---' not in prompt
+    [call] = sampled(pg)
+    assert all(f'--- page {p} ---' in call['prompt'] for p in range(1, 10))
 
 
 def test_a_scanned_page_goes_to_claude_as_a_picture(make, tmp_path):
@@ -625,3 +656,56 @@ def test_a_list_older_than_his_sheets_says_so(make, made_list):
     assert 'عُدّلت ورقة المستحضر بعد إعداد القائمة' in text and '«أعدّ القائمة»' in text and 'ما رفعته وما قررته' in text
     pg.evaluate('(c) => window.__seed("companies/c-test", c)', {'name': 'Example Pharma S.A.E.', 'updated': '2026-12-02T08:30:00Z'})
     pg.wait_for_selector('#l-body .stale:has-text("حُفظت ورقة الشركة ولم تدخل في هذه القائمة")')
+
+
+# ------------------------------------------------------------------ a combined file read whole (his words of 2/12: «الصفحة لما رفعت الاخطار
+# معرفتش تقرا اسماء الموردين»: the licence with the substances' makers sat in the middle of a combined scan, past the pages read)
+PART = [{'name': 'Examplin', 'substances': [{'name': 'Examplinol', 'strength': '500 mg'}], 'events': [{'date': '2019-02-28', 'what': 'preliminary: source added'}]},
+        {'substances': [{'name': 'Examplinol', 'maker': 'Example API Co.', 'maker_country': 'India'}], 'registration': 'toll',
+         'events': [{'date': '2021-12-09', 'what': 'final registration licence'}]},
+        {'events': [{'date': '2023-05-01', 'what': 'final: source renamed'}]}]
+MERGED = {'name': 'Examplin', 'dosage_form': 'Powder for oral solution', 'registration': 'toll',
+          'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Example API Co.', 'maker_country': 'India'},
+                         {'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Second API Co.', 'maker_country': 'China'}],
+          'remarks': ['أُضيف المصدر الثاني بموافقة مبدئية، ولم يرد في الإخطار النهائي ضمن المصادر المسموح بالإنتاج منها.'],
+          'where': {'substances': {'file': 'combined.pdf', 'page': 7}}}
+
+
+def test_a_combined_scan_is_read_whole_in_parts_and_put_together(make, tmp_path):
+    pg = make()
+    pg.evaluate('(a) => { window.__answers = a; }', PART + [MERGED])
+    msg = read(pg, scanned_pages_pdf(tmp_path / 'combined.pdf', 12), answer=None)
+    calls = sampled(pg)
+    assert [len(c['images']) for c in calls] == [5, 5, 2, 0]                         # every page, five pictures a call, then the putting together
+    assert all(f'this is part {i}' in calls[i - 1]['prompt'] for i in (1, 2, 3)) and '--- page 6: a scanned page, see image 1 ---' in calls[1]['prompt']
+    assert 'Toll' in calls[0]['prompt'] and '«المورد»' in calls[0]['prompt'] and 'one entry for each substance and each of its manufacturers' in calls[0]['prompt']
+    merge = calls[3]['prompt']
+    assert 'THE PARTS' in merge and '=== PART 3 ===' in merge and 'Example API Co.' in merge and 'source renamed' in merge and 'latest date' in merge
+    makers = [pg.input_value(f'#f-substances-{i}-maker') for i in (0, 1)]          # one row for each substance and each of its makers
+    assert makers == ['Example API Co.', 'Second API Co.'] and pg.input_value('#f-substances-1-maker_country') == 'China'
+    assert pg.is_checked('input[name=registration][value=toll]') and 'combined.pdf' in pg.inner_text('#row-substances')
+    assert 'المسموح بالإنتاج' in pg.inner_text('#read-notes') and pg.is_visible('#read-notes')
+    assert 'قرأ ١٢ صفحة في ٣ أجزاء' in msg and 'لم تُقرأ' not in msg
+    fill_by_hand_rest(pg)
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    assert saved(pg)[0]['reading_notes'] == MERGED['remarks']
+
+
+def test_a_part_that_fails_is_said_and_the_rest_put_together(make, tmp_path):
+    pg = make()
+    pg.evaluate('(a) => { window.__answers = a; window.__failAt = 2; }', [PART[0], PART[2], MERGED])
+    msg = read(pg, scanned_pages_pdf(tmp_path / 'combined.pdf', 12), answer=None)
+    assert len(sampled(pg)) == 4 and 'THE PARTS' in sampled(pg)[3]['prompt'] and '=== PART 2 ===' in sampled(pg)[3]['prompt']
+    assert 'لم تُقرأ: «combined.pdf» (ص ٦–١٠)' in msg and pg.input_value('#f-name') == 'Examplin'
+
+
+def test_a_long_reading_can_be_stopped(make, tmp_path):
+    pg = make()
+    pg.evaluate('window.__hold = true')
+    pg.set_input_files('#paper', str(scanned_pages_pdf(tmp_path / 'combined.pdf', 3)))
+    pg.click('#read')
+    pg.wait_for_selector('#read:has-text("إيقاف القراءة"):not([disabled])')
+    pg.click('#read')
+    pg.wait_for_selector('#read-msg.bad:has-text("أُلغيت القراءة")')
+    assert pg.inner_text('#read') == 'اقرأ الورقة' and pg.input_value('#f-name') == ''

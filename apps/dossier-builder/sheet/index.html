@@ -134,8 +134,8 @@ main.full .reader, main.full .saved { display: none; }
 .lsel { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
 .lsel select { width: auto; max-width: 100%; }
 .case { margin: 0; font-size: 14px; color: var(--soft); }
-.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.notes li { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
+.notes, .remarks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.notes li, .remarks li { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px; }
 .count { padding: 6px 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; white-space: nowrap; }
 .count b { font-size: 17px; margin-inline-end: 6px; }
@@ -212,6 +212,7 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
       <ul class="files" id="files"></ul>
       <div class="read-acts"><button type="button" class="btn primary" id="read" disabled>اقرأ الورقة</button></div>
       <p class="msg" id="read-msg" role="status" aria-live="polite"></p>
+      <ul class="remarks" id="read-notes" hidden aria-label="ملاحظات القراءة"></ul>
       <p class="hint" id="read-off" hidden>قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.</p>
     </section>
 
@@ -289,6 +290,8 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   const PRODUCT_PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
 Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
 Write names exactly as the documents write them; do not translate names of products, companies or substances.
+The documents may be several papers in one file (the authority's approvals and licence, a price letter, certificates of analysis): a
+later approval changes what an earlier paper said, so give the values as the latest approval leaves them, and list the approvals in "events".
 
 Answer with one JSON object of exactly this shape:
 {
@@ -297,12 +300,14 @@ Answer with one JSON object of exactly this shape:
   "dosage_form": the pharmaceutical form as written (for example "Film-coated tablet", "Suspension for injection"),
   "product_class": "human" for a non-biological medicine, "biological" for a biological medicine that is not a vaccine, "vaccine" for a vaccine, or null,
   "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, or null,
-  "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country, or null,
+  "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country (an authority's licence may write it "Toll" or «تصنيع لدى الغير»; its "Type of Marketing: Local" is the market, not this), or null,
   "applicant": the company that applies to the authority,
   "holder": the marketing authorisation holder or product owner, only if different from the applicant,
   "manufacturers": [{"role": "finished" (manufacture of the finished product) or "packaging" or "release" (batch release), "name": the site's name, "country": its country}],
-  "substances": [{"name": the active substance, "strength": its amount per unit or per dose as written, "maker": the active substance's manufacturer, "maker_country": its country}],
+  "substances": [{"name": the active substance, "strength": its amount per unit or per dose as written, "maker": the company that manufactures it, "maker_country": that company's country}] — one entry for each substance and each of its manufacturers: where the documents approve more than one manufacturer (source) of a substance, give one entry for each, the substance and its strength repeated. The documents may name the manufacturer as «Manufacturer of active substance», «مصدر المادة الخام الفعالة», «المورد» or «الموردين», "Supplier" or "Source", or as the maker on the substance's certificate of analysis,
   "packs": [each pack size or presentation, as written],
+  "events": [{"date": the date it bears as YYYY-MM-DD, or null, "what": in a few words, an approval or change that bears on a value above (a manufacturer added or renamed, a composition changed, a site transferred, the registration licence issued) and whether it is preliminary or final, "file": the file's name, "page": the page number}],
+  "remarks": [short sentences in formal Arabic for the person who reviews the sheet: an approval that is still preliminary, a manufacturer added by an approval but not listed in the latest licence, a value the documents give differently],
   "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
 }`;
   const COMPANY_PROMPT = `You are reading a company's own papers (its commercial register extract, tax card, licences, or a letter on its letterhead), to fill the company data sheet below.
@@ -318,12 +323,13 @@ Answer with one JSON object of exactly this shape:
   "phone": its telephone number(s), "email": its e-mail address,
   "signer": {"name_ar", "name_en", "title_ar", "title_en"}: the person authorised to sign for the company and that person's job title, only if the papers name them,
   "agent": {"name", "address", "license", "contact", "phone", "email"}: the company's agent in the country, only if the papers name one,
+  "remarks": [short sentences in formal Arabic for the person who reviews the sheet: a value the papers give differently, a paper that has expired],
   "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
 }`;
   const SPECS = {
     product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
       savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
-      readHint: 'مثل نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
+      readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه Claude كله. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
       rows: [
         { k: 'country', type: 'select', label: 'الدولة المقدَّم إليها الملف', hint: 'تُبنى المتطلبات على هيئة هذه الدولة.', options: COUNTRIES, dflt: 'EG' },
@@ -397,7 +403,7 @@ Answer with one JSON object of exactly this shape:
     if (r.type === 'area') return String(v || '').trim().slice(0, 2000);
     return clean(v, 200);
   };
-  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], dirty: false, items: [], loading: true, stale: false });
+  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], dirty: false, items: [], loading: true, stale: false });
   const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, files: [], busy: false, pending: null };
   const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
 
@@ -513,7 +519,7 @@ Answer with one JSON object of exactly this shape:
     for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== t;
     $('main').classList.toggle('full', !SPECS[t]);
-    if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) say('#read-msg', '', ''); paintSaved(); }
+    if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) { say('#read-msg', '', ''); paintRemarks(null); } paintSaved(); }
     else paintReqs();
     try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch (e) { /* the address is a convenience */ }
   }
@@ -553,7 +559,7 @@ Answer with one JSON object of exactly this shape:
       else if (r.type === 'consent' && v && typeof v === 'object') f[r.k] = { given: !!v.given, at: v.at || null };
     }
     Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
-      papers: Array.isArray(s.papers) ? s.papers : [], dirty: false });
+      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], dirty: false });
   }
   function wire(t) {
     const form = $('form[data-t="' + t + '"]'), st = () => S.f[t];
@@ -597,7 +603,7 @@ Answer with one JSON object of exactly this shape:
       const btn = $('#' + sp.saveBtn); btn.disabled = true;
       const now = new Date().toISOString(), id = s.id || uid(sp.idp);
       const data = Object.fromEntries(sp.rows.map((r) => [r.k, tidyOf(r, s.form[r.k])]));
-      Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), created: s.created || now, updated: now });
+      Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), reading_notes: (s.remarks || []).slice(0, 8), created: s.created || now, updated: now });
       try {
         await S.db.doc(sp.coll + '/' + id).set(data);
         s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
@@ -627,7 +633,7 @@ Answer with one JSON object of exactly this shape:
     const KIND = { pdf: 'PDF', docx: 'Word', image: 'صورة' };
     S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'), el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) })),
       el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
-    const b = $('#read'); b.disabled = S.busy || !S.files.length || !S.sample; b.textContent = S.busy ? 'يقرأ…' : 'اقرأ الورقة';
+    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
     $('#read-off').hidden = !S.ready || !!S.sample;
   }
   function addFiles(list) {
@@ -658,38 +664,80 @@ Answer with one JSON object of exactly this shape:
   const jpeg = (c) => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/jpeg', 0.85));
   const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return [c, x]; };
-  async function pdfPart(f, part, want) {
+  // A paper is read whole: every page of a PDF (up to MAX_PAGES), its text as text and a scanned page as its picture, in parts of
+  // as many pictures as one call may carry; when there is more than one part, Claude puts the parts together in a last call (a later
+  // approval changes what an earlier paper said: his combined files hold the licence, its variations and the certificates in one PDF).
+  const MAX_PAGES = 80, MAX_PARTS = 10, PART_BYTES = 120000, AT_ONCE = 2, enc = new TextEncoder();
+  const stopped = () => { if (S.abort && S.abort.signal.aborted) throw { code: 'cancelled' }; };
+  async function pdfUnits(f, units, can) {
     let doc;
     try { const lib = await pdfjs(); doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise; }
     catch (e) { throw { code: 'pdf_failed', file: f.name }; }
-    const n = doc.numPages, pages = [];
-    for (let p = 1; p <= Math.min(n, 6); p++) pages.push(p);
-    for (let p = Math.max(7, n - 1); p <= n; p++) pages.push(p);       // a leaflet names its makers and holder at its end
-    part.note = 'PDF of ' + n + ' pages; pages read: ' + pages.join(', ');
-    for (const p of pages) {
-      say('#read-msg', 'run', 'تجهيز «' + f.name + '»: الصفحة ' + AR(p) + ' من ' + AR(n) + '…');
-      const page = await doc.getPage(p);
-      const tc = await page.getTextContent();
-      const text = tc.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim();
-      if (text.replace(/\s/g, '').length >= 60) { part.text += '\n--- page ' + p + ' ---\n' + text.slice(0, 5000); continue; }
-      if (want.budget <= 0) { part.skipped.push(p); continue; }
-      const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2.5, 1600 / Math.max(1, v1.width)) });
-      const [c, x] = canvasOf(vp.width, vp.height);
-      await page.render({ canvasContext: x, viewport: vp }).promise;
-      want.images.push(await jpeg(c)); want.budget--;
-      want.notes.push('Image ' + want.images.length + ': file "' + f.name + '", page ' + p + ' (a scanned page)');
-    }
-    try { await doc.destroy(); } catch (e) { /* the reading is done */ }
+    const n = doc.numPages, upto = Math.min(n, MAX_PAGES);
+    try {
+      for (let p = 1; p <= upto; p++) {
+        stopped();
+        say('#read-msg', 'run', 'تجهيز «' + f.name + '»: الصفحة ' + AR(p) + ' من ' + AR(n) + '…');
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent();
+        const text = tc.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim();
+        if (text.replace(/\s/g, '').length >= 60) { units.push({ file: f.name, pages: n, page: p, text: text.slice(0, 6000) }); continue; }
+        if (!can) { units.push({ file: f.name, pages: n, page: p, scan: true }); continue; }      // this view sends no pictures to Claude
+        const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2.5, 1600 / Math.max(1, v1.width)) });
+        const [c, x] = canvasOf(vp.width, vp.height);
+        await page.render({ canvasContext: x, viewport: vp }).promise;
+        units.push({ file: f.name, pages: n, page: p, image: await jpeg(c) });
+        c.width = c.height = 0;
+      }
+    } finally { try { await doc.destroy(); } catch (e) { /* the reading is done */ } }
+    if (n > upto) units.push({ file: f.name, pages: n, beyond: [upto + 1, n] });
   }
-  async function imagePart(f, want) {
-    if (want.budget <= 0) throw { code: 'no_images' };
+  async function imageUnit(f, units, can) {
+    if (!can) { units.push({ file: f.name, scan: true }); return; }
     let bmp;
     try { bmp = await createImageBitmap(f); } catch (e) { throw { code: 'image_failed', file: f.name }; }
     const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), [c, x] = canvasOf(bmp.width * k, bmp.height * k);
     x.drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
-    want.images.push(await jpeg(c)); want.budget--;
-    want.notes.push('Image ' + want.images.length + ': file "' + f.name + '" (a photo or scan of a paper)');
+    units.push({ file: f.name, photo: true, image: await jpeg(c) });
   }
+  const span = (ps, ar) => {                         // 1, 2, 3, 5 → «1–3, 5»
+    const out = [], d = ar ? AR : String;
+    for (let i = 0; i < ps.length; i++) { let j = i; while (j + 1 < ps.length && ps[j + 1] === ps[j] + 1) j++; out.push(j > i ? d(ps[i]) + '–' + d(ps[j]) : d(ps[i])); i = j; }
+    return out.join(ar ? '، ' : ', ');
+  };
+  function partsOf(units, per) {
+    const parts = []; let cur = null;
+    for (const u of units) {
+      if (u.text == null && !u.image) continue;
+      const b = u.text ? enc.encode(u.text).length : 0;
+      if (!cur || (u.image && cur.images >= per) || (b && cur.bytes + b > PART_BYTES)) { cur = { units: [], images: 0, bytes: 0 }; parts.push(cur); }
+      cur.units.push(u); cur.images += u.image ? 1 : 0; cur.bytes += b;
+    }
+    return parts;
+  }
+  function partPrompt(t, part, i, k) {
+    const groups = [], imgs = [];
+    for (const u of part.units) { let g = groups[groups.length - 1]; if (!g || g.file !== u.file) groups.push(g = { file: u.file, pages: u.pages, units: [] }); g.units.push(u); }
+    const body = groups.map((g) => '=== FILE "' + g.file + '" (' + (g.pages ? 'PDF of ' + g.pages + ' pages' + (k > 1 || g.units.length < g.pages
+      ? '; in this part: page' + (g.units.length > 1 ? 's ' : ' ') + span(g.units.map((u) => u.page)) : '') : g.units[0].photo ? 'a picture' : 'Word document') + ') ==='
+      + g.units.map((u) => {
+        if (!u.image) return (u.page ? '\n--- page ' + u.page + ' ---\n' : '\n') + u.text;
+        imgs.push(u); return u.page ? '\n--- page ' + u.page + ': a scanned page, see image ' + imgs.length + ' ---' : '\n(no text: see image ' + imgs.length + ')';
+      }).join('')).join('\n\n');
+    let prompt = SPECS[t].prompt + (k > 1 ? '\n\nThe documents are read in ' + k + ' parts; this is part ' + i + '. Give what these pages state, '
+      + 'with the dates of the approvals in "events"; the other parts are read apart and put together afterwards.' : '') + '\n\nTHE DOCUMENTS\n' + body;
+    if (imgs.length) prompt += '\n\nPAGE PICTURES (attached images, in this order):\n' + imgs.map((u, j) => 'Image ' + (j + 1) + ': file "' + u.file + '"'
+      + (u.page ? ', page ' + u.page + ' (a scanned page)' : ' (a photo or scan of a paper)')).join('\n');
+    return { prompt, images: imgs.map((u) => u.image) };
+  }
+  const MERGE = (k) => `The documents of one case were read in ${k} parts, in page order; what each part gave is under THE PARTS, as JSON.
+Write the one sheet they give together, as the documents stand at the latest date their approvals bear (each part's "events" give the dates):
+- a later approval replaces what it changes: a manufacturer's new name replaces its old one, a changed composition gives the new strengths;
+- a manufacturer added by an approval is a further entry; if a later document (such as a registration licence that lists the manufacturers allowed) leaves it out, keep the licence's list and say so in "remarks";
+- a value that no later part changes stays as it was read; never give a value that no part gave;
+- "where" points to the page that gave each value; "events" lists every part's approvals, by date; "remarks" keeps what the reviewer should know.
+
+`;
   // a .docx is a zip: its text is word/document.xml (paragraphs, table rows «cell | cell», tabs)
   async function docxText(f) {
     try {
@@ -749,49 +797,80 @@ Answer with one JSON object of exactly this shape:
       else if (row.type === 'list') { const v = (Array.isArray(x) ? x : []).map(row.fromPaper).filter(Boolean).slice(0, 12); if (v.length) put(row, v); }
       else if (row.type === 'group' && x && typeof x === 'object') { const v = Object.fromEntries(row.fields.map(([f]) => [f, clean(x[f], 200)])); if (Object.values(v).some(Boolean)) put(row, v); }
     }
+    st.remarks = (Array.isArray(r.remarks) ? r.remarks : []).map((x) => clean(x, 300)).filter(Boolean).slice(0, 8);
     return { filled, differs };
   }
   async function read() {
-    if (S.busy || !S.files.length || !S.sample) return;
-    const t = S.tab;
-    S.busy = true; paintFiles();
-    const want = { images: [], notes: [], budget: 0 }, parts = [], files = S.files.slice();
+    if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while Claude reads
+    if (!S.files.length || !S.sample) return;
+    const t = S.tab, files = S.files.slice(), units = [];
+    S.busy = true; S.abort = new AbortController(); paintFiles(); S.f[t].remarks = []; paintRemarks(t);
     try {
       const lim = await Promise.resolve(typeof S.sample.limits === 'function' ? S.sample.limits() : null).catch(() => null);
-      const im = lim && lim.images;                              // pictures allowed here, and how many at once (8 at most from this page)
-      want.budget = !im ? 0 : Math.max(0, Math.min(typeof im.maxCount === 'number' ? im.maxCount : 5, 8));
+      const im = lim && lim.images;                              // pictures allowed here, and how many one call may carry (10 at most from this page)
+      const per = !im ? 0 : Math.max(1, Math.min(typeof im.maxCount === 'number' ? im.maxCount : 5, 10));
       for (const f of files) {
-        const part = { name: f.name, text: '', note: '', skipped: [] }, k = kindOf(f);
-        if (k === 'pdf') await pdfPart(f, part, want);
-        else if (k === 'docx') { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…'); part.note = 'Word document'; part.text = '\n' + (await docxText(f)).slice(0, 30000); }
-        else { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…'); part.note = 'a picture'; await imagePart(f, want); }
-        parts.push(part);
+        const k = kindOf(f);
+        if (k === 'pdf') await pdfUnits(f, units, per > 0);
+        else if (k === 'docx') { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…'); units.push({ file: f.name, text: '\n' + (await docxText(f)).slice(0, 30000) }); }
+        else await imageUnit(f, units, per > 0);
       }
-      const skipped = parts.reduce((n, p) => n + p.skipped.length, 0);
-      if (!parts.some((p) => p.text.trim()) && !want.images.length) throw { code: skipped ? 'no_images' : 'empty' };
-      say('#read-msg', 'run', 'يقرأ Claude ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…');
-      let prompt = SPECS[t].prompt + '\n\nTHE DOCUMENTS\n' + parts.map((p) => '=== FILE "' + p.name + '" (' + p.note + ') ===' + (p.text.trim() ? p.text : '\n(no text: see its picture)')).join('\n\n');
-      if (want.images.length) prompt += '\n\nPAGE PICTURES (attached images, in this order):\n' + want.notes.join('\n');
-      const opts = { modelTier: 'default', cache: false };
-      if (want.images.length) opts.images = want.images;
-      let answer;
-      try { answer = await S.sample.json(prompt, opts); }
-      catch (e) {                                                // the pictures may be what failed: once more with the text alone, never after his «no»
-        if (!opts.images || FINAL.includes(e && e.code) || !parts.some((p) => p.text.trim())) throw e;
-        delete opts.images; answer = await S.sample.json(prompt.replace(/\n\nPAGE PICTURES[\s\S]*$/, ''), opts);
+      stopped();
+      const scans = units.filter((u) => u.scan).length, all = partsOf(units, per || 1);
+      if (!all.length) throw { code: scans ? 'no_images' : 'empty' };
+      const parts = all.slice(0, MAX_PARTS), k = parts.length, got = [], unread = all.slice(MAX_PARTS).flatMap((p) => p.units);
+      const opts = { modelTier: 'default', cache: false, signal: S.abort.signal };
+      let done = 0, next = 0, last = null;
+      const progress = () => say('#read-msg', 'run', k === 1 ? 'يقرأ Claude ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…'
+        : 'يقرأ Claude الأوراق في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + (done ? '، وانتهى من ' + AR(done) + ' منها' : '') + '…');
+      const one = async (i) => {
+        const { prompt, images } = partPrompt(t, parts[i], i + 1, k);
+        try { got[i] = await S.sample.json(prompt, images.length ? Object.assign({ images }, opts) : opts); }
+        catch (e) {
+          if (FINAL.includes(e && e.code)) { if (S.abort) S.abort.abort(); throw e; }
+          last = e;
+          if (images.length && parts[i].units.some((u) => u.text)) {      // the pictures may be what failed: once more with the text alone
+            try { got[i] = await S.sample.json(prompt.replace(/\n\nPAGE PICTURES[\s\S]*$/, ''), opts); }
+            catch (e2) { if (FINAL.includes(e2 && e2.code)) { if (S.abort) S.abort.abort(); throw e2; } last = e2; }
+          }
+          if (!got[i]) unread.push(...parts[i].units);
+        }
+        done++; progress();
+      };
+      progress();
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, k) }, async () => { while (next < k) await one(next++); }));
+      stopped();
+      const answers = got.filter((a) => a && typeof a === 'object' && !Array.isArray(a));
+      if (!answers.length) throw last || { code: 'bad_answer' };
+      let answer = answers[0];
+      if (answers.length > 1) {
+        say('#read-msg', 'run', 'يجمع Claude ما وجده في الأجزاء، على تاريخ كل موافقة…');
+        answer = await S.sample.json(MERGE(answers.length) + SPECS[t].prompt + '\n\nTHE PARTS\n'
+          + answers.map((a, j) => '=== PART ' + (j + 1) + ' ===\n' + JSON.stringify(a)).join('\n\n'), opts);
       }
-      const got = apply(t, answer), st = S.f[t];
+      const res = apply(t, answer), st = S.f[t];
       st.papers = st.papers.concat(files.map((f) => ({ name: f.name, at: new Date().toISOString() })));
       S.files = [];
-      paintAll(t); if (got.filled) changed(t);
+      paintAll(t); paintRemarks(t); if (res.filled) changed(t);
       const said = [];
-      if (got.filled) said.push('مُلئت ' + counted(got.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
-      if (got.differs) said.push('وتختلف الورقة عمّا كتبتَه في ' + counted(got.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
+      if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
+      if (res.differs) said.push('وتختلف الورقة عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
       let text = said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الورقة بيانات لهذه الخانات.';
-      if (skipped) text += ' ولم تُرسل صور ' + counted(skipped, 'صفحة ممسوحة واحدة', 'صفحتين ممسوحتين', 'صفحات ممسوحة', 'صفحة ممسوحة') + ' لأن العرض يقبل ' + AR(8) + ' صور على الأكثر.';
+      const pages = units.filter((u) => u.page && (u.text != null || u.image)).length - unread.filter((u) => u.page).length;
+      if (pages > 0 && k > 1) text += ' قرأ ' + counted(pages, 'صفحة واحدة', 'صفحتين', 'صفحات', 'صفحة') + ' في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + '.';
+      const miss = {};                                           // what was not read, said by file and page
+      for (const u of unread.concat(units.filter((x) => x.scan))) (miss[u.file] = miss[u.file] || []).push(u.page);
+      for (const u of units.filter((x) => x.beyond)) (miss[u.file] = miss[u.file] || []).push(...Array.from({ length: u.beyond[1] - u.beyond[0] + 1 }, (_, j) => u.beyond[0] + j));
+      const lost = Object.entries(miss).map(([f, ps]) => { const q = ps.filter(Boolean).sort((a, b) => a - b); return '«' + f + '»' + (q.length ? ' (ص ' + span(q, true) + ')' : ''); });
+      if (lost.length) text += ' ولم تُقرأ: ' + lost.join('، ') + (scans ? '؛ لأن هذا العرض لا يرسل صور الصفحات الممسوحة إلى Claude' : '؛ ارفع الأوراق التي فيها البيانات وحدها') + '.';
       say('#read-msg', said.length ? 'ok' : 'bad', text);
     } catch (e) { say('#read-msg', 'bad', whyAr(e)); }
-    finally { S.busy = false; paintFiles(); }
+    finally { S.busy = false; S.abort = null; paintFiles(); }
+  }
+  function paintRemarks(t) {                                     // what the reader should know about this reading (a preliminary approval…)
+    const box = $('#read-notes'), rs = (t && S.f[t] && S.f[t].remarks) || [];
+    box.replaceChildren(...rs.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x }))));
+    box.hidden = !rs.length;
   }
 
 

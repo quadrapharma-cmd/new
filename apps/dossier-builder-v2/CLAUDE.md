@@ -1279,6 +1279,13 @@ When a part is done or an open item is closed, update «What exists» and «Open
   [--final]` (an item the rules require and he exempted is listed apart: Claude writes the justification in its place). The
   dosage form is read by whole words (`route_of`: «gel» is not «gelatin»/«softgel»), and what it assumed is said in the list's notes.
   The page writes his inputs as a merge of only what changed (`update`), one write at a time.
+  **The sheet's reader reads a paper whole (2/12, his Dramrin licence file: «معرفتش تقرا اسماء الموردين»):** it used to send pages 1–6
+  and the last two, so in his combined file (approvals, price letter, the final licence, certificates) the licence with «Manufacturer Of
+  active substance» and «Type of License: Toll» was never read. Now every page up to 80 goes, a scanned page as its picture, in parts of
+  as many pictures as one call takes (≤10), two calls at a time, up to 10 parts; with more than one part a last text call puts them
+  together by the dates of the approvals (`events`): a renamed source by its new name, an added one as a further row unless the latest
+  licence leaves it out (said in `remarks`). One row per substance and maker. Its remarks show under the read message and are saved as
+  `reading_notes`. «إيقاف القراءة» stops it. What was not read is said by file and page.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
