@@ -808,3 +808,17 @@ def test_a_variation_request_is_offered_in_the_sheet_and_its_path_and_class_are_
     pg = list_page(make, lst)
     assert 'تغيير على مستحضر مسجّل' in pg.inner_text('#l-body')
     assert 'فئة التغيير: PAC-B: تغيير أثره بسيط؛ نوع التقديم في eCTD: var-pac-b؛ البنود: H-42.' in pg.inner_text('[data-var-class="PAC-B"]')
+
+
+def test_the_authoritys_letters_after_submission_are_shown_point_by_point(make):
+    out = dict(ASSESS_OUT, letters=[{'ref': 'Q-1', 'date': '2026-11-01', 'due': '2026-12-31', 'days_left': 29, 'overdue': False, 'open': 1,
+                                     'draft': 'reply-q-1.docx', 'points': [
+                                         {'no': 1, 'text': 'تُقدَّم المواصفات المعتمدة.', 'ctd': '3.2.P.5.1', 'state': 'open', 'items': ['3.2.P.5.1 المواصفات']},
+                                         {'no': 2, 'text': 'نقطة أُجيب عنها.', 'ctd': None, 'state': 'answered', 'items': []}]}])
+    pg = assess_page(make, width=390, **{'paths/s-test': ASSESS_PATH, 'outputs/s-test': out})
+    pg.wait_for_selector('#a-body [data-letter="Q-1"]')
+    text = pg.inner_text('#a-body')
+    assert 'خطابات الهيئة بعد التقديم (النقاط المفتوحة: 1)' in text and 'يلزم الرد حتى 2026-12-31؛ الأيام الباقية: 29' in text
+    assert 'مسودة الرد: reply-q-1.docx' in text and 'النقطة 1: تُقدَّم المواصفات المعتمدة. ← 3.2.P.5.1 المواصفات' in text
+    assert pg.locator('[data-letter="Q-1"] li[data-state=answered]').count() == 1 and 'لم يذكر الخطاب قسمًا' in text
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

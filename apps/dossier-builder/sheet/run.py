@@ -31,6 +31,7 @@ import place as PL  # noqa: E402
 import asks as RQS  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
+import reply as RP  # noqa: E402
 import round as RO  # noqa: E402
 import variations as VA  # noqa: E402
 
@@ -137,6 +138,8 @@ def run(folder, today=None, letterhead=None, build=False):
             status[i['key']] = {**s, 'state': 'partial' if s['state'] == 'ready' else s['state'], 'why': s['why'] + ' ' + '؛ '.join(notes) + '.'}
     mine = {k for k, v in (lst.get('status') or {}).items() if (v or {}).get('by') == 'claude'}   # Claude's own look on an item (by: claude)
     status = {k: v for k, v in status.items() if k not in mine}                                    # stays over the rule's, till he lifts it
+    letters = RP.letters_of(rd, lst, answers, today)          # after submission: each open point of the authority's letters on its items
+    status = RP.apply(status, letters)
     lst['status'] = {k: v for k, v in (lst.get('status') or {}).items() if k not in status}       # a rule's finding replaces the old one
     final = RO.apply(lst, {'read': [], 'status': status, 'note': 'تشغيل run.py'}, at=at)            # (its papers too)
     step('القائمة بالنتائج')
@@ -146,6 +149,12 @@ def run(folder, today=None, letterhead=None, build=False):
     step('التسكين')
     asks = RQS.write(folder, company, company_files(folder, company))     # one request per party for what it still has to give
     step('طلبات الأوراق')
+    drafts = {}
+    if letters:                                               # the reply to each letter with an open point, drafted point by point
+        drafts = RP.write(letters, final, final['status'], rd, out / 'replies', company,
+                          {**company_files(folder, company), **({'letterhead': letterhead} if letterhead else {})})
+        step('خطابات الهيئة')
+    save('letters.json', [{**x, 'draft': Path((drafts.get(x['ref']) or {}).get('file') or '').name or None} for x in letters])   # [] too
     record = None
     if build:                                                 # the working copy of the dossier: CTD, eCTD and their checks
         import dossier as DO
@@ -165,6 +174,7 @@ def run(folder, today=None, letterhead=None, build=False):
                'items': len(need), 'states': dict(states), 'no_state': sum(1 for i in need if not final['status'].get(i['key'])),
                'documents': sum(len(v.get('files') or []) for v in written.values()), 'numbers': sum(len(n['findings']) for n in nums),
                'questions': len(P['questions']), 'requests': len(asks['letters']), 'placed': len(placement['placed']), 'unplaced': len(placement['unplaced']),
+               'letters': ({'letters': len(letters), 'open': sum(x['open'] for x in letters), 'drafts': len(drafts)} if letters else None),
                'dossier': ({'missing': len(record['missing']), 'refused': len(record['refused']), 'outputs': sorted(record['outputs']),
                             'validation': record['validation']} if record else None), 'steps': steps}
 
@@ -199,6 +209,9 @@ def run(folder, today=None, letterhead=None, build=False):
     L += [f"- {x['party']} ({'بالعربية' if x['lang'] == 'ar' else 'بالإنجليزية'}): " + '، '.join(x['items']) for x in asks['letters']]
     if asks['own']:
         L.append('- تعطيها شركتك، أو لم تُحدَّد جهتها: ' + '، '.join(asks['own']))
+    if letters:
+        L += ['', '■ ما بعد التقديم: خطابات الهيئة', RP.report(letters)]
+        L += [f"- مسودة الرد على الخطاب {ref} (out/replies): {Path(d['file']).name}" for ref, d in drafts.items()]
     L += ['', '■ التسكين في البنود', f"- سُكّن {len(placement['placed'])} بندًا في ملفاتها (out/placed)؛ لم يُسكَّن {len(placement['unplaced'])}."]
     L += [f"  • {u['ctd']} {u['title']}: {u['why']}" for u in placement['unplaced']]
     if record:

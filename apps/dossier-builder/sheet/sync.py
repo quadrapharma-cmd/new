@@ -110,7 +110,7 @@ def variations_doc(V):
                                    for v in c.get('items') or []]} for c in V.get('changes') or []]}
 
 
-def outputs_doc(lst, findings, numbers, summary, made_at):
+def outputs_doc(lst, findings, numbers, summary, made_at, letters=None):
     by_key = {i['key']: i for i in lst.get('items') or []}
     docs = []
     for k, v in (findings.get('status') or {}).items():
@@ -119,7 +119,10 @@ def outputs_doc(lst, findings, numbers, summary, made_at):
             i = by_key.get(k) or {}
             docs.append({'name': Path(f).name, 'pdf': pdf.get(Path(f).stem), 'item': k, 'ctd': i.get('ctd'), 'title': i.get('title_ar'),
                          'why': v.get('why')})
-    return {'made_at': made_at, 'documents': docs, 'numbers': numbers or [],
+    keep = lambda d, ks: {k: d.get(k) for k in ks}      # noqa: E731
+    letters = [{**keep(x, ('ref', 'date', 'due', 'days_left', 'overdue', 'open', 'draft')),
+                'points': [keep(p, ('no', 'text', 'ctd', 'state', 'items')) for p in x.get('points') or []]} for x in letters or []]
+    return {'made_at': made_at, 'documents': docs, 'numbers': numbers or [], 'letters': letters,
             'counts': {k: summary.get(k) for k in ('items', 'states', 'no_state', 'documents', 'numbers', 'questions')}}
 
 
@@ -137,7 +140,8 @@ def push(folder, sheet_id, versions=None):
     docs = {'lists': {**lst, 'sheet': sheet_id},
             'paths': {**path_doc(load(out / 'path.json'), made_at), 'sheet': sheet_id},
             'registers': {**register(load(folder / 'readings.json'), made_at), 'sheet': sheet_id},
-            'outputs': {**outputs_doc(lst, load(out / 'findings.json') or {}, load(out / 'numbers.json'), summary, made_at), 'sheet': sheet_id}}
+            'outputs': {**outputs_doc(lst, load(out / 'findings.json') or {}, load(out / 'numbers.json'), summary, made_at, load(out / 'letters.json')),
+                        'sheet': sheet_id}}
     versions = {**(load(folder / 'versions.json') or {}), **(versions or {})}
     writes = []
     for c in COLLECTIONS:

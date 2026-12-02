@@ -1127,6 +1127,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
       }
       if ((P.notes || []).length) box.append(el('ul', { class: 'notes' }, P.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
     }
+    if (O && (O.letters || []).length) {                    // after submission: the authority's letters, point by point, and the date to reply by
+      const open = O.letters.reduce((n, x) => n + (x.open || 0), 0);
+      const d = sect(box, 'خطابات الهيئة بعد التقديم (النقاط المفتوحة: ' + open + ')', open > 0);
+      d.append(items(O.letters.map((x) => row('خطاب الهيئة ' + x.ref + (x.date ? ' (' + x.date + ')' : ''),
+        x.open ? ['bad', 'النقاط المفتوحة: ' + x.open] : ['ready', 'أُجيب عن نقاطه'],
+        (x.due ? 'يلزم الرد حتى ' + x.due + (x.overdue ? '، وقد انقضت المهلة' : x.days_left != null ? '؛ الأيام الباقية: ' + x.days_left : '') : 'لم يذكر الخطاب موعدًا للرد')
+          + (x.draft ? '؛ مسودة الرد: ' + x.draft + ' (عند Claude)' : ''),
+        el('ul', { class: 'notes mk', 'data-letter': x.ref }, (x.points || []).map((p) => el('li', { 'data-state': p.state },
+          el('bdi', { dir: 'auto', text: 'النقطة ' + p.no + (p.state === 'answered' ? ' (أُجيب عنها)' : '') + ': ' + p.text
+            + ((p.items || []).length ? ' ← ' + p.items.join('، ') : ' ← لم يذكر الخطاب قسمًا من الملف') }))))))));
+    }
     if (O) {                                                  // 4. what the program wrote, and the validation numbers against the printouts
       const docs = O.documents || [], nums = O.numbers || [];
       if (docs.length) {

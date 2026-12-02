@@ -23,7 +23,7 @@ import facts as F  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
 
-KIND_AR = {'cpp': 'شهادة المستحضر الصيدلاني (CPP) أو شهادة حرية البيع', 'registration_licence': 'إخطار التسجيل', 'variation': 'موافقة تغيير', 'price_approval': 'موافقة التسعير', 'fee_receipt': 'إيصال رسوم',
+KIND_AR = {'cpp': 'شهادة المستحضر الصيدلاني (CPP) أو شهادة حرية البيع', 'authority_query': 'خطاب الهيئة بعد التقديم', 'registration_licence': 'إخطار التسجيل', 'variation': 'موافقة تغيير', 'price_approval': 'موافقة التسعير', 'fee_receipt': 'إيصال رسوم',
            'pv_approval': 'موافقة اليقظة الدوائية', 'inspection_report': 'تقرير التفتيش', 'manufacturing_licence': 'رخصة المصنع',
            'commercial_register': 'السجل التجاري', 'toll_licence': 'رخصة التصنيع لدى الغير', 'contract': 'عقد التصنيع',
            'gmp_certificate': 'شهادة GMP للمصنع', 'reference': 'المرجع العلمي', 'api_coa': 'شهادة تحليل المادة الفعالة',

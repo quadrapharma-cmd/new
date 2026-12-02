@@ -1319,6 +1319,35 @@ When a part is done or an open item is closed, update «What exists» and «Open
   made again with what was found on unchanged items kept, the items closed, the documents written, the validation numbers checked
   (a validation reading carries `claims` and `printouts`), the findings in the list — and FOLDER/out/report.txt in formal Arabic,
   with run.json (counts and each step's seconds). Copy out/list.json over list.json for the next run. Tests: tests/test_sheet_run.py.
+  **The steps the one command runs now (the 23 missing points of 2/12, his words: «كملهم و اديني تمام بعد كل نقطة»), all in
+  `sheet/`, each also a command of its own:**
+  - A new file's reading is started with `readings.py new FILE [--name N] [--work DIR] --out ENTRY.json` (every page listed, PDF text
+    or picture pages told apart, office files made PDF by `topdf.py` through LibreOffice, an archive's files each its own entry).
+  - `compare.py READINGS`: two specifications or two methods of one product compared test by test and parameter by parameter.
+  - `chroma.py`: ChemStation, Empower, Thermo Chromeleon («Integration Results») and Shimadzu LabSolutions («Peak Table»; these two
+    read by the table's own header line, a row out of line passed over); a validation's claims may say how results are `compute`d
+    (external standard), each group its `day` and `analyst` — another day injected on the same date, or two analysts under one
+    operator, are said. Tested on made-up layouts only: check the first real Chromeleon or LabSolutions printout by eye.
+  - `variations.py READINGS SHEET`: each change not approved finally set against EDA's variation tool (GL.CAPP.026 v6; item, class
+    PAC-N/A/B/II, conditions, what it asks, each asked thing on its item), with his choices asked (`var:<change>:item|moves|conditions`);
+    a sheet whose `submission` is `variation` (items he may write in `variations`) gets the variation's own list from the state after
+    the change (facts' answer `filed`, said «كما يطلبه طلب التغيير», never as his word), its class's eCTD type and `mode`.
+  - `close.py`: an item of another authority's own Module 1 (GCC, EU, US, the international list) or of Egypt's list for biologicals is
+    judged by the rule for the same paper, matched by its title (`BY_TITLE`); a declaration or a form of the authority's own has none,
+    and the report names every item no rule judges, for Claude to judge himself. With no licence read (a new registration), the
+    manufacturer is the sheet's (`case.manufacturer`).
+  - `docs.py` puts the company's letterhead, stamp and signature on what it writes through `marks.py` (stamp and signature only with
+    his consent); `place.py FOLDER` cuts each paper into its item (out/placed, placement.json); `asks.py FOLDER` writes one request
+    letter per party for what it still has to give (an API maker in English, the authority and the manufacturer in Arabic).
+  - `reply.py READINGS LIST`: after submission, the authority's letter (`authority_query`: points, `due` or `within_days`) — each open
+    point on the items its CTD section is in, the date to reply by, and a reply draft per letter in out/replies (answered by a later
+    reading's `state: answered` or his word `reply:<ref>:<no>`).
+  - `run.py FOLDER [--build]` gives a working copy (CTD, eCTD 3.2.2 and 4.0, with their checks) in out/dossier; it is not for
+    submission. `sync.py pull DUMP SHEET_ID FOLDER` before a run (his answers and inputs from the page) and `sync.py push FOLDER
+    SHEET_ID` after it (the page's lists, paths, registers and outputs as an ArtifactData batch); writing his company's results into
+    the page needs his yes.
+  Tests (all made up): tests/test_sheet_{run,close,chroma,path,variations,countries,reply,sync,place,marks,asks,intake,dossier,page}.py
+  — about 150, six minutes; run them all after any change, and say the count.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
