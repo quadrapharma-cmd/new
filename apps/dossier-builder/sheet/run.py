@@ -27,6 +27,7 @@ import close as CL  # noqa: E402
 import docs as DC  # noqa: E402
 import facts as F  # noqa: E402
 import path as PA  # noqa: E402
+import place as PL  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
 import round as RO  # noqa: E402
@@ -56,7 +57,7 @@ def numbers(folder, rd):
     return out
 
 
-def run(folder, today=None, letterhead=None):
+def run(folder, today=None, letterhead=None, build=False):
     """Every step on the product in PRODUCT_DIR; the summary (run.json) returned and every result written to PRODUCT_DIR/out."""
     folder = Path(folder)
     out = folder / 'out'
@@ -110,8 +111,18 @@ def run(folder, today=None, letterhead=None):
         if i.get('req') in METHODS and i['key'] in status and notes:
             s = status[i['key']]
             status[i['key']] = {**s, 'state': 'partial' if s['state'] == 'ready' else s['state'], 'why': s['why'] + ' ' + '؛ '.join(notes) + '.'}
-    final = RO.apply(lst, {'read': [], 'status': status, 'note': 'تشغيل run.py'}, at=at)
+    lst['status'] = {k: v for k, v in (lst.get('status') or {}).items() if k not in status}   # a rule's finding replaces the item's old one
+    final = RO.apply(lst, {'read': [], 'status': status, 'note': 'تشغيل run.py'}, at=at)        # (its papers too); Claude's own looks stay
     step('القائمة بالنتائج')
+    save('list.json', final)
+    save('findings.json', {'read': [], 'status': status, 'note': 'تشغيل run.py'})
+    placement = PL.place(folder)                              # each paper cut into its item, each written document as PDF
+    step('التسكين')
+    record = None
+    if build:                                                 # the working copy of the dossier: CTD, eCTD and their checks
+        import dossier as DO
+        record = DO.build(filled, final, placement['placed'], out / 'dossier', at=at, inputs=load('inputs.json'))
+        step('بناء نسخة العمل')
 
     states = Counter(v['state'] for v in final['status'].values() if v)
     need = [i for i in final['items'] if i['word'] not in ('exempt', 'optional')]
@@ -125,7 +136,9 @@ def run(folder, today=None, letterhead=None):
     summary = {'today': today, 'made_at': at, 'files': len(cover), 'files_read': sum(1 for c in cover if c['complete']),
                'items': len(need), 'states': dict(states), 'no_state': sum(1 for i in need if not final['status'].get(i['key'])),
                'documents': sum(len(v.get('files') or []) for v in written.values()), 'numbers': sum(len(n['findings']) for n in nums),
-               'questions': len(P['questions']), 'steps': steps}
+               'questions': len(P['questions']), 'placed': len(placement['placed']), 'unplaced': len(placement['unplaced']),
+               'dossier': ({'missing': len(record['missing']), 'refused': len(record['refused']), 'outputs': sorted(record['outputs']),
+                            'validation': record['validation']} if record else None), 'steps': steps}
 
     L = [f"تقرير المنتج «{P['product']}» — {F.when(today)}", '',
          '■ القراءة',
@@ -147,13 +160,17 @@ def run(folder, today=None, letterhead=None):
             L.append(f"- «{n['title']}» («{n['file']}»، ص{n['pages']}): حُقن مقروءة {n['injections']}؛ ملاحظات {len(n['findings'])}"
                      + (f"؛ مطبوعات لم توجد: {', '.join(n['missing'])}" if n['missing'] else '') + '.')
             L += ['  • ' + x['ar'] for x in n['findings']]
+    L += ['', '■ التسكين في البنود', f"- سُكّن {len(placement['placed'])} بندًا في ملفاتها (out/placed)؛ لم يُسكَّن {len(placement['unplaced'])}."]
+    L += [f"  • {u['ctd']} {u['title']}: {u['why']}" for u in placement['unplaced']]
+    if record:
+        L += ['', '■ نسخة العمل من الملف (ليست للتقديم)', f"- البنود المطلوبة الناقصة: {len(record['missing'])}؛ الملفات المرفوضة: {len(record['refused'])}؛ "
+              f"المخرجات: {', '.join(sorted(record['outputs'])) or 'لا شيء'}."]
+        L += [f"  • فحص {k}: " + ('سليم' if v['ok'] else f"{v['fail']} خطأ") + (f"، {v['warn']} تنبيه" if v['warn'] else '') for k, v in record['validation'].items()]
     L += ['', '■ خطوات التشغيل: ' + '، '.join(f"{s['step']} ({s['seconds']} ث)" for s in steps)]
 
     save('report.txt', '\n'.join(L))
     save('path.json', {k: v for k, v in P.items() if k != 'state'})
     save('sheet.json', filled)
-    save('findings.json', {'read': [], 'status': status, 'note': 'تشغيل run.py'})
-    save('list.json', final)
     save('numbers.json', nums)
     save('run.json', summary)
     return summary
@@ -164,8 +181,9 @@ def main(argv=None):
     ap.add_argument('folder')
     ap.add_argument('--today')
     ap.add_argument('--letterhead')
+    ap.add_argument('--build', action='store_true', help='also build the working copy of the dossier (CTD, eCTD, their checks)')
     a = ap.parse_args(argv)
-    s = run(a.folder, a.today, a.letterhead)
+    s = run(a.folder, a.today, a.letterhead, a.build)
     if s.get('stopped'):
         print('توقّف: سجل القراءة فيه ما يلزم تصحيحه:', *s['problems'], sep='\n- ')
         return 2
