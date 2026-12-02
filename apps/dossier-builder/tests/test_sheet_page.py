@@ -190,7 +190,8 @@ def make(browser):
         pg.add_init_script(STAND_IN)
         pg.goto(ORIGIN + 'index.html' + hash)
         pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا شركات"), #saved-list .sv, '
-                             '#l-body p:has-text("احفظ ورقة"), #l-body p:has-text("لم يُعدّ"), #l-body details.grp')   # (no string predicates: the policy forbids eval)
+                             '#l-body p:has-text("احفظ ورقة"), #l-body p:has-text("لم يُعدّ"), #l-body details.grp, '
+                             '#a-body p:has-text("احفظ ورقة"), #a-body p:has-text("لم يقرأ"), #a-body details.grp')   # (no string predicates: the policy forbids eval)
         made.append((ctx, pg))
         return pg
     yield open_page
@@ -709,3 +710,69 @@ def test_a_long_reading_can_be_stopped(make, tmp_path):
     pg.click('#read')
     pg.wait_for_selector('#read-msg.bad:has-text("أُلغيت القراءة")')
     assert pg.inner_text('#read') == 'اقرأ الورقة' and pg.input_value('#f-name') == ''
+
+
+# ------------------------------------------------------------------ ٤ تقييم الملف (his words of 2/12: «حط نقطة مهمة في دا تقييم الملف بعد قرايته
+# لبيان موقفه من مسار المتطلبات»): the reading register, the requirements path, the questions with his answer saved, what was written
+ASSESS_PATH = {
+    'sheet': 's-test', 'made_at': '2026-01-01T09:00:00Z', 'product': 'Examplin',
+    'case': {'ar': ['نوع الطلب: تسجيل جديد (من الورقة).', 'نوع الترخيص: تصنيع لدى الغير (Toll) («a.pdf»، ص1).']},
+    'apis': [{'name': 'Examplinol', 'class': 'typical', 'need': 'full', 'ar': 'مادة فعالة نمطية: يلزم ملفها الكامل (DMF) من كل مصنِّع.', 'asks': [],
+              'makers': [{'name': 'Example API Co.', 'state': 'approved', 'option': 'FULL'}, {'name': 'Second API Co.', 'state': 'pending', 'option': 'FULL'}]},
+             {'name': 'Magnesium oxide', 'class': 'atypical', 'need': 'shortened', 'ar': 'مادة فعالة غير نمطية: لا يلزم لها ملف DMF كامل.',
+              'asks': ['3.2.S.3.1: البند S.3.1 اختياري.'], 'makers': [{'name': 'Example Minerals', 'state': 'approved', 'option': 'FULL'}]}],
+    'equivalence': {'basis': 'aqueous_solution', 'ar': 'لا تُطلب دراسة تكافؤ حيوي: محلول مائي عند استعماله (GL.CAPP.024 §2.2).'},
+    'branches': [{'id': 'source_added:examplinol|second', 'ar': 'إضافة مصدر: إن صدرت الموافقة النهائية يُضاف 18 بندًا.',
+                  'notes': ['مهلة الموافقة النهائية حتى 1/1/2025، وقد انقضت']}],
+    'differences': [{'ar': 'نوع الترخيص: في الورقة «تصنيع محلي»، وفي الأوراق «Toll».'}],
+    'questions': [{'id': 'source_added:examplinol|second', 'ar': 'هل صدرت الموافقة النهائية على المصدر الثاني؟',
+                   'choices': {'final': 'صدرت الموافقة النهائية', 'pending': 'لم تصدر بعد', 'dropped': 'عدلت الشركة عنه'}},
+                  {'id': 'cep:examplinol|example', 'ar': 'هل لدى «Example API Co.» شهادة CEP؟', 'choices': {'yes': 'لديه CEP', 'no': 'لا، يُقدَّم ملف DMF'},
+                   'effect': 'يتغير المطلوب في 5 بنود'}],
+    'notes': []}
+ASSESS_REG = {'sheet': 's-test', 'made_at': '2026-01-01T09:00:00Z', 'files': [
+    {'file': 'a.pdf', 'pages': 3, 'read': 3, 'missing': [], 'how': 'pictures', 'pending': None, 'complete': True, 'docs': 2},
+    {'file': 'b.pdf', 'pages': None, 'read': None, 'missing': [], 'how': 'text', 'pending': 'تُراجع صوره حين يُرفع', 'complete': False, 'docs': 4}]}
+ASSESS_OUT = {'sheet': 's-test', 'made_at': '2026-01-01T09:00:00Z',
+              'documents': [{'name': 'composition-certificate-approved.docx', 'ctd': '1.2.1', 'why': 'كُتبت شهادة التركيب؛ مسودة حتى توقَّع.'}],
+              'numbers': [{'title': 'تقرير التحقق', 'file': 'v.pdf', 'pages': '1-2', 'injections': 6, 'missing': [],
+                           'findings': [{'ar': '«ملاءمة النظام»: القيمة 500.12 مكتوبة مرتين، ولم تعطها الحقن الخام إلا مرة واحدة؛ نُسخت قيمة حقنة مكان أخرى.'}]}]}
+
+
+def assess_page(make, width=1280, **docs):
+    pg = make(width=width, hash='#assess')
+    pg.evaluate('(d) => { for (const [p, v] of Object.entries(d)) window.__seed(p, v); }', {'sheets/s-test': MADE_UP_SHEET, **docs})
+    return pg
+
+
+def test_the_assessment_tab_shows_the_register_the_path_and_what_was_written(make):
+    pg = assess_page(make, **{'paths/s-test': ASSESS_PATH, 'registers/s-test': ASSESS_REG, 'outputs/s-test': ASSESS_OUT})
+    pg.wait_for_selector('#a-body [data-q]')
+    text = pg.inner_text('#a-body')
+    assert 'سجل القراءة: 1 من 2 ملفًا مقروءة كاملة' in text and 'ينتظر' in text and 'مقروء كاملًا' in text and 'تُراجع صوره' in text
+    assert 'نمطية: ملف DMF كامل' in text and 'غير نمطية: بلا ملف DMF' in text and 'موافقته مبدئية' in text and 'S.3.1 اختياري' in text
+    assert pg.locator('[data-be="aqueous_solution"]').count() == 1 and 'مهلة الموافقة النهائية' in text and 'Toll' in text
+    assert 'composition-certificate-approved.docx' in text and 'يُرفع إلى الصفحة بموافقتك' in text
+    assert 'نُسخت قيمة حقنة' in text and '1 ملاحظة' in text
+    assert pg.locator('#a-body [data-q]').count() == 2 and pg.locator('#a-body .chip.wait:has-text("ينتظر إجابتك")').count() == 2
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def test_his_answer_is_saved_alone_and_the_page_asks_for_a_new_run(make):
+    pg = assess_page(make, width=390, **{'paths/s-test': ASSESS_PATH})
+    pg.click('[data-q="source_added:examplinol|second"] button[data-answer=final]')
+    pg.wait_for_selector('[data-q="source_added:examplinol|second"] .chip.ready:has-text("صدرت الموافقة النهائية")')
+    assert pg.evaluate('window.__docs.get("inputs/s-test").answers["source_added:examplinol|second"].choice') == 'final'
+    assert 'حُفظت إجابتك' in pg.inner_text('#a-msg') and pg.locator('#a-body .stale').count() == 1
+    pg.click('[data-q="cep:examplinol|example"] button[data-answer=no]')
+    pg.wait_for_selector('[data-q="cep:examplinol|example"] .chip.ready')
+    writes = pg.evaluate('window.__writes.filter((w) => w.path === "inputs/s-test")')
+    assert [w['op'] for w in writes] == ['set', 'update'] and list(writes[1]['data']['answers']) == ['cep:examplinol|example']
+    assert pg.locator('[data-q="source_added:examplinol|second"] button[data-answer=final][aria-pressed=true]').count() == 1
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def test_before_claude_has_read_the_tab_says_what_to_do(make):
+    pg = assess_page(make)
+    pg.wait_for_selector('#a-body p.muted:has-text("لم يقرأ Claude أوراق هذا الملف بعد")')
+    assert 'كمل' in pg.inner_text('#a-body')

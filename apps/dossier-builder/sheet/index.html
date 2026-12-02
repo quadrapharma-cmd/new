@@ -135,6 +135,8 @@ main.full .reader, main.full .saved { display: none; }
 .lsel select { width: auto; max-width: 100%; }
 .case { margin: 0; font-size: 14px; color: var(--soft); }
 .notes, .remarks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.notes.mk { grid-column: 1 / -1; font-size: 12.5px; }
+.notes.mk li { background: var(--bg); border-color: var(--line); padding: 4px 10px; font-size: 12.5px; }
 .notes li, .remarks li { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px; }
 .count { padding: 6px 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; white-space: nowrap; }
@@ -197,6 +199,7 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
       <button type="button" role="tab" id="tab-product" data-tab="product" aria-selected="true">١ <span>بيانات المستحضر</span></button>
       <button type="button" role="tab" id="tab-company" data-tab="company" aria-selected="false">٢ <span>بيانات الشركة</span></button>
       <button type="button" role="tab" id="tab-list" data-tab="list" aria-selected="false">٣ <span>قائمة المتطلبات</span></button>
+      <button type="button" role="tab" id="tab-assess" data-tab="assess" aria-selected="false">٤ <span>تقييم الملف</span></button>
     </div>
   </header>
   <main>
@@ -249,6 +252,14 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
         <p class="hint">قائمة الهيئة لحالة المستحضر كما في ورقته، يعدّها Claude من قواعد البرنامج: ما يكتبه هو، وما يلزم أن يُوفَّر ومن يُصدره، وما لا تطلبه الهيئة في هذه الحالة وسببه.</p>
         <div class="lsel"><label for="l-sheet">الملف</label><select id="l-sheet"></select></div>
         <div id="l-body" class="pane"></div>
+      </div>
+      <div class="pane" data-pane="assess" hidden>
+        <div class="sheet-h"><h2 id="asheet-h">تقييم الملف</h2></div>
+        <p class="hint">ما تقوله الأوراق التي قرأها Claude صفحة صفحة: ما قُرئ منها، ومسار المتطلبات (ما يلزمه ملف DMF وما لا يلزمه، والتكافؤ
+        الحيوي)، والأسئلة التي يتحدد بها المسار، والمستندات التي كتبها البرنامج، وملاحظات أرقام التحقق.</p>
+        <div class="lsel"><label for="a-sheet">الملف</label><select id="a-sheet"></select></div>
+        <p class="msg" id="a-msg" role="status" aria-live="polite"></p>
+        <div id="a-body" class="pane"></div>
       </div>
     </section>
 
@@ -520,7 +531,7 @@ Answer with one JSON object of exactly this shape:
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== t;
     $('main').classList.toggle('full', !SPECS[t]);
     if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) { say('#read-msg', '', ''); paintRemarks(null); } paintSaved(); }
-    else paintReqs();
+    else if (t === 'assess') paintAssess(); else paintReqs();
     try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch (e) { /* the address is a convenience */ }
   }
 
@@ -875,7 +886,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
 
   // ------------------------------------------------------------------ step 3: the authority's list, made by Claude (lists/<sheet>), and his files (inputs/<sheet>)
-  S.L = { lists: {}, inputs: {}, loaded: {}, sel: null };
+  S.L = { lists: {}, inputs: {}, paths: {}, registers: {}, outputs: {}, loaded: {}, sel: null };
   const SUB_AR = { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل' };
   const REG_AR = { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' };
   const WORD_AR = { provide: 'يلزم أن يُوفَّر', make: 'يكتبه Claude', exempt: 'غير مطلوب', optional: 'اختياري' };
@@ -891,7 +902,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (up) return ['wait', 'وصل، وينتظر الفحص'];
     return it.word === 'provide' ? ['bad', 'لم يصل'] : it.word === 'make' ? ['make', 'يكتبه Claude'] : it.word === 'optional' ? ['', 'اختياري'] : ['', 'غير مطلوب'];
   };
-  const lsay = (kind, text) => { S.L.msg = [kind, text]; const m = $('#l-msg'); if (m) say('#l-msg', kind, text); };    // kept across the list's redraws
+  const lsay = (kind, text) => { S.L.msg = [kind, text]; const m = $('#l-msg'); if (m) say('#l-msg', kind, text);
+    if (S.tab === 'assess') say('#a-msg', kind, text); };    // kept across the list's redraws
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
     .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
@@ -1028,6 +1040,97 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
   }
   $('#l-sheet').addEventListener('change', (e) => { S.L.sel = e.target.value; S.L.msg = null; paintReqs(); });
+  $('#a-sheet').addEventListener('change', (e) => { S.L.sel = e.target.value; S.L.msg = null; say('#a-msg', '', ''); paintAssess(); });
+
+  // ------------------------------------------------------------------ ٤ تقييم الملف: what the papers read say (his words of 2/12: «حط نقطة مهمة
+  // في دا تقييم الملف بعد قرايته لبيان موقفه من مسار المتطلبات»), written by Claude's run (sheet/run.py → sync.py): the reading register, the
+  // requirements path, the questions that decide it (his answer saved in inputs/<sheet>.answers), the documents written and the numbers checked.
+  const CLASS_AR = { typical: ['make', 'نمطية: ملف DMF كامل'], atypical: ['ready', 'غير نمطية: بلا ملف DMF'] };
+  const sect = (box, title, open) => { const d = el('details', { class: 'grp', open: open ? '' : null }, el('summary', { text: title })); box.append(d); return d; };
+  const items = (lis) => el('ul', { class: 'req-items' }, lis);
+  const row = (title, chip, sub, extra) => el('li', { class: 'req-item' }, el('span', { class: 't' }, el('bdi', { dir: 'auto', text: title })),
+    chip ? el('span', { class: 'chip ' + chip[0], text: chip[1] }) : el('span'), sub ? el('span', { class: 's' }, el('bdi', { dir: 'auto', text: sub })) : null, extra || null);
+  function paintAssess() {
+    const box = $('#a-body'), sel = $('#a-sheet'), sheets = S.f.product.items;
+    sel.replaceChildren(...sheets.map((s) => el('option', { value: s.id, text: (s.name || 'بلا اسم') + ' (حُفظت ' + when(s.updated) + ')' })));
+    if (!S.L.sel || !sheets.some((s) => s.id === S.L.sel)) S.L.sel = sheets.length ? sheets[0].id : null;     // the same file as the list's
+    sel.value = S.L.sel || ''; sel.disabled = sheets.length < 2;
+    box.replaceChildren();
+    const empty = (t) => box.append(el('p', { class: 'muted', text: t }));
+    if (!S.ready || (S.db && (S.f.product.loading || !S.L.loaded.paths || !S.L.loaded.registers || !S.L.loaded.outputs))) return empty('جارٍ تحميل التقييم…');
+    if (!S.db) return empty('لا يُقرأ التقييم في هذا العرض؛ افتح الصفحة من claude.ai.');
+    if (!sheets.length) return empty('احفظ ورقة المستحضر أولًا (الخطوة ١).');
+    const id = S.L.sel, P = S.L.paths[id], R = S.L.registers[id], O = S.L.outputs[id], IN = S.L.inputs[id] || {}, ANS = IN.answers || {};
+    if (!P && !R && !O) return empty('لم يقرأ Claude أوراق هذا الملف بعد. ارفع الأوراق في قائمة المتطلبات (الخطوة ٣)، ثم قل له في المحادثة: «كمل».');
+    const made = (P || R || O).made_at, sh = sheets.find((s) => s.id === id) || {}, late = [];
+    box.append(el('p', { class: 'case', text: 'أعدّ Claude هذا التقييم ' + when(made) + '، من الأوراق التي قرأها صفحة صفحة.' }));
+    if (sh.updated && made && sh.updated > made) late.push('عُدّلت ورقة المستحضر بعد التقييم (' + when(sh.updated) + ').');
+    if (Object.values(ANS).some((a) => a && a.at && made && a.at > made)) late.push('أجبت عن أسئلة بعد التقييم.');
+    if (late.length) box.append(el('div', { class: 'conf stale', role: 'note' }, el('b', { text: 'التقييم أقدم مما فعلت' }),
+      el('span', { text: late.join(' ') + ' قل لـ Claude في المحادثة: «كمل»، فيعيده بالأوراق وإجاباتك.' })));
+    if (R) {                                                  // 3. the reading register: no page unaccounted for
+      const files = R.files || [], done = files.filter((f) => f.complete).length;
+      const d = sect(box, 'سجل القراءة: ' + done + ' من ' + files.length + ' ملفًا مقروءة كاملة', done < files.length);
+      d.append(items(files.map((f) => row(f.file, f.complete ? ['ready', 'مقروء كاملًا'] : f.pending ? ['wait', 'ينتظر'] : ['bad', 'صفحات لم تُحسب'],
+        (f.pages ? f.read + ' من ' + f.pages + ' صفحة' : 'عدد صفحاته غير معروف') + (f.docs ? '؛ ' + f.docs + ' وثيقة' : '')
+        + (f.pending ? '؛ ' + f.pending : (f.missing || []).length ? '؛ لم تُحسب الصفحات: ' + f.missing.join('، ') : '')))));
+    }
+    if (P) {                                                  // 1. the requirements path
+      const d = sect(box, 'مسار المتطلبات', true);
+      for (const t of (P.case || {}).ar || []) d.append(el('p', { class: 'case' }, el('bdi', { dir: 'auto', text: t })));
+      d.append(el('h4', { text: 'المواد الفعالة: ما يلزمه ملف DMF وما لا يلزمه' }));
+      d.append(items((P.apis || []).map((a) => row(a.name, CLASS_AR[a.class] || ['', a.class], a.ar,
+        el('ul', { class: 'notes mk' }, [...(a.class === 'atypical' ? (a.asks || []) : []),
+          ...(a.makers || []).map((m) => m.name + (m.state === 'approved' ? '' : ' — موافقته مبدئية: يدخل الملف إن صدرت النهائية')
+            + (m.option && m.option !== 'FULL' ? ' — يُقدَّم بـ' + m.option : ''))].map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x }))))))));
+      d.append(el('h4', { text: 'التكافؤ الحيوي' }), el('p', { class: 'case', 'data-be': (P.equivalence || {}).basis || '' }, el('bdi', { dir: 'auto', text: (P.equivalence || {}).ar || '' })));
+      if ((P.branches || []).length) {
+        d.append(el('h4', { text: 'ما يتوقف على موافقات لم تُقرأ' }));
+        d.append(el('ul', { class: 'notes' }, P.branches.map((b) => el('li', { 'data-branch': b.id }, el('bdi', { dir: 'auto', text: [b.ar, ...(b.notes || [])].join(' — ') })))));
+      }
+      if ((P.differences || []).length) {
+        d.append(el('h4', { text: 'ما تقوله ورقة المستحضر بخلاف الأوراق' }));
+        d.append(el('ul', { class: 'notes' }, P.differences.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x.ar || String(x) })))));
+      }
+      const qs = P.questions || [];                           // 2. the questions that decide the path, answered with one tap
+      if (qs.length) {
+        const q = sect(box, 'أسئلة يتحدد بها المسار (' + qs.length + ')', true);
+        q.append(items(qs.map((x) => {
+          const mine = (ANS[x.id] || {}).choice, ch = Object.entries(x.choices || {});
+          return el('li', { class: 'req-item', 'data-q': x.id }, el('span', { class: 't' }, el('bdi', { dir: 'auto', text: x.ar })),
+            mine ? el('span', { class: 'chip ready', text: 'أجبت: ' + ((x.choices || {})[mine] || mine) }) : el('span', { class: 'chip wait', text: 'ينتظر إجابتك' }),
+            x.effect ? el('span', { class: 's' }, el('bdi', { dir: 'auto', text: 'إن كانت: ' + x.effect })) : null,
+            el('span', { class: 'acts' }, ch.map(([k, label]) => {
+              const b = el('button', { type: 'button', class: 'btn sm pick', 'data-answer': k, 'aria-pressed': String(mine === k) }, label);
+              b.addEventListener('click', async () => {
+                const all = Object.assign({}, (S.L.inputs[id] || {}).answers || {}, { [x.id]: { choice: k, at: new Date().toISOString() } });
+                const ok = await saveInputs(id, { answers: all });     // the whole map: saveInputs writes only the answer that changed
+                if (ok) { S.L.msg = ['ok', 'حُفظت إجابتك. قل لـ Claude في المحادثة: «كمل»، فيعيد التقييم بها.']; paintAssess(); }
+              });
+              return b;
+            })));
+        })));
+      }
+      if ((P.notes || []).length) box.append(el('ul', { class: 'notes' }, P.notes.map((n) => el('li', {}, el('bdi', { dir: 'auto', text: n })))));
+    }
+    if (O) {                                                  // 4. what the program wrote, and the validation numbers against the printouts
+      const docs = O.documents || [], nums = O.numbers || [];
+      if (docs.length) {
+        const d = sect(box, 'مستندات كتبها البرنامج (' + docs.length + ')', true);
+        d.append(items(docs.map((x) => row(x.name, ['make', x.ctd || 'مستند'], x.why,
+          x.url ? el('span', { class: 'acts' }, el('a', { href: x.url, target: '_blank', rel: 'noopener', text: 'فتح الملف' }))
+            : el('span', { class: 'acts muted', text: 'الملف عند Claude؛ يُرفع إلى الصفحة بموافقتك.' })))));
+      }
+      if (nums.length) {
+        const bad = nums.reduce((n, x) => n + (x.findings || []).length, 0);
+        const d = sect(box, 'أرقام التحقق مقابل مطبوعات الحقن (' + bad + ' ملاحظة)', bad > 0);
+        d.append(items(nums.map((x) => row(x.title, (x.findings || []).length ? ['bad', (x.findings || []).length + ' ملاحظة'] : ['ready', 'الأرقام متسقة'],
+          x.file + (x.pages ? '، ص' + x.pages : '') + (x.injections != null ? '؛ حُقن مقروءة: ' + x.injections : ''),
+          (x.findings || []).length ? el('ul', { class: 'notes mk' }, x.findings.map((f) => el('li', {}, el('bdi', { dir: 'auto', text: f.ar })))) : null))));
+      }
+    }
+    if (S.L.msg && S.tab === 'assess') say('#a-msg', S.L.msg[0], S.L.msg[1]);
+  }
   $('#l-body').addEventListener('toggle', (e) => { const g = e.target.dataset && e.target.dataset.grp; if (g) { S.L.open = S.L.open || {}; S.L.open[g] = e.target.open; } }, true);
   $('#l-body').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b || !S.L.sel) return;
@@ -1134,7 +1237,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
   };
   for (const t of TABS) paintAll(t);
-  const tabOf = (h) => (SPECS[h] || h === 'list' ? h : null);
+  const tabOf = (h) => (SPECS[h] || h === 'list' || h === 'assess' ? h : null);
   setTab(tabOf(location.hash.slice(1)) || 'product');
   window.addEventListener('hashchange', () => { const t = tabOf(location.hash.slice(1)); if (t && t !== S.tab) setTab(t); });
   try {
@@ -1157,13 +1260,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
         clearTimeout(timer); st.loading = false;
         st.items = snap.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
         if (t === S.tab) paintSaved();
-        if (S.tab === 'list') paintReqs();
+        if (S.tab === 'list') paintReqs(); else if (S.tab === 'assess') paintAssess();
       }, () => { clearTimeout(timer); st.loading = false; if (t === S.tab) paintSaved(); });
     }
-    for (const c of ['lists', 'inputs']) db.collection(c).onSnapshot((snap) => {       // Claude's lists and checks; his files and links
-      S.L[c] = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()])); S.L.loaded[c] = true;
-      if (S.tab === 'list') paintReqs();
-    }, () => { S.L.loaded[c] = true; if (S.tab === 'list') paintReqs(); });
+    for (const c of ['lists', 'inputs', 'paths', 'registers', 'outputs']) db.collection(c).onSnapshot((snap) => {   // Claude's lists, checks and
+      S.L[c] = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()])); S.L.loaded[c] = true;             // assessment; his files, links, answers
+      if (S.tab === 'list') paintReqs(); else if (S.tab === 'assess') paintAssess();
+    }, () => { S.L.loaded[c] = true; if (S.tab === 'list') paintReqs(); else if (S.tab === 'assess') paintAssess(); });
   })();
 }
 </script>
