@@ -315,10 +315,13 @@ def per_api(kind, recent_years=None):
         x = d.get('facts') or {}
         why = f"{title(d)}" + (f" للتشغيلة {x['batch']}" if x.get('batch') else '') + (f"، إنتاج {F.when(x['mfg'])}" if x.get('mfg') else '') + \
               (f"، انتهاء {F.when(x['exp'])}" if x.get('exp') else '')
+        en = f"The copy at hand is for batch {x.get('batch') or '?'}" + (f" (made {x['mfg']}, expiry {x.get('exp') or '?'})" if x.get('mfg') else '')
         if x.get('exp') and F.before(str(x['exp']), C.today):
-            return found('partial', why + '؛ انتهت صلاحية التشغيلة، فتلزم شهادة تشغيلة حديثة.', fds)
+            return {**found('partial', why + '؛ انتهت صلاحية التشغيلة، فتلزم شهادة تشغيلة حديثة.', fds),
+                    'why_en': en + ', which has expired: please send the certificate of a recent batch.'}
         if recent_years and x.get('mfg') and F.before(str(x['mfg']), F.add_months(C.today[:7], -12 * recent_years)):
-            return found('partial', why + '؛ أُنتجت التشغيلة قبل أكثر من سنتين، فتُطلب شهادة تشغيلة حديثة.', fds)
+            return {**found('partial', why + '؛ أُنتجت التشغيلة قبل أكثر من سنتين، فتُطلب شهادة تشغيلة حديثة.', fds),
+                    'why_en': en + ', made more than two years ago: please send the certificate of a recent batch.'}
         if x.get('valid_to') and F.before(str(x['valid_to']), C.today):
             return found('partial', why + '؛ منتهية.', fds)
         return found('ready', why + '.', fds)
@@ -346,7 +349,7 @@ def r_api_maker(i, C):
     if m['state'] != 'approved':
         return found('partial', why + f"؛ موافقته مبدئية ({F.where(m['from'])}).", refs)
     if not m.get('site'):
-        return found('partial', why + '؛ ينقص عنوان موقع التصنيع.', refs)
+        return {**found('partial', why + '؛ ينقص عنوان موقع التصنيع.', refs), 'why_en': 'Please state the full address of the manufacturing site.'}
     return found('ready', why + '.', refs)
 
 
@@ -369,7 +372,8 @@ def r_api_spec(i, C):
         return found('ready', '؛ '.join(f"{title(d)} ({at(d)})" for f, d in spec) + '.', spec)
     coa = C.of('api_coa', pred=match(it))
     if coa:
-        return found('partial', f"حدود مواصفات المصنِّع مقروءة من شهادة تحليله ({title(coa[-1][1])})؛ تنقص مواصفة مصنِّع المستحضر للمادة الخام.", coa)
+        return {**found('partial', f"حدود مواصفات المصنِّع مقروءة من شهادة تحليله ({title(coa[-1][1])})؛ تنقص مواصفة مصنِّع المستحضر للمادة الخام.", coa),
+                'why_en': 'Only the certificate of analysis is at hand: please send your full specification of the substance.'}
     return missing('api_spec', f"لـ«{it.get('name')}» من «{it.get('manufacturer')}»")
 
 
@@ -501,7 +505,8 @@ def r_api_stability(i, C):
     coa = [(f, d) for f, d in C.of('api_coa', pred=match(it)) if (d.get('facts') or {}).get('retest') or (d.get('facts') or {}).get('exp')]
     if coa:
         x = coa[-1][1]['facts']
-        return found('partial', f"مدة إعادة الاختبار أو الصلاحية من شهادة التحليل ({x.get('retest') or x.get('exp')})؛ تنقص بيانات ثبات المادة من المصنِّع.", coa)
+        return {**found('partial', f"مدة إعادة الاختبار أو الصلاحية من شهادة التحليل ({x.get('retest') or x.get('exp')})؛ تنقص بيانات ثبات المادة من المصنِّع.", coa),
+                'why_en': 'Only the retest or expiry date on the certificate is at hand: please send the stability data of the substance.'}
     return {'state': 'not_ready', 'why': f"لا بيانات ثبات للمادة من «{it.get('manufacturer')}».", 'sources': []}
 
 

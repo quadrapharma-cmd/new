@@ -28,6 +28,7 @@ import docs as DC  # noqa: E402
 import facts as F  # noqa: E402
 import path as PA  # noqa: E402
 import place as PL  # noqa: E402
+import asks as RQS  # noqa: E402
 import readings as RD  # noqa: E402
 import requirements as RQ  # noqa: E402
 import round as RO  # noqa: E402
@@ -136,6 +137,8 @@ def run(folder, today=None, letterhead=None, build=False):
     save('findings.json', {'read': [], 'status': status, 'note': 'تشغيل run.py'})
     placement = PL.place(folder)                              # each paper cut into its item, each written document as PDF
     step('التسكين')
+    asks = RQS.write(folder, company, company_files(folder, company))     # one request per party for what it still has to give
+    step('طلبات الأوراق')
     record = None
     if build:                                                 # the working copy of the dossier: CTD, eCTD and their checks
         import dossier as DO
@@ -154,7 +157,7 @@ def run(folder, today=None, letterhead=None, build=False):
     summary = {'today': today, 'made_at': at, 'files': len(cover), 'files_read': sum(1 for c in cover if c['complete']),
                'items': len(need), 'states': dict(states), 'no_state': sum(1 for i in need if not final['status'].get(i['key'])),
                'documents': sum(len(v.get('files') or []) for v in written.values()), 'numbers': sum(len(n['findings']) for n in nums),
-               'questions': len(P['questions']), 'placed': len(placement['placed']), 'unplaced': len(placement['unplaced']),
+               'questions': len(P['questions']), 'requests': len(asks['letters']), 'placed': len(placement['placed']), 'unplaced': len(placement['unplaced']),
                'dossier': ({'missing': len(record['missing']), 'refused': len(record['refused']), 'outputs': sorted(record['outputs']),
                             'validation': record['validation']} if record else None), 'steps': steps}
 
@@ -178,6 +181,10 @@ def run(folder, today=None, letterhead=None, build=False):
             L.append(f"- «{n['title']}» («{n['file']}»، ص{n['pages']}): حُقن مقروءة {n['injections']}؛ ملاحظات {len(n['findings'])}"
                      + (f"؛ مطبوعات لم توجد: {', '.join(n['missing'])}" if n['missing'] else '') + '.')
             L += ['  • ' + x['ar'] for x in n['findings']]
+    L += ['', '■ طلبات الأوراق من الجهات (خطاب لكل جهة، في out/requests)']
+    L += [f"- {x['party']} ({'بالعربية' if x['lang'] == 'ar' else 'بالإنجليزية'}): " + '، '.join(x['items']) for x in asks['letters']]
+    if asks['own']:
+        L.append('- تعطيها شركتك، أو لم تُحدَّد جهتها: ' + '، '.join(asks['own']))
     L += ['', '■ التسكين في البنود', f"- سُكّن {len(placement['placed'])} بندًا في ملفاتها (out/placed)؛ لم يُسكَّن {len(placement['unplaced'])}."]
     L += [f"  • {u['ctd']} {u['title']}: {u['why']}" for u in placement['unplaced']]
     if record:

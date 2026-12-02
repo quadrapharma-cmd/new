@@ -52,7 +52,7 @@ def test_one_command_runs_every_step_and_writes_one_report(tmp_path):
     folder = product(tmp_path)
     s = RUN.run(folder, TODAY)
     out = folder / 'out'
-    assert [x['step'] for x in s['steps']] == ['السجل', 'الحال', 'المسار', 'القائمة', 'قفل البنود', 'المستندات', 'أرقام التحقق', 'القائمة بالنتائج', 'التسكين']
+    assert [x['step'] for x in s['steps']] == ['السجل', 'الحال', 'المسار', 'القائمة', 'قفل البنود', 'المستندات', 'أرقام التحقق', 'القائمة بالنتائج', 'التسكين', 'طلبات الأوراق']
     assert s['files'] == s['files_read'] == 2 and s['documents'] == 6 and s['numbers'] == 1 and s['questions'] >= 1
     assert s['states']['written'] == 5 and sum(s['states'].values()) + s['no_state'] == s['items']     # the stability item keeps its state
     for name in ('report.txt', 'run.json', 'path.json', 'sheet.json', 'list.json', 'findings.json', 'numbers.json'):

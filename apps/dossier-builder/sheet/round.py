@@ -78,7 +78,8 @@ def apply(lst, findings, at=None):
         old = status.get(k) or {}
         srcs = [s for s in (old.get('sources') or []) + (v.get('sources') or []) if s.get('name')]
         uniq = list({(s['name'], s.get('pages') or ''): s for s in srcs}.values())     # a document found again is not listed twice
-        status[k] = {'state': v['state'], 'why': v.get('why') or '', 'sources': uniq, 'at': at}
+        status[k] = {'state': v['state'], 'why': v.get('why') or '', 'sources': uniq, 'at': at,
+                     **({'why_en': v['why_en']} if v.get('why_en') else {})}            # the reason in English, for a maker abroad
     seen = dict(lst.get('seen') or {})
     for r in findings.get('read') or []:
         seen[r] = at
