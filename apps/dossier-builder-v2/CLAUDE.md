@@ -1498,7 +1498,8 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the kept file's own rules. And **one round trip through his real page's store** with a made-up dossier's kept file: the
   upload, the pointer written and written again with `if_version`, read back with `out_dir`, the asset read back byte for
   byte, the ten steps made again from it; both test files and the test pointer were then removed, and his company sheet was
-  not touched. **Not tested:** a real dossier, and a real replaced machine — his first one is its first run.
+  not touched. The whole suite after it: 1373 passed, the same two failures of the old program's browser edition, 2
+  skipped (63 minutes). **Not tested:** a real dossier, and a real replaced machine — his first one is its first run.
   **A lesson for tests:** the build stage's record (`build.json`) names its store by its whole path, and `finish` removes that
   store: a plain copy of a dossier's folder writes into the store of the one it was copied from. A test copies a dossier with
   `copy_of` (its own store, the kept calls stamped again), never `copytree`.
