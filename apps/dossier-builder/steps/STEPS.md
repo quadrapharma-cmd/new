@@ -66,7 +66,8 @@ made again from what was kept — never `new` under his old requests, as if the 
   n; `null` once a step before it was asked again), `remarks.<n>` (his remark on step n's result; empty = removed),
   `choices.<key>` = `{slot, choice, reason}` (his word on an item of the first assessment), `answers.<question id>`,
   `approved` = `{held, at, note}` (his approval of the first assessment he saw), `resumed.8` = `{held, at}` (his go-ahead after
-  the choices step 8 asked of him).
+  the choices step 8 asked of him), `cancelled` = `{at}` (he cancelled the dossier: §3, `"cancelled"`; the page then deletes
+  this document itself).
 - `runs/<sheet id>/steps/<n>` — **yours**: step n's record. **«Record» below means both halves**: `$DRV view $D <n>` (the
   only command that writes `$D/views/<n>.json`; `run`, `hold` and `said` change the step and leave the file as it was), then
   the file sent whole with `set` (`collection: runs/<sheet id>/steps`, `doc_id: <n>`, `file_path: $D/views/<n>.json`).
@@ -139,6 +140,23 @@ he asked is what the run document holds**:
        page holds — serve each as §5 says; for step 8, what you wrote is under `$D/answers/` and its order is in
        `$D/build-calls.kept.json` (`events`): send each again with `$B`, not thought out again.
        Then go on from `page` again, as any wake.
+   - `"cancelled"` — he cancelled the dossier in the page («إلغاء الملف»: the line «ألغيتُ هذا الملف وحذفتُه من الصفحة: أوقف
+     العمل عليه واحذف ما بقي منه — الملف «name» (sheet id).»). The page sends that line first, then marks the run document
+     `cancelled`, then deletes it with everything it holds for the dossier: after that line, a document that does not carry
+     `cancelled` yet is read again, up to three times a few seconds apart; and when `get` answers that there is no such
+     document, `page` says to call `cancel` with `--gone`. **Nothing of the dossier is run, and `said` and `next` are not
+     called.** From `$APP`, never from inside `$D`: `$DRV cancel $D <sheet id>` (or `… --gone`). It ends whatever works on
+     the dossier on this machine (a step, a restore, a process of the base program), removes `$D` whole, and prints
+     `stopped`, `removed`, and `kept` + `assets` — what this folder had put in the page's store. The page deleted what its
+     documents point at (his uploads, the steps' results, the kept file); Artifact `list` with `scope: assets`, and each id of
+     `kept` and `assets` still listed goes, with Artifact `delete`, the `url` and `path: <id>` — this dossier's files only,
+     at his word. A copy of the dossier's files you made elsewhere in your scratchpad (a trial, a check) goes too. `REFUSED`
+     (exit 2): nothing was removed — say its reason in the chat, and call again once its cause is gone. Then reply in the
+     thread «أُوقف العمل على الملف «name» وحُذف ما كان منه على جهاز Claude.» (or, when nothing of it was here: «لم يكن من
+     هذا الملف شيء على جهاز Claude.»), resolve, one Egyptian line in the chat, and end your turn. Never write `runs/`,
+     `sheets/`, `kept/` or the steps' records for it: the page deletes them, and a cancelling it did not finish is finished
+     by his own press of «إلغاء الملف» again. Still not marked after the three reads: answer «لم يكتمل إلغاء الملف في
+     الصفحة؛ اضغط «إلغاء الملف» مرة أخرى.» and stop — nothing is stopped or removed on his line alone.
    His two sheets are read from the store at every wake until step 7 begins (`page` removes its copies once used).
 3. `$DRV said $D $D/store/runs/<sheet id>.json` — his answers, his choices, his remarks, his approval and his go-ahead, each
    given to the base program once. It prints what it gave; a line under `refused` is said to him in the thread. `later`
@@ -321,7 +339,8 @@ you never write a list of titles and asset ids by hand:
    `path` = the id). REFUSED = a line names a file that is no result's, or a size that is not the file's: nothing is kept.
 4. The submission package: Artifact `list`, `scope: assets` («X of Y bytes used»); `$W package $D/work <Y − X>` cuts each
    output zip (the CTD copy, the eCTD 3.2.2 sequence, eCTD 4.0) into parts and prints `upload`, `out_of_room` and `replaces`.
-   Upload the parts the same way, write `{<part file name>: <asset id>}` to a file, `$W packaged $D/work <that file>`; delete
+   Upload the parts the same way, write `{<part file name>: <asset id>}` to `$D/part-ids.json`, `$W packaged $D/work
+   $D/part-ids.json`; delete
    the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile.
 5. Record: the tab gives him the reports first, each result under its section («فتح» for a PDF, «تنزيل» for a Word file),
    and «حزمة التقديم». The page checks every downloaded file's SHA-256 before it saves it. After step 10 is run again the
@@ -338,6 +357,10 @@ you never write a list of titles and asset ids by hand:
   a late answer.
 - «كمل» in the chat (the page could not send the comment): the same as a wake — `get` the run document of the dossier he
   names (or of the one whose request is not served: `runs`, by `updated`), then §3 from 2.
+- «ألغِ الملف <name>» in the chat (the page could not send its line, and told him to say this): the dossier is the folder
+  under `<your scratchpad>/steps/` whose `steps.json` has that `name` (its `sheet` is the sheet id); none: nothing of it is
+  here — say so. `get` its run document: carrying `cancelled`, or gone → §3 `"cancelled"`. Not marked: he has not cancelled
+  it in the page — tell him to press «إلغاء الملف» there; nothing is stopped or removed on words in the chat alone.
 
 ## 7. Limits (say them, never work around them)
 - Variations («تغيير على مستحضر مسجّل») are not built by the base program yet; a sheet with `submission: variation` is read and
