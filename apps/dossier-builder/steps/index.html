@@ -52,6 +52,8 @@ main { max-width: 1180px; margin: 0 auto; padding-block: 18px 40px; display: gri
 .pill.saved { background: var(--accent-soft); color: var(--accent); }
 .pill.dirty { background: var(--warn-soft); color: var(--warn); }
 .ask { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 14px; }
+.ask > span { flex: 1 1 220px; font-weight: 600; }
+.foot .ask { flex: 1 1 100%; }
 ol.rows { list-style: none; margin: 0; padding: 0; }
 .row { display: grid; grid-template-columns: 32px minmax(0, 210px) minmax(0, 1fr); gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
 .no { width: 28px; height: 28px; border-radius: 50%; background: var(--chip); color: var(--soft); display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-top: 4px; }
@@ -315,7 +317,8 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
     <section class="panel sheet" aria-label="التبويب المفتوح">
       <div class="ask" id="ask" hidden role="alert">
-        <span>في الورقة الحالية تعديلات لم تُحفظ.</span>
+        <span id="ask-t">في الورقة الحالية تعديلات لم تُحفظ.</span>
+        <button type="button" class="btn sm primary" id="ask-save">احفظها ثم تابِع</button>
         <button type="button" class="btn sm" id="ask-go">تابِع دون حفظها</button>
         <button type="button" class="btn sm" id="ask-no">ارجع إليها</button>
       </div>
@@ -448,6 +451,7 @@ Answer with one JSON object of exactly this shape:
   const SPECS = {
     product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
       savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
+      fresh: 'ورقة جديدة فارغة لملف جديد.', kept: 'الملف السابق باقٍ في «الأوراق المحفوظة».',
       readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه Claude كله. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
       rows: [
@@ -475,6 +479,7 @@ Answer with one JSON object of exactly this shape:
       ] },
     company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
       savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
+      fresh: 'ورقة شركة جديدة فارغة.', kept: 'الشركة السابقة باقية في «الشركات المحفوظة».',
       readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ Claude ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
       rows: [
@@ -525,7 +530,7 @@ Answer with one JSON object of exactly this shape:
   };
   const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], dirty: false, items: [], loading: true, stale: false });
   const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, comments: null, mcp: null, downloads: null,
-    files: [], busy: false, pending: null };
+    files: [], busy: false, pending: null, gen: 0 };
   const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
 
   // ------------------------------------------------------------------ building and painting a sheet
@@ -659,7 +664,17 @@ Answer with one JSON object of exactly this shape:
       : 'تعذّر رفع الملف (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); }
   }
   const clearNeeds = (t) => { for (const r of document.querySelectorAll('form[data-t="' + t + '"] .row.need')) r.classList.remove('need'); };
-  const guard = (t, go) => { if (!S.f[t].dirty) return go(); S.pending = go; $('#ask').hidden = false; $('#ask-go').focus(); };
+  // unsaved edits are never dropped without his word: asked beside the control he pressed (the foot stays in view; the top of a long sheet does not)
+  const SHEET_AR = { product: 'بيانات المستحضر', company: 'بيانات الشركة' };
+  const closeAsk = () => { S.pending = null; $('#ask').hidden = true; };
+  function guard(ts, go, host, before) {
+    const dirty = ts.filter((t) => S.f[t].dirty);
+    if (!dirty.length) { closeAsk(); return go(); }
+    S.pending = { go, ts: dirty };
+    $('#ask-t').textContent = 'في ' + dirty.map((t) => SHEET_AR[t]).join(' و') + ' تعديلات لم تُحفظ.';
+    if (before) before.before($('#ask')); else host.prepend($('#ask'));
+    $('#ask').hidden = false; $('#ask-save').focus();
+  }
   function load(t, s) {
     const st = S.f[t], f = blank(t);
     for (const r of SPECS[t].rows) {
@@ -674,6 +689,21 @@ Answer with one JSON object of exactly this shape:
     }
     Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
       papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], dirty: false });
+  }
+  // The open dossier is left, for a new sheet (s null) or for a saved one: nothing of it stays on the page (his words of 3/12:
+  // «الضغط علي ورقة جديدة لا ينشىء ورقة جديد بل يظل معلوات الملف القديم») — its company sheet, the paper chosen for reading and what that
+  // reading said, the folder link typed for it and each tab's last message go with it. The company linked to the dossier opened is
+  // put in its tab by syncCompany.
+  function turnTo(s) {
+    if (S.busy && S.abort) S.abort.abort();                            // a paper being read for the sheet he leaves fills no other sheet
+    S.gen++; reopened = true;                                          // nor does a file still on its way from Drive; and his choice stands over what was open last
+    for (const t of TABS) {
+      const st = S.f[t], src = t === 'product' && s ? s : {};
+      load(t, src); st.id = src.id || null; st.created = src.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t);
+    }
+    S.R.companyFor = undefined; S.R.msg = {};
+    S.files = []; closePick(); $('#drive-link').value = ''; $('#fl-link').value = ''; say('#read-msg', '', ''); paintRemarks(null); paintFiles();
+    paintAll('company'); paintAll('product');
   }
   async function saveSheet(t) {                                        // by the sheet's own rules; true once it is saved
     const sp = SPECS[t], s = S.f[t]; clearNeeds(t);
@@ -723,17 +753,38 @@ Answer with one JSON object of exactly this shape:
       else if (d.use) { const c = s.conflicts[d.use]; if (!c) return; s.form[d.use] = c.value; delete s.conflicts[d.use]; s.from[d.use] = c.where || {};
         s.touched.add(d.use); paintValues(t); paintMarks(t, d.use); changed(t); }
       else if (d.keep) { delete s.conflicts[d.keep]; paintMarks(t, d.keep); }
-      else if (d.fresh) guard(t, () => { load(t, {}); s.id = null; s.created = null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); });
+      else if (d.fresh) guard(t === 'product' ? TABS : [t], () => {
+        const had = !!S.f[t].id;
+        if (t === 'product') turnTo(null);                             // a new dossier: clean in every tab
+        else { load(t, {}); s.id = null; s.created = null; dropDraft(t); clearNeeds(t); paintAll(t); }
+        say('#' + SPECS[t].msgEl, 'ok', SPECS[t].fresh + (had ? ' ' + SPECS[t].kept : ''));
+        $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' });
+      }, form.querySelector('.foot'));
     });
     form.addEventListener('submit', (e) => { e.preventDefault(); saveSheet(t); });
   }
-  $('#ask-go').addEventListener('click', () => { $('#ask').hidden = true; const go = S.pending; S.pending = null; if (go) go(); });
-  $('#ask-no').addEventListener('click', () => { $('#ask').hidden = true; S.pending = null; });
+  $('#ask-go').addEventListener('click', () => { const p = S.pending; closeAsk(); if (p) p.go(); });
+  $('#ask-no').addEventListener('click', () => closeAsk());
+  $('#ask-save').addEventListener('click', async (e) => {              // his edits kept first, then what he asked for
+    const p = S.pending; if (!p) return closeAsk();
+    e.target.disabled = true;
+    try {
+      for (const t of p.ts) if (S.f[t].dirty && !(await saveSheet(t))) {
+        if (S.pending === p) $('#ask-t').textContent = 'لم تُحفظ ' + SHEET_AR[t] + ': ' + ($('#' + SPECS[t].msgEl).textContent || 'تعذّر الحفظ.');
+        return;
+      }
+      if (S.pending !== p) return;                                     // he answered otherwise meanwhile
+      closeAsk(); p.go();
+    } finally { e.target.disabled = false; }
+  });
   $('#saved-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-open]'); if (!b) return;
     const t = S.tab, st = S.f[t], s = st.items.find((x) => x.id === b.dataset.open); if (!s || (s.id === st.id && !st.dirty)) return;
-    guard(t, () => { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t);
-      $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' }); });
+    guard(t === 'product' ? TABS : [t], () => {
+      if (t === 'product') turnTo(s);                                  // another dossier: its own sheets, and nothing of the one before
+      else { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); }
+      $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' });
+    }, null, $('#saved-list'));
   });
 
   // ------------------------------------------------------------------ a paper, read by Claude for the open sheet
@@ -861,9 +912,10 @@ Answer with one JSON object of exactly this shape:
     return f;
   }
   async function take(list) {                                          // fetch these, then they wait in the list like uploaded files
-    const got = [], notes = [];
+    const got = [], notes = [], gen = S.gen;
     for (let i = 0; i < list.length; i++) {
       const x = list[i], name = clean(x.title, 150);
+      if (gen !== S.gen) return;
       if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
       if (tooBig(x)) { notes.push('«' + name + '» ' + BIG); continue; }
       say('#read-msg', 'run', 'يُحضر «' + name + '» من Google Drive' + (list.length > 1 ? ' (' + AR(i + 1) + ' من ' + AR(list.length) + ')' : '') + '…');
@@ -873,6 +925,7 @@ Answer with one JSON object of exactly this shape:
         notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : overMax(e) ? '«' + name + '» ' + BIG : '«' + name + '»: ' + driveWhy(e));
       }
     }
+    if (gen !== S.gen) return;                                         // he opened another dossier meanwhile: fetched for the one he left
     const r = takeFiles(got), took = r.took.map((f) => '«' + f.name + '»');
     if (took.length) $('#drive-link').value = '';
     say('#read-msg', took.length ? 'ok' : 'bad', [took.length ? 'أُحضر من Google Drive: ' + took.join('، ') + '. اضغط «اقرأ الورقة».' : '', ...notes, ...r.notes].filter(Boolean).join(' '));
@@ -905,11 +958,14 @@ Answer with one JSON object of exactly this shape:
     if (!S.mcp) return say('#read-msg', 'bad', NOT_HERE);
     if (S.files.length >= MAX_FILES) return say('#read-msg', 'bad', 'تُقرأ ٤ ملفات على الأكثر في المرة الواحدة؛ أزل ملفًا، أو اقرأ ما اخترته أولًا.');
     closePick(); S.fetching = true; paintFiles(); say('#read-msg', 'run', 'يفتح Google Drive الرابط…');
+    const gen = S.gen;
     try {
       const item = link.folder ? null : await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true });
+      if (gen !== S.gen) return;
       if (!link.folder && !(item && typeof item === 'object')) throw { code: 'tool_error', message: '' };
       if (link.folder || item.mimeType === GAPPS + 'folder') {
         const res = await drive('search_files', { query: "parentId = '" + link.id + "'", pageSize: 100, excludeContentSnippets: true });
+        if (gen !== S.gen) return;
         const all = (res && Array.isArray(res.files) ? res.files : []).filter((x) => x && typeof x.id === 'string' && !x.trashed);
         const ok = all.filter(readable).sort((a, b) => String(a.title).localeCompare(String(b.title), 'ar', { numeric: true }));
         if (!ok.length) return say('#read-msg', 'bad', all.length ? 'لا ملف في هذا المجلد يُقرأ هنا (PDF أو Word أو صورة أو مستند Google)؛ ضع رابط الملف نفسه.'
@@ -920,7 +976,7 @@ Answer with one JSON object of exactly this shape:
       }
       if (!readable(item)) return say('#read-msg', 'bad', '«' + clean(item.title, 150) + '»: نوع لا يُقرأ هنا؛ ضع رابط ملف PDF أو Word أو صورة أو مستند Google.');
       await take([item]);
-    } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', driveWhy(e)); }
     finally { S.fetching = false; paintFiles(); }
   }
   $('#drive-go').addEventListener('click', () => fromDrive());
@@ -932,7 +988,8 @@ Answer with one JSON object of exactly this shape:
     const list = [...document.querySelectorAll('#drive-list input[data-pick]:checked')].map((b) => S.pick[+b.dataset.pick]).filter(Boolean);
     if (!list.length) return;
     closePick(); S.fetching = true; paintFiles();
-    try { await take(list); } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    const gen = S.gen;
+    try { await take(list); } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', driveWhy(e)); }
     finally { S.fetching = false; paintFiles(); }
   });
 
@@ -1312,7 +1369,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   async function read() {
     if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while Claude reads
     if (!S.files.length || !S.sample || S.fetching) return;
-    const t = S.tab, files = S.files.slice(), units = [];
+    const t = S.tab, files = S.files.slice(), units = [], gen = S.gen;
     S.busy = true; S.abort = new AbortController(); paintFiles(); S.f[t].remarks = []; paintRemarks(t);
     try {
       const lim = await Promise.resolve(typeof S.sample.limits === 'function' ? S.sample.limits() : null).catch(() => null);
@@ -1358,6 +1415,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         answer = await S.sample.json(MERGE(answers.length) + SPECS[t].prompt + '\n\nTHE PARTS\n'
           + answers.map((a, j) => '=== PART ' + (j + 1) + ' ===\n' + JSON.stringify(a)).join('\n\n'), opts);
       }
+      stopped();
       const res = apply(t, answer), st = S.f[t];
       st.papers = st.papers.concat(files.map((f) => Object.assign({ name: f.name, at: new Date().toISOString() }, f.drive ? { drive: f.drive } : {})));
       S.files = [];
@@ -1374,7 +1432,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const lost = Object.entries(miss).map(([f, ps]) => { const q = ps.filter(Boolean).sort((a, b) => a - b); return '«' + f + '»' + (q.length ? ' (ص ' + span(q, true) + ')' : ''); });
       if (lost.length) text += ' ولم تُقرأ: ' + lost.join('، ') + (scans ? '؛ لأن هذا العرض لا يرسل صور الصفحات الممسوحة إلى Claude' : '؛ ارفع الأوراق التي فيها البيانات وحدها') + '.';
       say('#read-msg', said.length ? 'ok' : 'bad', text);
-    } catch (e) { say('#read-msg', 'bad', whyAr(e)); }
+    } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', whyAr(e)); }
     finally { S.busy = false; S.abort = null; paintFiles(); }
   }
   function paintRemarks(t) {                                     // what the reader should know about this reading (a preliminary approval…)
@@ -1496,7 +1554,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function setTab(t) {
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(t) < 0 || ORDER.indexOf(t) > upto) t = ORDER[upto];        // a tab this dossier has not reached is not shown
-    if (t !== S.tab) S.R.confirm = null;                                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
+    if (t !== S.tab) { S.R.confirm = null; closeAsk(); }                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
     S.tab = t;
     const pane = stepOf(t) ? 'step' : t;
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== pane;

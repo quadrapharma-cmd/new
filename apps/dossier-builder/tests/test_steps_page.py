@@ -916,6 +916,119 @@ def test_a_new_sheet_is_a_new_dossier_and_a_saved_one_brings_its_tabs(make):
     assert pg.evaluate('window.__subs') == 4                               # sheets, companies, runs, and one dossier's steps at a time
 
 
+# ------------------------------------------------------------------ a new sheet is a new dossier: nothing of the one before stays
+def in_view(pg, sel):
+    return pg.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight; }", sel)
+
+
+def test_a_new_sheet_leaves_nothing_of_the_dossier_that_was_open(make, tmp_path):
+    pg = make(seed=seeded(run_of('s2', 1, 2), {1: record(1), 2: record(2)}), hash='#files')
+    at(pg, 'files')
+    pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup09')        # typed for this dossier, not yet listed
+    pg.click('#tab-product')
+    pg.set_input_files('#paper', str(made_pdf(tmp_path / 'paper.pdf')))                  # a paper chosen for this dossier, not yet read
+    pg.wait_for_selector('#files li')
+    pg.fill('#drive-link', 'https://drive.google.com/file/d/FILEmadeup0001/view')
+    assert pg.input_value('#cf-name_ar') == 'شركة المثال للأدوية'                         # its company is open in its tab
+    before = pg.evaluate('window.__writes.length')
+    pg.click('#new')
+    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    assert 'ورقة جديدة فارغة' in pg.inner_text('#save-msg') and 'الملف السابق باقٍ' in pg.inner_text('#save-msg')
+    assert pg.input_value('#f-name') == '' and pg.input_value('#f-applicant') == '' and pg.input_value('#f-substances-0-name') == ''
+    assert not pg.query_selector('form[data-t=product] input[type=radio]:checked')
+    assert pg.inner_text('#state') == 'ورقة جديدة' and pg.inner_text('#cstate') == 'ورقة جديدة'
+    assert pg.input_value('#cf-name_ar') == '' and pg.input_value('#cf-signer-name_ar') == ''      # the company of the dossier he left is not carried over
+    assert not pg.query_selector('#files li') and pg.input_value('#drive-link') == '' and pg.input_value('#fl-link') == ''
+    assert not pg.query_selector('#saved-list .sv.on') and pg.query_selector('#saved-list .sv')   # the one before stays saved, and is not the open one
+    assert pg.evaluate('window.__writes.length') == before                                # a new sheet writes nothing, and takes nothing away
+    assert doc(pg, 'sheets/' + SID)['name'] == 'Examplin' and doc(pg, 'runs/' + SID)['reached'] == 's2'
+    fill_product(pg)
+    pg.fill('#f-name', 'Otherin')
+    pg.click('#next-product button[data-next]')
+    at(pg, 'company')
+    assert tabs(pg) == ['product', 'company']
+    assert pg.input_value('#cf-name_ar') == '' and pg.inner_text('#cstate') == 'ورقة جديدة'       # the new dossier's company is his to choose
+    assert not pg.query_selector('#next-company .msg') or pg.inner_text('#next-company .msg') == ''
+    pg.click('#tab-product')
+    pg.click('#saved-list .sv:has-text("Examplin")')                       # the dossier before, opened again: its own tabs and its own company
+    until(pg, "document.querySelectorAll('#tabs button').length === 5")
+    assert pg.input_value('#f-name') == 'Examplin' and pg.input_value('#cf-name_ar') == 'شركة المثال للأدوية'
+    pg.click('#saved-list .sv:has-text("Otherin")')                        # and the new one again: no company of the other one in it
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
+    assert pg.input_value('#f-name') == 'Otherin' and pg.input_value('#cf-name_ar') == ''
+
+
+def test_unsaved_edits_are_asked_about_beside_the_button_and_can_be_kept(make):
+    pg = make(seed=seeded(run_of('s2', 1, 2), {1: record(1), 2: record(2)}), hash='#product')
+    at(pg, 'product')
+    pg.set_viewport_size({'width': 1280, 'height': 700})
+    pg.fill('#f-applicant', 'Changed Pharma')
+    pg.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    y = pg.evaluate('window.scrollY')
+    pg.click('#new')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert pg.evaluate("!!document.querySelector('form[data-t=product] .foot #ask')") and in_view(pg, '#ask')    # asked where he pressed, in view
+    assert pg.evaluate('window.scrollY') == y and 'بيانات المستحضر' in pg.inner_text('#ask-t')
+    assert pg.input_value('#f-applicant') == 'Changed Pharma' and len(tabs(pg)) == 5      # nothing is dropped before his answer
+    pg.click('#ask-no')
+    assert pg.is_hidden('#ask') and pg.input_value('#f-applicant') == 'Changed Pharma'
+    pg.click('#new')
+    pg.click('#ask-save')                                                  # his edits kept first, then the new sheet
+    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    assert doc(pg, 'sheets/' + SID)['applicant'] == 'Changed Pharma' and pg.input_value('#f-applicant') == '' and pg.is_hidden('#ask')
+    pg.click('#saved-list .sv')
+    until(pg, "document.querySelectorAll('#tabs button').length === 5")
+    pg.fill('#f-applicant', 'Dropped Pharma')
+    pg.click('#tab-company')
+    pg.fill('#cf-cr', '12345')                                             # the company sheet of this dossier has an edit too
+    pg.click('#tab-product')
+    pg.click('#new')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert 'بيانات المستحضر وبيانات الشركة' in pg.inner_text('#ask-t')
+    pg.click('#ask-go')                                                    # left without them, by his word
+    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    assert doc(pg, 'sheets/' + SID)['applicant'] == 'Changed Pharma' and doc(pg, 'companies/' + CID)['cr'] == ''
+    assert pg.input_value('#f-applicant') == '' and pg.input_value('#cf-cr') == '' and pg.inner_text('#cstate') == 'ورقة جديدة'
+    pg.reload()                                                            # and no draft of the dossier he left comes back
+    pg.wait_for_selector('#saved-list .sv', state='attached')
+    pg.wait_for_timeout(300)
+    assert pg.input_value('#f-name') == '' and pg.input_value('#cf-cr') == '' and tabs(pg) == ['product']
+
+
+def test_a_saved_sheet_opened_over_unsaved_edits_asks_beside_the_list(make):
+    seed = seeded(run_of('company'))
+    seed['sheets/s-20261203-made02'] = dict(SHEET, name='Secondin', updated='2026-12-01T09:00:00.000Z')
+    pg = make(seed=seed, hash='#product')
+    at(pg, 'product')
+    name = pg.input_value('#f-name')
+    other = 'Secondin' if name == 'Examplin' else 'Examplin'
+    pg.fill('#f-holder', 'An edit')
+    pg.click(f'#saved-list .sv:has-text("{other}")')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert pg.evaluate("document.querySelector('#ask').nextElementSibling.id") == 'saved-list' and pg.input_value('#f-name') == name
+    pg.click('#ask-go')
+    until(pg, f"document.querySelector('#f-name').value === '{other}'")
+    assert pg.input_value('#f-holder') == '' and pg.is_hidden('#ask')
+    pg.click('#tab-product')
+    pg.fill('#f-holder', 'Another edit')
+    pg.click(f'#saved-list .sv:has-text("{name}")')
+    pg.wait_for_selector('#ask:not([hidden])')
+    pg.fill('#f-holder', 'Another edit, still his')                        # he goes on working instead of answering
+    assert pg.is_visible('#ask')
+    pg.click('#ask-no')
+    assert pg.input_value('#f-name') == other and pg.input_value('#f-holder') == 'Another edit, still his'
+
+
+def test_a_new_company_sheet_clears_only_the_company(make):
+    pg = make(seed=seeded(run_of('files')), hash='#company')
+    at(pg, 'company')
+    pg.click('#cnew')
+    until(pg, "document.querySelector('#cf-name_ar').value === ''")
+    assert 'ورقة شركة جديدة فارغة' in pg.inner_text('#csave-msg') and 'الشركة السابقة باقية' in pg.inner_text('#csave-msg')
+    assert tabs(pg) == ['product', 'company', 'files'] and pg.input_value('#f-name') == 'Examplin'      # the dossier is as it was
+    assert doc(pg, 'runs/' + SID)['company'] == CID and doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية'
+
+
 def test_the_page_keeps_to_formal_arabic_and_names_no_real_product():
     text = PAGE.read_text(encoding='utf-8')
     said = re.sub(r'(?m)(^|\s)//.*$', '', re.sub(r'(?s)/\*.*?\*/|<!--.*?-->', '', text))      # what the page says; the comments quote his own words
