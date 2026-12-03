@@ -3,7 +3,9 @@ tab does not show until he presses «التالي»; the program asks him for wh
 under a policy like the artifact frame's, with a stand-in for claude.ai's runtime: its database (documents and nested collections),
 the comments sent to Claude, the page's store of files, his Google Drive and the downloads it offers. The step records the page draws
 are made up here in the shape steps/driver.py writes them; no paper, company or product is real."""
+import base64
 import hashlib
+import io
 import json
 import re
 import time
@@ -49,14 +51,24 @@ STAND_IN = r"""
     listeners.add(l); window.__subs++; setTimeout(l, 0); return () => { listeners.delete(l); window.__subs--; }; } });
   const db = { doc, collection };
   const sample = Object.assign(async () => ({ text: '' }), { limits: async () => ({ images: { maxCount: 5 } }), json: async () => ({}) });
-  window.__uploads = []; window.__deleted = [];
-  const assets = { upload: async (f) => {
-      if (/\.(docx?|rtf|xlsx?)$/i.test(f.name)) throw { code: 'unsupported_type', message: 'unsupported_type' };     // as the store: no Word file
+  window.__uploads = []; window.__deleted = []; window.__blobs = new Map(); window.__upFail = []; window.__gate = null;
+  // as the store: a closed set of types (no Word, no archive), 20 MiB a file, a PDF that opens with markup refused; the bytes are kept
+  const TAKES = /^(application\/pdf|image\/(png|jpeg|gif|webp|svg\+xml)|video\/(mp4|webm)|font\/[a-z0-9]+|text\/(csv|markdown|plain|css|javascript)|application\/json)$/;
+  const assets = { upload: async (f, opts) => {
+      const type = (opts && opts.type) || f.type || '';
+      if (/\.(docx?|rtf|xlsx?)$/i.test(f.name) || !TAKES.test(type)) throw { code: 'unsupported_type', message: 'unsupported_type' };
+      if (f.size > 20 * 1048576) throw { code: 'too_large', message: 'too_large' };
       if (window.__full) throw { code: 'quota_or_state', message: 'quota' };
+      if (window.__upFail.length) { const code = window.__upFail.shift(); if (code) throw { code, message: code }; }
+      if (window.__gate) await window.__gate;
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (type === 'application/pdf' && bytes[0] === 0x3c) throw { code: 'unsupported_type', message: 'markup' };
       const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      window.__uploads.push({ id, name: f.name, size: f.size, type: f.type }); return { id, url: '/_blob/' + id, sizeBytes: f.size, contentType: f.type }; },
-    delete: async (id) => { if (window.__assetFail) throw { code: 'store_unavailable', message: 'store_unavailable' }; window.__deleted.push(id); return { deleted: true }; },
-    list: async () => ({ assets: window.__uploads, usage: { files: window.__uploads.length, bytes: 0, maxFiles: 500, maxBytes: 1e9 } }) };
+      window.__blobs.set(id, bytes);
+      window.__uploads.push({ id, name: f.name, size: f.size, type }); return { id, url: '/_blob/' + id, sizeBytes: f.size, contentType: type }; },
+    delete: async (id) => { if (window.__assetFail) throw { code: 'store_unavailable', message: 'store_unavailable' }; window.__deleted.push(id); window.__blobs.delete(id); return { deleted: true }; },
+    list: async () => { const live = window.__uploads.filter((u) => !window.__deleted.includes(u.id));
+      return { assets: live, usage: { files: live.length, bytes: live.reduce((a, u) => a + u.size, 0), maxFiles: window.__maxFiles || 500, maxBytes: window.__room || 1e9 } }; } };
   window.__sent = []; window.__canSend = 'available'; window.__sendFail = null;      // the shell's comments, sent to Claude
   const comments = { canSendToClaude: async () => window.__canSend,
     anchorFor: async (node) => { if (!node || !node.isConnected) throw { code: 'invalid', message: 'the element left the document' };
@@ -73,6 +85,7 @@ STAND_IN = r"""
     if (tool === 'search_files') { const m = /^parentId = '([^']+)'$/.exec(input.query || ''), all = ((m && D.children[m[1]]) || []).map((id) => meta(D.files[id]));
       const size = input.pageSize || 100, from = input.pageToken ? +input.pageToken : 0, page = all.slice(from, from + (D.page || size));
       return { content: [], payload: Object.assign({ files: page }, from + page.length < all.length ? { nextPageToken: String(from + page.length) } : {}) }; }
+    if (tool === 'get_file_metadata') { const x = D.files[input.fileId]; if (!x) throw { code: 'tool_error', message: 'File not found' }; return { content: [], payload: meta(x) }; }
     throw { code: 'not_in_manifest', message: tool }; } };
   window.__saved = [];
   const downloads = { save: async ({ filename, data }) => { if (window.__saveFail) { const code = window.__saveFail; window.__saveFail = null; throw { code, message: code }; }
@@ -299,7 +312,7 @@ def test_only_the_first_tab_shows_and_next_opens_the_one_after_it(make):
     assert run['reached'] == 'files' and run['company'] == pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('companies/'))").split('/')[1]
     assert sent(pg) == []                                                 # nothing is asked of Claude before the files are handed over
     assert 'أضف ملفات المستحضر' in pg.inner_text('#next-files')
-    assert pg.is_disabled('#next-files button[data-next]')
+    assert pg.is_disabled('#next-files button[data-read]')
 
 
 def test_next_goes_on_with_a_sheet_that_lacks_data_and_says_what_is_missing(make):
@@ -408,125 +421,374 @@ def test_the_dossier_opens_at_the_furthest_tab_it_reached(make):
 
 
 # ------------------------------------------------------------------ the files
+FOLDER = 'application/vnd.google-apps.folder'
+EMPTY = {'drives': [], 'files': [], 'uploads': []}
+
+
 def drive(pg, big=False):
-    files = {'f1': {'id': 'f1', 'title': 'Module 3.pdf', 'mimeType': 'application/pdf', 'fileSize': '2048000'},
+    files = {'FOLDERmadeup01': {'id': 'FOLDERmadeup01', 'title': 'Examplin papers', 'mimeType': FOLDER},
+             'f1': {'id': 'f1', 'title': 'Module 3.pdf', 'mimeType': 'application/pdf', 'fileSize': '2048000'},
              'f2': {'id': 'f2', 'title': 'نشرة المستحضر.docx', 'mimeType': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'fileSize': '40000'},
-             'sub': {'id': 'sub', 'title': 'Module 1', 'mimeType': 'application/vnd.google-apps.folder'},
+             'sub': {'id': 'sub', 'title': 'Module 1', 'mimeType': FOLDER},
              'f3': {'id': 'f3', 'title': 'licence.pdf', 'mimeType': 'application/pdf', 'fileSize': str(31 * 1048576 if big else 900000)},
              'g1': {'id': 'g1', 'title': 'notes', 'mimeType': 'application/vnd.google-apps.document'},
-             'gone': {'id': 'gone', 'title': 'old.pdf', 'mimeType': 'application/pdf', 'fileSize': '10', 'trashed': True}}
-    pg.evaluate('(f) => { window.__drive = { files: f, children: { FOLDERmadeup01: ["f1", "f2", "sub", "g1", "gone"], sub: ["f3"] } }; }', files)
+             'gone': {'id': 'gone', 'title': 'old.pdf', 'mimeType': 'application/pdf', 'fileSize': '10', 'trashed': True},
+             'FOLDERmadeup03': {'id': 'FOLDERmadeup03', 'title': 'Examplin stability', 'mimeType': FOLDER},
+             'f4': {'id': 'f4', 'title': 'stability.pdf', 'mimeType': 'application/pdf', 'fileSize': '700000'},
+             'FILEmadeup0001': {'id': 'FILEmadeup0001', 'title': 'certificate.pdf', 'mimeType': 'application/pdf', 'fileSize': '5000'},
+             'GDOCmadeup0001': {'id': 'GDOCmadeup0001', 'title': 'draft letter', 'mimeType': 'application/vnd.google-apps.document'}}
+    children = {'FOLDERmadeup01': ['f1', 'f2', 'sub', 'g1', 'gone'], 'sub': ['f3'], 'FOLDERmadeup03': ['f4', 'f1']}
+    pg.evaluate('([f, c]) => { window.__drive = { files: f, children: c }; }', [files, children])
 
 
-def test_a_drive_folder_is_listed_with_its_subfolders(make):
-    pg = make(seed=seeded(run_of('files', source={'files': [], 'uploads': []})))
+def rows(pg):
+    return pg.evaluate("document.querySelectorAll('#fl-files li[data-file]').length")
+
+
+def stored(pg, asset):
+    """What the page's store holds for an asset, byte for byte."""
+    b64 = pg.evaluate("""(id) => { const b = window.__blobs.get(id); let s = '';
+        for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }""", asset)
+    return base64.b64decode(b64)
+
+
+def test_drive_links_add_up_a_folder_with_what_is_under_it_and_a_single_file(make):
+    """His words of 3/12: a new link must not replace the files of the one before it. Any number of links, each a folder or one file;
+    each is listed anew or removed by itself."""
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
     at(pg, 'files')
     drive(pg, big=True)
     pg.fill('#fl-link', 'https://example.com/folders/FOLDERmadeup01')
     pg.click('#fl-list')
     pg.wait_for_selector('#next-files .msg.bad')
-    assert 'ضع رابط مجلد على Google Drive' in pg.inner_text('#next-files .msg')
+    assert 'ضع رابط مجلد أو ملف على Google Drive' in pg.inner_text('#next-files .msg')
     pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
     pg.click('#fl-list')
-    pg.wait_for_selector('#fl-drive-files li')
+    pg.wait_for_selector('#fl-files li[data-file]')
     src = doc(pg, 'runs/' + SID)['source']
-    assert src['drive_id'] == 'FOLDERmadeup01' and src['drive'] == 'https://drive.google.com/drive/folders/FOLDERmadeup01'
-    assert [(f['id'], f['name'], f['path']) for f in src['files']] == [('f1', 'Module 3.pdf', None), ('f2', 'نشرة المستحضر.docx', None), ('f3', 'licence.pdf', 'Module 1')]
-    assert src['native'] == ['notes'] and src['total'] == 3 and src['more'] == 0
-    text = pg.inner_text('[data-pane=files]')
-    assert 'Module 1/licence.pdf' in text and 'مستندات Google (١)' in text
-    assert 'أكبر من ١٠ ميجابايت' in pg.inner_text('#fl-drive-h [data-big]') and 'أي شخص لديه الرابط' in pg.inner_text('#fl-drive-h [data-big]')
-    assert 'لديك ٣ ملفات' in pg.inner_text('#next-files') and pg.is_enabled('#next-files button[data-next]')
-    assert all(c['tool'] == 'search_files' and c['server'] == 'Google Drive' for c in pg.evaluate('window.__mcpCalls'))
-    pg.click('[data-undrive]')
-    until(pg, "!document.querySelector('#fl-drive-files li')")
+    d = src['drives'][0]
+    assert (d['id'], d['kind'], d['name'], d['total'], d['more'], d['native']) == ('FOLDERmadeup01', 'folder', 'Examplin papers', 3, 0, ['notes'])
+    assert [(f['id'], f['name'], f['path'], f['from']) for f in src['files']] == [
+        ('f1', 'Module 3.pdf', None, 'FOLDERmadeup01'), ('f2', 'نشرة المستحضر.docx', None, 'FOLDERmadeup01'), ('f3', 'licence.pdf', 'Module 1', 'FOLDERmadeup01')]
+    assert all(f['at'] for f in src['files']) and pg.input_value('#fl-link') == ''
+    text = pg.inner_text('#fl-all')
+    assert 'Examplin papers' in text and 'Module 1/licence.pdf' in text and 'مستندات Google (١)' in text
+    big = pg.inner_text('#fl-files [data-big]')
+    assert 'ما زاد على ١٠ ميجابايت (ملف واحد)' in big and 'أي شخص لديه الرابط' in big and 'ارفعه من جهازك' in big
+    assert 'أُضيف من Google Drive: ٣ ملفات' in pg.inner_text('#next-files .msg')
+    assert 'لديك ٣ ملفات' in pg.inner_text('#next-files') and pg.is_enabled('#next-files button[data-read]')
+    first = {f['id']: f['at'] for f in src['files']}
+    # a second folder: its files beside the first one's; a file both hold is there once
+    pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup03')
+    pg.press('#fl-link', 'Enter')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 4")
     src = doc(pg, 'runs/' + SID)['source']
-    assert src['files'] == [] and src['drive'] is None
+    assert [d['id'] for d in src['drives']] == ['FOLDERmadeup01', 'FOLDERmadeup03'] and src['drives'][1]['total'] == 1
+    assert [(f['id'], f['from']) for f in src['files']] == [('f1', 'FOLDERmadeup01'), ('f2', 'FOLDERmadeup01'), ('f3', 'FOLDERmadeup01'), ('f4', 'FOLDERmadeup03')]
+    msg = pg.inner_text('#next-files .msg')
+    assert 'أُضيف من Google Drive: ملف واحد' in msg and 'لم يُكرَّر: ملف واحد' in msg
+    # one file by its own link; a Google document is not taken as it is
+    pg.fill('#fl-link', 'https://drive.google.com/file/d/FILEmadeup0001/view?usp=drive_link')
+    pg.click('#fl-list')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 5")
+    src = doc(pg, 'runs/' + SID)['source']
+    assert (src['drives'][2]['id'], src['drives'][2]['kind'], src['drives'][2]['name']) == ('FILEmadeup0001', 'file', 'certificate.pdf')
+    assert (src['files'][-1]['id'], src['files'][-1]['name'], src['files'][-1]['size']) == ('FILEmadeup0001', 'certificate.pdf', 5000)
+    assert 'ملف على Google Drive' in pg.inner_text('#fl-files li.src[data-src="FILEmadeup0001"]')
+    pg.fill('#fl-link', 'https://docs.google.com/document/d/GDOCmadeup0001/edit')
+    pg.click('#fl-list')
+    pg.wait_for_selector('#next-files .msg.bad')
+    assert 'مستند Google' in pg.inner_text('#next-files .msg') and len(doc(pg, 'runs/' + SID)['source']['drives']) == 3
+    # the first folder listed anew: what was added to it since comes in, and what was there keeps its time
+    pg.evaluate("() => { window.__drive.files.f5 = { id: 'f5', title: 'new batch.pdf', mimeType: 'application/pdf', fileSize: '1200' }; window.__drive.children.FOLDERmadeup01.push('f5'); }")
+    pg.click('#fl-files [data-redrive="FOLDERmadeup01"]')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 6")
+    src = doc(pg, 'runs/' + SID)['source']
+    assert 'حُدّثت قائمة المجلد: ٤ ملفات، منها الجديد: ١' in pg.inner_text('#next-files .msg')
+    assert {f['id']: f['at'] for f in src['files'] if f['id'] in first} == first and src['drives'][0]['total'] == 4
+    assert sorted(f['id'] for f in src['files']) == ['FILEmadeup0001', 'f1', 'f2', 'f3', 'f4', 'f5']
+    # the same link given again lists it anew, and holds it once
+    pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    pg.click('#fl-list')
+    pg.wait_for_selector('#next-files .msg.ok:has-text("ولا جديد فيها")')
+    assert len(doc(pg, 'runs/' + SID)['source']['drives']) == 3 and rows(pg) == 6
+    # a link removed takes its own files only
+    pg.click('#fl-files [data-undrive="FOLDERmadeup03"]')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 5")
+    src = doc(pg, 'runs/' + SID)['source']
+    assert [d['id'] for d in src['drives']] == ['FOLDERmadeup01', 'FILEmadeup0001'] and 'f4' not in [f['id'] for f in src['files']]
+    calls = pg.evaluate('window.__mcpCalls')
+    assert {c['tool'] for c in calls} == {'search_files', 'get_file_metadata'} and all(c['server'] == 'Google Drive' for c in calls)   # reads only
 
 
 def test_a_long_folder_is_listed_page_by_page_and_kept_within_the_store(make):
-    pg = make(seed=seeded(run_of('files', source={'files': [], 'uploads': []})))
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
     at(pg, 'files')
     files = {f'f{i}': {'id': f'f{i}', 'title': f'ملف مصنوع للاختبار رقم {i} ' + 'س' * 100 + '.pdf', 'mimeType': 'application/pdf', 'fileSize': '1000'} for i in range(700)}
     pg.evaluate('(f) => { window.__drive = { files: f, children: { FOLDERmadeup02: Object.keys(f) }, page: 100 }; }', files)
     pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup02')
     pg.click('#fl-list')
-    pg.wait_for_selector('#fl-drive-files li', timeout=20000)
+    pg.wait_for_selector('#fl-files li[data-file]', timeout=20000)
     src = doc(pg, 'runs/' + SID)['source']
-    assert 0 < len(src['files']) <= 600 and src['more'] == src['total'] - len(src['files']) and src['total'] > len(src['files'])
+    d = src['drives'][0]
+    assert 0 < len(src['files']) <= 600 and d['more'] == d['total'] - len(src['files']) and d['total'] > len(src['files'])
+    assert d['name'] is None                                              # the folder's own name was not given: it is listed all the same
     assert len(json.dumps(doc(pg, 'runs/' + SID), ensure_ascii=False).encode('utf-8')) < 200 * 1024          # a document of the store holds 256 KiB
-    assert 'يقرأ Claude المجلد كله' in pg.inner_text('#fl-drive-h')
-    assert pg.evaluate("document.querySelectorAll('#fl-drive-files li').length") <= 201
+    assert 'يقرأ Claude المجلد كله' in pg.inner_text('#fl-files')
+    assert rows(pg) <= 300
 
 
-def test_files_are_uploaded_and_a_word_file_is_sent_to_the_drive_folder(make, tmp_path):
-    pg = make(seed=seeded(run_of('files', source={'files': [], 'uploads': []})))
+def test_any_file_is_uploaded_by_what_it_holds(make, tmp_path):
+    """His words of 3/12: «لا يرفع ملفات بعينها». A PDF or a picture goes into the page's store as it is; a Word file, an archive, or
+    anything else the store does not take, goes inside a PDF that carries its bytes untouched, with their place and their SHA-256."""
+    import pikepdf
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
     at(pg, 'files')
-    a, b = made_pdf(tmp_path / 'dossier.pdf'), made_pdf(tmp_path / 'label.pdf')
-    w = tmp_path / 'leaflet.docx'
-    w.write_bytes(b'PK made up')
-    pg.set_input_files('#fl-pick', [str(a), str(w), str(b)])
-    until(pg, "document.querySelectorAll('#fl-uploads li').length === 2")
+    a = made_pdf(tmp_path / 'dossier.pdf')
+    w, r, j, t, e = tmp_path / 'leaflet.docx', tmp_path / 'papers.rar', tmp_path / 'photo', tmp_path / 'notes.txt', tmp_path / 'empty.pdf'
+    w.write_bytes(b'PK\x03\x04 a made-up Word file ' + bytes(range(256)) * 20)
+    r.write_bytes(b'Rar!\x1a\x07\x01\x00 a made-up archive ' + bytes(range(255, -1, -1)) * 9)
+    j.write_bytes(b'\xff\xd8\xff\xe0 a made-up picture, with no extension in its name')
+    t.write_bytes('ملاحظات مصنوعة للاختبار'.encode('utf-8'))
+    e.write_bytes(b'')
+    pg.set_input_files('#fl-pick', [str(x) for x in (a, w, r, j, t, e)])
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 5")
     ups = doc(pg, 'runs/' + SID)['source']['uploads']
-    assert [u['name'] for u in ups] == ['dossier.pdf', 'label.pdf'] and all(re.fullmatch(r'[0-9a-f]{32}', u['id']) for u in ups)
+    assert [(u['name'], u['kind'], u['size']) for u in ups] == [('dossier.pdf', 'pdf', a.stat().st_size), ('leaflet.docx', 'word', w.stat().st_size),
+                                                               ('papers.rar', 'archive', r.stat().st_size), ('photo', 'image', j.stat().st_size), ('notes.txt', 'other', t.stat().st_size)]
+    assert all(re.fullmatch(r'[0-9a-f]{32}', u['id']) and u['at'] for u in ups)
     msg = pg.inner_text('#next-files .msg')
-    assert 'رُفع ملفان' in msg and '«leaflet.docx»: نوع لا يُرفع هنا' in msg and 'مجلد Drive' in msg
-    pg.click('#fl-uploads [data-unup="0"]')
-    until(pg, "document.querySelectorAll('#fl-uploads li').length === 1")
+    assert 'رُفع ٥ ملفات' in msg and '«empty.pdf» ملف فارغ' in msg
+    held = pg.evaluate('window.__uploads')
+    assert [(x['name'], x['type']) for x in held] == [('dossier.pdf', 'application/pdf'), ('part-001.pdf', 'application/pdf'), ('part-001.pdf', 'application/pdf'),
+                                                      ('photo.jpg', 'image/jpeg'), ('part-001.pdf', 'application/pdf')]
+    for u, f in ((ups[0], a), (ups[3], j)):                               # as it is: the file itself, and its SHA-256 for the session to check
+        assert 'parts' not in u and u['sha256'] == hashlib.sha256(f.read_bytes()).hexdigest() and stored(pg, u['id']) == f.read_bytes()
+    for u, f in ((ups[1], w), (ups[2], r), (ups[4], t)):                  # carried: a sound PDF of one page, the file's bytes untouched inside it
+        raw, want = stored(pg, u['id']), f.read_bytes()
+        (p,) = u['parts']
+        assert 'sha256' not in u and p['asset'] == u['id'] and p['length'] == len(want) and p['sha256'] == hashlib.sha256(want).hexdigest()
+        assert raw[p['offset']:p['offset'] + p['length']] == want
+        with pikepdf.open(io.BytesIO(raw)) as pdf:
+            assert len(pdf.pages) == 1 and not pdf.check_pdf_syntax() and pdf.attachments['part-001.bin'].get_file().read_bytes() == want
+    text = pg.inner_text('#fl-files')
+    assert 'ملفات رفعتَها من جهازك' in text and 'Word' in pg.inner_text('#fl-files li[data-file="%s"]' % ups[1]['id'])
+    assert 'ملف مضغوط' in pg.inner_text('#fl-files li[data-file="%s"]' % ups[2]['id']) and 'صورة' in pg.inner_text('#fl-files li[data-file="%s"]' % ups[3]['id'])
+    pg.set_input_files('#fl-pick', str(w))                                # the same file again is not uploaded twice
+    pg.wait_for_selector('#next-files .msg:has-text("«leaflet.docx» مرفوع من قبل")')
+    assert len(pg.evaluate('window.__uploads')) == 5 and rows(pg) == 5
+    pg.click('#fl-files [data-unup="%s"]' % ups[1]['id'])
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 4")
+    assert [u['name'] for u in doc(pg, 'runs/' + SID)['source']['uploads']] == ['dossier.pdf', 'papers.rar', 'photo', 'notes.txt']
+    assert pg.evaluate('window.__deleted') == [ups[1]['id']]              # taken out of the page's store too
+
+
+def test_a_large_file_goes_in_parts_and_a_stopped_upload_leaves_nothing(make):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
+    at(pg, 'files')
+    give = """(name) => { const n = 33 * 1048576 + 12345, b = new Uint8Array(n);
+        for (let i = 0; i < n; i += 997) b[i] = (i / 997) & 255;
+        b.set([0x25, 0x50, 0x44, 0x46, 0x2d], 0);                         // a PDF, over what the store takes in one piece
+        window.__big = b;
+        const dt = new DataTransfer(); dt.items.add(new File([b], name, { type: 'application/pdf' }));
+        document.querySelector('#fl-drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+    pg.evaluate("() => { window.__gate = new Promise((r) => { window.__open = r; }); }")       # the store holds the first part until told
+    pg.evaluate(give, 'big scan.pdf')
+    pg.wait_for_selector('#fl-up-now')
+    assert 'big scan.pdf' in pg.inner_text('#fl-up-now') and 'الجزء ١ من ٣' in pg.inner_text('#fl-up-now')
+    assert pg.is_disabled('#fl-pick') and pg.is_disabled('#fl-list')      # one thing at a time
+    pg.click('#fl-up-now [data-stop-up]')
+    assert 'يتوقف بعد هذا الجزء' in pg.inner_text('#fl-up-now')
+    pg.evaluate("() => { window.__gate = null; window.__open(); }")
+    pg.wait_for_selector('#next-files .msg.bad')
+    assert 'أُوقف رفع «big scan.pdf»' in pg.inner_text('#next-files .msg')
+    assert doc(pg, 'runs/' + SID)['source']['uploads'] == [] and not pg.query_selector('#fl-up-now')
+    assert pg.evaluate('window.__deleted.length') == 1 and pg.evaluate('window.__blobs.size') == 0        # the part that did arrive is taken out again
+    pg.evaluate(give, 'big scan.pdf')                                     # and again, let through
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 1", timeout=40000)
+    u = doc(pg, 'runs/' + SID)['source']['uploads'][0]
+    assert u['kind'] == 'pdf' and u['size'] == 33 * 1048576 + 12345 and len(u['parts']) == 3 and u['id'] == u['parts'][0]['asset'] and 'sha256' not in u
+    assert [p['length'] for p in u['parts']] == [16 * 1048576, 16 * 1048576, 1048576 + 12345]
+    assert pg.evaluate("""async (parts) => { const hex = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
+        const whole = new Uint8Array(window.__big.length); let at = 0, good = true;
+        for (const p of parts) { const blob = window.__blobs.get(p.asset), cut = blob.subarray(p.offset, p.offset + p.length);
+          good = good && blob.length <= 20 * 1048576 && cut.length === p.length && (await hex(cut)) === p.sha256 && String.fromCharCode(...blob.subarray(0, 8)) === '%PDF-1.7';
+          whole.set(cut, at); at += cut.length; }
+        return good && at === window.__big.length && (await hex(whole)) === (await hex(window.__big)); }""", u['parts'])
+    assert 'رُفع على ٣ أجزاء' in pg.inner_text('#fl-files li[data-file]')
+    last = stored(pg, u['parts'][2]['asset'])                             # a part is a sound PDF
+    import pikepdf
+    with pikepdf.open(io.BytesIO(last)) as pdf:
+        assert len(pdf.pages) == 1 and not pdf.check_pdf_syntax() and len(pdf.attachments['part-003.bin'].get_file().read_bytes()) == 1048576 + 12345
+
+
+def test_a_file_the_store_has_no_room_for_is_said_before_anything_is_uploaded(make, tmp_path):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)), init='window.__room = 60000;')
+    at(pg, 'files')
+    pg.wait_for_selector('#fl-usage')
+    assert 'المتاح' in pg.inner_text('#fl-usage')
+    small, big = made_pdf(tmp_path / 'label.pdf'), tmp_path / 'scan.pdf'
+    big.write_bytes(b'%PDF-1.4 ' + b'x' * 80000)
+    pg.set_input_files('#fl-pick', [str(big), str(small)])
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 1")
+    msg = pg.inner_text('#next-files .msg')
+    assert 'رُفع ملف واحد' in msg and '«scan.pdf»' in msg and 'لا تتسع له مساحة الصفحة' in msg
+    assert [u['name'] for u in pg.evaluate('window.__uploads')] == ['label.pdf']
+    pg.wait_for_selector('#fl-usage:has-text("المستعمل")')
+    pg.evaluate('window.__full = true')                                   # the store refusing at the upload itself: said, and the files after it are not tried
+    one, two = made_pdf(tmp_path / 'one.pdf'), made_pdf(tmp_path / 'two.pdf')
+    pg.set_input_files('#fl-pick', [str(one), str(two)])
+    pg.wait_for_selector('#next-files .msg.bad:has-text("امتلأت مساحة الصفحة")')
+    assert len(pg.evaluate('window.__uploads')) == 1 and '«two.pdf»' not in pg.inner_text('#next-files .msg')
     assert [u['name'] for u in doc(pg, 'runs/' + SID)['source']['uploads']] == ['label.pdf']
-    assert pg.evaluate('window.__deleted') == [ups[0]['id']]                # taken out of the page's store too
 
 
-def test_a_file_dropped_here_is_held_to_what_the_picker_offers(make):
-    """The picker offers PDF and pictures; a file dragged in passes it by. The page's store would take a text file — which is
-    no paper of a dossier — so the page itself says no, before anything is uploaded."""
-    pg = make(seed=seeded(run_of('files', source={'files': [], 'uploads': []})))
+def test_the_stores_passing_trouble_is_tried_once_more(make, tmp_path):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)), init="window.__upFail = ['store_unavailable', 'store_unavailable', 'store_unavailable'];")
     at(pg, 'files')
-    pg.evaluate("""() => { const dt = new DataTransfer();
-        dt.items.add(new File(['made-up notes'], 'notes.txt', { type: 'text/plain' }));
-        dt.items.add(new File(['x'], 'pack.zip', { type: 'application/zip' }));
-        dt.items.add(new File(['%PDF-1.4 made up'], 'label.pdf', { type: 'application/pdf' }));
-        dt.items.add(new File(['made up'], 'photo', { type: 'image/jpeg' }));
-        document.querySelector('#fl-drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }""")
-    until(pg, "document.querySelectorAll('#fl-uploads li').length === 2")
-    assert [u['name'] for u in pg.evaluate('window.__uploads')] == ['label.pdf', 'photo']        # by its name or by its kind
-    assert [u['name'] for u in doc(pg, 'runs/' + SID)['source']['uploads']] == ['label.pdf', 'photo']
-    msg = pg.inner_text('#next-files .msg')
-    assert 'رُفع ملفان' in msg and '«notes.txt»: نوع لا يُرفع هنا' in msg and '«pack.zip»: نوع لا يُرفع هنا' in msg
+    a = made_pdf(tmp_path / 'label.pdf')
+    pg.set_input_files('#fl-pick', str(a))                                # twice out of reach: said, nothing kept
+    pg.wait_for_selector('#next-files .msg.bad:has-text("لا تستجيب مساحة الصفحة الآن")')
+    assert doc(pg, 'runs/' + SID)['source']['uploads'] == []
+    pg.set_input_files('#fl-pick', str(a))                                # once out of reach: tried again, and in
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 1")
+    assert 'رُفع ملف واحد' in pg.inner_text('#next-files .msg')
 
 
-def test_next_in_the_files_tab_hands_over_to_the_reading(make):
-    pg = make(seed=seeded(run_of('files')))
+def test_the_files_tab_says_what_a_view_cannot_do(make):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)), without=('mcp',))
     at(pg, 'files')
-    assert 'لديك ملف واحد' in pg.inner_text('#next-files')
-    keep = pg.inner_text('#fl-keep')                                      # what «التالي» means for his files, said before he presses
+    assert pg.is_visible('#fl-drive-off') and pg.is_disabled('#fl-list') and pg.is_hidden('#fl-up-off') and pg.is_enabled('#fl-pick')
+    pg = make(seed=seeded(run_of('files', source=EMPTY)), without=('assets',))
+    at(pg, 'files')
+    assert pg.is_visible('#fl-up-off') and pg.is_disabled('#fl-pick') and pg.is_hidden('#fl-drive-off') and pg.is_enabled('#fl-list')
+
+
+READ_SRC = {'drives': [{'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers', 'listed': '2026-12-01T08:00:00.000Z', 'total': 2, 'more': 0, 'native': []}],
+            'files': [{'id': 'f1', 'name': 'Module 3.pdf', 'size': 2048000, 'path': None, 'from': 'FOLDERmadeup01', 'at': '2026-12-01T08:00:00.000Z'},
+                      {'id': 'f3', 'name': 'licence.pdf', 'size': 900000, 'path': 'Module 1', 'from': 'FOLDERmadeup01', 'at': '2026-12-01T08:00:00.000Z'}],
+            'uploads': [{'id': 'a' * 32, 'name': 'papers.rar', 'size': 4096, 'type': '', 'kind': 'archive', 'at': '2026-12-01T08:00:00.000Z',
+                         'parts': [{'asset': 'a' * 32, 'offset': 600, 'length': 4096, 'sha256': '0' * 64}]},
+                        {'id': 'b' * 32, 'name': 'old letter.doc', 'size': 2048, 'type': '', 'kind': 'word', 'at': '2026-12-01T08:00:00.000Z',
+                         'parts': [{'asset': 'b' * 32, 'offset': 600, 'length': 2048, 'sha256': '1' * 64}]}]}
+
+
+def test_the_reading_is_asked_for_in_the_files_tab_and_each_file_shows_its_result(make):
+    """His words of 3/12: «اربط الرفع بالقراءة و اظهار النتايج لليوزر». The reading is asked for where the files are, and what it gave
+    for each file shows beside it: read and how many pages, an archive opened and what was in it, not read and why."""
+    pg = make(seed=seeded(run_of('files', source=READ_SRC)))
+    at(pg, 'files')
+    assert 'لديك ٤ ملفات' in pg.inner_text('#next-files')
+    keep = pg.inner_text('#fl-keep')                                      # what the reading means for his files, said before he presses
     assert 'يقرأ Claude هذه الملفات' in keep and 'الصفحة الخاصة بك' in keep and 'لا يُنشر منها شيء في مكان آخر' in keep
-    pg.click('#next-files button[data-next]')
-    at(pg, 's1')
+    assert not pg.query_selector('#fl-files .chip')                       # nothing was read yet
+    pg.click('#next-files button[data-read]')
+    pg.wait_for_selector('#next-files [data-working]')
+    assert open_tab(pg) == 'files' and tabs(pg)[-1] == 's1'               # asked where the files are; the step's own tab is there too
     run = doc(pg, 'runs/' + SID)
     assert run['reached'] == 's1' and re.fullmatch(r'r[0-9a-z]+', run['asked']['1']['id']) and isinstance(run['asked']['1']['src'], str)
     assert all(run['asked'][str(k)] is None for k in range(2, 11))        # the steps after it are his to hand over, one by one
     assert len(sent(pg)) == 1 and sent(pg)[0]['text'] == f'نفّذ الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and sent(pg)[0]['anchor']
-    assert tabs(pg)[-1] == 's1' and pg.get_attribute('#step-state', 'data-state') == 'sent'
-    assert 'أُرسل الطلب' in pg.inner_text('[data-working]') and 'أُرسل إلى Claude' in pg.inner_text('#next-step .msg')
-    assert not pg.query_selector('#next-step button')                     # no «التالي» before the step ends
-    pg.click('#tab-files')
-    assert 'سُلّمت الملفات إلى الخطوة ١' in pg.inner_text('#next-files') and not pg.query_selector('#fl-keep')
-    pg.click('#next-files button[data-next]')                             # handed over already: it only goes to the tab
+    assert 'أُرسل الطلب' in pg.inner_text('#next-files [data-working]') and 'أُرسل إلى Claude' in pg.inner_text('#next-files .msg')
+    assert not pg.query_selector('#fl-keep') and not pg.query_selector('#next-files button[data-read]')
+    assert pg.evaluate("[...document.querySelectorAll('#fl-files li[data-file]')].every((x) => x.dataset.state === 'reading')")
+    assert pg.get_attribute('#tab-s1', 'data-st') == 'sent'
+    rid = run['asked']['1']['id']
+    seed = "(r) => window.__seed('runs/%s/steps/1', r)" % SID
+    # Claude's session brings the files: what arrived, and what is still to come
+    pg.evaluate(seed, record(1, 'running', request=rid, headline='يُحضر Claude ملفاتك: وصل ٢ من ٤.', said=['وصل: Module 3.pdf'], inputs=[
+        {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'fetched'}, {'id': 'f3', 'name': 'licence.pdf', 'state': 'waiting'},
+        {'id': 'a' * 32, 'name': 'papers.rar', 'state': 'fetched'}, {'id': 'b' * 32, 'name': 'old letter.doc', 'state': 'waiting'}]))
+    pg.wait_for_selector('#fl-files li[data-file="f1"][data-state="fetched"]')
+    assert 'وصل إلى Claude' in pg.inner_text('#fl-files li[data-file="f1"]') and 'ينتظر الإحضار' in pg.inner_text('#fl-files li[data-file="f3"]')
+    assert 'يُحضر Claude ملفاتك' in pg.inner_text('#next-files [data-working]')
+    # read: every file with what the reading gave for it
+    pg.evaluate(seed, record(1, request=rid, headline='قُرئت 47 صفحة من 4 ملفات.', alerts=[{'tone': 'bad', 'text': 'ملف واحد لم يُقرأ.'}], inputs=[
+        {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40},
+        {'id': 'f3', 'name': 'licence.pdf', 'state': 'read', 'pages': 2, 'from': 41, 'to': 42, 'note': 'صفحتان بلا نص: تُقرآن في الخطوة ٣.'},
+        {'id': 'a' * 32, 'name': 'papers.rar', 'state': 'opened', 'pages': 5, 'inside': [
+            {'name': 'coa.pdf', 'state': 'read', 'pages': 5}, {'name': 'macro.xlsm', 'state': 'unread', 'note': 'نوع لا يُقرأ.'}]},
+        {'id': 'b' * 32, 'name': 'old letter.doc', 'state': 'unread', 'note': 'تعذّر تحويله إلى PDF.'}]))
+    pg.wait_for_selector('#fl-files li[data-file="f1"][data-state="read"]')
+    f1, f3 = pg.inner_text('#fl-files li[data-file="f1"]'), pg.inner_text('#fl-files li[data-file="f3"]')
+    assert 'قُرئ: ٤٠ صفحة' in f1 and 'ص ١–٤٠' in f1 and 'قُرئ: صفحتان' in f3 and 'ص ٤١–٤٢' in f3 and 'تُقرآن في الخطوة ٣' in f3
+    rar = pg.inner_text('#fl-files li[data-file="%s"]' % ('a' * 32))
+    assert 'فُتح وقُرئ ما فيه' in rar and 'ما بداخله: ملفان، ٥ صفحات' in rar and 'coa.pdf — ٥ صفحات' in rar and 'macro.xlsm — لم يُقرأ: نوع لا يُقرأ.' in rar
+    word = pg.inner_text('#fl-files li[data-file="%s"][data-state="unread"]' % ('b' * 32))
+    assert 'لم يُقرأ' in word and 'تعذّر تحويله إلى PDF.' in word and pg.query_selector('#fl-files li[data-state="unread"] .fnote.bad-t')
+    assert pg.inner_text('#fl-read') == 'قُرئت 47 صفحة من 4 ملفات.' and 'ملف واحد لم يُقرأ.' in pg.inner_text('#fl-alerts li.bad')
+    assert 'نتيجة كل ملف أمامه' in pg.inner_text('#next-files') and not pg.query_selector('#next-files .msg')       # «أُرسل» says nothing once it has ended
+    assert not pg.query_selector('#fl-changed')
+    pg.click('#next-files button[data-goto]')
     at(pg, 's1')
     assert len(sent(pg)) == 1
+    # a reading that failed: the fault where the files are, and the way to ask again
+    pg.click('#tab-files')
+    pg.evaluate(seed, record(1, 'failed', request=rid, fault='لم يصل ملف واحد إلى Claude: licence.pdf.', inputs=[
+        {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'fetched'}, {'id': 'f3', 'name': 'licence.pdf', 'state': 'missing', 'note': 'أكبر من ١٠ ميجابايت والمجلد غير مشارك بالرابط.'}]))
+    pg.wait_for_selector('#next-files [data-failed]')
+    assert 'لم يصل ملف واحد إلى Claude' in pg.inner_text('#next-files [data-failed]') and pg.inner_text('#next-files button[data-read]') == 'أعد المحاولة'
+    miss = pg.inner_text('#fl-files li[data-file="f3"][data-state="missing"]')
+    assert 'لم يصل إلى Claude' in miss and 'غير مشارك بالرابط' in miss
+    pg.click('#next-files button[data-read]')
+    pg.wait_for_selector('#next-files [data-working]')
+    assert len(sent(pg)) == 2 and sent(pg)[1]['text'] == f'أعد الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and doc(pg, 'runs/' + SID)['asked']['1']['id'] != rid
 
 
-def test_files_changed_after_the_reading_say_so(make):
-    run = run_of('s1', 1)
-    run['asked']['1']['src'] = '||' + 'a' * 32                             # what the reading was asked on: the same upload
+def test_files_added_after_the_reading_show_as_new_and_the_reading_is_asked_again(make, tmp_path):
+    """His words of 3/12: once «التالي» was pressed no file could be added. Files are added at any time; what the reading did not
+    see is said, and the reading is asked again from here."""
+    rec = record(1, inputs=[{'id': 'a' * 32, 'name': 'dossier.pdf', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40}])
+    pg = make(seed=seeded(run_of('s2', 1, 2), {1: rec, 2: record(2)}), hash='#files')
+    at(pg, 'files')
+    assert 'قُرئت ملفاتك: نتيجة كل ملف أمامه' in pg.inner_text('#next-files') and pg.inner_text('#next-files button') == 'إلى الخطوة ١ ←'
+    assert not pg.query_selector('#fl-changed') and pg.is_enabled('#fl-pick') and pg.is_enabled('#fl-list')     # the way in stays open after the reading
+    pg.set_input_files('#fl-pick', str(made_pdf(tmp_path / 'label.pdf')))
+    pg.wait_for_selector('#fl-files li[data-state="new"]')
+    assert 'جديد: لم يُقرأ بعد' in pg.inner_text('#fl-files li[data-state="new"]')
+    assert 'أُضيف ملف واحد بعد القراءة' in pg.inner_text('#fl-changed')
+    pg.click('#fl-files [data-unup="%s"]' % ('a' * 32))                   # and one the reading saw is taken away
+    pg.wait_for_selector('#fl-changed:has-text("أُزيل ملف واحد")')
+    assert sent(pg) == []
+    pg.click('#next-files button[data-read="again"]')                     # the steps after it would be handed over again: asked once more
+    confirm = pg.inner_text('#next-files')
+    assert 'تُعاد القراءة من أولها بكل الملفات' in confirm and 'الخطوات التي بعدها' in confirm and sent(pg) == []
+    pg.click('#next-files button[data-cancel]')
+    pg.wait_for_selector('#fl-changed')
+    pg.click('#next-files button[data-read="again"]')
+    pg.click('#next-files button[data-sure]')
+    pg.wait_for_selector('#next-files [data-working]')
+    after = doc(pg, 'runs/' + SID)
+    assert sent(pg)[0]['text'] == f'أعد الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and after['asked']['1']['id'] != 'r-made-1' and after['asked']['2'] is None
+    assert after['reached'] == 's1' and open_tab(pg) == 'files' and tabs(pg)[-1] == 's1'
+
+
+def test_a_dossier_begun_with_one_folder_shows_as_it_was_and_goes_on(make):
+    """A dossier begun before several links were held keeps its one folder; nothing of it reads as changed until it does change."""
+    old = {'drive': 'https://drive.google.com/drive/folders/FOLDERmadeup01', 'drive_id': 'FOLDERmadeup01', 'listed': '2026-12-01T08:00:00.000Z', 'total': 2, 'more': 0,
+           'native': ['notes'], 'files': [{'id': 'f1', 'name': 'Module 3.pdf', 'size': 2048000, 'path': None}, {'id': 'f3', 'name': 'licence.pdf', 'size': 900000, 'path': 'Module 1'}],
+           'uploads': [{'id': 'a' * 32, 'name': 'dossier.pdf', 'size': 2048, 'type': 'application/pdf'}]}
+    run = run_of('s1', 1, source=old)
+    run['asked']['1']['src'] = 'FOLDERmadeup01|2026-12-01T08:00:00.000Z|' + 'a' * 32         # what the reading was asked on, as it was written then
     pg = make(seed=seeded(run, {1: record(1)}), hash='#files')
     at(pg, 'files')
-    assert 'سُلّمت الملفات إلى الخطوة ١' in pg.inner_text('#next-files') and pg.inner_text('#next-files button') == 'إلى الخطوة ١ ←'
-    run['asked']['1']['src'] = '||' + 'f' * 32
-    pg.evaluate("(r) => window.__seed('runs/%s', r)" % SID, run)
-    pg.wait_for_selector('#next-files p:has-text("تغيّرت الملفات بعد القراءة")')
-    assert '«أعد القراءة»' in pg.inner_text('#next-files')
+    assert pg.evaluate("document.querySelectorAll('#fl-files li.src').length") == 2 and rows(pg) == 3
+    assert 'مجلد على Google Drive' in pg.inner_text('#fl-files li.src[data-src="FOLDERmadeup01"]') and 'مستندات Google (١)' in pg.inner_text('#fl-files')
+    assert not pg.query_selector('#fl-changed') and 'قُرئت ملفاتك؛ تفاصيل القراءة' in pg.inner_text('#next-files')
+    drive(pg)
+    pg.click('#fl-files [data-redrive="FOLDERmadeup01"]')                 # listed anew: written in the form that holds several links
+    pg.wait_for_selector('#fl-files li[data-state="new"]')
+    src = doc(pg, 'runs/' + SID)['source']
+    assert src['drive_id'] is None and (src['drives'][0]['id'], src['drives'][0]['name']) == ('FOLDERmadeup01', 'Examplin papers')
+    assert {f['id']: f['from'] for f in src['files']} == {'f1': 'FOLDERmadeup01', 'f2': 'FOLDERmadeup01', 'f3': 'FOLDERmadeup01'}
+    assert pg.get_attribute('#fl-files li[data-state="new"]', 'data-file') == 'f2' and pg.evaluate("document.querySelectorAll('#fl-files li[data-state=new]').length") == 1
+    assert 'أُضيف ملف واحد بعد القراءة' in pg.inner_text('#fl-changed')
+    # a reading asked on the files as they were, and nothing else changed since: not said to have changed
+    run2 = run_of('s1', 1, source=old)
+    run2['asked']['1']['src'] = 'another|folder|'
+    pg2 = make(seed=seeded(run2, {1: record(1)}), hash='#files')
+    at(pg2, 'files')
+    pg2.wait_for_selector('#fl-changed:has-text("تغيّرت الملفات بعد القراءة")')
 
 
 def test_nothing_is_written_before_the_store_has_answered(make):

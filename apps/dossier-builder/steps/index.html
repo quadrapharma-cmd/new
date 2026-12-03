@@ -268,7 +268,21 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .hint.wide { flex: 1 1 100%; }
 .hint.warn-t { color: var(--warn); }
 .drop.off { opacity: .55; cursor: default; }
-.fscroll { max-height: 320px; overflow: auto; }
+.fscroll.long { max-height: 460px; overflow: auto; }             /* a long list scrolls in its own box; a short one shows whole */
+.files li.src { background: var(--chip); border-color: transparent; font-weight: 600; }
+.files li.src span { font-weight: 400; }
+.files li.in { margin-inline-start: 14px; }
+.files .fact { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.files .fnote { font-size: 12.5px; color: var(--soft); }
+.files .fnote.bad-t { color: var(--bad); } .files .fnote.warn-t { color: var(--warn); }
+.files details { font-size: 12.5px; } .files details ul { margin: 4px 0 0; padding-inline-start: 18px; display: grid; gap: 2px; }
+.files details ul li { display: list-item; border: 0; border-radius: 0; padding: 0; font-size: inherit; }
+.files details summary { cursor: pointer; }
+.files li[data-state="missing"], .files li[data-state="unread"], .files li[data-state="bad"] { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.bar { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .2s; }
+.up-now { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper-soft); }
+.up-now .line { justify-content: space-between; }
 .files li > div { overflow-wrap: anywhere; }
 </style>
 
@@ -356,26 +370,24 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
       </div>
       <div class="pane" data-pane="files" hidden>
         <div class="sheet-h"><h2 id="fl-h">ملفات المستحضر</h2><span class="pill" id="fl-for"></span></div>
-        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب: يقرؤه البرنامج صفحةً صفحة في الخطوة ١. ضع رابط مجلده على Google Drive، أو ارفع ملفاته هنا.</p>
-        <div class="give">
-          <label for="fl-link"><b>مجلد على Google Drive</b></label>
-          <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/drive/folders/…">
-            <button type="button" class="btn sm" id="fl-list">اعرض ملفات المجلد</button></div>
-          <p class="hint" id="fl-drive-off" hidden>Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.</p>
-          <div id="fl-drive-h" class="pane"></div>
-          <div class="fscroll" data-scroll="fl-drive"><ul class="files" id="fl-drive-files"></ul></div>
-        </div>
-        <div class="give">
-          <b id="fl-up-h">ملفات تُرفع هنا</b>
+        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب. أضف من Google Drive أو ارفع من جهازك، على أي عدد من الدفعات: كل ما تضيفه يُضاف إلى ما قبله، ولك أن تضيف ملفات بعد القراءة أيضًا. ثم يقرؤها Claude صفحةً صفحة، وتظهر هنا نتيجة كل ملف.</p>
+        <div class="give" id="fl-add">
+          <label for="fl-link"><b>أضف من Google Drive</b></label>
+          <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="رابط مجلد أو ملف: https://drive.google.com/…">
+            <button type="button" class="btn sm" id="fl-list">أضف الرابط</button></div>
+          <p class="hint" id="fl-drive-off" hidden>Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ارفع الملفات من جهازك.</p>
+          <b id="fl-up-h">ارفع من جهازك</b>
           <label class="drop" id="fl-drop">
             <b>اختر ملفات أو اسحبها إلى هنا</b>
-            <span>PDF أو صور، حتى ٢٠ ميجابايت للملف. ملفات Word والملفات الأكبر ضعها في مجلد Drive.</span>
-            <input type="file" id="fl-pick" class="vh" multiple aria-labelledby="fl-up-h" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp">
+            <span>أي نوع وأي حجم: PDF و Word و Excel والصور والملفات المضغوطة (ZIP و RAR و 7z). الملف الكبير يُرفع على أجزاء ويتحقق Claude من سلامته.</span>
+            <input type="file" id="fl-pick" class="vh" multiple aria-labelledby="fl-up-h">
           </label>
-          <p class="hint" id="fl-up-off" hidden>رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ضع رابط مجلد Drive.</p>
-          <ul class="files" id="fl-uploads"></ul>
+          <p class="hint" id="fl-up-off" hidden>رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.</p>
+          <div id="fl-up" class="pane"></div>
         </div>
+        <div id="fl-all" class="pane"></div>
         <div class="next" id="next-files"></div>
+        <div id="fl-gaps" class="pane"></div>
       </div>
       <div class="pane" data-pane="step" hidden>
         <div id="step-body" class="pane"></div>
@@ -1721,7 +1733,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     else if (isMap(v)) for (const [k, x] of Object.entries(v)) { if (k === 'asset' && typeof x === 'string' && HEX32.test(x)) out.add(x); else assetsIn(x, out); }
     return out;
   };
-  const uploadsIn = (run, out) => { for (const u of srcOf(run).ups) if (isMap(u) && HEX32.test(u.id || '')) out.add(u.id); return out; };
+  const uploadsIn = (run, out) => { for (const u of srcOf(run).ups) for (const a of assetsOf(u)) out.add(a); return out; };   // a file carried in parts: every part
   const askedAny = (run) => isMap(run) && isMap(run.asked) && Object.values(run.asked).some((a) => isMap(a) && a.id);
   async function dropPlan(sid) {                               // read from the store itself; a read that fails throws, and then nothing is deleted
     const run = S.R.runs[sid] || null, mine = uploadsIn(run, new Set()), others = new Set();
@@ -1780,12 +1792,32 @@ Write the one sheet they give together, as the documents stand at the latest dat
   $('#cancel-no').addEventListener('click', () => { closeDrop(); $('#cancel').focus(); });
   $('#cancel-yes').addEventListener('click', () => guard(['company'], dropDossier, $('#sheet .foot')));      // edits of the company sheet are his to keep first
 
-  // ---- the dossier's files: a folder on his Google Drive (listed here with his own connector; the session fetches each file by its id),
-  // and files uploaded to the page's store (PDF and pictures, up to 20 MiB each — what the store takes)
-  const srcOf = (run) => { const s = run && isMap(run.source) ? run.source : {}; return { s, files: Array.isArray(s.files) ? s.files : [], native: Array.isArray(s.native) ? s.native : [], ups: Array.isArray(s.uploads) ? s.uploads : [] }; };
-  const srcSig = (run) => { const { s, ups } = srcOf(run); return (s.drive_id || '') + '|' + (s.listed || '') + '|' + ups.map((u) => u.id).join(','); };
+  // ---- the dossier's files (his words of 3/12: «لا تنزل ملفات متراكمة… بتغيير اللينك تغير الملفات… لا يرفع ملفات بعينها… بمجرد الضغط
+  // علي التالي لا يمكن رفع اي ملفات… اربط الرفع بالقراءة و اظهار النتايج»). Whatever he gives adds to what is there, before the reading
+  // and after it: links on his Google Drive — a folder with all under it, or one file; any number of them, listed here with his own
+  // connector, the session fetches each file by its id — and files of any kind and size uploaded to the page's store (what the store
+  // does not take as it is, or a file over its limit, is carried in parts, each inside a PDF; the session checks every part by its
+  // SHA-256). The reading is asked for here, and what it gave is shown beside each file.
+  // source: { drives: [{id, kind, name, listed, total, more, native}], files: [{id, name, size, path, from, at}],
+  //           uploads: [{id, name, size, type, kind, at, sha256 | parts: [{asset, offset, length, sha256}]}] }
+  // (a dossier begun before this holds one folder as drive_id/listed/total/more/native, its files without `from`)
+  const srcOf = (run) => {
+    const s = run && isMap(run.source) ? run.source : {}, ups = (Array.isArray(s.uploads) ? s.uploads : []).filter((u) => isMap(u) && u.id);
+    let drives = (Array.isArray(s.drives) ? s.drives : []).filter((d) => isMap(d) && d.id);
+    const raw = (Array.isArray(s.files) ? s.files : []).filter((f) => isMap(f) && f.id);
+    if (!drives.length && s.drive_id) drives = [{ id: s.drive_id, kind: 'folder', name: null, listed: s.listed || null, total: +s.total || raw.length, more: +s.more || 0,
+      native: Array.isArray(s.native) ? s.native : [] }];
+    const first = drives.length ? drives[0].id : null, files = raw.map((f) => (f.from ? f : Object.assign({}, f, { from: first })));
+    return { s, drives, files, ups, native: drives.flatMap((d) => (Array.isArray(d.native) ? d.native : [])) };
+  };
+  // what the reading is asked on: every file of the dossier, by its id
+  const srcSig = (run) => { const { files, ups } = srcOf(run), ids = [...files.map((f) => 'd:' + f.id), ...ups.map((u) => 'u:' + u.id)].sort();
+    let h = 5381; for (const c of ids.join('|')) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0;
+    return ids.length + ':' + h.toString(36); };
+  const oldSig = (run) => { const s = run && isMap(run.source) ? run.source : {}; return (s.drive_id || '') + '|' + (s.listed || '') + '|' + srcOf(run).ups.map((u) => u.id).join(','); };
   const FILES_MOST = 600, FILES_BYTES = 120 * 1024;            // a document of the store holds 256 KiB: the list is kept well inside it
   const files_ = (n) => counted(n, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا');
+  const pages_ = (n) => counted(n, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة');
   async function listDrive(folder) {                           // every file under the folder, its subfolders kept as paths; Google's own documents apart
     const files = [], native = [], queue = [[folder, '']];
     let calls = 0;
@@ -1808,115 +1840,330 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     return { files, native };
   }
-  function paintSource() {
-    const run = runNow(), { s, files, native, ups } = srcOf(run), n = files.length + ups.length, on = !!sidNow() && !!S.db;
-    $('#fl-for').replaceChildren('الملف: «', val(nameNow()), '»');
-    $('#fl-drive-off').hidden = !S.ready || !!S.mcp;
-    for (const x of ['#fl-link', '#fl-list']) $(x).disabled = !on || !S.mcp || S.R.busy;
-    $('#fl-pick').disabled = !on || !S.assets || S.R.busy; $('#fl-drop').classList.toggle('off', !on || !S.assets);
-    $('#fl-up-off').hidden = !S.ready || !!S.assets;
-    const big = files.filter((f) => +f.size > DRIVE_MAX).length, total = files.reduce((a, f) => a + (+f.size || 0), 0);
-    const dbox = $('#fl-drive-files'), head = $('#fl-drive-h');
-    head.replaceChildren();
-    if (s.drive_id) {
-      head.append(el('p', { class: 'msg' }, 'في المجلد ' + files_(+s.total || files.length) + (total && !s.more ? ' (' + size(total) + ')' : '') + '، قُرئت قائمته ' + when(s.listed) + '. ',
-        el('button', { type: 'button', class: 'del', 'data-undrive': '1', disabled: S.R.busy || null }, 'أزل المجلد')));
-      if (+s.more) head.append(el('p', { class: 'hint', text: 'يُعرض هنا ' + files_(files.length) + ' منها؛ ويقرأ Claude المجلد كله.' }));
-      if (native.length) head.append(el('p', { class: 'hint', text: 'مستندات Google (' + AR(native.length) + ') لا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد، ثم اعرض ملفاته من جديد.' }));
-      if (big) head.append(el('p', { class: 'hint warn-t', 'data-big': big, text: 'في المجلد ' + files_(big) + ' أكبر من ١٠ ميجابايت، ولا يرسل موصل Google Drive ما يزيد على ذلك: '
-        + 'اجعل مشاركة المجلد «أي شخص لديه الرابط» (مُشاهد) ليحضرها Claude بالرابط، ولك أن تُلغي المشاركة بعد اكتمال القراءة.' }));
-    }
-    dbox.replaceChildren(...files.slice(0, 200).map((f) => el('li', {}, el('div', {}, val((f.path ? f.path + '/' : '') + f.name), el('br'),
-      el('span', { text: (f.size ? size(+f.size) : 'الحجم غير معروف') + (+f.size > DRIVE_MAX ? '، أكبر من ١٠ ميجابايت' : '') })))),
-      ...(files.length > 200 ? [el('li', {}, el('span', { text: 'وملفات أخرى: ' + AR(files.length - 200) }))] : []));
-    $('#fl-uploads').replaceChildren(...ups.map((u, i) => el('li', {}, el('div', {}, val(u.name), el('br'), el('span', { text: size(+u.size || 0) })),
-      el('button', { type: 'button', class: 'del', 'data-unup': i, disabled: S.R.busy || null, 'aria-label': 'إزالة ' + u.name }, 'إزالة'))));
-    const a1 = askedOf(run, 1), newer = !!a1 && typeof a1.src === 'string' && a1.src !== srcSig(run);
-    put($('#next-files'),
-      el('p', {}, !n ? 'أضف ملفات المستحضر: رابط مجلد على Google Drive، أو ارفعها هنا.'
-        : a1 ? (newer ? 'تغيّرت الملفات بعد القراءة: اضغط «أعد القراءة» في تبويب «١ القراءة» لتدخل في الملف.' : 'سُلّمت الملفات إلى الخطوة ١ («القراءة»).')
-          : 'لديك ' + files_(n) + '. «التالي» يسلّمها إلى Claude ليبدأ الخطوة ١ («القراءة»).'),
-      el('div', { class: 'acts' }, nextBtn({ 'data-next': 'files', disabled: S.R.busy || !n || !on || null }, a1 ? 'إلى الخطوة ١ ←' : 'التالي ←')),
-      // what «التالي» means for his files and for what comes of them: said before he presses it
-      !a1 && n ? el('p', { class: 'hint wide', id: 'fl-keep', text: 'بعد «التالي» يقرأ Claude هذه الملفات في جلسة عمله، وتُحفظ نتيجة كل خطوة، وفي آخرها التقارير وحزمة التقديم، في هذه الصفحة الخاصة بك؛ ولا يُنشر منها شيء في مكان آخر.' }) : null,
-      !a1 && n && S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «التالي» ' + CHAT }) : null,
-      msgOf('files'));
-    if (S.comments) refreshAsk();
-  }
-  async function listFolder() {
+  // a link added to the dossier's files, or (`again`) one that is there listed anew: what is in it now, beside the files of the other links
+  async function addDrive(again) {
     const sid = sidNow();
     if (!sid || S.R.busy) return;
-    const link = driveLink($('#fl-link').value);
-    if (!link || !link.folder) return flow('files', 'bad', 'ضع رابط مجلد على Google Drive، مثل https://drive.google.com/drive/folders/…');
+    const typed = !again, link = again ? { id: again.id, folder: again.kind === 'folder' } : driveLink($('#fl-link').value);
+    if (!link) return flow('files', 'bad', 'ضع رابط مجلد أو ملف على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
     if (!S.mcp) return flow('files', 'bad', NOT_HERE);
-    S.R.busy = true; flow('files', 'run', 'يقرأ Google Drive قائمة ملفات المجلد…');
+    if (typed) again = srcOf(runNow()).drives.find((x) => x.id === link.id) || null;          // a link that is there already is listed anew
+    S.R.busy = true; flow('files', 'run', 'يفتح Google Drive الرابط…');
     try {
-      const { files, native } = await listDrive(link.id);
-      if (!files.length) return flow('files', 'bad', native.length ? 'كل ما في المجلد مستندات Google، ولا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد.'
+      let kind = link.folder ? 'folder' : 'file', name = again ? again.name || null : null, got = { files: [], native: [] }, item = null;
+      try { item = await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true }); }
+      catch (e) { if (!link.folder || DRIVE_STOP.includes(e && e.code)) throw e; }           // a folder is listed even when its own name is not given
+      if (!link.folder && !isMap(item)) throw { code: 'tool_error', message: '' };
+      if (isMap(item)) {
+        name = clean(item.title || item.name, 150) || name;
+        if (item.mimeType === GAPPS + 'folder') kind = 'folder';
+        else if (!link.folder && String(item.mimeType || '').startsWith(GAPPS)) return flow('files', 'bad', '«' + (name || 'الملف') + '» مستند Google، ولا يُنزَّل كما هو: نزّله PDF وضعه على Drive، ثم أضف رابطه.');
+        else if (!link.folder) got.files.push({ id: link.id, name: clean(name, 120) || link.id, size: Number(item.fileSize || item.size) || null, path: null });
+      }
+      if (kind === 'folder') { flow('files', 'run', 'يقرأ Google Drive قائمة ملفات المجلد…'); got = await listDrive(link.id); }
+      if (sidNow() !== sid) return;                                                          // he opened another dossier meanwhile
+      const { drives, files } = srcOf(S.R.runs[sid]), was = files.filter((f) => f.from === link.id), others = files.filter((f) => f.from !== link.id);
+      const taken = new Set(others.map((f) => f.id));
+      if (!got.files.length && !was.length) return flow('files', 'bad', got.native.length ? 'كل ما في المجلد مستندات Google، ولا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد.'
         : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
-      const { s } = srcOf(runNow()), enc = new TextEncoder(), kept = [];
-      let room = FILES_BYTES;
-      for (const f of files) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0 || kept.length >= FILES_MOST) break; kept.push(f); }
-      const source = Object.assign({}, s, { drive: 'https://drive.google.com/drive/folders/' + link.id, drive_id: link.id, files: kept,
-        more: files.length - kept.length, total: files.length, native: native.slice(0, 40), listed: new Date().toISOString() });
-      if (!(await saveRun(sid, { source }))) return flow('files', 'bad', 'تعذّر حفظ قائمة المجلد. أعد المحاولة.');
-      $('#fl-link').value = '';
-      flow('files', 'ok', 'قُرئت قائمة المجلد: ' + files_(files.length) + '.');
+      if (!again && got.files.length && got.files.every((f) => taken.has(f.id))) { $('#fl-link').value = ''; return flow('files', '', 'كل ما في هذا الرابط مضاف من قبل من رابط آخر.'); }
+      const now = new Date().toISOString(), old = new Map(was.map((f) => [f.id, f])), enc = new TextEncoder();
+      const since = (f) => (old.has(f.id) ? old.get(f.id).at || (again && again.listed) || null : now);     // a file that was there keeps the time it came
+      const mine = got.files.filter((f) => !taken.has(f.id)).map((f) => Object.assign({}, f, { from: link.id, at: since(f) })), kept = [];
+      let room = FILES_BYTES - others.reduce((a, f) => a + enc.encode(JSON.stringify(f)).length + 1, 0);
+      for (const f of mine) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0 || others.length + kept.length >= FILES_MOST) break; kept.push(f); }
+      const d = { id: link.id, kind, name: name || null, listed: now, total: mine.length, more: mine.length - kept.length, native: got.native.slice(0, 40) };
+      const source = { drives: drives.some((x) => x.id === link.id) ? drives.map((x) => (x.id === link.id ? d : x)) : [...drives, d], files: [...others, ...kept],
+        drive: null, drive_id: null, listed: null, total: null, more: null, native: null };       // the one-folder form is no longer written
+      if (!(await saveRun(sid, { source }))) return flow('files', 'bad', 'تعذّر حفظ قائمة الملفات. أعد المحاولة.');
+      if (typed) $('#fl-link').value = '';
+      const fresh = mine.filter((f) => !old.has(f.id)).length, twice = got.files.length - mine.length;
+      flow('files', 'ok', (!mine.length ? (again ? 'حُدّثت القائمة: لا ملفات فيه الآن.' : 'لا جديد في هذا الرابط.')
+        : again ? 'حُدّثت قائمة ' + (kind === 'folder' ? 'المجلد' : 'الملف') + ': ' + files_(mine.length) + (fresh ? '، منها الجديد: ' + AR(fresh) : '، ولا جديد فيها') + '.'
+          : 'أُضيف من Google Drive: ' + files_(mine.length) + '.') + (twice > 0 ? ' ما سبقت إضافته من رابط آخر لم يُكرَّر: ' + files_(twice) + '.' : ''));
     } catch (e) { flow('files', 'bad', driveWhy(e)); }
     finally { S.R.busy = false; paintFlow(); }
   }
-  const UP_WHY = { unsupported_type: 'نوع لا يُرفع هنا (يُرفع PDF والصور): ضعه في مجلد Drive.', too_large: 'أكبر من حد الرفع: ضعه في مجلد Drive.',
-    quota_or_state: 'امتلأت مساحة الصفحة: ضع الملفات في مجلد Drive.' };
-  // a file dropped here is held to what the file picker offers: the store itself would take a text file, which is no paper of a dossier
-  const upKind = (f) => /\.(pdf|png|jpe?g|webp)$/i.test(f.name || '') || ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(f.type || '');
+
+  // a file of his own disk, into the page's store: by what it holds, never by its name (a file may carry no extension at all)
+  const PART = 16 * 1048576, DIRECT = 20 * 1048576 - 65536, UP_MOST = 2048 * 1048576, UPS_BYTES = 80 * 1024;   // the uploads' list, inside the store's document
+  const UP_OFF = 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.';
+  const UP_WHY = { quota_or_state: 'امتلأت مساحة الصفحة: ضع الملفات على Google Drive وأضف رابطها.', rate_limited: 'رُفع كثير في وقت قصير: انتظر دقيقة ثم ارفع ما بقي.',
+    upstream_auth: 'انتهت جلستك في claude.ai: أعد تحميل الصفحة ثم ارفع من جديد.', not_granted: UP_OFF, capability_disabled: UP_OFF, capability_removed: UP_OFF,
+    store_unavailable: 'لا تستجيب مساحة الصفحة الآن؛ أعد المحاولة بعد قليل.', unsupported_type: 'لم تقبله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.', too_large: 'أكبر مما تحمله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.' };
+  const UP_STOP = ['quota_or_state', 'rate_limited', 'upstream_auth', 'not_granted', 'capability_disabled', 'capability_removed', 'stopped'];   // no use trying the next file
+  const KIND_AR = { pdf: 'PDF', image: 'صورة', word: 'Word', sheet: 'Excel', archive: 'ملف مضغوط' };
+  const kindByName = (name) => { const e = ((String(name || '').match(/\.([A-Za-z0-9]{1,5})$/) || [])[1] || '').toLowerCase();
+    return e === 'pdf' ? 'pdf' : ['doc', 'docx', 'rtf', 'odt', 'dot', 'dotx'].includes(e) ? 'word' : ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'heic', 'bmp', 'gif'].includes(e) ? 'image'
+      : ['xls', 'xlsx', 'csv'].includes(e) ? 'sheet' : ['zip', 'rar', '7z', 'tar', 'gz', 'tgz'].includes(e) ? 'archive' : null; };
+  function kindOfBytes(b, name) {                              // [what it is, the type the store takes it under — null: carried inside a PDF — and its extension]
+    const at = (i, ...sig) => sig.every((x, k) => b[i + k] === x), byName = kindByName(name);
+    if (at(0, 0x25, 0x50, 0x44, 0x46)) return ['pdf', 'application/pdf', 'pdf'];
+    if (at(0, 0x89, 0x50, 0x4e, 0x47)) return ['image', 'image/png', 'png'];
+    if (at(0, 0xff, 0xd8, 0xff)) return ['image', 'image/jpeg', 'jpg'];
+    if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return ['image', 'image/webp', 'webp'];
+    if (at(0, 0x52, 0x61, 0x72, 0x21) || at(0, 0x37, 0x7a, 0xbc, 0xaf)) return ['archive', null, null];
+    if (at(0, 0x50, 0x4b)) return [byName === 'word' || byName === 'sheet' ? byName : 'archive', null, null];
+    if (at(0, 0xd0, 0xcf, 0x11, 0xe0)) return [byName === 'sheet' ? 'sheet' : 'word', null, null];
+    if (at(0, 0x7b, 0x5c, 0x72, 0x74, 0x66)) return ['word', null, null];
+    return [byName && !['pdf'].includes(byName) ? byName : 'other', null, null];
+  }
+  const L1 = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
+  // Bytes carried inside a PDF, as desk/worker.py pdf_part writes one: a page that says what it is, and the bytes as an attached file
+  // that is not compressed — so they lie in the PDF exactly as they are, from `offset` on.
+  function carried(bytes, name, label) {
+    const text = 'BT /F1 11 Tf 40 800 Td (' + label + ') Tj ET', offs = [];
+    const objs = ['<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(' + name + ') 5 0 R] >> >> /PageMode /UseAttachments >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 6 0 R >> >> >>',
+      '<< /Length ' + text.length + ' >>\nstream\n' + text + '\nendstream',
+      '<< /Type /Filespec /F (' + name + ') /UF (' + name + ') /EF << /F 7 0 R >> >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    let out = '%PDF-1.7\n%\xe2\xe3\xcf\xd3\n';
+    objs.forEach((body, i) => { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + body + '\nendobj\n'; });
+    offs.push(out.length);
+    out += '7 0 obj\n<< /Type /EmbeddedFile /Subtype /application#2Foctet-stream /Length ' + bytes.byteLength + ' /Params << /Size ' + bytes.byteLength + ' >> >>\nstream\n';
+    const end = '\nendstream\nendobj\n', xref = out.length + bytes.byteLength + end.length;
+    const tail = end + 'xref\n0 8\n0000000000 65535 f \n' + offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')
+      + 'trailer\n<< /Size 8 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+    return { blob: new Blob([L1(out), bytes, L1(tail)], { type: 'application/pdf' }), offset: out.length };
+  }
+  async function putAsset(blob, name, type) {                  // the store's passing trouble is tried once more, after a wait
+    const f = new File([blob], name, { type });
+    try { return await S.assets.upload(f, { type }); }
+    catch (e) {
+      if (!e || !['store_unavailable', 'rate_limited'].includes(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, e.code === 'rate_limited' ? 6000 : 1500));
+      return S.assets.upload(f, { type });
+    }
+  }
+  const assetsOf = (u) => [...new Set([u.id, ...(Array.isArray(u.parts) ? u.parts.map((p) => p && p.asset) : [])].filter((x) => HEX32.test(x || '')))];
+  async function dropAssets(u) { for (const id of assetsOf(u)) { try { await S.assets.delete(id); } catch (e) { /* nothing points at it any more */ } } }
+  async function uploadOne(f, step) {                          // → the entry of the dossier's list
+    const k = kindOfBytes(new Uint8Array(await f.slice(0, 16).arrayBuffer()), f.name), name = clean(f.name, 200) || 'ملف';
+    const base = { name, size: f.size, type: k[1] || f.type || '', kind: k[0], at: new Date().toISOString() };
+    if (k[1] && f.size <= DIRECT) {                              // a PDF or a picture the store takes as it is
+      step(1, 1);
+      const buf = await f.arrayBuffer(), sha = hex(await crypto.subtle.digest('SHA-256', buf));
+      try { const a = await putAsset(new Blob([buf]), new RegExp('\\.' + k[2] + '$', 'i').test(name) ? name : name + '.' + k[2], k[1]);
+        return Object.assign(base, { id: a.id, sha256: sha }); }
+      catch (e) { if (!e || !['unsupported_type', 'too_large', 'invalid_request'].includes(e.code)) throw e; }      // not as it is: carried, as any other file
+    }
+    const n = Math.max(1, Math.ceil(f.size / PART)), parts = [];
+    try {
+      for (let i = 0; i < n; i++) {
+        if (S.R.stopUp) throw { code: 'stopped' };
+        step(i + 1, n);
+        const buf = await f.slice(i * PART, Math.min(f.size, (i + 1) * PART)).arrayBuffer(), no = String(i + 1).padStart(3, '0');
+        const c = carried(buf, 'part-' + no + '.bin', 'eBOX: part ' + (i + 1) + ' of ' + n + ' of a file of the dossier');
+        const a = await putAsset(c.blob, 'part-' + no + '.pdf', 'application/pdf');
+        parts.push({ asset: a.id, offset: c.offset, length: buf.byteLength, sha256: hex(await crypto.subtle.digest('SHA-256', buf)) });
+      }
+    } catch (e) { await dropAssets({ parts }); throw e; }         // a file is whole in the store, or not there
+    return Object.assign(base, { id: parts[0].asset, parts });
+  }
+  async function refreshUsage() {                              // how much of the page's store is used: read when the tab shows, and after a change
+    if (!S.assets || S.R.usageBusy) return;
+    S.R.usageBusy = true;
+    try { const r = await S.assets.list(), u = r && r.usage; S.R.usage = isMap(u) && +u.maxBytes > 0 ? { used: +u.bytes || 0, max: +u.maxBytes, files: +u.files || 0, maxFiles: +u.maxFiles || 0 } : null; }
+    catch (e) { S.R.usage = null; }
+    S.R.usageBusy = false;
+    if (S.tab === 'files') paintSource();
+  }
   async function addUploads(list) {
     const sid = sidNow();
     if (!sid || S.R.busy || !list.length) return;
-    if (!S.assets || !S.db) return flow('files', 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ضع رابط مجلد Drive.');
-    S.R.busy = true;
-    const notes = []; let done = 0;
+    if (!S.assets || !S.db) return flow('files', 'bad', UP_OFF);
+    S.R.busy = true; S.R.stopUp = false; S.R.up = null;
+    const notes = [], enc = new TextEncoder(); let done = 0;
     try {
-      for (const f of list) {
-        const { ups } = srcOf(runNow());
-        if (!upKind(f)) { notes.push('«' + f.name + '»: ' + UP_WHY.unsupported_type); continue; }
-        if (ups.some((u) => u.name === f.name && +u.size === f.size)) continue;
-        if (f.size > 20 * 1048576) { notes.push('«' + f.name + '» أكبر من ٢٠ ميجابايت: ضعه في مجلد Drive.'); continue; }
-        flow('files', 'run', 'جارٍ رفع «' + f.name + '»…');
+      await refreshUsage();
+      const room = S.R.usage ? { bytes: S.R.usage.max - S.R.usage.used, files: S.R.usage.maxFiles ? S.R.usage.maxFiles - S.R.usage.files : Infinity } : null;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i], name = clean(f.name, 200) || 'ملف', n = Math.max(1, Math.ceil(f.size / PART)), need = f.size + n * 2048;
+        if (S.R.stopUp) { notes.push('أُوقف الرفع: لم يُرفع ' + files_(list.length - i) + '.'); break; }
+        if (!f.size) { notes.push('«' + name + '» ملف فارغ.'); continue; }
+        if (srcOf(S.R.runs[sid]).ups.some((u) => u.name === name && +u.size === f.size)) { notes.push('«' + name + '» مرفوع من قبل.'); continue; }
+        if (f.size > UP_MOST) { notes.push('«' + name + '» أكبر من ' + size(UP_MOST) + ': ضعه على Google Drive وأضف رابطه.'); continue; }
+        if (enc.encode(JSON.stringify(srcOf(S.R.runs[sid]).ups)).length + 400 + n * 160 > UPS_BYTES) { notes.push('«' + name + '»: امتلأت قائمة الملفات المرفوعة لهذا الملف: ضعه على Google Drive وأضف رابطه.'); continue; }
+        if (room && (need > room.bytes || n > room.files)) { notes.push('«' + name + '» (' + size(f.size) + ') لا تتسع له مساحة الصفحة، والمتاح ' + size(Math.max(0, room.bytes)) + ': ضعه على Google Drive وأضف رابطه.'); continue; }
+        S.R.up = { i, n: list.length, name, part: 0, parts: n, bytes: f.size }; paintSource();
         try {
-          const a = await S.assets.upload(f);
-          const up = { id: a.id, name: clean(f.name, 200), size: a.sizeBytes || f.size, type: a.contentType || f.type || '' };
-          if (await saveRun(sid, { source: { uploads: [...srcOf(runNow()).ups, up] } })) done++; else notes.push('«' + f.name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.');
-        } catch (e) { notes.push('«' + f.name + '»: ' + (UP_WHY[e && e.code] || 'تعذّر رفعه (' + errOf(e) + ').')); }
+          const up = await uploadOne(f, (p, of) => { S.R.up = { i, n: list.length, name, part: p, parts: of, bytes: f.size }; paintSource(); });
+          if (await saveRun(sid, { source: { uploads: [...srcOf(S.R.runs[sid]).ups, up] } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
+          else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
+        } catch (e) {
+          const code = e && e.code;
+          notes.push(code === 'stopped' ? 'أُوقف رفع «' + name + '»' + (list.length - i - 1 ? '، ولم يُرفع ما بعده: ' + AR(list.length - i - 1) + '.' : '.') : '«' + name + '»: ' + (UP_WHY[code] || 'تعذّر رفعه (' + errOf(e) + ').'));
+          if (UP_STOP.includes(code)) break;
+        }
       }
       flow('files', notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + '.' : '', ...notes].filter(Boolean).join(' '));
-    } finally { S.R.busy = false; paintFlow(); }
+    } finally { S.R.busy = false; S.R.up = null; S.R.stopUp = false; refreshUsage(); paintFlow(); }
   }
-  $('#fl-list').addEventListener('click', () => listFolder());
-  $('#fl-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); listFolder(); } });
+
+  // ---- what the tab shows: the dossier's files in one list, each with what the reading gave for it, and the reading itself
+  // (step 1's record; `inputs` in it names each file by its id here: read with its pages, opened — an archive — with what was in it,
+  // not read and why, or never arrived and what he does about it)
+  const IN_STATE = { read: ['ready', 'قُرئ'], opened: ['ready', 'فُتح وقُرئ ما فيه'], aside: ['', 'وُضع جانبًا'], unread: ['bad', 'لم يُقرأ'], missing: ['bad', 'لم يصل إلى Claude'],
+    bad: ['bad', 'وصل غير سليم'], fetched: ['wait', 'وصل إلى Claude'], waiting: ['wait', 'ينتظر الإحضار'] };
+  const inputsOf = (rec) => new Map((rec && Array.isArray(rec.inputs) ? rec.inputs : []).filter((x) => isMap(x) && x.id).map((x) => [String(x.id), x]));
+  // the files added after the reading he asked for last, and the ones of that reading that are no longer here
+  function sinceRead(run) {
+    const a1 = askedOf(run, 1), { files, ups } = srcOf(run), all = [...files, ...ups];
+    if (!a1) return { fresh: new Set(), gone: 0, changed: false };
+    const st = stateOf(1), by = st === 'done' || st === 'failed' ? inputsOf(recOf(1)) : new Map();
+    const fresh = new Set(all.filter((f) => (by.size ? !by.has(String(f.id)) : typeof f.at === 'string' && f.at > a1.at)).map((f) => String(f.id)));
+    const here = new Set(all.map((f) => String(f.id))), gone = [...by.keys()].filter((id) => !here.has(id)).length;
+    const sig = typeof a1.src === 'string' && a1.src !== srcSig(run) && a1.src !== oldSig(run);
+    return { fresh, gone, changed: fresh.size > 0 || gone > 0 || (!by.size && sig) };
+  }
+  function fileRow(f, mine, by, fresh, a1, st) {
+    const id = String(f.id), x = by.get(id), isNew = fresh.has(id), big = !mine && +f.size > DRIVE_MAX;
+    const kind = KIND_AR[mine ? f.kind || kindByName(f.name) : kindByName(f.name)] || '';
+    let chip = null, note = null, more = null, state = '';
+    if (x && !isNew) {
+      const w = IN_STATE[x.state] || ['', ''];
+      state = x.state || '';
+      const inside = Array.isArray(x.inside) ? x.inside.filter(isMap) : [], pages = +x.pages || 0;
+      chip = el('span', { class: 'chip ' + w[0], text: x.state === 'read' && pages ? 'قُرئ: ' + pages_(pages) : w[1] });
+      const where = x.state === 'read' && x.from && x.to ? 'موضعه في الملف: ص ' + AR(x.from) + (x.to !== x.from ? '–' + AR(x.to) : '') : '';
+      const text = [where, x.note || ''].filter(Boolean).join(' — ');
+      if (text) note = el('div', { class: 'fnote' + (w[0] === 'bad' ? ' bad-t' : '') }, val(text));
+      if (inside.length) more = fold(el('details', {}, el('summary', {}, 'ما بداخله: ' + files_(inside.length + (+x.inside_more || 0)) + (pages ? '، ' + pages_(pages) : '')),
+        el('ul', {}, inside.map((y) => el('li', {}, val(y.name || ''), ' — ', y.state === 'read' ? pages_(+y.pages || 0) : (IN_STATE[y.state] || ['', 'لم يُقرأ'])[1], y.note ? [': ', val(y.note)] : null)),
+          +x.inside_more ? el('li', { text: 'وملفات أخرى: ' + AR(+x.inside_more) }) : null)), sidNow() + ':in:' + id, x.state !== 'read' && inside.some((y) => y.state !== 'read'));
+    } else if (a1 && isNew) { state = 'new'; chip = el('span', { class: 'chip mine', text: 'جديد: لم يُقرأ بعد' }); }
+    else if (a1 && (st === 'sent' || st === 'running')) { state = 'reading'; chip = el('span', { class: 'chip wait', text: 'في القراءة الجارية' }); }
+    const meta = [kind, f.size ? size(+f.size) : mine ? '' : 'الحجم غير معروف', big ? 'أكبر من ١٠ ميجابايت' : '', mine && Array.isArray(f.parts) && f.parts.length > 1 ? 'رُفع على ' + counted(f.parts.length, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') : ''].filter(Boolean).join('، ');
+    return el('li', { class: 'in', 'data-file': id, 'data-state': state || null }, el('div', {}, val((!mine && f.path ? f.path + '/' : '') + f.name), el('br'), el('span', { text: meta }), note, more),
+      el('div', { class: 'fact' }, chip, mine ? el('button', { type: 'button', class: 'del', 'data-unup': id, disabled: S.R.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة') : null));
+  }
+  function upBox() {                                           // the upload going on, with its stop; and how full the page's store is
+    const u = S.R.up, use = S.R.usage, out = [];
+    if (u) {
+      const done = u.parts ? Math.max(0, u.part - 1) / u.parts : 0;
+      out.push(el('div', { class: 'up-now', id: 'fl-up-now', role: 'status' },
+        el('div', { class: 'line' }, el('span', {}, 'جارٍ رفع ', val('«' + u.name + '»'), u.n > 1 ? ' (' + AR(u.i + 1) + ' من ' + AR(u.n) + ')' : '',
+          u.parts > 1 ? ' — الجزء ' + AR(Math.max(1, u.part)) + ' من ' + AR(u.parts) : '', '…'),
+          el('button', { type: 'button', class: 'btn sm', 'data-stop-up': '1', disabled: S.R.stopUp || null }, S.R.stopUp ? 'يتوقف بعد هذا الجزء…' : 'أوقف الرفع')),
+        el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(done * 100) + '%' }))));
+    }
+    if (use) out.push(el('p', { class: 'hint', id: 'fl-usage', text: 'مساحة الصفحة للملفات المرفوعة: ' + (use.used ? 'المستعمل ' + size(use.used) + ' من ' + size(use.max) : 'المتاح ' + size(use.max)) + '.' }));
+    return out;
+  }
+  function readBox(run, n, total, since) {                     // the reading, where the files are: asked for here, and what it gave
+    const a1 = askedOf(run, 1), st = stateOf(1), rec = recOf(1), on = !!sidNow() && !!S.db, late = !!askedOf(run, 7), out = [];
+    const more = [since.fresh.size ? 'أُضيف ' + files_(since.fresh.size) : '', since.gone ? 'أُزيل ' + files_(since.gone) : ''].filter(Boolean).join('، و');
+    if (!n) out.push(el('p', {}, 'أضف ملفات المستحضر: رابطًا من Google Drive، أو ارفعها من جهازك.'), el('div', { class: 'acts' }, nextBtn({ 'data-read': 'first', disabled: true }, 'اقرأ الملفات ←')));
+    else if (!a1) out.push(el('p', {}, 'لديك ' + files_(n) + (total ? ' (' + size(total) + ')' : '') + '. «اقرأ الملفات» يسلّمها إلى Claude ليقرأها صفحةً صفحة (الخطوة ١)، وتظهر هنا نتيجة كل ملف.'),
+      el('div', { class: 'acts' }, nextBtn({ 'data-read': 'first', disabled: S.R.busy || !on || null }, 'اقرأ الملفات ←')),
+      // what the reading means for his files and for what comes of them: said before he presses
+      el('p', { class: 'hint wide', id: 'fl-keep', text: 'يقرأ Claude هذه الملفات في جلسة عمله، وتُحفظ نتيجة كل خطوة، وفي آخرها التقارير وحزمة التقديم، في هذه الصفحة الخاصة بك؛ ولا يُنشر منها شيء في مكان آخر.' }),
+      S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «اقرأ الملفات» ' + CHAT }) : null);
+    else if (S.db && !S.R.stepsLoaded) out.push(el('p', {}, 'جارٍ تحميل نتيجة القراءة…'));
+    else if (st === 'sent' || st === 'running') {
+      const w = workBox(1, a1, rec, run); w.classList.add('wide'); out.push(w);
+      if (since.fresh.size || since.gone) out.push(el('p', { class: 'hint wide', id: 'fl-late', text: more + ' بعد أن طُلبت القراءة: لا تشمل هذه القراءةُ ذلك، وتشمله حين تطلبها من جديد بعد انتهائها.' }));
+    } else if (st === 'failed') {
+      const w = failBox(rec); w.classList.add('wide');
+      out.push(w, el('p', {}, 'لم تكتمل القراءة. بعد معالجة السبب اضغط «أعد المحاولة».'), el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', 'data-sure': '1', disabled: S.R.busy || !on || null }, 'أعد المحاولة')));
+    } else if (S.R.confirm === 'files') out.push(el('p', {}, 'تُعاد القراءة من أولها بكل الملفات' + (reachedIdx(run) > ORDER.indexOf('s1') ? '، وتُسلَّم الخطوات التي بعدها من جديد واحدةً واحدة' : '')
+        + (late ? '، وتُترك قرارات Claude التي بُنيت على القراءة السابقة' : '') + '. أتريد ذلك؟'),
+      el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', 'data-sure': '1' }, 'نعم، أعد القراءة'), el('button', { type: 'button', class: 'btn', 'data-cancel': '1' }, 'إلغاء')));
+    else {
+      if (rec && rec.headline) out.push(el('p', { class: 'wide', id: 'fl-read', text: rec.headline }));
+      const alerts = rec && Array.isArray(rec.alerts) ? rec.alerts.filter(isMap) : [];
+      if (alerts.length) out.push(el('ul', { class: 'alerts wide', id: 'fl-alerts' }, alerts.map((x) => el('li', { class: ['ok', 'note', 'warn', 'bad', 'ask'].includes(x.tone) ? x.tone : 'note', text: x.text || '' }))));
+      if (since.changed) out.push(el('p', { id: 'fl-changed' }, (more || 'تغيّرت الملفات') + ' بعد القراءة. «اقرأ الملفات من جديد» يجعل القراءة على ملفاتك كما هي الآن.'),
+        el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', disabled: S.R.busy || !on || null }, 'اقرأ الملفات من جديد'),
+          el('button', { type: 'button', class: 'btn', 'data-goto': 's1' }, 'إلى الخطوة ١ ←')));
+      else out.push(el('p', {}, (inputsOf(rec).size ? 'قُرئت ملفاتك: نتيجة كل ملف أمامه، وتفاصيل القراءة في تبويب «١ القراءة».' : 'قُرئت ملفاتك؛ تفاصيل القراءة في تبويب «١ القراءة».')
+          + ' ما تضيفه بعد الآن يظهر هنا «جديدًا» إلى أن تُعاد القراءة.'),
+        el('div', { class: 'acts' }, nextBtn({ 'data-goto': 's1', disabled: null }, 'إلى الخطوة ١ ←')));
+    }
+    const m = S.R.msg.files, over = m && st !== 'sent' && st !== 'running' && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);
+    if (!over) out.push(msgOf('files'));                         // «أُرسل إلى Claude» says nothing once the reading has ended
+    return out;
+  }
+  function paintSource() {
+    const sid = sidNow(), run = runNow(), { drives, files, ups } = srcOf(run), n = files.length + ups.length, on = !!sid && !!S.db;
+    $('#fl-for').replaceChildren('الملف: «', val(nameNow()), '»');
+    $('#fl-drive-off').hidden = !S.ready || !!S.mcp;
+    for (const x of ['#fl-link', '#fl-list']) $(x).disabled = !on || !S.mcp || S.R.busy;
+    $('#fl-pick').disabled = !on || !S.assets || S.R.busy; $('#fl-drop').classList.toggle('off', !on || !S.assets || S.R.busy);
+    $('#fl-up-off').hidden = !S.ready || !!S.assets;
+    if (S.assets && S.R.usage === undefined) { S.R.usage = null; refreshUsage(); }
+    put($('#fl-up'), upBox());
+    const a1 = askedOf(run, 1), st = stateOf(1), rec = recOf(1), since = sinceRead(run), by = st === 'done' || st === 'failed' || st === 'running' ? inputsOf(rec) : new Map();
+    const total = [...files, ...ups].reduce((a, f) => a + (+f.size || 0), 0);
+    const sig = JSON.stringify([sid, run && run.source, a1, st, rec && [rec.state, rec.at, rec.headline, rec.inputs, rec.alerts, rec.fault, rec.said], S.R.busy, S.R.msg.files || null,
+      S.ask, S.R.confirm, S.R.stepsLoaded, on, S.ready, !!S.mcp, !!S.assets, !!askedOf(run, 7), reachedIdx(run)]);
+    if (sig === S.R.fsig) return;                              // drawn again only when it says something else: a long list keeps its place
+    S.R.fsig = sig;
+    const box = $('#fl-all'), back = keeping(box), rows = [];
+    let shown = 0;
+    const room = () => shown++ < 300;
+    for (const d of drives) {
+      const mine = files.filter((f) => f.from === d.id), sum = mine.reduce((a, f) => a + (+f.size || 0), 0), big = mine.filter((f) => +f.size > DRIVE_MAX).length;
+      rows.push(el('li', { class: 'src', 'data-src': d.id }, el('div', {}, (d.kind === 'file' ? 'ملف على Google Drive' : 'مجلد على Google Drive') + (d.name ? ' ' : ''), d.name ? val('«' + d.name + '»') : null, el('br'),
+        el('span', { text: (d.kind === 'file' ? '' : files_(+d.total || mine.length) + (sum && !+d.more ? ' (' + size(sum) + ')' : '') + '، ') + 'قُرئت قائمته ' + when(d.listed) + '.' })),
+        el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-redrive': d.id, disabled: S.R.busy || !S.mcp || null }, 'حدّث القائمة'),
+          el('button', { type: 'button', class: 'del', 'data-undrive': d.id, disabled: S.R.busy || null, 'aria-label': 'أزل ' + (d.name || 'الرابط') }, 'أزل'))));
+      if (+d.more) rows.push(el('li', { class: 'in' }, el('span', { text: 'يُعرض هنا ' + files_(mine.length) + ' منها؛ ويقرأ Claude المجلد كله.' })));
+      if (Array.isArray(d.native) && d.native.length) rows.push(el('li', { class: 'in', 'data-native': d.native.length }, el('span', { class: 'fnote warn-t',
+        text: 'مستندات Google (' + AR(d.native.length) + ') لا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد، ثم اضغط «حدّث القائمة».' })));
+      if (big) rows.push(el('li', { class: 'in', 'data-big': big }, el('span', { class: 'fnote warn-t', text: 'ما زاد على ١٠ ميجابايت (' + files_(big) + ') يحضره Claude بالرابط ما دامت مشاركة ' + (d.kind === 'file' ? 'الملف' : 'المجلد')
+        + ' «أي شخص لديه الرابط» (مُشاهد)، ولك أن تُلغي المشاركة بعد القراءة؛ أو ارفعه من جهازك هنا.' })));
+      const left = mine.filter(() => room());
+      rows.push(...left.map((f) => fileRow(f, false, by, since.fresh, a1, st)));
+      if (mine.length > left.length) rows.push(el('li', { class: 'in' }, el('span', { text: 'وملفات أخرى: ' + AR(mine.length - left.length) })));
+    }
+    if (ups.length) {
+      rows.push(el('li', { class: 'src', 'data-src': 'up' }, el('div', {}, 'ملفات رفعتَها من جهازك', el('br'), el('span', { text: files_(ups.length) + ' (' + size(ups.reduce((a, u) => a + (+u.size || 0), 0)) + ')' }))));
+      const left = ups.filter(() => room());
+      rows.push(...left.map((u) => fileRow(u, true, by, since.fresh, a1, st)));
+      if (ups.length > left.length) rows.push(el('li', { class: 'in' }, el('span', { text: 'وملفات أخرى: ' + AR(ups.length - left.length) })));
+    }
+    put(box, n ? [el('h3', { id: 'fl-count', text: 'ملفات هذا الملف: ' + AR(n) + (total ? ' (' + size(total) + ')' : '') }),
+      el('div', { class: 'fscroll' + (rows.length > 12 ? ' long' : ''), 'data-scroll': 'fl-files' }, el('ul', { class: 'files', id: 'fl-files' }, rows))] : []);
+    back();
+    put($('#next-files'), readBox(run, n, total, since));
+    if (S.comments) refreshAsk();
+  }
+  $('#fl-list').addEventListener('click', () => addDrive());
+  $('#fl-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDrive(); } });
   $('#fl-pick').addEventListener('change', (e) => { const list = [...e.target.files]; e.target.value = ''; addUploads(list); });
   { const d = $('#fl-drop');
     d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('over'); });
     d.addEventListener('dragleave', () => d.classList.remove('over'));
     d.addEventListener('drop', (e) => { e.preventDefault(); d.classList.remove('over'); addUploads([...e.dataTransfer.files]); }); }
   $('[data-pane="files"]').addEventListener('click', async (e) => {
-    const b = e.target.closest('button'); if (!b || S.R.busy) return;
-    const sid = sidNow(), run = runNow();
-    if (b.dataset.unup != null) {
-      const { ups } = srcOf(run), u = ups[+b.dataset.unup]; if (!u) return;
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const d = b.dataset, sid = sidNow(), run = runNow();
+    if (d.stopUp) { S.R.stopUp = true; return paintSource(); }           // the one press taken while an upload goes on
+    if (S.R.busy || !sid) return;
+    if (d.cancel) { S.R.confirm = null; return paintFlow(); }
+    if (d.goto) { S.R.want = null; return setTab(d.goto); }
+    if (d.read) {
+      if (d.read === 'again' && !d.sure) { S.R.confirm = 'files'; return paintFlow(); }       // the reading made again takes the later steps back: asked once more
+      return handOver(1, b, 'files', d.read === 'again');
+    }
+    if (d.redrive) { const x = srcOf(run).drives.find((y) => y.id === d.redrive); return x ? addDrive(x) : null; }
+    if (d.unup) {
+      const { ups } = srcOf(run), u = ups.find((x) => String(x.id) === d.unup); if (!u) return;
       S.R.busy = true;
       try {
-        if (await saveRun(sid, { source: { uploads: ups.filter((x) => x !== u) } })) {
-          if (S.assets) { try { await S.assets.delete(u.id); } catch (err) { /* the list no longer points at it */ } }
-          flow('files', '', '');
-        } else flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+        if (await saveRun(sid, { source: { uploads: ups.filter((x) => x !== u) } })) { if (S.assets) await dropAssets(u); flow('files', '', ''); refreshUsage(); }
+        else flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
       } finally { S.R.busy = false; paintFlow(); }
-    } else if (b.dataset.undrive) {
+    } else if (d.undrive) {
+      const { drives, files } = srcOf(run);
       S.R.busy = true;
-      try { if (!(await saveRun(sid, { source: { drive: null, drive_id: null, files: [], native: [], more: 0, total: 0, listed: null } }))) flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.'); else flow('files', '', ''); }
-      finally { S.R.busy = false; paintFlow(); }
-    } else if (b.dataset.next === 'files') {
-      if (askedOf(run, 1)) { S.R.want = null; return setTab('s1'); }      // handed over already: the reading is asked again from its own tab
-      handOver(1, b, 'files', false);
+      try {
+        const source = { drives: drives.filter((x) => x.id !== d.undrive), files: files.filter((f) => f.from !== d.undrive), drive: null, drive_id: null, listed: null, total: null, more: null, native: null };
+        if (!(await saveRun(sid, { source }))) flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.'); else flow('files', '', '');
+      } finally { S.R.busy = false; paintFlow(); }
     }
   });
 
@@ -1937,9 +2184,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (from && from <= 6 && !askedOf(run, 7) && typeof S.R.drafts[dk] === 'string') { patch.remarks = { [from]: S.R.drafts[dk].trim().slice(0, 2000) }; }
       if (!(await saveRun(sid, patch))) return flow(key, 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');
       delete S.R.drafts[dk]; S.R.confirm = null; S.R.want = null;
-      S.R.msg['s' + n] = sentWord(how); S.R.msg[key] = key === 's' + n ? S.R.msg[key] : null;
+      S.R.msg['s' + n] = sentWord(how); S.R.msg[key] = key === 's' + n || key === 'files' ? S.R.msg['s' + n] : null;
       S.R.busy = false;
-      setTab('s' + n);
+      if (key !== 'files') setTab('s' + n);                             // the reading is asked for where his files are, and shows there
     } finally { S.R.busy = false; paintFlow(); }
   }
 
