@@ -93,6 +93,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
   padding: 9px 14px; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--ink); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.sm { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.btn.danger.on { background: var(--bad); border-color: var(--bad); color: var(--card); }
 .btn:disabled { opacity: .55; cursor: default; }
 .add { justify-self: start; }
 .del { border: 0; background: none; color: var(--bad); cursor: pointer; padding: 8px 6px; font-weight: 600; font-size: 13.5px; min-height: 40px; }
@@ -328,8 +330,14 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
         <form id="sheet" data-t="product" novalidate>
           <div class="next" id="next-product"></div>
           <div class="foot">
+            <div class="ask" id="cancel-ask" hidden role="alert">
+              <span id="cancel-t"></span>
+              <button type="button" class="btn sm danger on" id="cancel-yes">نعم، احذف الملف</button>
+              <button type="button" class="btn sm" id="cancel-no">لا، أبقِه</button>
+            </div>
             <button type="submit" class="btn" id="save">حفظ الورقة</button>
             <button type="button" class="btn" id="new" data-fresh="product">ورقة جديدة</button>
+            <button type="button" class="btn danger" id="cancel" hidden>إلغاء الملف</button>
             <p class="msg" id="save-msg" role="status" aria-live="polite"></p>
           </div>
         </form>
@@ -627,6 +635,7 @@ Answer with one JSON object of exactly this shape:
     const st = S.f[t], p = $('#' + SPECS[t].stateEl);
     p.className = 'pill' + (st.dirty ? ' dirty' : st.id ? ' saved' : '');
     p.textContent = st.id ? (st.dirty ? 'تعديلات لم تُحفظ' : 'محفوظة') : (st.dirty ? 'ورقة جديدة لم تُحفظ' : 'ورقة جديدة');
+    if (t === 'product') { $('#cancel').hidden = !st.id; if (!st.id) closeDrop(); }      // a dossier is cancelled only once it is one: a saved sheet
     paintFlow();                                                     // the open product sheet is the dossier: its tabs follow it
   }
   function paintSaved() {
@@ -671,7 +680,9 @@ Answer with one JSON object of exactly this shape:
   // unsaved edits are never dropped without his word: asked beside the control he pressed (the foot stays in view; the top of a long sheet does not)
   const SHEET_AR = { product: 'بيانات المستحضر', company: 'بيانات الشركة' };
   const closeAsk = () => { S.pending = null; $('#ask').hidden = true; };
+  const closeDrop = () => { $('#cancel-ask').hidden = true; };
   function guard(ts, go, host, before) {
+    closeDrop();
     const dirty = ts.filter((t) => S.f[t].dirty);
     if (!dirty.length) { closeAsk(); return go(); }
     S.pending = { go, ts: dirty };
@@ -700,7 +711,7 @@ Answer with one JSON object of exactly this shape:
   // put in its tab by syncCompany.
   function turnTo(s) {
     if (S.busy && S.abort) S.abort.abort();                            // a paper being read for the sheet he leaves fills no other sheet
-    S.gen++; reopened = true;                                          // nor does a file still on its way from Drive; and his choice stands over what was open last
+    S.gen++; reopened = true; closeDrop();                             // nor does a file still on its way from Drive; and his choice stands over what was open last
     for (const t of TABS) {
       const st = S.f[t], src = t === 'product' && s ? s : {};
       load(t, src); st.id = src.id || null; st.created = src.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t);
@@ -717,7 +728,9 @@ Answer with one JSON object of exactly this shape:
   const blankSheet = (t) => SPECS[t].rows.every((r) => r.type === 'select' || emptyVal(r, S.f[t].form[r.k]));
   const missWord = (t, miss) => (miss.length ? 'لم يُملأ بعد: ' + miss.map((r) => r.label).join('، ') + '. لا يمنع ذلك «التالي»: ' + SPECS[t].later : '');
   async function saveSheet(t, next) {                                  // what is there, as it is; true once it is saved
-    const sp = SPECS[t], s = S.f[t]; clearNeeds(t);
+    const sp = SPECS[t], s = S.f[t];
+    if (S.dropping) return false;                                      // the dossier is being deleted: nothing of it is written again
+    clearNeeds(t);
     if (!next && !s.id && blankSheet(t)) { say('#' + sp.msgEl, 'bad', sp.empty); return false; }      // nothing of his to keep yet
     if (!S.db) { say('#' + sp.msgEl, 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return false; }
     const btn = $('#' + sp.saveBtn); btn.disabled = true;
@@ -785,7 +798,7 @@ Answer with one JSON object of exactly this shape:
     } finally { e.target.disabled = false; }
   });
   function openSaved(t, id, then, host, before) {
-    const st = S.f[t], s = st.items.find((x) => x.id === id); if (!s || (s.id === st.id && !st.dirty)) return;
+    const st = S.f[t], s = st.items.find((x) => x.id === id); if (!s || S.dropping || (s.id === st.id && !st.dirty)) return;
     guard(t === 'product' ? TABS : [t], () => {
       if (t === 'product') turnTo(s);                                  // another dossier: its own sheets, and nothing of the one before
       else { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); }
@@ -1481,7 +1494,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
   const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
   const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
-  const reachedIdx = (run) => Math.max(0, ORDER.indexOf((run && run.reached) || 'product'));
+  const reachedIdx = (run) => (run && run.cancelled ? 0 : Math.max(0, ORDER.indexOf((run && run.reached) || 'product')));   // a cancelled dossier: its sheet only
   const askedOf = (run, n) => (run && isMap(run.asked) && isMap(run.asked[n]) && run.asked[n].id ? run.asked[n] : null);
   const recOf = (n) => { const r = S.R.steps[n], a = askedOf(runNow(), n); return isMap(r) && a && r.request === a.id ? r : null; };   // of his last request
   // his go-ahead for a step that waits for him, given for the very record he saw (7: the first assessment; 8: the choices asked of him)
@@ -1565,7 +1578,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function setTab(t) {
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(t) < 0 || ORDER.indexOf(t) > upto) t = ORDER[upto];        // a tab this dossier has not reached is not shown
-    if (t !== S.tab) { S.R.confirm = null; closeAsk(); }                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
+    if (t !== S.tab) { S.R.confirm = null; closeAsk(); closeDrop(); }                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
     S.tab = t;
     const pane = stepOf(t) ? 'step' : t;
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== pane;
@@ -1652,10 +1665,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function sheetNext(t) {
     const box = $('#next-' + t), st = S.f[t], run = runNow(), at = reachedIdx(run), saved = !!st.id && !st.dirty;
     const mine = t === 'company' && !!run && !!run.company && run.company === st.id;
-    const late = !!askedOf(run, 7), wait = !!S.db && !S.R.loaded, dead = !!S.db && S.R.stale;
+    const late = !!askedOf(run, 7), wait = !!S.db && !S.R.loaded, dead = !!S.db && S.R.stale, gone = !!run && !!run.cancelled;
     const none = t === 'company' && !!sidNow() && noCompany(), offer = none && !wait && !dead ? st.items.slice(0, 6) : [];
     const linked = none && run && run.company ? st.items.find((x) => x.id === run.company) : null;
     const text = dead ? 'تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.' : wait ? 'جارٍ تحميل بيانات الملف…'
+      : S.dropping ? 'جارٍ إلغاء الملف وحذفه من الصفحة…' : gone ? 'أُلغي هذا الملف ولم يكتمل حذفه: اضغط «إلغاء الملف» مرة أخرى ليكتمل.'
       : t === 'product' ? (at >= 1 ? (saved ? 'التالي: بيانات الشركة.' : 'يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».')
         : saved ? 'اضغط «التالي» ليظهر تبويب «بيانات الشركة».' : 'يحفظ «التالي» الورقة كما هي، ثم يظهر تبويب «بيانات الشركة».')
         : !sidNow() ? 'احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».'
@@ -1663,8 +1677,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
             : (offer.length ? 'اختر شركة هذا الملف، أو املأ بياناتها في الورقة.' : 'املأ بيانات الشركة.') + ' ولك أن تضغط «التالي» وتكملها لاحقًا.')
             : at >= 2 ? (mine && saved ? 'التالي: الملفات.' : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».')
               : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».';
-    const miss = wait || dead || late || none || (t === 'company' && !sidNow()) ? [] : missOf(t);
-    const off = S.R.busy || wait || dead || (t === 'company' && !sidNow());
+    const miss = wait || dead || late || none || gone || S.dropping || (t === 'company' && !sidNow()) ? [] : missOf(t);
+    const off = S.R.busy || wait || dead || gone || (t === 'company' && !sidNow());
     const sig = JSON.stringify([text, off, late, S.R.msg[t] || null, miss.map((r) => r.k), offer.map((x) => [x.id, SPECS.company.title(x)])]);
     if (box.dataset.sig === sig) return;                       // drawn again only when it says something else (he may be typing in the sheet)
     box.dataset.sig = sig;
@@ -1673,14 +1687,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
         offer.map((x) => el('button', { type: 'button', class: 'btn sm', 'data-company': x.id, disabled: S.R.busy || null }, val(SPECS.company.title(x)))),
         st.items.length > offer.length ? el('span', { class: 'hint', text: 'وغيرها في «الشركات المحفوظة».' }) : null) : null,
       miss.length ? el('p', { class: 'hint wide', 'data-miss': miss.length, text: missWord(t, miss) }) : null,
-      late ? el('p', { class: 'hint wide', text: 'بدأ Claude قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
+      late && !gone ? el('p', { class: 'hint wide', text: 'بدأ Claude قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
       msgOf(t));
   }
   async function nextFromSheet(t) {
     const st = S.f[t];
     if (S.R.busy) return;
     if (!S.db) return flow(t, 'bad', NO_STORE);
-    if (!S.R.loaded || S.R.stale) return;
+    if (!S.R.loaded || S.R.stale || (runNow() || {}).cancelled) return;
     S.R.busy = true; flow(t, '', '');
     try {
       const none = t === 'company' && noCompany();                         // no company chosen: the dossier goes on, and the one linked to it stays
@@ -1695,6 +1709,76 @@ Write the one sheet they give together, as the documents stand at the latest dat
       setTab(t === 'product' ? 'company' : 'files');
     } finally { S.R.busy = false; paintFlow(); }
   }
+
+  // ---- a dossier cancelled (his words of 3/12: «الغاء الملف غير موجود»). Everything the page holds for the open dossier goes, and nothing
+  // else: its sheet, its run, the steps' records, the files he uploaded for it, its results and what was kept of it. The company's sheet
+  // stays, and nothing of his on Google Drive is touched. An asset goes only when nothing else in the page points at it. Claude's
+  // session is told first, at his press, when it may hold work of this dossier; then the run is marked (`cancelled`: what the session
+  // goes by — STEPS.md §3), the files go, and the sheet last: a cancelling cut short is still listed, and the same button finishes it.
+  const HEX32 = /^[0-9a-f]{32}$/;
+  const assetsIn = (v, out) => {                               // every file of the page's store a document points at, wherever it lies in it
+    if (Array.isArray(v)) v.forEach((x) => assetsIn(x, out));
+    else if (isMap(v)) for (const [k, x] of Object.entries(v)) { if (k === 'asset' && typeof x === 'string' && HEX32.test(x)) out.add(x); else assetsIn(x, out); }
+    return out;
+  };
+  const uploadsIn = (run, out) => { for (const u of srcOf(run).ups) if (isMap(u) && HEX32.test(u.id || '')) out.add(u.id); return out; };
+  const askedAny = (run) => isMap(run) && isMap(run.asked) && Object.values(run.asked).some((a) => isMap(a) && a.id);
+  async function dropPlan(sid) {                               // read from the store itself; a read that fails throws, and then nothing is deleted
+    const run = S.R.runs[sid] || null, mine = uploadsIn(run, new Set()), others = new Set();
+    const steps = (await S.db.collection('runs/' + sid + '/steps').get()).docs;
+    steps.forEach((x) => assetsIn(x.data(), mine));
+    for (const x of (await S.db.collection('kept').get()).docs) assetsIn(x.data(), x.id === sid ? mine : others);
+    for (const [id, r] of Object.entries(S.R.runs)) {            // what the other dossiers point at stays
+      if (id === sid) continue;
+      uploadsIn(r, others);
+      if (askedAny(r)) (await S.db.collection('runs/' + id + '/steps').get()).docs.forEach((x) => assetsIn(x.data(), others));
+    }
+    const held = (c) => { for (const r of SPECS.company.rows) if (r.type === 'file' && isMap(c[r.k]) && c[r.k].id) others.add(c[r.k].id); };
+    S.f.company.items.forEach(held); held(S.f.company.form);     // and so does what a company's sheet points at
+    return { run, steps: steps.map((x) => x.id), assets: [...mine].filter((a) => !others.has(a)) };
+  }
+  const DROP_BTNS = ['save', 'new', 'cancel'];
+  async function dropDossier() {
+    const sid = sidNow(), name = nameNow(), run = S.R.runs[sid] || null, msg = '#save-msg';
+    if (!sid || S.R.busy || S.dropping) return;
+    if (!S.db) return say(msg, 'bad', NO_STORE);
+    if (!S.R.loaded || S.R.stale || S.f.product.loading) return say(msg, 'bad', 'تعذّر الوصول إلى بيانات الملف الآن؛ أعد المحاولة بعد قليل.');
+    const NO_FILES = 'حذف ملفات هذا الملف غير متاح في هذا العرض، فلم يُحذف شيء؛ افتح الصفحة من claude.ai.';
+    if (!S.assets && (srcOf(run).ups.length || askedAny(run) || Object.keys(S.R.steps).length)) return say(msg, 'bad', NO_FILES);   // said before anybody is told
+    S.R.busy = true; S.dropping = sid; DROP_BTNS.forEach((b) => { $('#' + b).disabled = true; });
+    flow('product', '', ''); say(msg, 'run', 'جارٍ إلغاء الملف…');
+    let how = 'none';
+    try {
+      if (askedAny(run) || Object.keys(S.R.steps).length) {      // a step was asked of Claude at some time: his session may hold work of this dossier
+        how = await wake($('#cancel'), 'ألغيتُ هذا الملف وحذفتُه من الصفحة: أوقف العمل عليه واحذف ما بقي منه — الملف «' + name + '» (' + sid + ').', 'product');
+        if (how === 'stop') return say(msg, '', '');             // nothing was sent, and the bar says why: nothing is deleted, he presses again
+      }
+      let plan;
+      try { plan = await dropPlan(sid); } catch (e) { return say(msg, 'bad', 'تعذّر الوصول إلى بيانات الملف الآن، فلم يُحذف شيء. أعد المحاولة بعد قليل.'); }
+      if (plan.assets.length && !S.assets) return say(msg, 'bad', NO_FILES);
+      if (plan.run && !(await saveRun(sid, { cancelled: { at: new Date().toISOString() } }))) return say(msg, 'bad', 'تعذّر الحذف الآن، فلم يُحذف شيء. أعد المحاولة بعد قليل.');
+      try {
+        for (const a of plan.assets) await S.assets.delete(a);
+        for (const n of plan.steps) await S.db.doc('runs/' + sid + '/steps/' + n).delete();
+        await S.db.doc('kept/' + sid).delete();
+        await runQueue.then(() => S.db.doc('runs/' + sid).delete());
+        await S.db.doc('sheets/' + sid).delete();
+      } catch (e) { return say(msg, 'bad', 'لم يكتمل حذف الملف (' + errOf(e) + '). اضغط «إلغاء الملف» مرة أخرى.'); }
+      delete S.R.runs[sid]; S.f.product.items = S.f.product.items.filter((x) => x.id !== sid);
+      if (sidNow() === sid) turnTo(null);
+      say(msg, 'ok', 'أُلغي الملف «' + name + '» وحُذف من الصفحة. بيانات الشركة باقية في «الشركات المحفوظة».'
+        + (how === 'sent' ? ' وأُبلغ Claude ليوقف العمل عليه.' : how === 'chat' ? ' لم يصل ذلك إلى Claude من الصفحة: قل له في المحادثة: «ألغِ الملف ' + name + '».' : ''));
+      $('[data-pane="product"] h2').scrollIntoView({ block: 'start' });
+    } finally { S.R.busy = false; S.dropping = null; DROP_BTNS.forEach((b) => { $('#' + b).disabled = false; }); paintSaved(); paintFlow(); }
+  }
+  $('#cancel').addEventListener('click', () => {
+    if (!sidNow() || S.R.busy) return;
+    closeAsk(); refreshAsk();
+    $('#cancel-t').textContent = 'يُحذف الملف «' + nameNow() + '» من الصفحة نهائيًا: ورقة المستحضر، وما رفعتَه له من ملفات، ونتائج خطواته. بيانات الشركة تبقى، وملفاتك على Google Drive لا تُمَسّ. أتريد ذلك؟';
+    $('#cancel-ask').hidden = false; $('#cancel-no').focus();
+  });
+  $('#cancel-no').addEventListener('click', () => { closeDrop(); $('#cancel').focus(); });
+  $('#cancel-yes').addEventListener('click', () => guard(['company'], dropDossier, $('#sheet .foot')));      // edits of the company sheet are his to keep first
 
   // ---- the dossier's files: a folder on his Google Drive (listed here with his own connector; the session fetches each file by its id),
   // and files uploaded to the page's store (PDF and pictures, up to 20 MiB each — what the store takes)

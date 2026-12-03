@@ -25,6 +25,7 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py kept   <dir> <asset id>                     that file is in the page's store: the pointer to save (kept/<sheet id>)
   python3 steps/driver.py restore <dir> <sheet id> [<session id>] [--fetched]
                                                                       the dossier made again on a machine that has nothing of it
+  python3 steps/driver.py cancel <dir> <sheet id> [--gone]            he cancelled the dossier in the page: its work stopped, its folder removed
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -35,6 +36,9 @@ A dossier's folder lives on this machine only: when it is gone and he had handed
 and nothing runs — an earlier step is never pretended. What was kept in his page (`keep`, `kept`) brings the dossier back
 (`restore`): the same files read again, Claude's decisions and his own word put back, each step done made again in its order.
 Nothing kept, or the files not the ones that were read: the reading is his to ask again («أعد القراءة»).
+A dossier he cancelled in the page («إلغاء الملف») is his to delete, there: the page deletes its sheet, his uploads and the
+steps' results. Here `page` says `cancelled` and nothing of it is run; `cancel` stops whatever works on it on this machine and
+removes its folder — only on his word as the store holds it (the run document carries `cancelled`, or is not there any more).
 The records' texts are the program's own, in formal Arabic. Nothing here reaches the network or the page: the session sends
 each record with ArtifactData (collection runs/<sheet id>/steps, document <step>).
 """
@@ -254,7 +258,8 @@ def page(d, sid):
     store/sheets/<id>.json, store/companies/<id>.json), put together as `new` and `sheets` take them. Prints what this wake
     does with them: `then` is `new` for a dossier's first request, `sheets` when he changed one of his two sheets before
     Claude's decisions began, `lost` when the dossier's folder is not on this machine although he had handed over past the
-    reading (nothing is run: STEPS.md §3), null otherwise; `get` names the documents still to be read from the store first. His sheets are
+    reading (nothing is run: STEPS.md §3), `cancelled` when he cancelled the dossier in the page (nothing is run: `cancel`), null
+    otherwise; `get` names the documents still to be read from the store first. His sheets are
     read from the store at every wake until the decisions begin — the copies here are used once — and nothing of them
     passes through the conversation."""
     d = Path(d).resolve()
@@ -262,10 +267,16 @@ def page(d, sid):
     run_file = store / 'runs' / f'{sid}.json'
     run = read(run_file)
     if not isinstance(run, dict):
-        print(f'No run document at {run_file}: ArtifactData get, collection runs, doc_id {sid}, out_dir {store}.')
+        print(f'No run document at {run_file}: ArtifactData get, collection runs, doc_id {sid}, out_dir {store}. '
+              f'When the store answers that there is no such document, he cancelled this dossier in the page: nothing of it is run, '
+              f'and `cancel {d} {sid} --gone` (STEPS.md §3).')
         return 1
     first = not (d / 'steps.json').exists()
     out = {'run': str(run_file), 'then': None, 'inputs': None, 'get': []}
+    if run.get('cancelled'):                             # he cancelled it in the page («إلغاء الملف»): nothing of it is run
+        out['then'] = 'cancelled'
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     asked = run.get('asked') if isinstance(run.get('asked'), dict) else {}
     past = [n for n in BY_N if n > 1 and isinstance(asked.get(str(n)), dict) and asked[str(n)].get('id')]
     if first and past:                                   # he handed over past the reading, and its work is not on this machine
@@ -530,10 +541,16 @@ def said(d, run_file):
     if not isinstance(doc, dict):
         print('run.json: the run document as the page keeps it (runs/<sheet id>).')
         return 1
+    if doc.get('cancelled'):
+        print('REFUSED: he cancelled this dossier in the page: nothing is given to it, nothing of it is run. `cancel` (STEPS.md §3).')
+        return 2
     if not (d / 'steps.json').exists():                 # his word is given to a dossier, never to an empty folder (a dossier
         print(NO_DOSSIER)                               # begun by it would no longer be one `restore` brings back)
         return 2
     write(d / 'run.json', doc)
+    taken = Path(run_file).resolve()
+    if taken.parent == d / 'store' / 'runs':            # the store's copy is read once: the next wake reads the run document from the
+        taken.unlink(missing_ok=True)                   # store anew, and one that is not there any more is never served from an old copy
     st = state_of(d)
     seen = st.setdefault('said', {'answers': {}, 'choices': {}, 'remarks': {}})
     did = {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': False, 'later': 0, 'refused': []}
@@ -2026,12 +2043,188 @@ def events_again(d, b, j, seal, give):
     return 'ok', sorted(set(ran))
 
 
+# ---------------------------------------------------------------------------------------------- a dossier he cancelled in the page
+ASSET = r'[0-9a-f]{32}'
+DOC_ID = r'[A-Za-z0-9_\-.~:@+]{1,200}'                # a document's id in the page's store
+
+
+def procs():
+    """Every process on this machine as /proc shows it: {its number: (its parent's, its state)}."""
+    out = {}
+    for p in Path('/proc').iterdir():
+        if p.name.isdigit():
+            try:                                        # «pid (name) state parent …»: the name may hold spaces and brackets
+                rest = (p / 'stat').read_text(errors='replace').rsplit(')', 1)[-1].split()
+                out[int(p.name)] = (int(rest[1]), rest[0])
+            except (OSError, ValueError, IndexError):
+                continue
+    return out
+
+
+def works_in(pid, d):
+    """Whether process `pid` was started on the folder `d`: its command line names the folder, or a path under it (a path
+    written from where the process stands counts only when it stands outside the folder: a shell that merely stands inside
+    it is not at work on it)."""
+    try:
+        cwd = os.readlink(f'/proc/{pid}/cwd')
+        args = [a.decode('utf-8', 'surrogateescape') for a in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0') if a]
+    except OSError:
+        return False
+    inside = lambda p: p == d or d in p.parents                              # noqa: E731
+    free = not inside(Path(cwd))
+    for a in args:
+        for part in {a, a.split('=', 1)[-1]}:           # --outdir=<folder>
+            if not (part.startswith('/') or free) or len(part) > 4096 or '\n' in part:
+                continue
+            p = os.path.normpath(os.path.join(cwd, part))
+            try:
+                if inside(Path(p)) or inside(Path(os.path.realpath(p))):
+                    return True
+            except (OSError, ValueError):
+                continue
+    return False
+
+
+def end_all(roots):
+    """The processes `roots` and every process they started, ended. Each is held still first, so that none starts another
+    while the rest are found; then each is told to end, and after a few seconds made to. Returns the ones still there."""
+    import signal
+    import time
+    me, held, todo = os.getpid(), [], [p for p in dict.fromkeys(roots)]
+    while todo:
+        for p in todo:
+            try:
+                os.kill(p, signal.SIGSTOP)
+            except OSError:
+                pass
+            held.append(p)
+        kids = {}
+        for p, (parent, _) in procs().items():
+            kids.setdefault(parent, []).append(p)
+        todo = list(dict.fromkeys(k for p in held for k in kids.get(p, ()) if k not in held and k != me))
+    for sig in (signal.SIGTERM, signal.SIGCONT):        # a process held takes the word to end when it is let go
+        for p in held:
+            try:
+                os.kill(p, sig)
+            except OSError:
+                pass
+
+    def left():
+        table = procs()
+        return [p for p in held if p in table and table[p][1] != 'Z']
+
+    for last in (False, True):
+        end = time.time() + 6
+        while left() and time.time() < end:
+            time.sleep(0.1)
+        if last:
+            break
+        for p in left():
+            try:
+                os.kill(p, signal.SIGKILL)
+            except OSError:
+                pass
+    return left()
+
+
+def assets_in(v, out):
+    """The page's assets a record names (`asset`: an id), wherever in it."""
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if k == 'asset' and isinstance(x, str) and re.fullmatch(ASSET, x):
+                out.add(x)
+            else:
+                assets_in(x, out)
+    elif isinstance(v, list):
+        for x in v:
+            assets_in(x, out)
+    return out
+
+
+def cancel(d, sid, gone=False):
+    """He cancelled this dossier in the page («إلغاء الملف»); the page itself deletes its sheet, his uploads and the steps'
+    results. Here, whatever works on the dossier on this machine is stopped — a step that is running, a restore, a process the
+    base program started — and its folder is removed: his files as they were fetched, the base program's work, Claude's
+    decisions. Only on his word as the store holds it: the run document read just now (<dir>/store/runs/<sheet id>.json)
+    carries `cancelled`, or — `--gone` — the store answered that there is no such document any more. Prints `stopped` (how
+    many processes were ended), `removed`, and what this folder knew it had put in the page's store, for the session to clear
+    whatever is left of it there (STEPS.md §3): `kept` (the dossier's kept file) and `assets` (results, package parts).
+    A folder that is not that dossier's, a process that would not end: REFUSED, and nothing is removed."""
+    import shutil
+    out = lambda **k: print(json.dumps(k, ensure_ascii=False)) or 0          # noqa: E731
+    sid = str(sid)
+    if not re.fullmatch(DOC_ID, sid) or sid in ('.', '..'):
+        print('cancel <dir> <sheet id> [--gone]')
+        return 1
+    if Path(d).is_symlink():
+        print(f'REFUSED: {d} is a link, not a dossier\'s folder: nothing is stopped or removed.')
+        return 2
+    d = Path(d).resolve()
+    doc = read(d / 'store' / 'runs' / f'{sid}.json')
+    if not gone and not (isinstance(doc, dict) and doc.get('cancelled')):
+        print(f'REFUSED: nothing here says he cancelled dossier {sid}: nothing is stopped or removed. ArtifactData get, collection runs, '
+              f'doc_id {sid}, out_dir {d / "store"}; a document that carries `cancelled`: this call again; the store answers that there '
+              f'is no such document: this call with --gone; otherwise he did not cancel it.')
+        return 2
+    if not d.exists():
+        return out(cancelled=sid, stopped=0, removed=False, kept=[], assets=[])
+    st = read(d / 'steps.json')
+    sheet = st.get('sheet') if isinstance(st, dict) else None
+    try:
+        here = Path.cwd().resolve()
+    except OSError:
+        here = None
+    if (not d.is_dir() or (sheet or d.name) != sid or d in (Path('/'), Path.home().resolve()) or d == APP or d in APP.parents
+            or (d / '.git').exists()):
+        print(f'REFUSED: {d} is not the folder of dossier {sid}: nothing is stopped or removed.')
+        return 2
+    if here is None or here == d or d in here.parents:
+        print(f'REFUSED: call this from outside the dossier\'s folder (cd {APP}): nothing is stopped or removed.')
+        return 2
+    stopped = 0
+    if Path('/proc/self').exists():
+        table, mine, p = procs(), set(), os.getpid()
+        while p and p not in mine:                      # never the process that asks, nor the shell it was called from
+            mine.add(p)
+            p = table.get(p, (0,))[0]
+        roots = [p for p, (_, state) in table.items() if p not in mine and state != 'Z' and works_in(p, d)]
+        left = end_all(roots)
+        if left:
+            print(f'REFUSED: processes at work on this dossier would not end ({", ".join(map(str, left))}): nothing is removed.')
+            return 2
+        stopped = len(roots)
+    else:                                               # a machine that does not show its processes: a run still going is not cut blindly
+        pids = [s.get('pid') for s in ((st or {}).get('steps') or {}).values() if isinstance(s, dict) and s.get('state') == 'running']
+        live = [p for p in [*pids, (read(d / 'restore.json') or {}).get('pid')] if alive(p)]
+        if live:
+            print(f'REFUSED: a run of this dossier may still be going here ({", ".join(map(str, live))}): end it, then this call again.')
+            return 2
+    work = d / 'work'
+    kept = assets_in([read(d / 'kept.json'), read(d / 'store' / 'kept' / f'{sid}.json')], set())
+    assets = assets_in([read(d / 'uploaded.json'), read(d / 'results.json'), read(d / 'views' / '10.json'), wstate(work)], set())
+    for name in ('upload-lines.txt', 'part-ids.json'):  # the upload calls' own lines, before `uploaded` and `packaged` took them
+        try:
+            text = (d / name).read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        assets |= set(re.findall(rf'\(id ({ASSET})\)', text)) | set(re.findall(rf'"({ASSET})"', text))
+    try:
+        shutil.rmtree(d)
+    except OSError as e:
+        print(f'REFUSED: the folder could not be removed whole ({type(e).__name__}: {no_paths(e)}): what is left of it is at {d}.')
+        return 2
+    return out(cancelled=sid, stopped=stopped, removed=True, kept=sorted(kept), assets=sorted(assets - kept))
+
+
 def main(argv):
     if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view', 'status',
-                                        'build', 'keep', 'kept', 'restore'):
+                                        'build', 'keep', 'kept', 'restore', 'cancel'):
         print(__doc__)
         return 1
     cmd, d, rest = argv[0], argv[1], argv[2:]
+    if cmd == 'cancel':
+        words = [a for a in rest if a != '--gone']
+        return cancel(d, words[0], gone='--gone' in rest) if words else 1
     if cmd == 'build':
         return build(d, rest)
     if cmd == 'keep':

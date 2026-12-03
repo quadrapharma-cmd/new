@@ -36,13 +36,16 @@ STAND_IN = r"""
     update: async (data) => { if (window.__writeFail) throw { code: 'unavailable', message: 'unavailable' };
       if (!docs.has(path)) throw { code: 'invalid_argument', message: 'no such document' };
       window.__writes.push({ path, op: 'update', data: copy(data) }); docs.set(path, merge(docs.get(path), copy(data))); emit(); },
-    delete: async () => { docs.delete(path); emit(); },
+    delete: async () => { if (window.__deleteFail && path.startsWith(window.__deleteFail)) throw { code: 'unavailable', message: 'unavailable' };
+      window.__gone.push(path); docs.delete(path); emit(); },               // as the store: the documents nested under it stay
     get: async () => snap(path) });
-  window.__subs = 0;
-  const collection = (c) => ({ doc: (id) => doc(c + '/' + id), onSnapshot(cb) {      // a collection holds the documents directly in it, not those nested deeper
+  window.__subs = 0; window.__gone = [];
+  const inside = (c) => { const depth = c.split('/').length + 1; return [...docs.keys()].filter((p) => p.startsWith(c + '/') && p.split('/').length === depth).map(snap); };
+  const collection = (c) => ({ doc: (id) => doc(c + '/' + id),            // a collection holds the documents directly in it, not those nested deeper
+    get: async () => { if ((window.__mute || []).includes(c)) throw { code: 'unavailable', message: 'unavailable' }; return { docs: inside(c) }; },
+    onSnapshot(cb) {
     if ((window.__mute || []).includes(c)) return () => {};                           // the store out of reach: this one never answers
-    const depth = c.split('/').length + 1;
-    const l = () => cb({ docs: [...docs.keys()].filter((p) => p.startsWith(c + '/') && p.split('/').length === depth).map(snap) });
+    const l = () => cb({ docs: inside(c) });
     listeners.add(l); window.__subs++; setTimeout(l, 0); return () => { listeners.delete(l); window.__subs--; }; } });
   const db = { doc, collection };
   const sample = Object.assign(async () => ({ text: '' }), { limits: async () => ({ images: { maxCount: 5 } }), json: async () => ({}) });
@@ -52,7 +55,7 @@ STAND_IN = r"""
       if (window.__full) throw { code: 'quota_or_state', message: 'quota' };
       const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
       window.__uploads.push({ id, name: f.name, size: f.size, type: f.type }); return { id, url: '/_blob/' + id, sizeBytes: f.size, contentType: f.type }; },
-    delete: async (id) => { window.__deleted.push(id); },
+    delete: async (id) => { if (window.__assetFail) throw { code: 'store_unavailable', message: 'store_unavailable' }; window.__deleted.push(id); return { deleted: true }; },
     list: async () => ({ assets: window.__uploads, usage: { files: window.__uploads.length, bytes: 0, maxFiles: 500, maxBytes: 1e9 } }) };
   window.__sent = []; window.__canSend = 'available'; window.__sendFail = null;      // the shell's comments, sent to Claude
   const comments = { canSendToClaude: async () => window.__canSend,
@@ -201,10 +204,12 @@ def until(pg, js, timeout=8000):
 
 
 def clean(pg):
-    """Nothing of the program's insides is ever shown to him: an absent part is absent, not the word for it."""
+    """Nothing of the program's insides is ever shown to him: an absent part is absent, not the word for it. And no id is given twice."""
     shown = pg.evaluate("[...document.querySelectorAll('header, main')].map((x) => x.textContent).join(' ')")
     found = re.search(r'\b(null|undefined|NaN)\b|\[object ', shown)
     assert not found, shown[max(0, found.start() - 80):found.end() + 40]
+    twice = pg.evaluate("(() => { const seen = new Set(), twice = new Set(); for (const x of document.querySelectorAll('[id]')) { if (seen.has(x.id)) twice.add(x.id); seen.add(x.id); } return [...twice]; })()")
+    assert not twice, twice                                               # a control is found by its id: one element for each
 
 
 def doc(pg, path):
@@ -1101,6 +1106,164 @@ def test_a_new_company_sheet_clears_only_the_company(make):
     assert 'ورقة شركة جديدة فارغة' in pg.inner_text('#csave-msg') and 'الشركة السابقة باقية' in pg.inner_text('#csave-msg')
     assert tabs(pg) == ['product', 'company', 'files'] and pg.input_value('#f-name') == 'Examplin'      # the dossier is as it was
     assert doc(pg, 'runs/' + SID)['company'] == CID and doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية'
+
+
+# ------------------------------------------------------------------ a dossier cancelled: everything the page holds for it, and nothing else
+SID2 = 's-20261203-made02'
+A_UP, A_RES, A_PART, A_KEPT, A_BOTH, A_STAMP, A_OTHER = (c * 32 for c in 'abcdef1')            # A_UP: the upload run_of gives a dossier
+
+
+def two_dossiers():
+    """A dossier at its last step — his upload, the steps' records, its results and package, what was kept of it — beside another
+    dossier whose record points at one of the same files, and a company's sheet with its stamp."""
+    last = record(10, files=[{'title': 'التقرير', 'group': 'reports', 'asset': A_RES}, {'title': 'الملخص', 'group': 'reports', 'asset': A_BOTH}],
+                  package={'verdict': 'not_ready', 'outputs': [{'key': 'ctd', 'title': 'CTD', 'filename': 'ctd.zip', 'bytes': 10,
+                                                                'parts': [{'asset': A_PART, 'offset': 0, 'length': 10}]}]})
+    seed = seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: last})
+    seed['kept/' + SID] = {'kind': 'made-up', 'asset': A_KEPT, 'sha256': '0' * 64}
+    seed['companies/' + CID] = dict(COMPANY, stamp={'id': A_STAMP, 'name': 'stamp.png', 'type': 'image/png', 'size': 10})
+    seed['sheets/' + SID2] = dict(SHEET, name='Otherin', updated='2026-11-30T08:00:00.000Z')
+    seed['runs/' + SID2] = dict(run_of('s10', *range(1, 11)), sheet=SID2, name='Otherin', updated='2026-11-30T09:00:00.000Z',
+                                source={'drive': None, 'files': [], 'uploads': [{'id': A_OTHER, 'name': 'other.pdf', 'size': 9, 'type': 'application/pdf'}]})
+    seed[f'runs/{SID2}/steps/10'] = record(10, files=[{'title': 'الملخص', 'group': 'reports', 'asset': A_BOTH}])
+    seed['kept/' + SID2] = {'kind': 'made-up', 'asset': '2' * 32, 'sha256': '0' * 64}
+    return seed
+
+
+def of(pg, sid):
+    return pg.evaluate("(sid) => [...window.__docs.keys()].filter((p) => p.split('/').includes(sid)).sort()", sid)
+
+
+def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    other = of(pg, SID2)
+    pg.click('#tab-product')
+    pg.set_viewport_size({'width': 1280, 'height': 700})
+    pg.click('#cancel')
+    pg.wait_for_selector('#cancel-ask:not([hidden])')
+    assert in_view(pg, '#cancel-ask') and pg.evaluate("document.activeElement.id") == 'cancel-no'       # asked where he pressed; «لا» is the one at hand
+    said = pg.inner_text('#cancel-t')
+    assert '«Examplin»' in said and 'نهائيًا' in said and 'بيانات الشركة تبقى' in said and 'Google Drive' in said
+    pg.click('#cancel-no')                                                   # not cancelled: nothing changed, nobody told
+    assert pg.is_hidden('#cancel-ask') and len(of(pg, SID)) == 13 and sent(pg) == [] and pg.evaluate('window.__deleted') == []
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    done = pg.inner_text('#save-msg')
+    assert 'أُلغي الملف «Examplin» وحُذف من الصفحة' in done and 'أُبلغ Claude' in done and 'بيانات الشركة باقية' in done
+    assert of(pg, SID) == []                                               # its sheet, its run, each step's record, what was kept of it
+    assert sorted(pg.evaluate('window.__deleted')) == sorted([A_UP, A_RES, A_PART, A_KEPT])        # its own files; not the one the other dossier shows
+    assert of(pg, SID2) == other and doc(pg, 'companies/' + CID)['stamp']['id'] == A_STAMP          # the other dossier and the company's sheet as they were
+    gone = pg.evaluate('window.__gone')
+    assert gone[-1] == 'sheets/' + SID and gone[-2] == 'runs/' + SID       # the sheet last: a cancelling cut short is still listed
+    told = sent(pg)
+    assert len(told) == 1 and told[0]['text'].startswith('ألغيتُ هذا الملف') and told[0]['text'].endswith(f'الملف «Examplin» ({SID}).')
+    assert tabs(pg) == ['product'] and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
+    assert pg.is_hidden('#cancel') and pg.inner_text('#state') == 'ورقة جديدة'
+    assert pg.evaluate("[...document.querySelectorAll('#saved-list .sv b')].map((b) => b.textContent)") == ['Otherin']
+    assert pg.evaluate("localStorage.getItem('ebox-steps-open')") == ''
+    pg.click('#tab-product')
+    pg.click('#saved-list .sv')                                            # the other dossier opens whole
+    until(pg, "document.querySelectorAll('#tabs button').length === 13")
+    assert pg.input_value('#f-name') == 'Otherin' and pg.is_visible('#cancel')
+
+
+def test_a_sheet_that_never_began_is_cancelled_and_nobody_is_told(make):
+    pg = make(seed=seeded())
+    pg.click('#saved-list .sv')
+    until(pg, "document.querySelector('#f-name').value === 'Examplin'")
+    assert pg.is_visible('#cancel')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert 'أُلغي الملف «Examplin»' in pg.inner_text('#save-msg') and 'Claude' not in pg.inner_text('#save-msg')
+    assert of(pg, SID) == [] and sent(pg) == [] and pg.evaluate('window.__deleted') == []
+    assert doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية' and pg.is_hidden('#cancel')
+    pg.fill('#f-name', 'A new one')                                        # a sheet not saved yet has nothing to cancel
+    assert pg.is_hidden('#cancel')
+
+
+def test_a_cancelling_cut_short_is_finished_by_the_same_button(make):
+    pg = make(seed=two_dossiers(), init="window.__deleteFail = 'runs/%s/steps/7';" % SID)
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.bad')
+    assert 'لم يكتمل حذف الملف' in pg.inner_text('#save-msg') and 'اضغط «إلغاء الملف» مرة أخرى' in pg.inner_text('#save-msg')
+    assert doc(pg, 'sheets/' + SID) and doc(pg, 'runs/' + SID)['cancelled']['at']                  # still listed, and marked for Claude's session
+    assert tabs(pg) == ['product'] and pg.input_value('#f-name') == 'Examplin'                    # no step of a cancelled dossier is shown or asked
+    bar = pg.inner_text('#next-product')
+    assert 'أُلغي هذا الملف ولم يكتمل حذفه' in bar and pg.is_disabled('#next-product button[data-next]')
+    pg.evaluate('window.__deleteFail = null')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert of(pg, SID) == [] and len(of(pg, SID2)) == 4 and len(sent(pg)) == 2
+
+
+def test_a_cancelled_dossier_opened_later_shows_its_sheet_only(make):
+    pg = make(seed=seeded(dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'}), {1: record(1), 2: record(2)}), hash='#s2')
+    until(pg, "document.querySelector('#f-name').value === 'Examplin'")
+    assert tabs(pg) == ['product'] and open_tab(pg) == 'product'
+    assert 'أُلغي هذا الملف ولم يكتمل حذفه' in pg.inner_text('#next-product') and pg.is_disabled('#next-product button[data-next]')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert of(pg, SID) == []
+
+
+def test_a_cancel_he_did_not_let_the_page_send_deletes_nothing(make):
+    pg = make(seed=two_dossiers(), init="window.__sendFail = 'consent_required';")
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#next-product .msg.bad')                         # he has not let the page comment in his name yet: said, nothing deleted
+    assert 'لم يُرسل' in pg.inner_text('#next-product .msg') and pg.inner_text('#save-msg') == ''
+    assert len(of(pg, SID)) == 13 and 'cancelled' not in doc(pg, 'runs/' + SID) and pg.evaluate('window.__deleted') == []
+    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 13
+    pg.click('#cancel')                                                      # allowed now: the same press goes through
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert of(pg, SID) == [] and len(sent(pg)) == 1
+
+
+def test_a_cancel_with_no_session_of_claude_goes_through_and_says_where_to_say_it(make):
+    pg = make(seed=two_dossiers(), init="window.__canSend = 'no_session';")
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert 'قل له في المحادثة: «ألغِ الملف Examplin»' in pg.inner_text('#save-msg')
+    assert of(pg, SID) == [] and sent(pg) == []
+
+
+def test_cancelling_asks_first_about_unsaved_edits_of_the_company_sheet(make):
+    pg = make(seed=seeded(run_of('files')), hash='#company')
+    at(pg, 'company')
+    pg.fill('#cf-cr', '12345')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert 'بيانات الشركة' in pg.inner_text('#ask-t') and pg.is_hidden('#cancel-ask') and len(of(pg, SID)) == 2
+    pg.click('#ask-save')                                                  # the company's edit kept, then the dossier cancelled
+    pg.wait_for_selector('#save-msg.ok')
+    assert of(pg, SID) == [] and doc(pg, 'companies/' + CID)['cr'] == '12345'
+    assert pg.evaluate('window.__deleted') == [A_UP] and sent(pg) == []
+
+
+def test_a_view_that_cannot_delete_files_cancels_nothing(make):
+    pg = make(seed=two_dossiers(), without=('assets',))
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.bad')
+    assert 'غير متاح في هذا العرض' in pg.inner_text('#save-msg') and len(of(pg, SID)) == 13 and sent(pg) == []
 
 
 def test_the_page_keeps_to_formal_arabic_and_names_no_real_product():

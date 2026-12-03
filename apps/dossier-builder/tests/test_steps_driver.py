@@ -543,7 +543,11 @@ def test_the_pages_documents_are_taken_as_the_store_saved_them(tmp_path):
     assert drv('new', d, said['inputs'])[0] == 0
     assert json.loads((d / 'steps.json').read_text(encoding='utf-8'))['sheet'] == 's-made-1'
     assert drv('said', d, said['run'])[0] == 0 and json.loads(drv('next', d)[1])['request'] == 'r-1'
+    # the store's copy of the run document is read once: a wake that did not read it from the store again is told to
+    code, out = drv('page', d, 's-made-1')
+    assert code == 1 and 'collection runs' in out and not (store / 'runs' / 's-made-1.json').exists()
     # the next wake: his sheets are read from the store again; as they were, nothing is done with them
+    put('runs', 's-made-1', run)
     assert page()['get'] == ['sheets/s-made-1', 'companies/c-made-1']
     put('sheets', 's-made-1', sheet)
     put('companies', 'c-made-1', company)
@@ -768,6 +772,127 @@ def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path)
     running(8, None, program='2026-12-03T10:10:00Z')
     assert json.loads(drv('next', d)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
 
+
+SLEEP = 'import time; time.sleep(300)'
+WITH_A_CHILD = ('import subprocess, sys, time\n'
+                'k = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)", "stage"])\n'
+                'open(sys.argv[-1], "w").write(str(k.pid))\ntime.sleep(300)')
+
+
+def state_of_pid(pid):
+    """A process as the machine shows it: None once it is gone, 'Z' ended and not yet collected."""
+    try:
+        return Path(f'/proc/{pid}/stat').read_text(errors='replace').rsplit(')', 1)[-1].split()[0]
+    except OSError:
+        return None
+
+
+@pytest.mark.skipif(not Path('/proc/self').exists(), reason='the machine does not show its processes')
+def test_a_dossier_he_cancelled_is_stopped_and_removed(tmp_path):
+    """«إلغاء الملف» in the page deletes the dossier there; here its work is stopped and its folder removed — only on his word as
+    the store holds it (the run document carries `cancelled`, or is not there any more), only for that dossier's own folder, and
+    never another dossier's run or a process that merely stands in the folder. What the folder knew it had put in the page's
+    store is said, for the session to clear what is left of it: never his uploads, never the company's images."""
+    d, doc = bare(tmp_path, 'mine')
+    other, _ = bare(tmp_path, 'other')
+    sid, run_file = SHEET['id'], d / 'store' / 'runs' / f"{SHEET['id']}.json"
+    (d / 'received' / 'Combined dossier.pdf').write_bytes(b'%PDF-1.4 made up')
+    a = {k: c * 32 for k, c in zip(('result', 'part', 'line', 'part_id', 'kept', 'kept_store', 'upload', 'stamp'), '12345678')}
+    put = lambda f, v: (f.parent.mkdir(parents=True, exist_ok=True), f.write_text(json.dumps(v, ensure_ascii=False), encoding='utf-8'))    # noqa: E731
+    put(d / 'uploaded.json', {'0' * 64: {'asset': a['result'], 'carry': None}})
+    ws = json.loads((d / 'work' / 'desk' / 'state.json').read_text(encoding='utf-8'))
+    ws['package'] = {'outputs': [{'title': 'CTD', 'parts': [{'asset': a['part'], 'offset': 9, 'length': 9, 'sha256': '0' * 64}]}]}
+    put(d / 'work' / 'desk' / 'state.json', ws)
+    (d / 'upload-lines.txt').write_text(f'- "report.pdf" (9 bytes, application/pdf) → "/_blob/{a["line"]}" (id {a["line"]})\n', encoding='utf-8')
+    put(d / 'part-ids.json', {'ctd.zip.001.pdf': a['part_id']})
+    put(d / 'kept.json', {'kind': 'ebox-steps-kept', 'version': 1, 'asset': a['kept'], 'sha256': '0' * 64, 'offset': 9, 'length': 9})
+    put(d / 'store' / 'kept' / f'{sid}.json', {'kind': 'ebox-steps-kept', 'version': 1, 'asset': a['kept_store'], 'sha256': '1' * 64})
+    inputs = json.loads((d / 'inputs.json').read_text(encoding='utf-8'))
+    put(d / 'inputs.json', dict(inputs, company={'stamp': {'id': a['stamp']}}, run={'source': {'uploads': [{'id': a['upload']}]}}))
+
+    def whole():
+        return (d / 'steps.json').exists() and (d / 'received' / 'Combined dossier.pdf').exists() and (d / 'work' / 'desk' / 'state.json').exists()
+
+    # nothing says he cancelled it: nothing is touched
+    code, out = drv('cancel', d, sid)
+    assert code == 2 and 'REFUSED' in out and whole()
+    put(run_file, dict(doc, asked={'1': {'id': 'r-1', 'at': '2026-12-03T10:00:00.000Z'}}))      # the run document, as he left it
+    code, out = drv('cancel', d, sid)
+    assert code == 2 and 'REFUSED' in out and whole()
+    assert json.loads(drv('page', d, sid)[1])['then'] is None
+    # he cancelled it: nothing of it is run, and his word is not given to it
+    cancelled = dict(doc, asked={'1': {'id': 'r-1', 'at': '2026-12-03T10:00:00.000Z'}}, cancelled={'at': '2026-12-03T10:05:00.000Z'})
+    put(run_file, cancelled)
+    assert json.loads(drv('page', d, sid)[1]) == {'run': str(run_file), 'then': 'cancelled', 'inputs': None, 'get': []}
+    code, out = drv('said', d, run_file)
+    assert code == 2 and 'REFUSED' in out and run_file.exists() and not (d / 'run.json').exists()
+    # only that dossier's own folder: not another dossier's, not a link to it, not from inside it
+    assert drv('cancel', other, 's-made-9', '--gone')[0] == 2 and (other / 'steps.json').exists()
+    put(other / 'store' / 'runs' / 's-made-9.json', {'cancelled': {'at': '2026-12-03T10:05:00.000Z'}})
+    code, out = drv('cancel', other, 's-made-9')
+    assert code == 2 and 'not the folder of dossier s-made-9' in out and (other / 'steps.json').exists()
+    (tmp_path / sid).symlink_to(d)
+    code, out = drv('cancel', tmp_path / sid, sid)
+    assert code == 2 and 'a link' in out and whole()
+    inside = subprocess.run([sys.executable, str(DRIVER), 'cancel', '.', sid], cwd=str(d), capture_output=True, text=True, timeout=60)
+    assert inside.returncode == 2 and 'from outside' in inside.stdout and whole()
+    assert drv('cancel', d, '..', '--gone')[0] == 1 and drv('cancel', d, 'a/b', '--gone')[0] == 1 and whole()
+    # what works on it: a step's run with a stage under it, a run named from beside the folder, a stage left by a run that died
+    child_pid = tmp_path / 'child.pid'
+    going = subprocess.Popen([sys.executable, '-c', WITH_A_CHILD, 'driver.py', 'run', str(d), '3', str(child_pid)])
+    beside = subprocess.Popen([sys.executable, '-c', SLEEP, 'driver.py', 'restore', 'mine', sid], cwd=str(tmp_path))
+    left_pid = tmp_path / 'left.pid'
+    subprocess.run([sys.executable, '-c', 'import subprocess, sys\nk = subprocess.Popen([sys.executable, "-c", sys.argv[1], "worker.py", "stage", '
+                    'sys.argv[2]], start_new_session=True)\nopen(sys.argv[3], "w").write(str(k.pid))', SLEEP, str(d / 'work'), str(left_pid)],
+                   check=True, timeout=60)
+    # and what does not: another dossier's run, a process that only stands in the folder, a program that only looks like one
+    others = [subprocess.Popen([sys.executable, '-c', SLEEP, 'driver.py', 'run', str(other), '3']),
+              subprocess.Popen([sys.executable, '-c', SLEEP, 'note'], cwd=str(d)),
+              subprocess.Popen([sys.executable, '-c', SLEEP, 'driver.py', 'run', str(tmp_path / 'mine-2'), '3'])]
+    try:
+        until(lambda: child_pid.exists() and child_pid.read_text().isdigit() and left_pid.exists() and left_pid.read_text().isdigit(), 30)
+        child, left = int(child_pid.read_text()), int(left_pid.read_text())
+        assert all(state_of_pid(x) not in (None, 'Z') for x in (going.pid, beside.pid, child, left))
+        st = json.loads((d / 'steps.json').read_text(encoding='utf-8'))
+        st['steps']['3'] = {'state': 'running', 'started': '2026-12-03T10:00:00Z', 'request': 'r-3', 'pid': going.pid}
+        put(d / 'steps.json', st)
+        t = time.time()
+        code, out = drv('cancel', d, sid)
+        assert code == 0, out
+        assert json.loads(out) == {'cancelled': sid, 'stopped': 3, 'removed': True, 'kept': sorted([a['kept'], a['kept_store']]),
+                                   'assets': sorted([a['result'], a['part'], a['line'], a['part_id']])}
+        assert time.time() - t < 6                                              # each ended when told to: none was waited out
+        assert not d.exists() and (other / 'steps.json').exists()
+        going.wait(10), beside.wait(10)
+        assert all(state_of_pid(x) in (None, 'Z') for x in (going.pid, beside.pid, child, left))
+        assert all(x.poll() is None for x in others)                            # and the others go on
+    finally:
+        for x in (going, beside, *others):
+            x.kill()
+            x.wait()
+        for f in (child_pid, left_pid):
+            if f.exists() and f.read_text().isdigit() and state_of_pid(int(f.read_text())) not in (None, 'Z'):
+                os.kill(int(f.read_text()), signal.SIGKILL)
+    # said again: nothing is there, and nothing fails; and a dossier that never was on this machine
+    assert json.loads(drv('cancel', d, sid, '--gone')[1]) == {'cancelled': sid, 'stopped': 0, 'removed': False, 'kept': [], 'assets': []}
+    code, out = drv('page', d, sid)
+    assert code == 1 and 'he cancelled this dossier' in out and f'cancel {d} {sid} --gone' in out
+
+
+def test_a_process_that_will_not_end_is_made_to(tmp_path):
+    """A process that does not end when it is told to is made to, after a few seconds — and one held still by someone else is
+    ended all the same."""
+    stubborn = subprocess.Popen([sys.executable, '-c', 'import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+                                 'open(__import__("sys").argv[1], "w").write("ready")\ntime.sleep(300)', str(tmp_path / 'ready')])
+    try:
+        until(lambda: (tmp_path / 'ready').exists(), 30)
+        t = time.time()
+        assert driver.end_all([stubborn.pid]) == []
+        assert 5 < time.time() - t < 12 and stubborn.wait(10) == -signal.SIGKILL
+    finally:
+        stubborn.kill()
+        stubborn.wait()
+    assert driver.end_all([stubborn.pid]) == [] and driver.end_all([]) == []     # one that is gone, and none at all
 
 
 # ---------------------------------------------------------------------------------------------- kept in his page, and made again
