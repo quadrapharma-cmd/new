@@ -20,6 +20,11 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py uploaded <dir> <the upload calls' lines>    each uploaded file's asset kept with its result; the results given to the page
   python3 steps/driver.py view   <dir> <step>                         the step's record for its tab: <dir>/views/<step>.json
   python3 steps/driver.py status <dir>                                each step's state, one a line
+  python3 steps/driver.py build  <dir> <the build tool's words>       the build tool, word for word; a call that changes the list is kept
+  python3 steps/driver.py keep   <dir>                                the dossier's decisions and what was done to it, as one file to upload
+  python3 steps/driver.py kept   <dir> <asset id>                     that file is in the page's store: the pointer to save (kept/<sheet id>)
+  python3 steps/driver.py restore <dir> <sheet id> [<session id>] [--fetched]
+                                                                      the dossier made again on a machine that has nothing of it
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -27,7 +32,9 @@ reading itself is made again (steps 1–3) the pages may be numbered otherwise, 
 A request of his is known by its id (runs/<sheet id>.asked.<step>.id), never by comparing his clock with this machine's.
 A failure answers the request it met (`fail` before the step began: a file that could not be fetched), so its tab shows it.
 A dossier's folder lives on this machine only: when it is gone and he had handed over past the reading, `page` says `lost`
-and nothing runs — the reading is his to ask again («أعد القراءة»), never an earlier step pretended.
+and nothing runs — an earlier step is never pretended. What was kept in his page (`keep`, `kept`) brings the dossier back
+(`restore`): the same files read again, Claude's decisions and his own word put back, each step done made again in its order.
+Nothing kept, or the files not the ones that were read: the reading is his to ask again («أعد القراءة»).
 The records' texts are the program's own, in formal Arabic. Nothing here reaches the network or the page: the session sends
 each record with ArtifactData (collection runs/<sheet id>/steps, document <step>).
 """
@@ -62,6 +69,7 @@ STEPS = (
 BY_N = {s[0]: s for s in STEPS}
 CLAUDE_PART = (7, 8)                       # steps with work of Claude's own after (8) or instead of (7) the program's
 STATES = ('waiting', 'running', 'needs', 'done', 'failed')
+NO_DOSSIER = 'REFUSED: no dossier in this folder: `page` says what begins one (`new`), or that it was lost (`restore`).'
 # What he is asked to look at before he hands over (the program asks him for what it needs, step by step)
 LOOK = {
     1: 'راجع قائمة الملفات: إن نقص ملف فأضفه إلى المجلد ثم اضغط «أعد القراءة»، وإن دخل ملف ليس من هذا المستحضر فاذكره في الملاحظة.',
@@ -235,6 +243,12 @@ def seal_of(inputs):
             'title': s.get('title_ar') or s.get('title_en') or '', 'said': 'موافقة في ورقة بيانات الشركة بتاريخ ' + str(consent.get('at') or '')[:10]}
 
 
+def country_of(sheet):
+    """The country of the product sheet, as the base program takes one (Egypt when the sheet names none it knows)."""
+    country = str((sheet or {}).get('country') or 'EG').strip().upper()
+    return country if re.fullmatch(r'[A-Z]{2}', country) and country != 'XX' else 'EG'
+
+
 def page(d, sid):
     """The page's documents as ArtifactData saved them (`get` with out_dir <dir>/store: store/runs/<sheet id>.json,
     store/sheets/<id>.json, store/companies/<id>.json), put together as `new` and `sheets` take them. Prints what this wake
@@ -255,7 +269,7 @@ def page(d, sid):
     asked = run.get('asked') if isinstance(run.get('asked'), dict) else {}
     past = [n for n in BY_N if n > 1 and isinstance(asked.get(str(n)), dict) and asked[str(n)].get('id')]
     if first and past:                                   # he handed over past the reading, and its work is not on this machine
-        out.update({'then': 'lost', 'asked': past})
+        out.update({'then': 'lost', 'asked': past, 'kept': f'kept/{sid}'})      # what `restore` reads first (STEPS.md §3)
         print(json.dumps(out, ensure_ascii=False))
         return 0
     if not first and step_of(state_of(d), 7).get('state') != 'waiting':     # the decisions stand on the sheets as they were
@@ -293,8 +307,7 @@ def new(d, inputs_file, session='session'):
     if code:
         print(out)
         return code
-    country = str(sheet.get('country') or 'EG').strip().upper()
-    code, out = worker('country', work, country if re.fullmatch(r'[A-Z]{2}', country) and country != 'XX' else 'EG')
+    code, out = worker('country', work, country_of(sheet))
     if code:
         print(out)
         return code
@@ -323,8 +336,7 @@ def sheets(d, inputs_file):
         return 2
     write(d / 'inputs.json', inputs)
     sheet = inputs['sheet']
-    country = str(sheet.get('country') or 'EG').strip().upper()
-    code, out = worker('country', work, country if re.fullmatch(r'[A-Z]{2}', country) and country != 'XX' else 'EG')
+    code, out = worker('country', work, country_of(sheet))
     if code:
         print(out)
         return code
@@ -431,33 +443,43 @@ def run(d, n):
         worker('mark', work, 'decide', 'running', 'المستندات وأماكنها')
         print(json.dumps({'step': 7, 'state': 'running', 'withdrawn': gone, 'tasks': [t for t, _ in TASKS]}, ensure_ascii=False))
         return 0
-    for stage in BY_N[n][3]:
-        code, out = worker('stage', work, stage, *([received] if stage == 'read' else []))
-        if code:
-            note = (wstate(work).get('notes') or {}).get(stage) or 'تعذّرت هذه الخطوة.'
-            step.update({'state': 'failed', 'ended': now(), 'fault': note, 'detail': out[-1500:]})
-            step.pop('pid', None)
-            write(d / 'steps.json', st)
-            print(out)
-            return 2
-    if n == 10:
-        code, out = worker('summary', work)             # the numbers, and the files to hand over (for the session: summary.json)
-        write(d / 'summary.json', read_json_text(out) or {})
-        if code:
-            step.update({'state': 'failed', 'ended': now(), 'fault': 'تعذّر جمع أرقام الملف ونتائجه.', 'detail': out[-1500:]})
-            step.pop('pid', None)
-            write(d / 'steps.json', st)
-            print(out)
-            return 2
+    before = stamp(work) if n > 8 else None
+    fault, out = stages_of(d, n)
+    if fault:
+        step.update({'state': 'failed', 'ended': now(), 'fault': fault, 'detail': out[-1500:]})
+        step.pop('pid', None)
+        write(d / 'steps.json', st)
+        print(out)
+        return 2
     step.pop('pid', None)
     if n in CLAUDE_PART:
         step['program'] = now()                         # the program's part is done; Claude's follows, then `close`
     else:
         step.update({'state': 'done', 'ended': now()})
     write(d / 'steps.json', st)
+    if n == 8:
+        calls_begin(d)                                  # the list of the company's items begins anew: what is done to it from here
+    elif n > 8:
+        calls_event(d, {'run': n, 'before': before, 'stamp': stamp(work)})
     print(json.dumps({'step': n, 'state': step['state'], 'withdrawn': gone,
                       'note': (wstate(work).get('notes') or {}).get(BY_N[n][3][-1])}, ensure_ascii=False))
     return 0
+
+
+def stages_of(d, n):
+    """The base program's stages of step n, one after the other: (None, None) when they ended, else (the fault as the page
+    says it, what the program said)."""
+    d, work, received = dirs(d)
+    for stage in BY_N[n][3]:
+        code, out = worker('stage', work, stage, *([received] if stage == 'read' else []))
+        if code:
+            return (wstate(work).get('notes') or {}).get(stage) or 'تعذّرت هذه الخطوة.', out
+    if n == 10:
+        code, out = worker('summary', work)             # the numbers, and the files to hand over (for the session: summary.json)
+        write(d / 'summary.json', read_json_text(out) or {})
+        if code:
+            return 'تعذّر جمع أرقام الملف ونتائجه.', out
+    return None, None
 
 
 def read_json_text(text):
@@ -508,6 +530,9 @@ def said(d, run_file):
     if not isinstance(doc, dict):
         print('run.json: the run document as the page keeps it (runs/<sheet id>).')
         return 1
+    if not (d / 'steps.json').exists():                 # his word is given to a dossier, never to an empty folder (a dossier
+        print(NO_DOSSIER)                               # begun by it would no longer be one `restore` brings back)
+        return 2
     write(d / 'run.json', doc)
     st = state_of(d)
     seen = st.setdefault('said', {'answers': {}, 'choices': {}, 'remarks': {}})
@@ -600,12 +625,15 @@ def close(d, n, note=None):
             print('REFUSED: documents were written and the build is not finished with them: the eCTD step would leave them out '
                   '(python3 -m dossier_engine.combined.build <work> finish — after each item «to do» is written, or left with its reason).')
             return 2
-        code, out = worker('mark', work, 'build', 'done', note or 'كُتبت مستندات الشركة التي تكفي لها صفحات الملف.')
+        note = note or 'كُتبت مستندات الشركة التي تكفي لها صفحات الملف.'
+        code, out = worker('mark', work, 'build', 'done', note)
     if code:
         print(out)
         return code
     step.update({'state': 'done', 'ended': now()})
     write(d / 'steps.json', st)
+    if n == 8:
+        calls_event(d, {'close': 8, 'note': note})
     if n == 7:                                          # the first assessment as this step leaves it: its tab keeps it, whatever the
         write(d / 'assessed.json', assessment_of(work))  # later steps add to the model (a document written, an item left to him)
     again = [4, 5, 6] if n == 7 else []                 # Claude's decisions changed the cut, the folder and the findings
@@ -655,6 +683,9 @@ def fail(d, n, text):
     if n not in BY_N:
         print(f'A step: 1–{len(STEPS)}.')
         return 1
+    if not (d / 'steps.json').exists():                 # a failure is a step's result in a dossier: written into an empty folder,
+        print(NO_DOSSIER)                               # it would begin one of that single step, and a dossier that was lost would
+        return 2                                        # no longer be one `restore` brings back
     st = state_of(d)
     step = step_of(st, n)
     step.update({'state': 'failed', 'ended': now(), 'fault': cut(text, 600)})
@@ -1299,11 +1330,717 @@ def status(d):
     return 0
 
 
+# ---------------------------------------------------------------------------------------------- the build tool, through the driver
+BUILD_CHANGES = ('write', 'generate', 'cannot', 'later', 'redo', 'ask', 'supply', 'signed', 'sign-built', 'finish')
+BUILD_ITEM = ('write', 'generate', 'cannot', 'later', 'ask', 'signed')                   # their first word names an item of the list
+BUILD_OWN = ('build.json', 'built.json', 'build_asks.json', 'supplied.json')             # the files the build tool alone writes
+CALLS = 'build-calls.json'
+
+
+def tool(work, *args):
+    """The build tool as it is (engine/dossier_engine/combined/build.py), from the engine's folder: (exit code, its words)."""
+    p = subprocess.run([sys.executable, '-m', 'dossier_engine.combined.build', str(work), *[str(a) for a in args]], cwd=str(ENGINE),
+                       capture_output=True, text=True, env={**os.environ, 'PYTHONPATH': str(ENGINE)})
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def stamp(work):
+    """The build tool's own files as they stand, in one line: a change of the list that no kept call made shows in it."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in BUILD_OWN:
+        p = Path(work) / name
+        h.update(name.encode() + b'\0' + (p.read_bytes() if p.exists() else b'-') + b'\0')
+    return h.hexdigest()[:32]
+
+
+def calls_begin(d):
+    """Step 8's program part ended: the list of the company's items begins anew, and with it the record of what is done to the
+    dossier from here on, in its order (<dir>/build-calls.json) — each call of the build tool that changes the list, each later
+    run of steps 9 and 10, the close of step 8. The record of the run before it stays beside it (which answers file was sent
+    for which item)."""
+    d, work, _ = dirs(d)
+    if (d / CALLS).exists():
+        os.replace(d / CALLS, d / 'build-calls.before.json')
+    write(d / CALLS, {'base': stamp(work), 'asks': read(work / 'build_asks.json'), 'supplied': bool(read(work / 'supplied.json')), 'events': []})
+
+
+def calls_event(d, event):
+    log = read(Path(d) / CALLS)
+    if isinstance(log, dict) and isinstance(log.get('events'), list):
+        log['events'].append(event)
+        write(Path(d) / CALLS, log)
+
+
+def item_id(work, item):
+    """An item as the list names it, by the build tool's own rule: its id, its number in the list (#3), or its requirement
+    where one item has it. A call is kept under the item's id: a number is its place in one list only."""
+    items = (read(Path(work) / 'build.json') or {}).get('items') or []
+    if any(x.get('item') == item for x in items):
+        return item
+    if item.startswith('#') and item[1:].isdigit() and 1 <= int(item[1:]) <= len(items):
+        return items[int(item[1:]) - 1].get('item') or item
+    same = [x for x in items if x.get('req') == item]
+    return same[0]['item'] if len(same) == 1 else item
+
+
+def answers_name(item, text):
+    """The file an answers object is kept in, under <dir>/answers: named by its item and by its own text, so the same answers
+    are one file and other answers never take its place."""
+    import hashlib
+    h = lambda s: hashlib.sha256(s.encode('utf-8')).hexdigest()          # noqa: E731
+    return f"{re.sub(r'[^A-Za-z0-9-]+', '', item.split('@')[0])[:24] or 'item'}-{h(item)[:6]}-{h(text)[:8]}.json"
+
+
+def build_call(d, cmd, args, text=None):
+    """One call of the build tool that changes the list of the company's items: run as it is, and — when the tool took it — kept
+    with what it was given. `text`: the answers object of `write` and `generate`, as it was sent. Returns (exit code, the
+    tool's words)."""
+    d, work, _ = dirs(d)
+    args, files = [str(a) for a in args], {}
+    if cmd in BUILD_ITEM and args:
+        args[0] = item_id(work, args[0])
+    sent = kept = args
+    if cmd in ('write', 'generate') and text is not None and args:
+        name = answers_name(args[0], text)
+        (d / 'answers').mkdir(parents=True, exist_ok=True)
+        (d / 'answers' / name).write_text(text, encoding='utf-8')
+        sent, kept = [args[0], '@' + str(d / 'answers' / name)], [args[0], '@answers/' + name]
+    elif cmd in ('supply', 'signed') and len(args) > 1:
+        f = Path(args[1]).resolve()
+        files['1'] = {'name': f.name, 'sha256': sha_of(f) if f.is_file() else None}
+        sent, kept = [args[0], str(f), *args[2:]], [args[0], f.name, *args[2:]]
+    before = stamp(work)
+    code, out = tool(work, cmd, *sent)
+    if code == 0:
+        calls_event(d, {'at': now(), 'cmd': cmd, 'args': kept, **({'text': text} if text is not None else {}),
+                        **({'files': files} if files else {}), 'before': before, 'stamp': stamp(work)})
+    return code, out
+
+
+def build(d, args):
+    """The build tool through the driver, word for word: `build <dir> list`, `build <dir> write <item> @<answers.json>`, … . A
+    call that only reads passes as it is. A call that changes the list of the company's items is kept in its order with what it
+    was given (an answers object also as a file under <dir>/answers), so that the dossier made again on another machine writes
+    the same documents without their being thought out again. The exit code and the words are the tool's own."""
+    d, work, _ = dirs(d)
+    if not args:
+        print('build <dir> <the build tool\'s own words>: list | brief <item> | write <item> @<answers.json> | cannot <item> \'<why>\' | finish | …')
+        return 1
+    cmd, rest, text = args[0], [str(a) for a in args[1:]], None
+    if cmd not in BUILD_CHANGES:
+        if cmd == 'seal':                               # the two images, wherever the caller stands
+            rest[:2] = [str(Path(a).resolve()) for a in rest[:2]]
+        code, out = tool(work, cmd, *rest)
+        print(out)
+        return code
+    if cmd in ('write', 'generate') and len(rest) == 2:
+        try:
+            text = sys.stdin.read() if rest[1] == '-' else Path(rest[1][1:]).read_text(encoding='utf-8') if rest[1].startswith('@') else rest[1]
+        except OSError as e:
+            print(f'REFUSED: the input file could not be read ({e}).')
+            return 2
+        rest = rest[:1]
+    code, out = build_call(d, cmd, rest, text)
+    print(out)
+    return code
+
+
+# ---------------------------------------------------------------------------------------------- kept in his page, and made again
+KEPT = 'ebox-steps-kept'
+LOST = 'لم تبقَ نتائج خطوات هذا الملف على جهاز Claude بعد انقطاع العمل عليه'
+HIS_NEXT = 'بياناتك وملفاتك وإجاباتك محفوظة في الصفحة: اضغط «أعد القراءة» في تبويب «١ القراءة»، ثم سلّم الخطوات واحدةً بعد أخرى.'
+
+
+def lost_reply(cause=''):
+    """The reply in his thread when a dossier cannot be made again: what happened, its cause where one is known (a clause that
+    goes on the first sentence), and what he does."""
+    return f'{LOST}{cause}. {HIS_NEXT}'
+
+
+def reading_of(work, received):
+    """A reading in a few lines of its own: each file read — where it is under the received folder, its size and SHA-256, its
+    pages and where they stand in the whole — and the number of pages. Two readings alike here number the pages alike."""
+    files = []
+    for f in read(Path(work) / 'read/files.json', []) or []:
+        q = Path(str(f.get('source') or f.get('path') or ''))
+        try:
+            rel = q.resolve().relative_to(Path(received).resolve()).as_posix()
+        except ValueError:                              # a dossier's folder that was moved since: the same place under its received folder
+            at = max((i for i, part in enumerate(q.parts) if part == 'received'), default=None)
+            rel = '/'.join(q.parts[at + 1:]) or None if at is not None else None
+        files.append([rel, f.get('size'), f.get('sha256'), f.get('pages'), f.get('from'), f.get('to')])
+    return {'files': files, 'pages': len(read(Path(work) / 'read/pages.json', []) or [])}
+
+
+def marks(work):
+    """What each step's work comes to, in a line taken from its own files — never a file's bytes, which a run made again does
+    not repeat. A dossier made again is compared with the one kept, step by step."""
+    import hashlib
+    w = Path(work)
+    g = lambda name, default: read(w / name, default) or default          # noqa: E731
+    plan, asm, fx, e, e4, cz, rv = (g(n, {}) for n in ('plan.json', 'assembled.json', 'fixed.json', 'ectd.json', 'ectd40.json',
+                                                       'ctdzip.json', 'review.json'))
+    m = {3: [[p.get('from'), p.get('to'), p.get('still_without_text')] for p in g('parts.json', [])],
+         4: [[[x.get('path'), x.get('ctd'), x.get('pages')] for x in plan.get('docs') or []], [x.get('page') for x in plan.get('removed') or []]],
+         5: [asm.get(k) for k in ('docs', 'left_out_pages', 'pages_checked', 'pages_in_docs', 'searchable')] + [len(asm.get('wrong') or [])],
+         6: [[f.get(k) for k in ('rule', 'severity', 'text', 'where', 'by')] for f in g('findings.json', [])],
+         8: [[[k, x.get('page'), x.get('edits')] for k, x in sorted((fx.get('docs') or {}).items())],
+             [[x.get('type'), x.get('lang')] for x in fx.get('pi') or []],
+             [[i.get('item'), i.get('state'), bool(i.get('sign'))] for i in g('build.json', {}).get('items') or []]],
+         9: [[[x.get(k) for k in ('code', 'folder', 'file', 'title', 'pages', 'doc')] for x in e.get('leaves') or []], e.get('validation'),
+             [[r.get(k) for k in ('rule', 'kind', 'ok')] for r in g('validation.json', [])], e4.get('validation'),
+             [x.get('id') for x in cz.get('required_missing') or []], rv.get('verdict'), rv.get('counts')]}
+    return {str(n): hashlib.sha256(json.dumps(v, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:16] for n, v in m.items()}
+
+
+def asks_of(asks):
+    """The questions step 8 asked of him, without the time each was asked at (nothing reads it): the same questions are the
+    same record."""
+    return {slot: {k: v for k, v in q.items() if k != 'at'} if isinstance(q, dict) else q for slot, q in asks.items()} \
+        if isinstance(asks, dict) else None
+
+
+def calls_ok(work, log, read_shas):
+    """Whether what was kept from step 8 on makes the list of the company's items as it stands: (True, None), or (False, why).
+    Not when the list was changed by a call the driver did not keep (the tool called beside it), when a document supplied in
+    an earlier run of step 8 stands in it, or when a file given to the tool is not one of the files read."""
+    if not isinstance(log, dict) or not isinstance(log.get('events'), list):
+        return False, 'the calls of step 8 were not kept (made before the driver kept them)'
+    if log.get('supplied'):
+        return False, 'a document supplied in an earlier run of step 8 stands in the list'
+    at = log.get('base')
+    for e in log['events']:
+        if 'stamp' not in e:                            # the close of step 8: nothing of the list changes with it
+            continue
+        if e.get('before') != at:                       # a call, or a later step's run: each begins where the one before it ended
+            return False, 'the list was changed by a call the driver did not keep (the build tool called beside `build`)'
+        at = e.get('stamp')
+        for f in (e.get('files') or {}).values():
+            if f.get('sha256') not in read_shas:
+                return False, f"a file given to the build tool is not one of the files read ({f.get('name')})"
+    if stamp(work) != at:
+        return False, 'the list was changed by a call the driver did not keep (the build tool called beside `build`)'
+    return True, None
+
+
+def text_of(path):
+    try:
+        return Path(path).read_text(encoding='utf-8')
+    except OSError:
+        return None
+
+
+def bundle_of(d, st):
+    """The dossier as `restore` needs it: which files were read, his two sheets and his word, each step's state, Claude's
+    decisions (the base program's own `keep`), his answers and choices as the base program holds them, and what was done from
+    step 8 on. No time of its own and nothing of this machine in it: the same dossier is the same record."""
+    d, work, received = dirs(d)
+    w, ws = wmod(), wstate(work)
+    code, out = worker('keep', work)
+    dec = read(work / 'desk' / 'decisions.json')
+    if code or not isinstance(dec, dict):
+        raise ValueError(f'the base program did not keep the decisions: {out}')
+    dec.pop('kept', None)
+    reading = reading_of(work, received)
+    if any(f[0] is None for f in reading['files']):
+        raise ValueError('a file was read from outside the received folder: this dossier cannot be made again from its files.')
+    reading['kept'] = (read(work / 'repeats.json') or {}).get('kept')
+    seal = read(work / 'seal.json')
+    if isinstance(seal, dict) and all(Path(str(seal.get(k) or '')).is_file() for k in ('stamp', 'signature')):
+        seal = {**{k: seal.get(k) for k in ('name', 'title', 'said')}, **{k: sha_of(seal[k]) for k in ('stamp', 'signature')}}
+    else:
+        seal = None
+    s8, build_ = step_of(st, 8), None
+    if s8.get('program') and s8.get('state') in ('running', 'needs', 'done'):
+        log = read(d / CALLS)
+        ok, why = calls_ok(work, log, {f[2] for f in reading['files']})
+        build_ = {'ok': ok, 'why': why, 'asks': asks_of(log.get('asks')) if isinstance(log, dict) else None,
+                  'events': [{k: v for k, v in e.items() if k not in ('at', 'before', 'stamp')}
+                             for e in ((log or {}).get('events') or [] if isinstance(log, dict) else [])]}
+    a = ws.get('assessment') if isinstance(ws.get('assessment'), dict) else None
+    kw = {'session': ws.get('session'),
+          'answers': {q: {k: x[k] for k in ('value', 'applied', 'note') if x.get(k) is not None}
+                      for q, x in (ws.get('answers') or {}).items() if isinstance(x, dict)},
+          'choices': {s: {k: c[k] for k in ('choice', 'reason') if c.get(k) is not None}
+                      for s, c in (ws.get('choices') or {}).items() if isinstance(c, dict)},
+          'assessment': {k: a.get(k) for k in ('state', 'note')} if a else None,
+          'notes': {'decide': (ws.get('notes') or {}).get('decide')},
+          'needs_own': [n for n in ws.get('needs_own') or [] if n != w.ASSESS_NEED],
+          'package': ws.get('package') if isinstance(ws.get('package'), dict) else None}
+    steps = {**st, 'steps': {n: {k: v for k, v in s.items() if k != 'pid'} for n, s in (st.get('steps') or {}).items()}}
+    return {'kind': KEPT, 'version': 1, 'sheet': st.get('sheet'), 'program': ws.get('program'), 'reading': reading,
+            'inputs': read(d / 'inputs.json'), 'steps': steps, 'intake': read(work / 'intake.json'), 'decisions': dec,
+            'decide_log': text_of(work / 'decide' / 'log.jsonl'), 'asks': asks_of(read(work / 'build_asks.json')), 'worker': kw,
+            'assessed': read(d / 'assessed.json'), 'said': text_of(d / 'said.txt'), 'seal': seal, 'build': build_,
+            'uploaded': read(d / 'uploaded.json'), 'results': read(d / 'results.json'), 'marks': marks(work)}
+
+
+def keep(d):
+    """Claude's decisions on this dossier, his word, and what was done to it, as one file for the page's store: a machine that
+    has nothing of the dossier makes it again from it (`restore`). Prints `upload`: the file — a valid PDF that carries the
+    record (the store takes PDF, pictures and text) — to upload (Artifact publish, `asset: true`), then `kept <dir> <its asset
+    id>`. Nothing changed since the file kept last: `upload` null, `unchanged`. `step8` says whether step 8's documents would
+    be written again by themselves, or why Claude would have to send them again. Before the reading is done there is nothing
+    to keep."""
+    import gzip
+    import hashlib
+    d, work, _ = dirs(d)
+    st = state_of(d)
+    if step_of(st, 1).get('state') != 'done':
+        print(json.dumps({'upload': None, 'nothing': True}))
+        return 0
+    try:
+        b = bundle_of(d, st)
+    except ValueError as e:
+        print(f'REFUSED: {e}')
+        return 2
+    raw = gzip.compress(json.dumps(b, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'), 9, mtime=0)
+    sha = hashlib.sha256(raw).hexdigest()
+    more = {'step8': 'kept' if b['build']['ok'] else 'to be sent again after a restore: ' + str(b['build']['why'])} if b.get('build') else {}
+    last, box = read(d / 'kept.json') or {}, d / 'kept'
+    if last.get('sha256') == sha and last.get('asset'):
+        print(json.dumps({'upload': None, 'unchanged': True, **more}, ensure_ascii=False))
+        return 0
+    w = wmod()
+    pdf, at = w.pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
+    if len(pdf) > w.ASSET_MOST:
+        print(json.dumps({'upload': None, 'too_big': len(pdf), **more}, ensure_ascii=False))
+        return 2
+    name, was = f'kept-{sha[:16]}.pdf', read(box / 'pending.json') or {}
+    if was.get('file') and was['file'] != name:         # a file made before and never recorded
+        (box / str(was['file'])).unlink(missing_ok=True)
+    box.mkdir(parents=True, exist_ok=True)
+    (box / name).write_bytes(pdf)
+    write(box / 'pending.json', {'file': name, 'sha256': sha, 'offset': at, 'length': len(raw)})
+    print(json.dumps({'upload': str(box / name), 'bytes': len(pdf), **more}, ensure_ascii=False))
+    return 0
+
+
+def kept(d, said):
+    """The file `keep` made is in the page's store. `said`: its asset id, or the upload call's result line (… (id <asset id>)).
+    Writes the pointer to it (<dir>/kept.json) and prints `set` — the document to save with ArtifactData: collection `kept`,
+    the sheet's id, that file — and `delete`: the file kept before it, to delete from the store once the pointer is saved."""
+    d, _, _ = dirs(d)
+    box = d / 'kept'
+    p = read(box / 'pending.json')
+    m = re.search(r'\(id ([0-9a-f]{32})\)', str(said)) or re.fullmatch(r'\s*([0-9a-f]{32})\s*', str(said))
+    if not isinstance(p, dict) or not m:
+        print('kept <dir> <the uploaded file\'s asset id> — after `keep` printed a file to upload.')
+        return 1
+    last = read(d / 'kept.json') or {}
+    write(d / 'kept.json', {'kind': KEPT, 'version': 1, 'asset': m[1], 'sha256': p['sha256'], 'offset': p['offset'], 'length': p['length'],
+                            'at': now()})
+    (box / str(p['file'])).unlink(missing_ok=True)
+    (box / 'pending.json').unlink(missing_ok=True)
+    print(json.dumps({'set': {'collection': 'kept', 'doc_id': state_of(d).get('sheet'), 'file_path': str(d / 'kept.json')},
+                      'delete': last.get('asset') if last.get('asset') not in (None, m[1]) else None}, ensure_ascii=False))
+    return 0
+
+
+def unpack(f, ptr):
+    """The kept record out of its PDF, checked against the pointer: (the record, None), or (None, why not)."""
+    import gzip
+    import hashlib
+    import zlib
+    try:
+        at, n = int(ptr['offset']), int(ptr['length'])
+        raw = Path(f).read_bytes()[at:at + n]
+        if hashlib.sha256(raw).hexdigest() != ptr.get('sha256'):
+            return None, 'the kept file is not the one its pointer names (the SHA-256 differs)'
+        b = json.loads(gzip.decompress(raw).decode('utf-8'))
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zlib.error) as e:
+        return None, f'the kept file could not be read ({type(e).__name__})'
+    if not isinstance(b, dict) or b.get('kind') != KEPT or b.get('version') != 1:
+        return None, 'the kept file is not a record this program kept'
+    return b, None
+
+
+def reach(b, doc):
+    """How far the kept dossier answers what the page asks now: the last step n such that every step up to it had begun under
+    his request as it still stands (the same id). A step he asked again since, and every step after it, is his to be served
+    anew."""
+    asked = doc.get('asked') if isinstance(doc.get('asked'), dict) else {}
+    ks, j = (b.get('steps') or {}).get('steps') or {}, 0
+    for n in BY_N:
+        a, s = asked.get(str(n)), ks.get(str(n)) or {}
+        if not (isinstance(a, dict) and a.get('id') and a['id'] == s.get('request') and s.get('state', 'waiting') != 'waiting'):
+            break
+        j = n
+    return j
+
+
+def inputs_in(received, need, aside=None):
+    """The files of the reading under the received folder again: each where it was, with its size and SHA-256. Returns
+    (the ones not there, the files that are no part of the reading, the ones that came under another name: where each goes).
+    With `aside`, and only when every file of the reading is there: each is put where it was, and what is no part of the
+    reading is moved aside (the read stage reads every file under the folder)."""
+    received = Path(received)
+    have = {p.relative_to(received).as_posix(): p for p in sorted(received.rglob('*')) if p.is_file()} if received.exists() else {}
+    want = {x[0]: x for x in need}
+    ok = {rel for rel, x in want.items() if rel in have and have[rel].stat().st_size == x[1] and sha_of(have[rel]) == x[2]}
+    spare = {}                                          # the other files, by what they hold
+    for rel, p in have.items():
+        if rel not in ok:
+            spare.setdefault((p.stat().st_size, sha_of(p)), []).append(rel)
+    moves = {}
+    for rel, x in want.items():
+        if rel not in ok and spare.get((x[1], x[2])):
+            moves[spare[(x[1], x[2])].pop(0)] = rel
+    missing = sorted(set(want) - ok - set(moves.values()))
+    extra = sorted(rel for rels in spare.values() for rel in rels)
+    if aside is not None and not missing:
+        aside = Path(aside)
+        for rel in extra:
+            (aside / rel).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(received / rel, aside / rel)
+        held = {}
+        for n, (src, dst) in enumerate(moves.items()):  # two files may hold each other's place
+            aside.mkdir(parents=True, exist_ok=True)
+            held[dst] = aside / f'.moving-{n}'
+            os.replace(received / src, held[dst])
+        for dst, tmp in held.items():
+            (received / dst).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(tmp, received / dst)
+    return missing, extra, moves
+
+
+def after_task(work, task):
+    """The stages a finished task of Claude's changes, made again by the decide tool's own rule (decide/run.py `after`)."""
+    code = ('import sys\nfrom pathlib import Path\nfrom dossier_engine.combined.common import Work\n'
+            'from dossier_engine.combined.decide.run import after\nafter(sys.argv[2], Work(Path(sys.argv[1])))\n')
+    p = subprocess.run([sys.executable, '-c', code, str(work), task], cwd=str(ENGINE), capture_output=True, text=True,
+                       env={**os.environ, 'PYTHONPATH': str(ENGINE)})
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def restore(d, sid, session=None, fetched=False):
+    """The dossier made again on a machine that has nothing of it, from what `keep` left in his page. Call it again after each
+    thing it asks for; each call prints one line, `then`:
+      `read`     — Artifact `read` the kept file (`asset`) into `out_dir`, then again.
+      `inputs`   — bring his files into `received` as STEPS.md §4 brings them (`need`: the files that were read; `missing`:
+                   the ones not there yet), and the company's stamp and signature (`seal`: the two assets, into `seal.dir`)
+                   when it names them; then again with `--fetched`.
+      `wait`     — a restore of this dossier is going on this machine.
+      `restored` — done: the steps as they were (`steps`), the ones made again, `records` (the steps whose record is sent to the
+                   page again: `back` — steps that could not be made again by themselves and are his requests to serve anew,
+                   `why_back` — and `differs` — steps whose work is not what was kept), `extra` (files in his folder that are
+                   no part of the reading, set aside), `later` (answers of his whose question is not asked now). Then the
+                   wake goes on as any wake (`page`, `said`, `next`).
+      `failed`   — a step could not be made again on this machine (`step`, `why`): once the cause is removed, again — it goes on
+                   after the last step made.
+      `lost`     — nothing was kept, the kept file is not readable, it is of an earlier reading, or his files are not the ones
+                   that were read (`why`; `tell`: the whole reply for his thread, formal Arabic): the reading is his to ask again.
+    Nothing is written into the steps' record (<dir>/steps.json) before the whole is made: until then `page` says `lost`."""
+    d, work, received = dirs(d)
+    out = lambda **k: print(json.dumps(k, ensure_ascii=False)) or 0          # noqa: E731
+    store = d / 'store'
+    doc = read(store / 'runs' / f'{sid}.json')
+    if not isinstance(doc, dict):
+        print(f'No run document at {store / "runs" / (sid + ".json")}: ArtifactData get, collection runs, doc_id {sid}, out_dir {store}.')
+        return 1
+    prog = read(d / 'restore.json') or {}
+    if (d / 'steps.json').exists():
+        return out(then='restored', **prog['result']) if prog.get('result') else out(then=None, why='the dossier is on this machine')
+    if alive(prog.get('pid')):
+        return out(then='wait', step=prog.get('step'))
+    ptr = read(store / 'kept' / f'{sid}.json')
+    if not (isinstance(ptr, dict) and ptr.get('kind') == KEPT and re.fullmatch(r'[0-9a-f]{32}', str(ptr.get('asset') or ''))):
+        return out(then='lost', why='nothing of this dossier was kept outside this machine', tell=lost_reply())
+    f = d / 'kept' / f"{ptr['asset']}.pdf"
+    if not f.exists():
+        return out(then='read', asset=ptr['asset'], out_dir=str(d / 'kept'))
+    b, why = unpack(f, ptr)
+    if b and b.get('sheet') != sid:
+        b, why = None, 'the kept file is another dossier\'s'
+    if not b:
+        return out(then='lost', why=why, tell=lost_reply('، وتعذّرت قراءة ما حُفظ منها في صفحتك'))
+    j = reach(b, doc)
+    if not j:
+        return out(then='lost', why='what was kept is of a reading he has asked again since', tell=lost_reply('، وما حُفظ منها يخص قراءةً سابقة لملفاتك'))
+    need = (b.get('reading') or {}).get('files') or []
+    ids = seal_of(b.get('inputs') or {}) if b.get('seal') else None
+    seal = None
+    if ids:
+        got = {k: next(iter(sorted((d / 'seal').glob(ids[k] + '.*'))), None) for k in ('stamp', 'signature')}
+        if all(got.values()) and all(sha_of(got[k]) == b['seal'].get(k) for k in got):
+            seal = {**b['seal'], **{k: str(v) for k, v in got.items()}}
+    missing, _, _ = inputs_in(received, need)
+    if not fetched and (missing or (ids and not seal)):
+        return out(then='inputs', received=str(received), need=[{'name': x[0], 'bytes': x[1]} for x in need], missing=missing,
+                   seal={'stamp': ids['stamp'], 'signature': ids['signature'], 'dir': str(d / 'seal')} if ids and not seal else None)
+    if missing:                                         # nothing is moved: the folder stays as it was brought
+        return out(then='lost', why='files of the reading are not there, or are not the files that were read: ' + ', '.join(missing[:8]),
+                   tell=lost_reply('، وملفاتك ليست كما قُرئت أول مرة (تغيّر أو تعذّر إحضار: ' + '، '.join(missing[:6]) + ')'))
+    aside = d / 'received-not-read'
+    inputs_in(received, need, aside)
+    extra = sorted(p.relative_to(aside).as_posix() for p in aside.rglob('*')        # whichever call of this restore set them aside
+                   if p.is_file() and not p.name.startswith('.moving-')) if aside.exists() else []
+    code, res = again(d, b, ptr, j, session, seal, prog, extra)
+    print(json.dumps(res, ensure_ascii=False))
+    return code
+
+
+def again(d, b, ptr, j, session, seal, prog, extra):
+    """`restore`'s long part: the base program started for this dossier, his word given to it, and each step that was done made
+    again in its order with what was kept — the reading checked against the kept one before Claude's decisions are put back on
+    its pages. Returns (exit code, what `restore` prints)."""
+    d, work, received = dirs(d)
+    w, kw = wmod(), b.get('worker') or {}
+    ks = {int(n): {k: v for k, v in s.items() if k != 'pid'} for n, s in ((b.get('steps') or {}).get('steps') or {}).items() if str(n).isdigit()}
+    done = set(prog.get('done') or []) if prog.get('sha256') == ptr.get('sha256') else set()
+    prog = {'pid': os.getpid(), 'sha256': ptr.get('sha256'), 'started': now(), 'done': sorted(done), 'step': 0}
+    write(d / 'restore.json', prog)
+
+    def at(n):
+        prog['step'] = n
+        write(d / 'restore.json', prog)
+
+    def made(n):
+        done.add(n)
+        prog['done'] = sorted(done)
+        write(d / 'restore.json', prog)
+
+    def stop(then, n, why, detail=None, tell=None):
+        prog.pop('pid', None)
+        write(d / 'restore.json', prog)
+        return (2 if then == 'failed' else 0), {'then': then, 'step': n, 'why': why, **({'detail': detail[-1500:]} if detail else {}),
+                                                **({'tell': tell} if tell else {})}
+
+    given = set()
+
+    def give():
+        """His answers, each to the base program once its question is asked."""
+        known = {q['id'] for q in w.questions(work, w.load(work))}
+        for q, a in (kw.get('answers') or {}).items():
+            if q in known and q not in given and a.get('value') and worker('answer', work, q, a['value'])[0] == 0:
+                given.add(q)
+
+    inputs = b.get('inputs') if isinstance(b.get('inputs'), dict) else {}
+    received.mkdir(parents=True, exist_ok=True)
+    code, said_ = worker('start', work, session or kw.get('session') or 'session')
+    if not code:
+        code, said_ = worker('country', work, country_of(inputs.get('sheet')))
+    if code:
+        return stop('failed', 0, 'the base program did not start the dossier', said_)
+    write(work / 'intake.json', b['intake'] if isinstance(b.get('intake'), dict) else intake_of(inputs))
+    if seal and tool(work, 'seal', seal['stamp'], seal['signature'], seal.get('name') or '', seal.get('title') or '', seal.get('said') or '')[0]:
+        seal = None
+    refused = [s for s, c in (kw.get('choices') or {}).items()
+               if worker('choice', work, s, c.get('choice'), *([c['reason']] if c.get('reason') else []))[0]]
+
+    dec = b.get('decisions') if isinstance(b.get('decisions'), dict) else {}
+    tasks = (dec.get('decide') or {}).get('tasks') or {} if isinstance(dec.get('decide'), dict) else {}
+    early = bool((tasks.get('documents') or {}).get('finished'))        # the cut was made again with them (the documents task's end)
+
+    def decisions_back():
+        """Claude's decisions on the pages that are the same pages, by the base program's own `restore`; then his answers."""
+        if any(dec.get(k) is not None for k in ('dossier', 'decide', 'pi_content')):
+            seq = tasks.get('sequence') or {}
+            if not seq.get('finished'):
+                seq.pop('prepared', None)               # what the sequence task looks at is made again when the task goes on
+            write(d / 'kept' / 'decisions.json', {**dec, 'kept': ptr.get('at')})
+            code, said_ = worker('restore', work, d / 'kept' / 'decisions.json')
+            if code:
+                return said_
+        if b.get('decide_log'):
+            (work / 'decide').mkdir(parents=True, exist_ok=True)
+            (work / 'decide' / 'log.jsonl').write_text(b['decide_log'], encoding='utf-8')
+        give()
+        return None
+
+    steps, again_, last = {}, [], 0                     # each step's record as it stands now; the steps made again; the last one done
+    for n in range(1, min(j, 6) + 1):
+        steps[n] = ks.get(n) or {'state': 'waiting'}
+        if steps[n].get('state') != 'done':
+            break
+        at(n)
+        if n not in done:
+            fault, said_ = stages_of(d, n)
+            if fault:
+                return stop('failed', n, fault, said_)
+            made(n)
+        again_.append(n)
+        kept_r, now_r = b.get('reading') or {}, reading_of(work, received)
+        if n == 1 and (now_r['files'], now_r['pages']) != (kept_r.get('files'), kept_r.get('pages')):
+            return stop('lost', 1, 'the files read again are not numbered as the reading that was kept (the program reads them otherwise now)',
+                        tell=lost_reply('، وقراءة ملفاتك اليوم لا تطابق القراءة التي بُنيت عليها القرارات'))
+        if n == 2 and (read(work / 'repeats.json') or {}).get('kept') != kept_r.get('kept'):
+            return stop('lost', 2, 'the pages kept after the repeats are not the pages that were kept then',
+                        tell=lost_reply('، والصفحات المستبعدة اليوم لا تطابق ما بُنيت عليه القرارات'))
+        if n == 3 and early:
+            said_ = decisions_back()
+            if said_:
+                return stop('failed', 3, 'the base program did not take the kept decisions back', said_)
+        last = n
+    if last >= 3 and not early:                         # the steps after the reading ran without them, as they had
+        said_ = decisions_back()
+        if said_:
+            return stop('failed', 3, 'the base program did not take the kept decisions back', said_)
+
+    s8 = ks.get(8) or {}
+    follows = j >= 8 and bool(s8.get('program')) and s8.get('state') in ('running', 'needs', 'done')     # step 8's program part is made again
+    if j >= 7 and last == 6:
+        steps[7] = ks.get(7) or {'state': 'waiting'}
+        if steps[7].get('state') in ('running', 'needs', 'done'):
+            at(7)
+            if 7 not in done:
+                worker('mark', work, 'decide', 'running', 'المستندات وأماكنها')
+                a = kw.get('assessment') or {}
+                if a.get('state') in ('waiting', 'done'):
+                    code, said_ = worker('assess', work)
+                    if not code and a['state'] == 'done':
+                        code, said_ = worker('assessed', work, *([a['note']] if a.get('note') else []))
+                    if code:
+                        return stop('failed', 7, 'تعذّر إعداد التقييم الأولي من جديد.', said_)
+                if (tasks.get('sequence') or {}).get('finished'):       # what the sequence task looked at, as it left it — also when
+                    code, said_ = after_task(work, 'before-sequence')   # step 8 follows: it corrects again, and the sequence stays this one until step 9
+                    if code:
+                        return stop('failed', 7, 'تعذّر إعداد التصحيحات والتسلسل اللذين تُبنى عليهما مهمة أوراق التسلسل.', said_)
+                if steps[7]['state'] == 'done':
+                    code, said_ = worker('mark', work, 'decide', 'done', (kw.get('notes') or {}).get('decide') or 'اتُّخذت القرارات الخمس.')
+                    if code:
+                        return stop('failed', 7, 'the base program did not close the decisions', said_)
+                    made(7)
+            if steps[7]['state'] == 'done':
+                again_.append(7)
+                last = 7
+
+    back, why_back, events = [], None, None
+    if j >= 8 and last == 7:
+        for n in range(8, j + 1):
+            steps[n] = ks.get(n) or {'state': 'waiting'}
+        if follows:
+            at(8)
+            events, said_ = events_again(d, b, j, seal, give)
+            if events == 'failed':
+                return stop('failed', *said_)
+            if events == 'back':                        # not by itself: his requests from step 8 on are served anew, by Claude
+                back, why_back = [n for n in range(8, j + 1) if steps[n].get('state', 'waiting') != 'waiting'], said_
+                for n in range(8, j + 1):
+                    steps[n] = {'state': 'waiting'}
+                bd = b.get('build') or {}
+                for e in bd.get('events') or []:        # what Claude wrote, as files to send again (STEPS.md §5, step 8)
+                    if e.get('cmd') in ('write', 'generate') and e.get('text') is not None and e.get('args'):
+                        (d / 'answers').mkdir(parents=True, exist_ok=True)
+                        (d / 'answers' / answers_name(e['args'][0], e['text'])).write_text(e['text'], encoding='utf-8')
+                write(d / 'build-calls.kept.json', bd)
+            else:
+                again_ += [n for n in said_ if n not in again_]
+    if last >= 3 and events != 'ok':                    # the questions step 8 asked of him stand with the decisions
+        if b.get('asks'):
+            write(work / 'build_asks.json', b['asks'])
+        give()
+    for q in sorted(given):
+        a = kw['answers'][q]
+        if a.get('applied'):
+            worker('applied', work, q, *([a['note']] if a.get('note') else []))
+    for text in kw.get('needs_own') or []:
+        worker('need', work, text)
+    if isinstance(b.get('uploaded'), dict):             # the files of his page's store: a result made anew takes the old one's place
+        write(d / 'uploaded.json', b['uploaded'])
+    if isinstance(kw.get('package'), dict):             # the base program has no command that gives it a package back
+        ws = read(work / 'desk' / 'state.json')
+        if isinstance(ws, dict):
+            ws['package'] = kw['package']
+            write(work / 'desk' / 'state.json', ws)
+    if steps.get(10, {}).get('state') == 'done' and isinstance(b.get('results'), list):
+        write(d / 'results.json', b['results'])
+        if b['results']:
+            worker('results', work, d / 'results.json')
+    if steps.get(7, {}).get('state') == 'done' and isinstance(b.get('assessed'), dict):
+        write(d / 'assessed.json', b['assessed'])
+    if b.get('said'):
+        (d / 'said.txt').write_text(b['said'], encoding='utf-8')
+    write(d / 'inputs.json', inputs)
+    write(d / 'kept.json', ptr)
+
+    kept_m, now_m = b.get('marks') or {}, marks(work)
+    differs = [n for n in again_ if steps.get(n, {}).get('state') == 'done' and str(n) in now_m and now_m[str(n)] != kept_m.get(str(n))]
+    seen = (b.get('steps') or {}).get('said') if isinstance((b.get('steps') or {}).get('said'), dict) else {}
+    st = {k: v for k, v in (b.get('steps') or {}).items() if k not in ('steps', 'said')}
+    st['steps'] = {str(n): steps.get(n) or {'state': 'waiting'} for n in BY_N}
+    st['said'] = {'answers': {q: v for q, v in (seen.get('answers') or {}).items() if q in given},
+                  'choices': {s: v for s, v in (seen.get('choices') or {}).items() if s not in refused},
+                  'remarks': seen.get('remarks') or {}}
+    res = {'steps': {str(n): st['steps'][str(n)].get('state', 'waiting') for n in BY_N}, 'made_again': again_, 'back': back,
+           'why_back': why_back, 'differs': differs, 'records': sorted(set(back) | set(differs)), 'extra': extra,
+           'later': sorted(set(kw.get('answers') or {}) - given), 'seal': bool(seal) if b.get('seal') else None,
+           'program_changed': b.get('program') != w.program_now()}
+    prog.pop('pid', None)
+    prog.update({'result': res, 'ended': now()})
+    write(d / 'restore.json', prog)
+    write(d / 'steps.json', st)                         # from here the dossier is on this machine
+    return 0, {'then': 'restored', **res}
+
+
+def events_again(d, b, j, seal, give):
+    """What was done to the dossier from step 8 on, done again in its order: the program's part of step 8, each kept call of the
+    build tool with what it was given, the close of step 8, each run of steps 9 and 10 — up to the steps he has not asked again
+    since. Returns ('ok', the steps made again); ('back', why) when the list of the company's items cannot be made again by
+    itself; ('failed', (step, the fault, what the program said)) when a stage of the base program did not run."""
+    d, work, received = dirs(d)
+    bd = b.get('build') or {}
+    if not bd.get('ok'):
+        return 'back', bd.get('why') or 'the calls of step 8 were not kept'
+    if b.get('seal') and not seal:
+        return 'back', 'the company\'s stamp and signature could not be brought back as they were'
+    if bd.get('asks'):                                  # the questions asked of him in an earlier run of step 8: the list starts from them
+        write(work / 'build_asks.json', bd['asks'])
+    else:
+        (work / 'build_asks.json').unlink(missing_ok=True)
+    give()
+    fault, said_ = stages_of(d, 8)
+    if fault:
+        return 'failed', (8, fault, said_)
+    calls_begin(d)
+    where, ran = {f[2]: f[0] for f in (b.get('reading') or {}).get('files') or []}, [8]
+    events = bd.get('events') or []
+    calls_end = max((i for i, e in enumerate(events) if 'cmd' in e), default=-1)
+    for i, e in enumerate(events):
+        if 'run' in e:
+            n = int(e['run'])
+            if n > j and i > calls_end:                 # a step he asked again since, and nothing done to the list after it: served anew
+                break
+            before = stamp(work)
+            fault, said_ = stages_of(d, n)
+            if fault:
+                return 'failed', (n, fault, said_)
+            calls_event(d, {'run': n, 'before': before, 'stamp': stamp(work)})
+            ran.append(n)
+        elif 'close' in e:
+            if worker('mark', work, 'build', 'done', e.get('note') or 'كُتبت مستندات الشركة التي تكفي لها صفحات الملف.')[0]:
+                return 'failed', (8, 'the base program did not close the build', None)
+            calls_event(d, {'close': 8, 'note': e.get('note')})
+        else:
+            give()
+            args = [str(a) for a in e.get('args') or []]
+            for i, f in (e.get('files') or {}).items():
+                if f.get('sha256') not in where:
+                    return 'back', f"a file given to the build tool is not one of the files read ({f.get('name')})"
+                args[int(i)] = str(received / where[f['sha256']])
+            code, said_ = build_call(d, e.get('cmd'), args[:1] if e.get('text') is not None else args, e.get('text'))
+            if code:
+                return 'back', f"the build tool did not take a kept call again ({e.get('cmd')} {args[0] if args else ''}): {said_[-300:]}"
+    give()
+    return 'ok', sorted(set(ran))
+
+
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view', 'status'):
+    if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view', 'status',
+                                        'build', 'keep', 'kept', 'restore'):
         print(__doc__)
         return 1
     cmd, d, rest = argv[0], argv[1], argv[2:]
+    if cmd == 'build':
+        return build(d, rest)
+    if cmd == 'keep':
+        return keep(d)
+    if cmd == 'kept':
+        return kept(d, rest[0]) if rest else 1
+    if cmd == 'restore':
+        words = [a for a in rest if a != '--fetched']
+        return restore(d, words[0], *words[1:2], fetched='--fetched' in rest) if words else 1
     if cmd == 'page':
         return page(d, rest[0]) if rest else 1
     if cmd == 'new':

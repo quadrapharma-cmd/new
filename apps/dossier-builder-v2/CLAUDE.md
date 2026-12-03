@@ -1405,7 +1405,7 @@ When a part is done or an open item is closed, update «What exists» and «Open
   and answers in the thread (the page shows a record only when its `request` is the request he made). Step 7 waits for his
   answers and his approval of the first assessment; step 8 for the choices only he makes; step 10 puts every result in the page
   (a Word file carried inside a PDF, the package zips cut into parts; the page checks each file's SHA-256 before it saves it).
-  **Tests:** `tests/test_steps_driver.py` (20, about four and a half minutes: run it in the background) and
+  **Tests:** `tests/test_steps_driver.py` (30, about eight minutes: run it in the background) and
   `tests/test_steps_page.py` (35, Playwright under a frame-like policy with a stand-in runtime); both after any change to
   `steps/`, then the whole suite.
   **The rehearsal of 3/12** (a made-up dossier): all ten steps through the driver as a session runs them, the records and results
@@ -1420,13 +1420,15 @@ When a part is done or an open item is closed, update «What exists» and «Open
   **Limits to say, never work around:** a variation («تغيير على مستحضر مسجّل») is not built by the base — an open item; the letterhead is not put
   on the documents this program writes; a Word file is not uploaded to the page (a Drive folder takes it); a Drive file over
   10 MB is not fetched by the page; step 8 run again writes the company documents again (the answers are kept under
-  `<dir>/answers/` and sent again as they are); the dossier's work folder lives in this session's scratchpad — if the container
-  is reclaimed, that dossier starts again from step 1.
-  **Left from the rehearsal:** its documents were deleted from the page's store on 3/12 (his own company sheet was not touched);
-  its 34 files stay in the page's asset store until he asks for them to be deleted (an asset is deleted only when he asks, or
-  when replacing one uploaded here). Worth knowing: a browser with nothing remembered opens the dossier worked on last, at the
-  furthest tab it reached; `ArtifactData` `set` on an existing document needs `if_version`, and a `batch` takes up to 50 writes
-  with `file_path` entries; an asset is read back one per call (`Artifact` `read`, the id as `path`).
+  `<dir>/answers/` and sent again as they are); the dossier's work folder lives in this session's scratchpad — what makes
+  it again is kept in his page, and a machine that was replaced makes it again by itself (the entry «اعمل ال ٣» below says
+  what that costs and when it cannot be done).
+  **Left from the rehearsal:** its documents were deleted from the page's store on 3/12 (his own company sheet was not
+  touched); its 34 files were deleted from the page's asset store the same day, when he asked («اعمل ال ٣» below; an asset
+  is deleted only when he asks, or when replacing one uploaded here). Worth knowing: a browser with nothing remembered opens
+  the dossier worked on last, at the furthest tab it reached; `ArtifactData` `set` on an existing document needs
+  `if_version`, and a `batch` takes up to 50 writes with `file_path` entries; an asset is read back one per call (`Artifact`
+  `read`, the id as `path`).
 - **3/12 — the review he asked for of the step program («راجع الكود و المنطق و منطق الواجهة ايضا في الأزرار و الكنترول»;
   commit d815a83, page version 14).** Each fault was first shown by a probe on the program as it stood, then fixed with a kept
   test. **The page's controls:** right after his approval (step 7) or his go-ahead (step 8) the tab said both that Claude goes on
@@ -1452,9 +1454,57 @@ When a part is done or an open item is closed, update «What exists» and «Open
   again, an approval of an older assessment, `close`'s refusals, the pairing of results with uploads, the downloads' SHA-256
   check. **Tested on made-up files only** (rule 13): the two step suites, the whole suite (1363 passed; the two failures are the
   old program's browser edition, known since 28/11), the published copy opened under the frame-like policy at 1280 and 390.
-  **Still his to decide:** a dossier survives only as long as the session's machine — the base already keeps Claude's decisions
-  outside it (`worker.py keep` / `restore`, `desk/WORKER.md` §4 step 8), and the step program does not use that yet: proposed
-  to him, not built.
+  **Asked of him at the end of the review, three questions** — a dossier survives only as long as the session's machine (the
+  base already keeps Claude's decisions outside it: `worker.py keep` / `restore`, `desk/WORKER.md` §4 step 8); the
+  rehearsal's files in the page's store; my old outputs folder on his Drive. His answer: «اعمل ال ٣» (next entry).
+- **3/12 — «اعمل ال ٣»: a dossier that survives its machine, and the two clean-ups.**
+  **1. Kept in his page, made again by itself** (`steps/driver.py`; the engine, `worker.py` and `model.py` are unchanged — the
+  driver calls their own commands). `keep <dir>` writes the dossier's record as one small file — a PDF that carries a gzip
+  (the store takes PDF, pictures and text): which files were read (name, size, SHA-256, pages) and which pages were kept
+  after the repeats, his two sheets, each step's state and request, Claude's decisions (the base's own `keep`) and the decide
+  tool's log, his answers, choices, remarks and approval as the base holds them, the first assessment as step 7 left it, what
+  was done from step 8 on, the stamp's and signature's SHA-256, `said.txt`, the page's result assets, and a short mark of each
+  step's work. No time and no path of the machine in it: the same dossier is the same record, and is not uploaded twice.
+  `kept <dir> <asset id or the upload line>` writes the pointer (`<dir>/kept.json` → the store's `kept/<sheet id>`, a
+  collection the page does not read) and names the file kept before it, deleted only after the pointer is saved.
+  `restore <dir> <sheet id> [<session>] [--fetched]` asks for one thing at a time — `read` (the kept file), `inputs` (his
+  files again, and the company's two images), `wait`, `failed` — then starts the base program for the dossier, gives it his
+  word, runs each step that was done in its order and puts Claude's decisions back on the same pages (after step 3 when the
+  documents task had ended, as the cut was then made with them; the corrections and the sequence that the last of Claude's
+  tasks looked at are made again at step 7 as that task left them, also when step 8 follows — a dossier in the middle of
+  step 8 holds them on the machine it never left, and the base reads them for the dossier's contents and its readiness):
+  `restored`, with each step's state, `back`, `differs`, `extra`, `later`, `program_changed`. Nothing is written to `steps.json` before the whole is made (until then `page` says
+  `lost`), and a restore that was cut off goes on after the last step made. `lost` — with the whole reply for his thread,
+  formal Arabic — when nothing was kept, the kept file is not the one its pointer names, he has asked the reading again
+  since, a file of his is not the file that was read, or the program reads the files otherwise now (the reading is compared
+  before any decision is put back). **Step 8:** every call of the build tool that changes the list goes through
+  `driver.py build <dir> <the tool's words>` (`$B` in the runbook; never the tool itself), which keeps it in its order in
+  `<dir>/build-calls.json` — the item by its id, an answers object as the text sent and as a file under `<dir>/answers/`, the
+  list's own files stamped before and after — so the documents are written again from the kept calls, signed and stamped
+  again, not thought out again. Step 8 and the steps after it come back to Claude instead (`back`, the written answers there
+  to send again in the order of `<dir>/build-calls.kept.json`) when a call was made beside the driver, a document was
+  supplied from outside the files read, or the stamp and signature cannot be brought back as they were. `fail` now refuses a
+  folder that holds no dossier, as `said` does (a failure written there would begin a dossier of one step and hide that it
+  was lost). `STEPS.md`: §3 step 2 (`lost` → `restore`, and what a session does with each answer), «Keeping» (before the end
+  of every turn in which the dossier changed, and inside long turns), §7 (the limit).
+  **What a restore costs — say it when it happens, never more than it does:** the program's steps run again (the whole
+  made-up dossier, ten steps: about a minute; a real one takes the minutes its steps took); what was done since the last
+  keep is done again; a letter the program generates is dated the day it is made again; a result made again is not, byte for
+  byte, the file the page holds (the page's files stay until step 10 is served anew).
+  **Tested (rule 13):** on made-up files — ten kept tests in `tests/test_steps_driver.py`: the dossier back after step 3,
+  while it waits for his review (with a restore cut off midway, a file under another name and one that was never read),
+  after Claude's decisions, in the middle of step 8, after step 10 with the stamp (every tab's record equal to the one the
+  page holds, the same record kept again, the report asked again), a list changed beside the driver, each cause of `lost`,
+  the kept file's own rules. And **one round trip through his real page's store** with a made-up dossier's kept file: the
+  upload, the pointer written and written again with `if_version`, read back with `out_dir`, the asset read back byte for
+  byte, the ten steps made again from it; both test files and the test pointer were then removed, and his company sheet was
+  not touched. **Not tested:** a real dossier, and a real replaced machine — his first one is its first run.
+  **A lesson for tests:** the build stage's record (`build.json`) names its store by its whole path, and `finish` removes that
+  store: a plain copy of a dossier's folder writes into the store of the one it was copied from. A test copies a dossier with
+  `copy_of` (its own store, the kept calls stamped again), never `copytree`.
+  **2.** The rehearsal's 34 made-up files were deleted from the page's asset store, which is now empty; the store's database
+  holds his company sheet only. **3.** My old outputs folder on his Drive was moved to the trash (Drive keeps it there for
+  30 days); nothing else on his Drive was touched.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need

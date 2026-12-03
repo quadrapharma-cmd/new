@@ -1,12 +1,15 @@
 """eBOX step by step (steps/driver.py): the base program one step at a time on the made-up dossier, as a session runs it for the
 page's requests — a step only after the one before it, each step's record for its tab, his word from the page (his two sheets,
 his remarks, his choices, his approval of the first assessment) given to the base program as it takes it — and, at the end,
-the same dossier the base program makes when the desk's worker runs it straight through (tests/test_desk_gate.py)."""
+the same dossier the base program makes when the desk's worker runs it straight through (tests/test_desk_gate.py). Then the
+same dossier on a machine that has nothing of it: what `keep` leaves for the page's store, and `restore` making it again.
+Every file, sheet and asset id here is made up."""
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -69,6 +72,25 @@ def ask(d, doc, n):
     return json.loads(drv('next', d)[1])
 
 
+def copy_of(src, to):
+    """A copy of a dossier's folder that stands by itself. The build stage's record names its store by its whole path: a plain
+    copy would write into the store of the dossier it was copied from, and its `finish` would remove that store. The record
+    is given the copy's own store, and the driver's record of step 8's calls — which holds the list's files as they stood, in
+    one line — the line of the record as it stands now."""
+    shutil.copytree(src, to)
+    to = Path(to)
+    b = to / 'work' / 'build.json'
+    rec = json.loads(b.read_text(encoding='utf-8')) if b.exists() else {}
+    if rec.get('store'):
+        was = driver.stamp(to / 'work')
+        rec['store'] = str(to / 'work' / 'build' / 'store')
+        b.write_text(json.dumps(rec, ensure_ascii=False), encoding='utf-8')
+        calls = to / 'build-calls.json'
+        if calls.exists():
+            calls.write_text(calls.read_text(encoding='utf-8').replace(was, driver.stamp(to / 'work')), encoding='utf-8')
+    return to
+
+
 @pytest.fixture(scope='module')
 def ran(tmp_path_factory):
     d = tmp_path_factory.mktemp('steps') / 's-test-1'
@@ -90,6 +112,8 @@ def ran(tmp_path_factory):
         code, out = drv('run', d, n)
         assert code == 0, out
         seen['views'][n] = record(d, n)
+        if n == 3:
+            seen['at3'] = copy_of(d, d.parent / 's-test-1-at-3')    # three steps done, nothing of Claude's yet (kept and made again, below)
     seen['next']['after6'] = json.loads(drv('next', d)[1])
     # his product sheet changed before Claude's decisions began: his word as he left it, his remarks kept
     inputs.write_text(json.dumps({'sheet': dict(SHEET, notes=NOTE_AFTER), 'company': COMPANY, 'run': doc}, ensure_ascii=False), encoding='utf-8')
@@ -106,6 +130,7 @@ def ran(tmp_path_factory):
     code, out = drv('hold', d, 7)
     assert code == 0, out
     seen['views']['7-needs'] = record(d, 7)
+    seen['at7'] = copy_of(d, d.parent / 's-test-1-at-7')            # the dossier as it waits for his review (kept and made again, below)
     held = seen['views']['7-needs']['held']
     q = seen['views']['7-needs']['questions'][0]
     # his choices as the page keeps them: under a plain form of the item's name, the name itself inside
@@ -129,13 +154,14 @@ def ran(tmp_path_factory):
     seen['views'][7] = record(d, 7)
     for n in (4, 5, 6):
         seen['views'][f'{n}-after'] = json.loads((d / 'views' / f'{n}.json').read_text(encoding='utf-8'))
+    seen['at7done'] = copy_of(d, d.parent / 's-test-1-at-7-done')   # the decisions made, step 8 not asked yet (kept and made again, below)
     # step 8: the program's part, then Claude's (here nothing is written: the items stay to do), closed
     seen['next'][8] = ask(d, doc, 8)
     code, out = drv('run', d, 8)
     assert code == 0, out
     seen['views']['8-running'] = record(d, 8)
-    seen['at8'] = d.parent / 's-test-1-at-8'                         # the dossier as it is now, for step 8's own wait (below)
-    shutil.copytree(d, seen['at8'])
+    seen['at8'] = copy_of(d, d.parent / 's-test-1-at-8')            # the dossier as it is now, for step 8's own wait (below)
+    seen['at8b'] = copy_of(d, d.parent / 's-test-1-at-8b')          # and once more, for step 8 written through the driver (`whole`)
     assert drv('close', d, 8, 'لم يُكتب مستند في هذه التجربة.')[0] == 0
     seen['views'][8] = record(d, 8)
     for n in (9, 10):
@@ -201,7 +227,7 @@ def test_the_first_assessment_stays_as_step_7_left_it(ran, tmp_path):
     the step's record made again then is still the assessment of its own time — until step 7 itself is his to hand over again."""
     d, _, seen = ran
     x = tmp_path / 's-test-1-later'
-    shutil.copytree(d, x)
+    copy_of(d, x)
     kept = seen['views'][7]['assessment']
     assert json.loads((x / 'assessed.json').read_text(encoding='utf-8')) == kept
     m = json.loads((x / 'work' / 'model-page.json').read_text(encoding='utf-8'))
@@ -284,7 +310,7 @@ def test_a_gap_left_in_a_written_document_is_said_in_words(ran, tmp_path):
     from test_desk_build import COUNTRIES
     _, _, seen = ran
     c = tmp_path / 's-test-1-gap'
-    shutil.copytree(seen['at8'], c)
+    copy_of(seen['at8'], c)
     answers = tmp_path / 'countries.json'
     answers.write_text(json.dumps(COUNTRIES, ensure_ascii=False), encoding='utf-8')
     code, out = bt(c / 'work', 'write', 'M1-15', '@' + str(answers))
@@ -434,7 +460,7 @@ def test_the_results_and_the_package_reach_the_report_tab(ran, tmp_path):
     assert '/tmp/' not in json.dumps(v, ensure_ascii=False) and len(json.dumps(v, ensure_ascii=False).encode()) < driver.MOST_BYTES
     # step 10 again (on a copy: the other tests keep this dossier as it is)
     c = tmp_path / 's-test-1-again'
-    shutil.copytree(d, c)
+    copy_of(d, c)
     time.sleep(1.1)                                                               # the package's time is kept to the second
     code, out = drv('run', c, 10)
     assert code == 0, out
@@ -659,8 +685,14 @@ def test_a_dossier_whose_folder_is_gone_is_not_pretended(tmp_path):
                                                            '4': {'id': 'r-4', 'at': at}, '5': None}}
     put('runs', 's-made-3', run)
     assert json.loads(drv('page', d, 's-made-3')[1]) == {'run': str(store / 'runs' / 's-made-3.json'), 'then': 'lost', 'inputs': None, 'get': [],
-                                                         'asked': [2, 3, 4]}
+                                                         'asked': [2, 3, 4], 'kept': 'kept/s-made-3'}
     assert not (d / 'steps.json').exists() and not (d / 'page-inputs.json').exists() and not (d / 'work').exists()
+    code, out = drv('said', d, store / 'runs' / 's-made-3.json')                # his word is given to a dossier, never to an empty folder:
+    assert code == 2 and 'REFUSED' in out and not (d / 'steps.json').exists()    # one begun by it could no longer be brought back
+    code, out = drv('fail', d, 2, 'تعذّرت هذه الخطوة.')                           # nor is a failure: the folder would pass for a
+    assert code == 2 and 'REFUSED' in out and not (d / 'steps.json').exists()    # dossier of that one step, and `page` would not say lost
+    code, out = drv('restore', d, 's-made-3')                                   # and nothing of this one was kept in his page
+    assert code == 0 and json.loads(out)['then'] == 'lost' and 'لم تبقَ' in json.loads(out)['tell'] and not (d / 'work').exists()
     run['asked'] = {'1': {'id': 'r-1-again', 'at': at}, **{str(k): None for k in range(2, 11)}}      # «أعد القراءة» in the page
     run['reached'] = 's1'
     put('runs', 's-made-3', run)
@@ -736,3 +768,635 @@ def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path)
     running(8, None, program='2026-12-03T10:10:00Z')
     assert json.loads(drv('next', d)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
 
+
+
+# ---------------------------------------------------------------------------------------------- kept in his page, and made again
+WHY_NOT = 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.'
+ASKED = 'ما طريقة تقديم هذه البيانات لهذا المصنّع؟'
+HIS_WORDS = '3/12 10:05 — «تُضاف العبوة الثانية بعد التسجيل.»\n'
+RECEIVED = ['Combined dossier.pdf', 'MODULE - I ZENTORIX.doc']
+STAMP, SIGNATURE = '5' * 32, '6' * 32                                 # the company sheet's two images in the page's store
+NOTHING_NEW = {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': False, 'later': 0, 'refused': []}
+
+
+def keep_of(d, asset):
+    """`keep`, the kept file as the page's store would hold it, and `kept` given the upload call's own line for that asset:
+    (what `keep` printed, the file's bytes, what `kept` printed, the pointer document)."""
+    code, out = drv('keep', d)
+    assert code == 0, out
+    k = json.loads(out)
+    pdf = Path(k['upload']).read_bytes()
+    assert pdf.startswith(b'%PDF-') and len(pdf) == k['bytes']
+    code, out = drv('kept', d, f'- "{k["upload"]}" ({len(pdf)} bytes, application/pdf) → "/_blob/{asset}" (id {asset})')
+    assert code == 0, out
+    return k, pdf, json.loads(out), json.loads((Path(d) / 'kept.json').read_text(encoding='utf-8'))
+
+
+def machine(to, src, ptr=None, received=True, sid='s-test-1'):
+    """A machine that has nothing of the dossier: its folder with the page's documents as the session reads them into it — the
+    run document, and the pointer to the kept file when one was saved — and, when `received`, his files brought again."""
+    (to / 'store' / 'runs').mkdir(parents=True)
+    shutil.copy(src / 'page-run.json', to / 'store' / 'runs' / f'{sid}.json')
+    if ptr is not None:
+        (to / 'store' / 'kept').mkdir()
+        (to / 'store' / 'kept' / f'{sid}.json').write_text(json.dumps(ptr, ensure_ascii=False), encoding='utf-8')
+    if received:
+        shutil.copytree(src / 'received', to / 'received')
+    return to
+
+
+def fetch(m, ptr, pdf):
+    """The kept file read from the page's store into the machine (Artifact read with `out_dir`): named by its asset."""
+    (m / 'kept').mkdir(exist_ok=True)
+    (m / 'kept' / f"{ptr['asset']}.pdf").write_bytes(pdf)
+
+
+def restore(m, *more, sid='s-test-1'):
+    code, out = drv('restore', m, sid, *more)
+    try:
+        return code, json.loads(out)
+    except ValueError:
+        raise AssertionError(out)
+
+
+def bare_of(v, *more):
+    """A step's record without the time it was drawn at."""
+    return {k: x for k, x in v.items() if k not in ('at', *more)}
+
+
+def until(cond, seconds):
+    end = time.time() + seconds
+    while not cond():
+        assert time.time() < end, 'waited too long'
+        time.sleep(0.1)
+
+
+@pytest.fixture(scope='module')
+def kept7(ran):
+    """The dossier as it waited for his review of the first assessment, kept: (its folder, the kept file's bytes, the pointer)."""
+    src = ran[2]['at7']
+    k, pdf, said, ptr = keep_of(src, '7' * 32)
+    assert 'step8' not in k and said == {'set': {'collection': 'kept', 'doc_id': 's-test-1', 'file_path': str(src / 'kept.json')}, 'delete': None}
+    return src, pdf, ptr
+
+
+@pytest.fixture(scope='module')
+def whole(ran, tmp_path_factory):
+    """The same dossier taken to its end as a session takes his: the company's stamp and signature given with his consent, step
+    8's documents written through the driver (`build`) — one from an answers file, one generated, a choice asked of him and
+    answered, a call the tool refused, the item written with his choice, the rest left with their reason, `finish` — then
+    steps 9 and 10, the results and the package in the page's store, his words kept, and the dossier kept."""
+    from test_desk_build import COMPOSITION, COUNTRIES, S_OPTION, made_up_image
+    _, _, seen = ran
+    base = tmp_path_factory.mktemp('whole')
+    c = base / 's-test-1'
+    copy_of(seen['at8b'], c)
+    work, got = c / 'work', {'texts': {'composition': json.dumps(COMPOSITION, ensure_ascii=False)}}
+    for name, v in (('countries', COUNTRIES), ('option', S_OPTION)):
+        got['texts'][name] = json.dumps(v, ensure_ascii=False)
+        (base / f'{name}.json').write_text(got['texts'][name], encoding='utf-8')
+    # his company sheet as it is with his consent and its two images (inputs.json: his two sheets as `new` kept them)
+    inputs = json.loads((c / 'inputs.json').read_text(encoding='utf-8'))
+    inputs['company'] = dict(COMPANY, consent={'given': True, 'at': '2026-12-01T09:00:00.000Z'}, stamp={'id': STAMP}, signature={'id': SIGNATURE})
+    (c / 'inputs.json').write_text(json.dumps(inputs, ensure_ascii=False), encoding='utf-8')
+    seal = driver.seal_of(inputs)
+    got['images'] = {k: made_up_image(base / f'{k}.png', k).read_bytes() for k in ('stamp', 'signature')}
+    code, out = drv('build', c, 'seal', base / 'stamp.png', base / 'signature.png', seal['name'], seal['title'], seal['said'])
+    assert code == 0 and 'sealed' in out, out
+    assert drv('build', c, 'list')[0] == 0                                      # a call that only reads
+    code, out = drv('build', c, 'write', 'M1-15', '@' + str(base / 'countries.json'))
+    assert code == 0 and 'gaps left in it (1)' in out, out
+    code, out = drv('build', c, 'generate', 'M1-31', got['texts']['composition'])          # the answers in the call itself
+    assert code == 0 and 'generated:' in out, out
+    items = json.loads((work / 'build.json').read_text(encoding='utf-8'))['items']
+    n = next(i for i, x in enumerate(items, 1) if x['req'] == 'S-15')
+    got['item'] = items[n - 1]['item']
+    got['qid'] = 'q' + hashlib.sha1(('build:' + got['item']).encode('utf-8')).hexdigest()[:8]
+    code, out = drv('build', c, 'ask', f'#{n}', ASKED, 'DMF', 'CEP', 'كاملة في 3.2.S')      # an item by its number in the list
+    assert code == 0 and 'asked:' in out, out
+    assert drv('hold', c, 8)[0] == 0
+    doc = json.loads((c / 'page-run.json').read_text(encoding='utf-8'))
+    doc['answers'] = dict(doc.get('answers') or {}, **{got['qid']: 'CEP'})
+    doc['resumed'] = {'8': {'held': record(c, 8)['held'], 'at': '2026-12-03T11:01:00.000Z'}}
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    said = json.loads(drv('said', c, c / 'page-run.json')[1])
+    assert said['answers'] == 1 and said['resumed'] is True and not said['refused']
+    got['refused'] = drv('build', c, 'write', 'NO-SUCH-ITEM', '{}')             # a call the tool does not take
+    code, out = drv('build', c, 'write', got['item'], '@' + str(base / 'option.json'))
+    assert code == 0 and 'written:' in out, out
+    got['cannot'] = 0
+    for k, x in enumerate(json.loads((work / 'build.json').read_text(encoding='utf-8'))['items'], 1):
+        if x['state'] == 'to do':
+            assert drv('build', c, 'cannot', f'#{k}', WHY_NOT)[0] == 0
+            got['cannot'] += 1
+    code, out = drv('build', c, 'finish')
+    assert code == 0, out
+    assert drv('close', c, 8)[0] == 0
+    for k in (9, 10):
+        ask(c, doc, k)
+        code, out = drv('run', c, k)
+        assert code == 0, out
+    files = [f for call in json.loads(drv('results', c)[1])['upload'] for f in call]
+    (c / 'upload-lines.txt').write_text(json.dumps({f: f'{k:032x}' for k, f in enumerate(files, 1)}), encoding='utf-8')
+    code, out = drv('uploaded', c, c / 'upload-lines.txt')
+    assert code == 0 and json.loads(out)['left'] == [], out
+    code, out = wk('package', work)
+    assert code == 0, out
+    parts = json.loads(out[out.find('{'):])['upload']
+    (c / 'parts.json').write_text(json.dumps({Path(f).name: f'{k:032x}' for k, f in enumerate(parts, 5000)}), encoding='utf-8')
+    assert wk('packaged', work, c / 'parts.json')[0] == 0
+    (c / 'said.txt').write_text(HIS_WORDS, encoding='utf-8')                    # his words from the page's threads (STEPS.md §6)
+    got['views'] = {k: record(c, k) for k in range(1, 11)}
+    got['keep'], got['pdf'], got['said'], got['ptr'] = keep_of(c, 'c' * 32)
+    return c, got
+
+
+def test_what_is_done_from_step_eight_on_is_kept_in_its_order(whole, tmp_path):
+    """Every call of the build tool that changes the list of the company's items goes through the driver (`build`), which keeps
+    it with what it was given — the item by its id, never by its number in one list; an answers object as the text sent, and as
+    a file under answers/ — then the close of step 8 and each later step's run. A call the tool refused is not kept, nor one
+    that only reads. Each kept event begins where the one before it ended (the list's own files, in one line): a call made
+    beside the driver shows, and so does a file given to the tool that is not one of the files read."""
+    c, got = whole
+    work = c / 'work'
+    code, out = got['refused']
+    assert code == 2 and 'REFUSED' in out
+    log = json.loads((c / 'build-calls.json').read_text(encoding='utf-8'))
+    ev = log['events']
+    assert [e.get('cmd') or ('close' if 'close' in e else f"run {e['run']}") for e in ev] == \
+        ['write', 'generate', 'ask', 'write'] + ['cannot'] * got['cannot'] + ['finish', 'close', 'run 9', 'run 10']
+    assert got['cannot'] > 5 and log['supplied'] is False and log['asks'] is None
+    first, gen, asked, second = ev[:4]
+    assert (first['text'], gen['text'], second['text']) == (got['texts']['countries'], got['texts']['composition'], got['texts']['option'])
+    for e in (first, gen, second):                                              # the answers as sent: a file by its item and its own text
+        name = e['args'][1].removeprefix('@answers/')
+        assert e['args'][1].startswith('@answers/') and name == driver.answers_name(e['args'][0], e['text'])
+        assert (c / 'answers' / name).read_text(encoding='utf-8') == e['text']
+    assert asked['args'] == [got['item'], ASKED, 'DMF', 'CEP', 'كاملة في 3.2.S'] and second['args'][0] == got['item']
+    ids = {x['item'] for x in json.loads((work / 'build.json').read_text(encoding='utf-8'))['items']}
+    assert all(e['args'][0] in ids for e in ev if e.get('cmd') in driver.BUILD_ITEM)          # never «#3»
+    at = log['base']
+    for e in ev:
+        if 'stamp' in e:
+            assert e['before'] == at
+            at = e['stamp']
+    assert at == driver.stamp(work) and ev[-3] == {'close': 8, 'note': 'كُتبت مستندات الشركة التي تكفي لها صفحات الملف.'}
+    shas = {driver.sha_of(c / 'received' / n) for n in RECEIVED}
+    assert driver.calls_ok(work, log, shas) == (True, None) and got['keep']['step8'] == 'kept'
+    no = lambda log_, w=work: driver.calls_ok(w, log_, shas)                     # noqa: E731
+    assert no(None)[0] is False and 'not kept' in no(None)[1]
+    assert 'earlier run' in no(dict(log, supplied=True))[1]
+    assert 'beside' in no(dict(log, events=ev[:1] + ev[2:]))[1]                  # a call missing from what was kept
+    outside = [dict(ev[0], files={'1': {'name': 'signed elsewhere.pdf', 'sha256': 'f' * 64}})] + ev[1:]
+    assert 'signed elsewhere.pdf' in no(dict(log, events=outside))[1]
+    other = tmp_path / 'work'
+    other.mkdir()
+    for name in driver.BUILD_OWN:
+        if (work / name).exists():
+            shutil.copy(work / name, other / name)
+    assert no(log, other) == (True, None)
+    (other / 'build.json').write_text((other / 'build.json').read_text(encoding='utf-8') + ' ', encoding='utf-8')
+    assert 'beside' in no(log, other)[1]                                         # the list changed, and no kept call changed it
+
+
+def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole, tmp_path):
+    """The session's machine was replaced after step 10. From what `keep` left in the page's store — one file and a pointer to
+    it — `restore` reads the same files again, puts Claude's decisions and his own word back by the base program's own
+    commands, and makes each step again in its order: step 8's documents are written again from the kept calls, signed and
+    stamped again, without being thought out again. Every tab's record is the one the page holds, nothing of his word is given
+    twice, nothing is left to do, and the dossier kept again is the same record. Then he asks for the report again: the
+    results made on this machine take the place of the ones in the store."""
+    c, got = whole
+    ptr, m = got['ptr'], machine(tmp_path / 's-test-1', c, got['ptr'])
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    assert got['said'] == {'set': {'collection': 'kept', 'doc_id': 's-test-1', 'file_path': str(c / 'kept.json')}, 'delete': None}
+    assert json.loads(drv('page', m, 's-test-1')[1])['then'] == 'lost'
+    assert restore(m) == (0, {'then': 'read', 'asset': ptr['asset'], 'out_dir': str(m / 'kept')})
+    fetch(m, ptr, got['pdf'])
+    code, r = restore(m)                                                        # his files are there; the company's two images are not
+    assert r['then'] == 'inputs' and r['seal'] == {'stamp': STAMP, 'signature': SIGNATURE, 'dir': str(m / 'seal')} and r['missing'] == []
+    assert sorted(x['name'] for x in r['need']) == RECEIVED and all(x['bytes'] == (c / 'received' / x['name']).stat().st_size for x in r['need'])
+    (m / 'seal').mkdir()
+    for name in (STAMP, SIGNATURE):                                             # an image that is not the one the documents were stamped with
+        (m / 'seal' / f'{name}.png').write_bytes(got['images']['signature'])
+    assert restore(m)[1]['then'] == 'inputs' and not (m / 'work').exists()
+    (m / 'seal' / f'{STAMP}.png').write_bytes(got['images']['stamp'])
+    start = time.time()
+    code, r = restore(m)
+    assert code == 0 and r == {'then': 'restored', 'steps': {str(n): 'done' for n in range(1, 11)}, 'made_again': list(range(1, 11)), 'back': [],
+                               'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'program_changed': False}, r
+    print(f'\nrestore: {time.time() - start:.0f} s for the ten steps')
+    assert restore(m) == (0, r)                                                 # asked again: the same answer, nothing made twice
+    for n in range(1, 11):                                                      # each tab's record, as the page holds it
+        assert bare_of(record(m, n)) == bare_of(got['views'][n]), n
+    assert json.loads(drv('page', m, 's-test-1')[1]) == {'run': str(run), 'then': None, 'inputs': None, 'get': []}
+    assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
+    assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 10, 'state': 'done'}}
+    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}      # the same dossier is the same record
+    ws, was = driver.wstate(m / 'work'), driver.wstate(c / 'work')
+    assert ws['package'] == was['package'] and ws['results'] == was['results'] and ws['session'] == was['session'] == 'session_steps'
+    his = lambda s: ({q: [a.get(k) for k in ('value', 'applied', 'note')] for q, a in s['answers'].items()},          # noqa: E731
+                     {i: [x.get(k) for k in ('choice', 'reason')] for i, x in s['choices'].items()})
+    assert his(ws) == his(was) and got['qid'] in ws['answers'] and set(ws['choices']) == {'M1-01', 'M1-02'}
+    built = lambda x: sorted(b['req'] for b in json.loads((x / 'work' / 'built.json').read_text(encoding='utf-8')))  # noqa: E731
+    assert built(m) == built(c) == ['M1-15', 'M1-31', 'S-15']
+    assert (m / 'said.txt').read_text(encoding='utf-8') == HIS_WORDS
+    seal = json.loads((m / 'work' / 'seal.json').read_text(encoding='utf-8'))
+    assert seal['name'] == COMPANY['signer']['name_ar'] and Path(seal['stamp']).read_bytes() == got['images']['stamp']
+    # «التقرير» asked again
+    doc, before = json.loads(run.read_text(encoding='utf-8')), json.loads((m / 'uploaded.json').read_text(encoding='utf-8'))
+    doc['asked']['10'] = {'id': 'r-10-again', 'at': '2026-12-04T09:00:00.000Z'}
+    run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', m, run)[0] == 0
+    nx = json.loads(drv('next', m)[1])
+    assert (nx['do'], nx['step'], nx['request'], nx['refused']) == ('run', 10, 'r-10-again', None)
+    code, out = drv('run', m, 10)
+    assert code == 0, out
+    changed = [f for call in json.loads(drv('results', m)[1])['upload'] for f in call]
+    new = {f: f'{k:032x}' for k, f in enumerate(changed, 9000)}
+    (m / 'upload-lines.txt').write_text(json.dumps(new), encoding='utf-8')
+    done = json.loads(drv('uploaded', m, m / 'upload-lines.txt')[1])
+    after = json.loads((m / 'uploaded.json').read_text(encoding='utf-8'))
+    assert changed and done['left'] == [] and done['delete']
+    assert set(done['delete']) == {v['asset'] for v in before.values()} - {v['asset'] for v in after.values()}
+    shown = {f['asset'] for f in record(m, 10)['files']}
+    assert set(new.values()) <= shown and not set(done['delete']) & shown
+    assert json.loads(drv('keep', m)[1])['step8'] == 'kept'                     # and what is kept next follows the dossier
+
+
+def test_a_dossier_that_was_only_read_comes_back_and_goes_on(ran, tmp_path):
+    """The machine was replaced early — three steps done, nothing of Claude's yet — and his «التالي» for the fourth arrives on
+    one that has nothing of the dossier. The kept record holds no decision: the reading is made again and compared with the
+    one kept, each tab's record is the one he saw, and the step he asked runs as it ran on the machine the dossier never left."""
+    _, _, seen = ran
+    src = seen['at3']
+    k, pdf, _, ptr = keep_of(src, '3' * 32)
+    assert 'step8' not in k
+    (tmp_path / 'kept.pdf').write_bytes(pdf)
+    b, _ = driver.unpack(tmp_path / 'kept.pdf', ptr)
+    assert [b['steps']['steps'].get(str(n), {}).get('state', 'waiting') for n in range(1, 5)] == ['done'] * 3 + ['waiting']
+    assert b['decisions']['decide'] is None and b['decisions']['dossier'] is None and b['build'] is None and b['worker']['assessment'] is None
+    m = machine(tmp_path / 's-test-1', src, ptr)
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    doc = json.loads(run.read_text(encoding='utf-8'))
+    doc['asked']['4'] = {'id': seen['views'][4]['request'], 'at': '2026-12-03T10:00:00.000Z'}        # «التالي», pressed since
+    run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    said = json.loads(drv('page', m, 's-test-1')[1])
+    assert (said['then'], said['asked']) == ('lost', [2, 3, 4])
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert code == 0 and r == {'then': 'restored', 'steps': {'1': 'done', '2': 'done', '3': 'done', **{str(n): 'waiting' for n in range(4, 11)}},
+                               'made_again': [1, 2, 3], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [],
+                               'seal': None, 'program_changed': False}, r
+    assert not (m / 'work' / 'decide.json').exists() and not (m / 'work' / 'dossier.json').exists()
+    for n in (1, 2, 3):
+        assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n
+    assert json.loads(drv('page', m, 's-test-1')[1])['then'] is None
+    assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
+    nx = json.loads(drv('next', m)[1])
+    assert (nx['do'], nx['step'], nx['request'], nx['refused']) == ('run', 4, seen['views'][4]['request'], None)
+    code, out = drv('run', m, 4)
+    assert code == 0, out
+    assert bare_of(record(m, 4), 'started', 'ended') == bare_of(seen['views'][4], 'started', 'ended')
+    k, _, said, now = keep_of(m, '4' * 32)                                      # the dossier went on: another file takes the kept one's place
+    assert said['delete'] == '3' * 32 and now['sha256'] != ptr['sha256']
+
+
+def test_a_dossier_waiting_for_his_review_comes_back_and_goes_on(ran, kept7, tmp_path):
+    """The machine was replaced while the first assessment waited for him — the long wait of a dossier. Nothing kept: nothing is
+    pretended. With the kept file: his files are asked for, one that came back under another name is put where the reading had
+    it and one that was never read is set aside and said; a restore cut off midway is taken up after the last step made (a
+    second call meanwhile waits); the assessment he is shown is the one he was shown, under the same wait, so his approval in
+    the page still answers it. Then the dossier goes on — his choices, his approval, Claude's three other tasks — to the very
+    records the dossier that never left its machine has."""
+    d, _, seen = ran
+    src, pdf, ptr = kept7
+    m = machine(tmp_path / 's-test-1', src, received=False)
+    code, r = restore(m)
+    assert code == 0 and r['then'] == 'lost' and r['tell'] == driver.lost_reply() and not (m / 'work').exists()
+    (m / 'store' / 'kept').mkdir()
+    (m / 'store' / 'kept' / 's-test-1.json').write_text(json.dumps(ptr), encoding='utf-8')
+    assert restore(m) == (0, {'then': 'read', 'asset': '7' * 32, 'out_dir': str(m / 'kept')})
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert r['then'] == 'inputs' and r['received'] == str(m / 'received') and r['seal'] is None and r['missing'] == RECEIVED
+    shutil.copytree(src / 'received', m / 'received')
+    os.replace(m / 'received' / RECEIVED[1], m / 'received' / 'MODULE - I ZENTORIX (1).doc')        # as a second download names it
+    (m / 'received' / 'added later.txt').write_text('ملف أضيف إلى المجلد بعد القراءة.', encoding='utf-8')
+    going = subprocess.Popen([sys.executable, str(DRIVER), 'restore', str(m), 's-test-1', 'session_other', '--fetched'],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        prog = lambda: driver.read(m / 'restore.json') or {}                    # noqa: E731
+        until(lambda: prog().get('pid') == going.pid, 60)
+        assert restore(m)[1]['then'] == 'wait'
+        until(lambda: 1 in (prog().get('done') or []), 600)
+    finally:
+        os.killpg(going.pid, signal.SIGKILL)                                    # cut off, with whatever stage it was in
+        going.wait()
+    assert not (m / 'steps.json').exists() and json.loads(drv('page', m, 's-test-1')[1])['then'] == 'lost'
+    before = prog()['done']
+    code, r = restore(m, 'session_other', '--fetched')
+    assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 7)}, '7': 'needs', '8': 'waiting', '9': 'waiting',
+                                                             '10': 'waiting'},
+                               'made_again': [1, 2, 3, 4, 5, 6], 'back': [], 'why_back': None, 'differs': [], 'records': [],
+                               'extra': ['added later.txt'], 'later': [], 'seal': None, 'program_changed': False}, r
+    assert before and set(before) <= {1, 2, 3, 4, 5, 6}
+    assert sorted(p.name for p in (m / 'received').iterdir()) == RECEIVED and (m / 'received-not-read' / 'added later.txt').exists()
+    assert driver.wstate(m / 'work')['session'] == 'session_other'
+    need, v = seen['views']['7-needs'], record(m, 7)
+    assert bare_of(v) == bare_of(need) and v['held'] and v['state'] == 'needs'
+    for n in (1, 2, 3):
+        assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW                    # his remark was given, and is not given twice
+    assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 7, 'state': 'needs'}}
+    # his word in the page, as in the dossier that never left its machine
+    doc, q = json.loads(run.read_text(encoding='utf-8')), v['questions'][0]
+    doc['choices'] = {'M1~2d~02': {'slot': 'M1-02', 'choice': 'have', 'reason': 'في الملف المجمّع ص 12', 'at': '2026-12-03T10:04:00.000Z'},
+                      'M1-01': {'slot': 'M1-01', 'choice': 'request', 'reason': None, 'at': '2026-12-03T10:04:30.000Z'}}
+    doc['answers'] = {q['id']: q['options'][0]['value']}
+    doc['approved'] = {'held': v['held'], 'at': '2026-12-03T10:06:00.000Z', 'note': 'راجعتُ البنود'}
+    run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert json.loads(drv('said', m, run)[1]) == dict(NOTHING_NEW, answers=1, choices=2, approved=True)
+    assert json.loads(drv('next', m)[1]) == {'do': 'continue', 'step': 7, 'title': 'القرار', 'approved': True}
+    w = Work(m / 'work')
+    for name in ('pi', 'review', 'sequence'):
+        task(w, name)
+    code, out = drv('close', m, 7)
+    assert code == 0 and json.loads(out) == {'step': 7, 'state': 'done', 'records_again': [4, 5, 6]}, out
+    assert bare_of(record(m, 7), 'ended') == bare_of(seen['views'][7], 'ended')
+    for n in (4, 5, 6):
+        assert bare_of(json.loads((m / 'views' / f'{n}.json').read_text(encoding='utf-8'))) == bare_of(seen['views'][f'{n}-after']), n
+    # what is kept next takes the place of the file kept before the machine was replaced
+    k, _, said, now = keep_of(m, 'e' * 32)
+    assert said['delete'] == '7' * 32 and now['asset'] == 'e' * 32 and now['sha256'] != ptr['sha256'] and 'step8' not in k
+
+
+def test_a_dossier_whose_decisions_are_made_comes_back_as_step_seven_left_it(ran, tmp_path):
+    """The machine was replaced between Claude's decisions and his «التالي» for step 8. The decisions come back whole — the five
+    tasks, his answer applied in them, his choices — the cut, the folder and the findings are made again with them, and what
+    the sequence task looked at (the corrections and the sequence, as that task left them) by the decide tool's own rule. Tab
+    7 shows the assessment he approved. Step 8 then runs on them as it ran on the machine the dossier never left."""
+    _, _, seen = ran
+    src = seen['at7done']
+    k, pdf, _, ptr = keep_of(src, '9' * 32)
+    assert 'step8' not in k
+    m = machine(tmp_path / 's-test-1', src, ptr)
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 8)}, '8': 'waiting', '9': 'waiting', '10': 'waiting'},
+                               'made_again': [1, 2, 3, 4, 5, 6, 7], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [],
+                               'later': [], 'seal': None, 'program_changed': False}, r
+    assert bare_of(record(m, 7)) == bare_of(seen['views'][7])
+    for n in (1, 2, 3):
+        assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n
+    for n in (4, 5, 6):
+        assert bare_of(record(m, n)) == bare_of(seen['views'][f'{n}-after']), n
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
+    assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 7, 'state': 'done'}}
+    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True}
+    assert (m / 'work' / 'ectd.json').exists() and (m / 'work' / 'fixed.json').exists()      # as the sequence task left them
+    doc = json.loads(run.read_text(encoding='utf-8'))                           # «التالي»
+    doc['asked']['8'] = {'id': seen['views']['8-running']['request'], 'at': '2026-12-03T10:30:00.000Z'}
+    run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', m, run)[0] == 0 and json.loads(drv('next', m)[1])['do'] == 'run'
+    code, out = drv('run', m, 8)
+    assert code == 0, out
+    assert bare_of(record(m, 8), 'started') == bare_of(seen['views']['8-running'], 'started')
+
+
+def one_written(ran, tmp_path):
+    """The dossier in Claude's part of step 8, one company document written through the driver: (its folder, the answers sent)."""
+    from test_desk_build import COUNTRIES
+    x = tmp_path / 'first' / 's-test-1'
+    copy_of(ran[2]['at8b'], x)
+    text = json.dumps(COUNTRIES, ensure_ascii=False)
+    (tmp_path / 'countries.json').write_text(text, encoding='utf-8')
+    code, out = drv('build', x, 'write', 'M1-15', '@' + str(tmp_path / 'countries.json'))
+    assert code == 0, out
+    return x, text
+
+
+def test_a_dossier_in_the_middle_of_step_eight_comes_back_and_goes_on(ran, tmp_path):
+    """The machine was replaced while Claude was writing the company's documents — the long part of step 8. What was written
+    through the driver is written again from the kept call, not thought out again; the step is where it was, and Claude goes
+    on with the items left."""
+    x, _ = one_written(ran, tmp_path)
+    k, pdf, _, ptr = keep_of(x, 'a' * 32)
+    assert k['step8'] == 'kept'
+    m = machine(tmp_path / 's-test-1', x, ptr)
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert code == 0 and r['then'] == 'restored', r
+    assert r['steps'] == {**{str(n): 'done' for n in range(1, 8)}, '8': 'running', '9': 'waiting', '10': 'waiting'}
+    assert (r['made_again'], r['back'], r['why_back'], r['records'], r['differs']) == ([1, 2, 3, 4, 5, 6, 7, 8], [], None, [], [])
+    assert bare_of(record(m, 8)) == bare_of(record(x, 8))
+    state = lambda w: [(i['item'], i['state']) for i in json.loads((w / 'work' / 'build.json').read_text(encoding='utf-8'))['items']]  # noqa: E731
+    assert state(m) == state(x) and ('M1-15', 'built') in state(m)
+    assert json.loads(drv('said', m, m / 'store' / 'runs' / 's-test-1.json')[1]) == NOTHING_NEW
+    assert json.loads(drv('next', m)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
+    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+    todo = next(i for i, st in state(m) if st == 'to do')                       # and the next item, through the driver as before
+    assert drv('build', m, 'cannot', todo, WHY_NOT)[0] == 0
+    assert json.loads(drv('keep', m)[1])['step8'] == 'kept'
+
+
+def test_a_list_changed_beside_the_driver_is_claudes_to_write_again(ran, tmp_path):
+    """Step 8's documents are written again by themselves only when every call that changed the list was kept. The build tool
+    called beside the driver: `keep` says so at once, and after a restore the dossier comes back up to Claude's decisions, step
+    8 is his request to be served anew, and what Claude had written is there as files to send again — through the driver."""
+    x, text = one_written(ran, tmp_path)
+    assert json.loads(drv('keep', x)[1])['step8'] == 'kept'
+    todo = next(i['item'] for i in json.loads((x / 'work' / 'build.json').read_text(encoding='utf-8'))['items'] if i['state'] == 'to do')
+    assert bt(x / 'work', 'cannot', todo, WHY_NOT)[0] == 0                       # the tool itself, not through `build`
+    k, pdf, _, ptr = keep_of(x, 'd' * 32)
+    assert k['step8'].startswith('to be sent again after a restore: ') and 'beside' in k['step8']
+    m = machine(tmp_path / 's-test-1', x, ptr)
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert code == 0 and r['then'] == 'restored', r
+    assert r['steps'] == {**{str(n): 'done' for n in range(1, 8)}, '8': 'waiting', '9': 'waiting', '10': 'waiting'}
+    assert (r['made_again'], r['back'], r['records'], r['differs']) == ([1, 2, 3, 4, 5, 6, 7], [8], [8], []) and 'beside' in r['why_back']
+    name = driver.answers_name('M1-15', text)
+    assert (m / 'answers' / name).read_text(encoding='utf-8') == text           # what Claude wrote, to send again
+    was = json.loads((m / 'build-calls.kept.json').read_text(encoding='utf-8'))
+    assert was['ok'] is False and [(e['cmd'], e['args']) for e in was['events']] == [('write', ['M1-15', '@answers/' + name])]
+    assert record(m, 8)['state'] == 'waiting'
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
+    assert json.loads(drv('next', m)[1]) == {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'refused': None,
+                                             'request': json.loads(run.read_text(encoding='utf-8'))['asked']['8']['id']}
+    code, out = drv('run', m, 8)
+    assert code == 0, out
+    code, out = drv('build', m, 'write', 'M1-15', '@' + str(m / 'answers' / name))
+    assert code == 0 and 'gaps left in it (1)' in out, out
+    assert json.loads(drv('keep', m)[1])['step8'] == 'kept'
+
+
+def test_what_cannot_be_made_again_is_not_pretended(kept7, tmp_path):
+    """`restore` makes the dossier again only on the very files that were read, from the very record that was kept. Otherwise it
+    says `lost`, with the cause in words for him, and nothing is made: the reading is his to ask again."""
+    import gzip
+    src, pdf, ptr = kept7
+
+    def at(name, pointer=ptr, file=pdf, sid='s-test-1'):
+        m = machine(tmp_path / name, src, pointer, sid=sid)
+        if file is not None:
+            fetch(m, pointer, file)
+        return m
+
+    # one of his files is no longer the file that was read
+    m = at('changed')
+    f = m / 'received' / RECEIVED[1]
+    f.write_bytes(f.read_bytes() + b' ')
+    code, r = restore(m)
+    assert r['then'] == 'inputs' and r['missing'] == [RECEIVED[1]]              # brought again first (STEPS.md §4)
+    code, r = restore(m, '--fetched')
+    assert code == 0 and r['then'] == 'lost' and RECEIVED[1] in r['why'] and r['tell'].startswith(driver.LOST) and 'ليست كما قُرئت' in r['tell'] and r['tell'].endswith(driver.HIS_NEXT)
+    assert sorted(p.name for p in (m / 'received').iterdir()) == RECEIVED       # the folder stays as it was brought
+    assert not (m / 'work').exists() and not (m / 'steps.json').exists() and not (m / 'received-not-read').exists()
+    # the kept file is not the one its pointer names
+    bad = bytearray(pdf)
+    bad[ptr['offset'] + 10] ^= 0xFF
+    code, r = restore(at('damaged', file=bytes(bad)))
+    assert r['then'] == 'lost' and 'SHA-256' in r['why'] and 'تعذّرت قراءة' in r['tell']
+    # another dossier's record
+    code, r = restore(at('other', sid='s-other'), sid='s-other')
+    assert r['then'] == 'lost' and 'another dossier' in r['why']
+    # a pointer that names no file of the store
+    code, r = restore(at('pointer', pointer=dict(ptr, asset='not-an-asset'), file=None))
+    assert r['then'] == 'lost' and r['why'].startswith('nothing of this dossier was kept')
+    # he has asked the reading again since: what was kept is of the earlier reading
+    m = at('asked-again')
+    run = m / 'store' / 'runs' / 's-test-1.json'
+    doc = json.loads(run.read_text(encoding='utf-8'))
+    doc['asked']['1'] = {'id': 'r-1-again', 'at': '2026-12-04T09:00:00.000Z'}
+    run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    code, r = restore(m)
+    assert r['then'] == 'lost' and 'قراءةً سابقة' in r['tell'] and not (m / 'work').exists()
+    # the files are the same, and the program reads them otherwise now (here: a record that says one page more): the reading is
+    # compared before Claude's decisions are put back on its pages
+    (tmp_path / 'kept.pdf').write_bytes(pdf)
+    b, why = driver.unpack(tmp_path / 'kept.pdf', ptr)
+    assert why is None and b['reading']['pages'] == 47
+    b['reading']['pages'] += 1
+    raw = gzip.compress(json.dumps(b, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'), 9, mtime=0)
+    pdf2, where = driver.wmod().pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
+    ptr2 = dict(ptr, asset='8' * 32, sha256=hashlib.sha256(raw).hexdigest(), offset=where, length=len(raw))
+    m = at('reading', pointer=ptr2, file=pdf2)
+    code, r = restore(m)
+    assert code == 0 and (r['then'], r['step']) == ('lost', 1) and 'لا تطابق القراءة' in r['tell'], r
+    assert not (m / 'steps.json').exists() and not (m / 'work' / 'decide.json').exists()
+    assert json.loads(drv('page', m, 's-test-1')[1])['then'] == 'lost'
+
+
+def test_the_kept_file_follows_the_dossier(ran, tmp_path):
+    """`keep` gives one file to upload — a PDF that carries the record, as the store takes PDF — and `kept` the pointer to save
+    and the file kept before it, to delete. The record is the dossier's own: no time of its own and nothing of this machine,
+    so the same dossier is the same record and is not uploaded twice; his word changes it. Before the reading there is nothing
+    to keep."""
+    d, doc = bare(tmp_path, 'empty')
+    assert json.loads(drv('keep', d)[1]) == {'upload': None, 'nothing': True} and drv('kept', d, 'a' * 32)[0] == 1
+    x = tmp_path / 's-test-1'
+    copy_of(ran[2]['at7'], x)
+    (x / 'kept.json').unlink(missing_ok=True)                                   # (the snapshot may have been kept by a test above)
+    k1 = json.loads(drv('keep', x)[1])
+    p1 = Path(k1['upload'])
+    assert p1.parent == x / 'kept' and p1.read_bytes().startswith(b'%PDF-') and k1 == {'upload': str(p1), 'bytes': p1.stat().st_size}
+    assert json.loads(drv('keep', x)[1]) == k1                                  # asked again before it is recorded: the same file
+    b, why = driver.unpack(p1, json.loads((x / 'kept' / 'pending.json').read_text(encoding='utf-8')))
+    assert why is None and (b['kind'], b['version'], b['sheet']) == ('ebox-steps-kept', 1, 's-test-1')
+    assert sorted(f[0] for f in b['reading']['files']) == RECEIVED and b['reading']['pages'] == 47 and b['reading']['kept']
+    assert all(f[2] == driver.sha_of(x / 'received' / f[0]) and f[1] == (x / 'received' / f[0]).stat().st_size for f in b['reading']['files'])
+    assert [b['steps']['steps'][str(n)]['state'] for n in range(1, 8)] == ['done'] * 6 + ['needs'] and b['build'] is None and b['seal'] is None
+    assert b['worker']['assessment'] == {'state': 'waiting', 'note': None} and b['worker']['session'] == 'session_steps'
+    tasks = b['decisions']['decide']['tasks']
+    assert tasks['documents']['finished'] and tasks['product']['finished'] and not (tasks.get('pi') or {}).get('finished')
+    assert b['intake']['remarks'] == {'الخطوة 4 (التقسيم)': 'الملحق الأول يتبع 3.2.S.2.3.'} and b['inputs']['sheet']['notes'] == NOTE_AFTER
+    text = json.dumps(b, ensure_ascii=False)
+    assert str(tmp_path) not in text and '/tmp/' not in text and '"pid"' not in text and set(b['marks']) == {'3', '4', '5', '6', '8', '9'}
+    said = json.loads(drv('kept', x, 'a' * 32)[1])                              # the asset id alone
+    assert said == {'set': {'collection': 'kept', 'doc_id': 's-test-1', 'file_path': str(x / 'kept.json')}, 'delete': None}
+    ptr = json.loads((x / 'kept.json').read_text(encoding='utf-8'))
+    assert set(ptr) == {'kind', 'version', 'asset', 'sha256', 'offset', 'length', 'at'} and (ptr['kind'], ptr['asset']) == ('ebox-steps-kept', 'a' * 32)
+    assert not p1.exists() and not (x / 'kept' / 'pending.json').exists()
+    assert json.loads(drv('keep', x)[1]) == {'upload': None, 'unchanged': True}
+    # his word changes the dossier: another file; one made and never recorded is not left behind
+    doc = json.loads((x / 'page-run.json').read_text(encoding='utf-8'))
+    files = []
+    for remark in ('الملاحظة الثالثة مقصودة.', 'الملاحظتان الثالثة والرابعة مقصودتان.'):
+        doc['remarks']['6'] = remark
+        (x / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        assert json.loads(drv('said', x, x / 'page-run.json')[1])['remarks'] == 1
+        files.append(Path(json.loads(drv('keep', x)[1])['upload']))
+    assert len({p1.name, files[0].name, files[1].name}) == 3 and not files[0].exists() and files[1].exists()
+    said = json.loads(drv('kept', x, f'- "{files[1]}" ({files[1].stat().st_size} bytes, application/pdf) → "/_blob/{"b" * 32}" (id {"b" * 32})')[1])
+    assert said['delete'] == 'a' * 32 and json.loads((x / 'kept.json').read_text(encoding='utf-8'))['asset'] == 'b' * 32
+    assert drv('kept', x, 'b' * 32)[0] == 1                                      # nothing waits to be recorded
+
+
+def test_the_small_rules_of_keeping_and_making_again(tmp_path):
+    """The rules `keep` and `restore` stand on, each alone: where his files go under the received folder, how far a kept dossier
+    answers what the page asks now, an item's name in a kept call, an answers file's name, the kept file checked against its
+    pointer, and when step 8 is not made again by itself."""
+    # his files: each where the reading had it, by what it holds
+    r = tmp_path / 'received'
+    (r / 'sub').mkdir(parents=True)
+    (r / 'a.pdf').write_bytes(b'A' * 10)
+    (r / 'sub' / 'b.pdf').write_bytes(b'B' * 20)
+    need = [[rel, (r / rel).stat().st_size, driver.sha_of(r / rel), 1, 1, 1] for rel in ('a.pdf', 'sub/b.pdf')]
+    assert driver.inputs_in(r, need) == ([], [], {})
+    os.replace(r / 'a.pdf', r / 'x')                                            # each under the other's name, and a file never read
+    os.replace(r / 'sub' / 'b.pdf', r / 'a.pdf')
+    os.replace(r / 'x', r / 'sub' / 'b.pdf')
+    (r / 'new.txt').write_text('later', encoding='utf-8')
+    assert driver.inputs_in(r, need) == ([], ['new.txt'], {'a.pdf': 'sub/b.pdf', 'sub/b.pdf': 'a.pdf'})
+    assert (r / 'a.pdf').read_bytes() == b'B' * 20                              # looking moves nothing
+    aside = tmp_path / 'aside'
+    assert driver.inputs_in(r, need, aside)[0] == []
+    assert (r / 'a.pdf').read_bytes() == b'A' * 10 and (r / 'sub' / 'b.pdf').read_bytes() == b'B' * 20
+    assert sorted(p.name for p in aside.iterdir()) == ['new.txt'] and driver.inputs_in(r, need) == ([], [], {})
+    (r / 'sub' / 'b.pdf').unlink()                                              # one of them gone: nothing is moved
+    (r / 'other.txt').write_text('x', encoding='utf-8')
+    assert driver.inputs_in(r, need, aside) == (['sub/b.pdf'], ['other.txt'], {}) and (r / 'other.txt').exists()
+    assert driver.inputs_in(tmp_path / 'nowhere', need) == (['a.pdf', 'sub/b.pdf'], [], {})
+    # how far the kept dossier answers the page
+    b = {'steps': {'steps': {'1': {'state': 'done', 'request': 'r1'}, '2': {'state': 'done', 'request': 'r2'},
+                             '3': {'state': 'running', 'request': 'r3'}, '4': {'state': 'waiting'}}}}
+    asked = lambda **ids: {'asked': {k[1:]: {'id': v} for k, v in ids.items()}}          # noqa: E731
+    assert driver.reach(b, asked(n1='r1', n2='r2', n3='r3', n4='r4')) == 3
+    assert driver.reach(b, asked(n1='r1', n2='r2-again', n3='r3')) == 1 and driver.reach(b, asked(n1='r1-again', n2='r2')) == 0
+    assert driver.reach(b, {}) == 0 and driver.reach(b, {'asked': {'1': None}}) == 0 and driver.reach({}, asked(n1='r1')) == 0
+    # an item as a kept call names it
+    work = tmp_path / 'work'
+    work.mkdir()
+    (work / 'build.json').write_text(json.dumps({'items': [{'item': 'M1-15', 'req': 'M1-15'}, {'item': 'S-15@One|Maker A', 'req': 'S-15'},
+                                                           {'item': 'S-03@One|Maker A', 'req': 'S-03'}, {'item': 'S-03@Two|Maker B', 'req': 'S-03'}]}),
+                                     encoding='utf-8')
+    assert [driver.item_id(work, x) for x in ('M1-15', '#2', 'S-15', 'S-03', '#9', 'S-03@Two|Maker B')] == \
+        ['M1-15', 'S-15@One|Maker A', 'S-15@One|Maker A', 'S-03', '#9', 'S-03@Two|Maker B']
+    one, two = driver.answers_name('S-15@One|Maker A', '{"a": 1}'), driver.answers_name('S-15@Two|Maker B', '{"a": 1}')
+    assert one.startswith('S-15-') and one != two and one == driver.answers_name('S-15@One|Maker A', '{"a": 1}') != driver.answers_name('S-15@One|Maker A', '{"a": 2}')
+    assert driver.asks_of({'S-15@One|Maker A': {'question': 'q', 'options': ['a'], 'at': 'now'}}) == {'S-15@One|Maker A': {'question': 'q', 'options': ['a']}}
+    # the kept file against its pointer
+    import gzip
+    raw = gzip.compress(json.dumps({'kind': driver.KEPT, 'version': 1, 'sheet': 's'}).encode('utf-8'), 9, mtime=0)
+    pdf, where = driver.wmod().pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
+    (tmp_path / 'k.pdf').write_bytes(pdf)
+    ptr = {'offset': where, 'length': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    assert driver.unpack(tmp_path / 'k.pdf', ptr) == ({'kind': driver.KEPT, 'version': 1, 'sheet': 's'}, None)
+    assert 'SHA-256' in driver.unpack(tmp_path / 'k.pdf', dict(ptr, offset=where + 1))[1]
+    assert 'could not be read' in driver.unpack(tmp_path / 'none.pdf', ptr)[1] and 'could not be read' in driver.unpack(tmp_path / 'k.pdf', {})[1]
+    plain = b'not a record'
+    (tmp_path / 'p.bin').write_bytes(plain)
+    assert 'could not be read' in driver.unpack(tmp_path / 'p.bin', {'offset': 0, 'length': len(plain), 'sha256': hashlib.sha256(plain).hexdigest()})[1]
+    other = gzip.compress(b'{"kind": "something else", "version": 1}', 9, mtime=0)
+    (tmp_path / 'o.bin').write_bytes(other)
+    assert 'not a record' in driver.unpack(tmp_path / 'o.bin', {'offset': 0, 'length': len(other), 'sha256': hashlib.sha256(other).hexdigest()})[1]
+    # step 8 is not made again by itself: said before anything of it is run
+    give = lambda: None                                                         # noqa: E731
+    assert driver.events_again(tmp_path / 'd', {'build': {'ok': False, 'why': 'the calls of step 8 were not kept'}}, 8, None, give) == \
+        ('back', 'the calls of step 8 were not kept')
+    state, why = driver.events_again(tmp_path / 'd', {'build': {'ok': True, 'events': []}, 'seal': {'name': 'x'}}, 8, None, give)
+    assert state == 'back' and 'stamp and signature' in why and not (tmp_path / 'd').exists()

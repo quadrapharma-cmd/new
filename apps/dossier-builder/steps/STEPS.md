@@ -36,17 +36,20 @@ for whatever it needs so that the dossier comes out without errors.
 `APP=/home/user/new/apps/dossier-builder`, `DRV="python3 $APP/steps/driver.py"`, `W="python3 $APP/desk/worker.py"`,
 `D=<your scratchpad>/steps/<sheet id>` (one folder a dossier: `$D/received` the inputs, `$D/work` the base program's work
 folder, `$D/views` the records, `$D/steps.json` which step is reached). From `$APP/engine`:
-`T="python3 -m dossier_engine.combined.decide.tool $D/work"` (Claude's decisions) and
-`B="python3 -m dossier_engine.combined.build $D/work"` (the company's documents).
+`T="python3 -m dossier_engine.combined.decide.tool $D/work"` (Claude's decisions). And `B="$DRV build $D"` (the company's
+documents): the base program's build tool word for word, through the driver, which keeps every call that changes the list
+of the company's items. **Never the tool itself** (`python3 -m dossier_engine.combined.build`): a document written beside the
+driver is not written again when the dossier is made again on another machine. A file given to `$B` is named by its whole
+path.
 
 Before the first dossier of a session: `python3 -m pip install -q --disable-pip-version-check --ignore-installed -r
 $APP/mac/requirements.txt`; `tesseract --list-langs` lists `ara` and `eng`; `ocrmypdf --version`, `pdftoppm -v`,
 `soffice --version` answer (`desk/setup.sh` installs them); `python3 -c "import fastapi, httpx, multipart"` answers (the review
 at step 9 needs them). One missing and not installable: `driver fail` on the step that needs it, and say why.
 
-The scratchpad does not outlive the container. When `$D` is gone and he had handed over past the reading, `page` says
-`"lost"` (§3 step 2): nothing is made and nothing runs — never `new` under his old requests, as if the steps he saw were
-still there.
+The scratchpad does not outlive the container, so what makes a dossier again is kept in his private page as the work goes
+(§3, «Keeping»). When `$D` is gone and he had handed over past the reading, `page` says `"lost"` (§3 step 2): the dossier is
+made again from what was kept — never `new` under his old requests, as if the steps he saw were still there.
 
 ## 2. The store (ArtifactData, with the page's `url`)
 - `sheets/<sheet id>` — the product sheet he filled (or that the page read from a paper of his and he reviewed).
@@ -65,9 +68,13 @@ still there.
   collection, which gives every record's version). Several records at once (after `close 7`, after a step run again): one
   `batch`, each entry with its `file_path` and `if_version`. The page shows a record only when its `request` is the id of his
   last request for that step, so a record of an earlier run is harmless until replaced.
+- `kept/<sheet id>` — **yours**: where the dossier's kept file is in the asset store (its asset id, its SHA-256, where the
+  record lies in it). Written only with the file `$DRV kept` makes (`$D/kept.json`), never by hand. The page does not read it.
 - The asset store (Artifact `list`, `scope: assets`: every asset with its size and SHA-256, and the bytes used): his
-  uploads, the results of step 10, the submission package's parts. 20 MiB a file; PDF, pictures and text only (a Word file
-  goes inside a PDF: §5 step 10). Artifact `read` with `path: <asset id>` saves `<asset id>.<its type's extension>`.
+  uploads, the results of step 10, the submission package's parts, and each dossier's kept file (one small PDF that carries
+  the record a dossier is made again from: Claude's decisions, his word, each step's state, what was done from step 8 on).
+  20 MiB a file; PDF, pictures and text only (a Word file goes inside a PDF: §5 step 10). Artifact `read` with `path:
+  <asset id>` saves `<asset id>.<its type's extension>`.
 
 ## 3. A wake
 A comment sent to Claude from the page arrives as a webhook `{event: "comment", thread}`. The page's own lines:
@@ -87,11 +94,38 @@ he asked is what the run document holds**:
    - `null` — nothing changed; and once step 7 began the sheets are not read again: the decisions stand on them as they
      were, and a change is his to say to Claude (§6).
    - `"lost"` — the dossier's folder is not on this machine (the container was replaced since) and the run document still
-     asks for steps after the reading (`asked`: which). **Run nothing, and do not call `new`.** Reply in the thread: «لم تبقَ
-     نتائج خطوات هذا الملف على جهاز Claude بعد انقطاع العمل عليه. بياناتك وملفاتك وإجاباتك محفوظة في الصفحة: اضغط «أعد
-     القراءة» في تبويب «١ القراءة»، ثم سلّم الخطوات واحدةً بعد أخرى.» — resolve, notify, end your turn. His «أعد القراءة»
-     withdraws the later requests in the page; the wake that follows is `"new"`, and `said` gives the new dossier his
-     choices and remarks as the page kept them (his answers when their questions are asked again).
+     asks for steps after the reading (`asked`: which). **Do not call `new`**: make the dossier again from what was kept in
+     his page. `get` `kept/<sheet id>` with the same `out_dir` (there may be none: go on), then `$DRV restore $D <sheet id>
+     session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}`, and the same call again after each thing it asks for. Each call prints
+     one line, `then`:
+     - `"read"` — Artifact `read` with the `url`, `path: <asset>`, `out_dir: <out_dir>` (the kept file).
+     - `"inputs"` — bring the files under `missing` into `received` as §4 brings them, under the same names and
+       subfolders (`need` is the whole reading: each file's name and size); when `seal` is not null, Artifact `read` its
+       two assets into `seal.dir`, as they come. Then the call with `--fetched` at its end. **That call makes again every
+       step that was done, in its order — the minutes those steps took**: run it in the background, and say it in the
+       thread once: «يُعاد تجهيز ملفك على جهاز Claude بعد انقطاع العمل عليه؛ يستغرق ذلك بضع دقائق، ثم تُنفَّذ الخطوة التي
+       طلبتها.» A call while it runs prints `"wait"` (a comment that wakes you meanwhile is answered with «ما زال تجهيز
+       الملف جاريًا»).
+     - `"failed"` (exit 2) — a step could not be made again on this machine (`step`, `why`, `detail`): remove the cause (a
+       tool that is missing: §1) and call again — it goes on after the last step made. A fault of the program: **no
+       `driver fail`** — there is no dossier on this machine for it to mark, and it is refused. Reply in the thread «تعذّر
+       تجهيز ملفك من جديد على جهاز Claude بعد انقطاع العمل عليه؛ يُعالَج السبب ثم يُستكمل التجهيز من حيث توقّف. بياناتك
+       وملفاتك وإجاباتك محفوظة في الصفحة.», resolve, notify, say it in the chat, and stop that dossier. It is fixed as code
+       work (§0); then the same `restore` call goes on from where it stopped, and his request is served.
+     - `"lost"` — nothing was kept, or what was kept cannot be used (`why`). **Run nothing.** Reply in the thread with
+       `tell` as it is, resolve, notify, end your turn. His «أعد القراءة» withdraws the later requests in the page; the
+       wake that follows is `"new"`, and `said` gives the new dossier his choices and remarks as the page kept them (his
+       answers when their questions are asked again).
+     - `"restored"` — the dossier stands on this machine as it was kept: `steps` (each step's state), `made_again`.
+       Send again the records under `records`. `differs`: steps whose work is not what was kept — say which, in the
+       chat. `extra`: files in his folder that are no part of the reading; they were set aside (`$D/received-not-read`)
+       and are read only when he asks for the reading again — tell him in the thread. `later`: answers of his whose
+       question is not asked now (as `said` counts them). `program_changed`: the program was updated since the dossier
+       was kept — say so in the chat. `back` not empty: step 8's documents could not be written again by themselves
+       (`why_back`); steps 8 and after wait again, and `next` gives his requests back one at a time under the ids the
+       page holds — serve each as §5 says; for step 8, what you wrote is under `$D/answers/` and its order is in
+       `$D/build-calls.kept.json` (`events`): send each again with `$B`, not thought out again.
+       Then go on from `page` again, as any wake.
    His two sheets are read from the store at every wake until step 7 begins (`page` removes its copies once used).
 3. `$DRV said $D $D/store/runs/<sheet id>.json` — his answers, his choices, his remarks, his approval and his go-ahead, each
    given to the base program once. It prints what it gave; a line under `refused` is said to him in the thread. `later`
@@ -120,7 +154,25 @@ he asked is what the run document holds**:
 6. Reply in the thread, in formal Arabic, in two lines at most — what the step gave (the record's `headline`) and what waits
    for him, if anything — then `resolve` it. In the chat: one short Egyptian line. A step that took minutes, a step that waits
    for him, a step that failed: also one PushNotification (status `proactive`), the same formal line with the dossier's name.
-7. End your turn. The next step is his to ask.
+7. Keep the dossier (below), then end your turn. The next step is his to ask.
+
+**Keeping.** What makes a dossier again on another machine is one small file in his page, and it follows the dossier.
+Keep it before you end any turn in which the dossier changed (a step ran, his word was given, a decision or a document was
+written), and inside a long turn too — after each finished task of step 7, every few documents of step 8, before `hold`
+and before `close` — because a machine is replaced without warning, and what was done since the last keep is done again:
+1. `$DRV keep $D` — one line. `"unchanged"`: nothing to do. `"nothing"`: step 1 has not ended, there is nothing to keep.
+   `upload`: a file to put in his page.
+2. Artifact publish with the `url`, `asset: true`, `file_path: <upload>`.
+3. `$DRV kept $D '<that call's result line, or the asset id>'` — it writes `$D/kept.json` and prints `set` and `delete`.
+4. ArtifactData `set` as `set` says (`collection: kept`, `doc_id: <sheet id>`, `file_path: $D/kept.json`); the document
+   exists after the first keep, so with `if_version` from then on (the version the write before it returned; lost: `get`).
+   A first keep refused because the document is already there (a dossier read again after it was lost, §3 step 2): `get`
+   it for its version — its `asset` is the file kept for the dossier that was lost: delete that one too, after the `set`.
+5. `delete` not null: Artifact `delete` with the `url` and `path: <that id>` — the file kept before, and only after 4.
+`keep` also says `step8` once step 8's program part ran: `"kept"`, or `"to be sent again after a restore: <why>"` — the
+company's documents would not be written again by themselves (a document supplied from outside the files that were read,
+a call made beside the driver). `too_big` or `REFUSED` (exit 2): say it in the chat; the dossier goes on, and would be read
+again from step 1 on another machine. The kept file is company data: his private page only (§0).
 
 ## 4. The inputs, into `$D/received` (before step 1, and again when step 1 is asked again)
 Step 1 asked again («أعد القراءة»): the files may have changed — move the folder aside (`mv "$D/received"
@@ -137,6 +189,8 @@ Step 1 asked again («أعد القراءة»): the files may have changed — m
 - Google's own documents (`source.native`) are not downloaded as they are: the page tells him to put them in the folder as PDF.
 - Check the free disk first (`df -h /`): a dossier keeps about five times its size once worked, and up to eight times for a
   while during step 3.
+- Once step 1 ran, nothing is added to `$D/received` and nothing in it is changed: the reading reads every file under it,
+  and a dossier is made again only from exactly the files that were read. A file he gives later comes in with «أعد القراءة».
 - **A file that could not be fetched is never skipped silently**: `$DRV fail $D 1 '<which files, and what he must do, formal
   Arabic>'`, send record 1, say it in the thread. Nothing there at all: the same. `fail` is his request's result (it takes
   the request's id from the run document `said` kept, so `said` comes before it): the tab shows the reason with «أعد
@@ -186,10 +240,13 @@ your part, as `desk/WORKER.md` §4 step 5 describes it: his word on the items fi
 `request` on a company item: `$B cannot <item> 'يوفّره المالك بنفسه.'`; `write`: write it even where the program said it
 cannot; `na`: not written), then each item «to do» — `$B brief`, read the pages, `$B write` / `$B generate`, or `$B cannot
 <item> '<what is missing>'`. Only what the pages say; a fact they lack is `[…]` in the document and in its gaps.
-- **Keep every answer file you send** (`$B write <item> @<file>`, `$B generate …`) under `$D/answers/`: the base program's
+- **What you send is kept by the driver**: each answers object (`$B write <item> @<file>`, `$B generate …`) as a file
+  under `$D/answers/`, and every call that changes the list, in its order, in `$D/build-calls.json`. The base program's
   build stage starts its list anew whenever it runs (`$DRV run $D 8` — «أعد الخطوة 8», or step 8 made again after a late
-  answer to step 7), and every document written before is gone; they are then sent again as they are, not thought out again.
-  **Never run the build stage yourself once something is written** (`$W stage … build`).
+  answer to step 7), and every document written before is gone: the calls of the run before it are then in
+  `$D/build-calls.before.json` (`events`: each call's words, an answers file as `@answers/<name>`), and are sent again as
+  they are with `$B`, not thought out again. **Never run the build stage yourself once something is written**
+  (`$W stage … build`).
 - **A choice only he makes** (DMF, CEP or full details for a substance's maker; which of two sites; which pack): `$B ask <item>
   '<the question, formal Arabic>' '<choice>' '<choice>' …`. When every other item is written: `$DRV hold $D 8`; record; reply;
   notify; end your turn. His answers arrive with `said` while it waits (record after each). His go-ahead («أرسلتُ إجاباتي —
@@ -211,7 +268,7 @@ you never write a list of titles and asset ids by hand:
    under `$D/carry`), `in_the_store` (results whose bytes the store already has: not uploaded again) and `too_big` (over
    20 MiB: the record says so in the result's note; send that file here with SendUserFile).
 2. Each call of `upload`: Artifact publish with the `url`, `asset: true`, `file_paths: <that list>`. Copy each call's result
-   lines, as they are (`- "<file>" (N bytes, …) → … (id <asset id>)`), into one file.
+   lines, as they are (`- "<file>" (N bytes, …) → … (id <asset id>)`), into one file of their own (`$D/upload-lines.txt`).
 3. `$DRV uploaded $D <that file>` — each asset is kept with its own result (by the file, checked against its size) and the
    whole list is given to the base program. It prints `placed`, `left` (files still to upload: upload them, then `uploaded`
    again with their lines) and `delete` (assets of an earlier run that no result points at any more: Artifact `delete`, `url`,
@@ -228,7 +285,8 @@ you never write a list of titles and asset ids by hand:
 ## 6. His own words
 - A comment that is not one of the page's lines is his word to Claude: answer it in its thread, formal Arabic, facts from the
   work (read the step's files before answering), then resolve. Keep it for your decisions: append it, dated, to `$D/said.txt`,
-  and read that file before each task of step 7 and each item of step 8.
+  and read that file before each task of step 7 and each item of step 8. That file holds his words and nothing else: it is
+  kept with the dossier and comes back with it.
 - A correction after step 7 began (a wrong manufacturer, a document in the wrong place): apply it with the decide tool
   (`$T call <task> …`, `$T finish <task> '<what changed>'`), then run again the steps after 7 that are done, as §5 says for
   a late answer.
@@ -241,9 +299,16 @@ you never write a list of titles and asset ids by hand:
 - The company's letterhead is kept in the company sheet; the base program does not put it on the documents it writes.
 - The page takes PDF and pictures, up to 20 MiB a file; Word files and larger ones go in the Drive folder. The Drive connector
   gives up to 10 MB a file; larger ones need the folder shared by link while they are fetched.
-- A dossier's work folder lives in this session's scratchpad: if the container is replaced, `page` says `"lost"`, the
-  dossier is read again from step 1 at his «أعد القراءة», and Claude decides again. His sheets, his files, his choices, his
-  answers and his remarks are the page's and stay. (The base program can keep Claude's decisions outside the machine —
-  `worker.py keep` / `restore`, `desk/WORKER.md` §4 step 8 — and the step program does not use it yet: his to decide.)
+- A dossier's work folder lives in this session's scratchpad; what makes it again is kept in his page (§3, «Keeping»), and
+  a machine that was replaced makes it again by itself (§3 step 2). Say what that costs when it happens, and never more
+  than it does: the program's steps run again (the minutes they took), while Claude's decisions and the documents he wrote
+  are put back as they were, not thought out again; what was done since the last keep is done again; a letter the program
+  generates is dated the day it is made again; a result made again is not, byte for byte, the file his page holds — the
+  page's files stay as they are, and when step 10 is served anew the ones that changed take their place. Step 8 and the
+  steps after it come back as his requests to serve again when a document was supplied from outside the files that were
+  read, when the list was changed beside the driver, or when the company's stamp cannot be brought back as it was. And the
+  dossier is not made again at all — `lost`, his «أعد القراءة» — when nothing was kept, when his files are not the files
+  that were read, or when the program reads them otherwise now. His sheets, his files, his choices, his answers and his
+  remarks are the page's and stay in every case.
 - Step 8 run again writes the company's documents again from the start (the base program's build stage keeps nothing of
   its earlier list): minutes of work on a real dossier, said to him before it is done.
