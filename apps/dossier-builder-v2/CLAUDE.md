@@ -1419,7 +1419,8 @@ When a part is done or an open item is closed, update «What exists» and «Open
   step 7's tasks, and any real dossier: his first dossier in this program is its first run on real files.
   **Limits to say, never work around:** a variation («تغيير على مستحضر مسجّل») is not built by the base — an open item; the letterhead is not put
   on the documents this program writes; a Word file is not uploaded to the page (a Drive folder takes it); a Drive file over
-  10 MB is not fetched by the page; step 8 run again writes the company documents again (the answers are kept under
+  10 MB is not fetched by the page (both lifted later on 3/12 by the files tab written again — the last entry below);
+  step 8 run again writes the company documents again (the answers are kept under
   `<dir>/answers/` and sent again as they are); the dossier's work folder lives in this session's scratchpad — what makes
   it again is kept in his page, and a machine that was replaced makes it again by itself (the entry «اعمل ال ٣» below says
   what that costs and when it cannot be done).
@@ -1506,6 +1507,49 @@ When a part is done or an open item is closed, update «What exists» and «Open
   **2.** The rehearsal's 34 made-up files were deleted from the page's asset store, which is now empty; the store's database
   holds his company sheet only. **3.** My old outputs folder on his Drive was moved to the trash (Drive keeps it there for
   30 days); nothing else on his Drive was touched.
+- **3/12 (later) — his page, tried by him: «صفحة الملفات فاشله جدا … عير برمجة التبويب و اربط ما بين تجميع البيانات للمنتج و ما
+  بين قراءتها و ما بين اضافه ملفات اخري لسد اي ملفات ناقصه و اربط الرفع بالقراءة و اظهار النتايج لليوزر»; «لماذا تنزل الملف من
+  الدرايف و لا تقرائه و هو مكانه بدلا من تحديد الحجم و القيود و دع امكانيه ان البرنانج يتحرك للامام في التالي حتي لو هناك
+  معلومات نقاصة سوف يتم مليها من التبويبات القادمة»; «و الغاء الملف غير موجود و الضغط علي ورقة جديدة لا ينشىء ورقة جديد بل يظل
+  معلوات الملف القديم متواجدة»; then «وقف كل حاجة» (done at once: nothing ran on his dossiers; the step-1 request of his open dossier waits
+  for his own «أعد المحاولة») and «أبدا خطوة خطوة و اديني تمام» (one piece at a time, «تمام» after each, without waiting).**
+  **A new sheet is a new dossier** (c4c30ed): «ورقة جديدة», or a saved sheet opened from the list, leaves the open dossier whole
+  — both sheets, the paper being read for it, the links, the messages; unsaved edits are asked about beside the control pressed.
+  **«التالي» goes on with what is there** (ab9effa): an empty basic field no longer stops «حفظ» or «التالي»; it is marked and
+  listed under «التالي» with where it comes from later (the product's from the dossier's own pages at step 7, the company's as
+  gaps named at step 8); a sheet with nothing in it is not written; a dossier with no company is offered the saved ones.
+  **«إلغاء الملف»** (963c803, ce72908): in the product sheet's foot; it asks first, sends its line to Claude, marks the run
+  document `cancelled`, then deletes the dossier's own sheet, uploads, records, results and kept file — never what another
+  dossier or a company sheet names. The session: `driver.py cancel <dir> <sheet id> [--gone]` ends whatever works on it, removes
+  its folder and prints the assets it had put in the store, deleted if still listed (STEPS.md §3 `"cancelled"`; said in the
+  chat instead, §6 — nothing is stopped on the line alone).
+  **The files tab, written again in three pieces** (page version 15 after the first two; version 16 after the third):
+  *1. Sources that add up* (ebd2928): any number of Google Drive links (a folder with all under it, or one file), each with
+  «حدّث القائمة» and «أزل», a file held by two links listed once, a Google document refused with what to do; any file of any
+  kind and size uploaded by what it holds — a PDF or a picture as it is, anything else (Word, Excel, archives, a large file)
+  carried in 16 MiB parts inside PDFs, each with its offset, length and SHA-256 — with progress, a stop that leaves nothing
+  behind, and the store's room said before anything goes up. *2. The reading inside the tab* (ff0000b): «اقرأ الملفات» is asked
+  there, and each file shows what became of it (read with its pages, an archive file by file, set aside, not read and why,
+  not arrived and what he does), a file added or removed since shown as such with «اقرأ الملفات من جديد». The session brings the
+  bytes for each request of his: `driver.py inputs <dir> plan | take | place [--for <sheet id>]` and `steps/drive_link.py` (a
+  Drive file by its shared link whatever its size; through his connector up to 10 MB when it is not shared; nothing of a file
+  passes through the conversation); `run 1` waits for them (STEPS.md §4). *3. Files for the items still missing* (1a0949b):
+  «ملفات البنود الناقصة» — once step 7 gave the first assessment, each item he is to provide (by the party that issues it) has
+  «أضف ملفه», and «ملف لبند آخر» takes a file whose item Claude finds; once step 9 is done, the list is what the build left
+  missing. One «أرسل الملفات إلى Claude» wakes the session (`next` → `{"do": "gaps"}`): `driver.py gaps <dir> plan | take`
+  brings and checks each file (a Word file made PDF to read), Claude reads its pages and `give`s it to its item with what he saw
+  (`--seen`) or `refuse`s it with why, and the base's own `supply` places it — at once after step 9 (then «أعد الخطوة ٩», which
+  the tab offers, puts it into the submission files), or when step 9 runs; `view` writes the record `runs/<sheet>/steps/gaps`
+  (each file's state and Claude's note beside it). One file an item; PDF, PNG or JPEG, or Word. The files come back with a
+  dossier made again, and «إلغاء الملف» deletes them too (STEPS.md §4b).
+  **Found on the way:** a dossier made again after a step 10 taken back (a step before it asked again) did not write back the
+  results list it was kept with, so it was kept a second time for nothing — `restore` writes it back now.
+  **Tests (rule 13 — made-up files only):** `tests/test_steps_driver.py` (33), `tests/test_steps_inputs.py` (10) and
+  `tests/test_steps_page.py` (56): uploads in parts, Drive links of both kinds, the reading's result beside each file, the
+  cancel, and one test that follows a file for a missing item from the upload to its item, through step 9 and a machine
+  replaced. The whole suite after it: 1407 passed, the same two failures of the old program's browser edition, 2 skipped
+  (54 minutes); the page published as version 16 and read back the same as the tested file. **Not tested:** his real files
+  and Drive links through the new tab, and a real wake from his press — his next request is their first run.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
