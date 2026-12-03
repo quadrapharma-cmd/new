@@ -1393,7 +1393,10 @@ When a part is done or an open item is closed, update «What exists» and «Open
   1 القراءة، 2 المكرر، 3 الصفحات المصوّرة، 4 التقسيم، 5 التجميع، 6 الفحص، 7 القرار، 8 التصحيح وبناء الناقص، 9 الملف الإلكتروني
   (the sequence 0000 in both systems, the CTD copy, each checked), 10 التقرير (Arabic, Word and PDF).
   **The page** is the same private one, https://claude.ai/artifact/C6zDozkCbKsMEWDhidyEkK, published from `steps/index.html` since
-  3/12 (version 13; `sheet/index.html` was the page before it, and the sheets and companies it saved are the same collections).
+  3/12 (version 13; version 14 after the review below; `sheet/index.html` was the page before it, and the sheets and companies
+  it saved are the same collections). **To publish it: `Artifact` `read` the page's url first, then publish with that `url`** —
+  after a session restart the tool no longer knows this file was published there, and a publish without `url` makes a new
+  artifact (it happened on 3/12: the copy was deleted at once, his page was not touched).
   A publish that passes `capabilities` restates the whole set: assets, comments, db (one rule: path "", read view, write owner),
   mcp (Google Drive: get_file_metadata, search_files, download_file_content), sample with images, downloads; pdf.js stays
   published beside it (a file left out of a publish is kept). Three input tabs — «بيانات المستحضر», «بيانات الشركة», «الملفات» —
@@ -1402,8 +1405,9 @@ When a part is done or an open item is closed, update «What exists» and «Open
   and answers in the thread (the page shows a record only when its `request` is the request he made). Step 7 waits for his
   answers and his approval of the first assessment; step 8 for the choices only he makes; step 10 puts every result in the page
   (a Word file carried inside a PDF, the package zips cut into parts; the page checks each file's SHA-256 before it saves it).
-  **Tests:** `tests/test_steps_driver.py` (16, about three minutes: run it in the background) and `tests/test_steps_page.py` (33,
-  Playwright under a frame-like policy with a stand-in runtime); both after any change to `steps/`, then the whole suite.
+  **Tests:** `tests/test_steps_driver.py` (20, about four and a half minutes: run it in the background) and
+  `tests/test_steps_page.py` (35, Playwright under a frame-like policy with a stand-in runtime); both after any change to
+  `steps/`, then the whole suite.
   **The rehearsal of 3/12** (a made-up dossier): all ten steps through the driver as a session runs them, the records and results
   written to the page's store and read back, then the page opened on them at 1280, at 390 and in the dark theme — the five Word
   results and the three package files the page saved were, byte for byte, what the program wrote; and the published copy itself
@@ -1423,6 +1427,34 @@ When a part is done or an open item is closed, update «What exists» and «Open
   when replacing one uploaded here). Worth knowing: a browser with nothing remembered opens the dossier worked on last, at the
   furthest tab it reached; `ArtifactData` `set` on an existing document needs `if_version`, and a `batch` takes up to 50 writes
   with `file_path` entries; an asset is read back one per call (`Artifact` `read`, the id as `path`).
+- **3/12 — the review he asked for of the step program («راجع الكود و المنطق و منطق الواجهة ايضا في الأزرار و الكنترول»;
+  commit d815a83, page version 14).** Each fault was first shown by a probe on the program as it stood, then fixed with a kept
+  test. **The page's controls:** right after his approval (step 7) or his go-ahead (step 8) the tab said both that Claude goes on
+  and that he has answers that did not reach Claude, with a second send button — the box follows the record's own state now; a
+  tap on an item's choice was saved at once with no way back and a line opened for a reason had no cancel — what the program
+  proposed is now the first of the choices and reads as chosen until he says otherwise (tapped with no word of his on the item,
+  it saves nothing; after a word of his, it is his way back: the base has no «unchoose», so his word then says what the program
+  proposed), «إلغاء» closes a line, and his saved word reads in the buttons' terms («يُعِدّه البرنامج» / «توفّره أنت»); the question
+  of «أعد القراءة» stayed open after he left the tab; a file dropped on the upload box is held to what the picker offers (the
+  store itself takes a text file). **The driver:** `fail` before the step began now answers his request (its tab was left at
+  «أُرسل الطلب» and `next` handed the same request out again) and refuses a number that is no step; a reading made again sets
+  Claude's decisions aside and takes the «applied» marks off his answers (a question asked again read «طُبِّق» with the line of
+  decisions that were gone, and his value would not have been written into the new ones); an answer to a question the dossier
+  does not ask now is counted under `later`, no longer said to him as refused at every wake; a program step left «running» by
+  a run that was cut off (the session's machine restarts — it did, twice, during this review) is run again under the same
+  request (`next`: `interrupted`), one still going is waited for (`wait`) and a second run beside it is refused — the page has
+  no button on a running step, so before this it was a dead end; a dossier whose folder is gone while he had handed over past
+  the reading: `page` says `lost`, nothing is made, and he presses «أعد القراءة» (his sheets, files, choices, answers and remarks
+  are the page's and stay); `next` with nothing to do names the furthest step reached, whose record is sent again when the
+  page may not hold it. `STEPS.md` says what a session does with each of these answers.
+  **Found sound (no change):** the «التالي» gate in the page and in the driver, request ids, a double press, a failed save, the
+  wake that arrives before the save, a sheet changed before step 7, later requests withdrawn when an earlier step is asked
+  again, an approval of an older assessment, `close`'s refusals, the pairing of results with uploads, the downloads' SHA-256
+  check. **Tested on made-up files only** (rule 13): the two step suites, the whole suite (1363 passed; the two failures are the
+  old program's browser edition, known since 28/11), the published copy opened under the frame-like policy at 1280 and 390.
+  **Still his to decide:** a dossier survives only as long as the session's machine — the base already keeps Claude's decisions
+  outside it (`worker.py keep` / `restore`, `desk/WORKER.md` §4 step 8), and the step program does not use that yet: proposed
+  to him, not built.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
