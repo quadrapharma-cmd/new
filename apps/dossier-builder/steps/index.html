@@ -101,8 +101,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .conf { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
 .conf b { color: var(--warn); }
 .conf .acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.row.need .no { background: var(--bad); color: #fff; }
-.row.need input[type=text], .row.need .choices label, .row.need .pick { border-color: var(--bad); }
+.row.need .no { background: var(--warn-soft); color: var(--warn); }
+.row.need input[type=text], .row.need .choices label, .row.need .pick { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
 .file { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
 .file img { width: 88px; height: 88px; object-fit: contain; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .file .fname { display: grid; gap: 1px; font-size: 14px; }
@@ -452,6 +452,8 @@ Answer with one JSON object of exactly this shape:
     product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
       savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
       fresh: 'ورقة جديدة فارغة لملف جديد.', kept: 'الملف السابق باقٍ في «الأوراق المحفوظة».',
+      empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات المستحضر، أو اضغط «التالي» لتبدأ الملف دونها.',
+      later: 'ما يبقى فارغًا يأخذه Claude من ملفات المستحضر في الخطوة ٧، ويعرضه عليك لتعتمده.',
       readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه Claude كله. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
       rows: [
@@ -480,6 +482,8 @@ Answer with one JSON object of exactly this shape:
     company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
       savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
       fresh: 'ورقة شركة جديدة فارغة.', kept: 'الشركة السابقة باقية في «الشركات المحفوظة».',
+      empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات الشركة، أو اضغط «التالي» لتكمل دونها الآن.',
+      later: 'ما يلزم منه لمستندات الشركة يُترك فراغًا فيها، ويُذكر لك في الخطوة ٨ لتكمله.',
       readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ Claude ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
       rows: [
@@ -537,7 +541,7 @@ Answer with one JSON object of exactly this shape:
   function build(t) {
     const sp = SPECS[t], P = sp.pfx, ol = el('ol', { class: 'rows' });
     sp.rows.forEach((r, i) => {
-      const req = r.req ? el('span', { class: 'req', text: 'مطلوب' }) : null, id = ids(t, r.k);
+      const req = r.req ? el('span', { class: 'req', text: 'أساسي' }) : null, id = ids(t, r.k);
       const lab = el('div', { class: 'lab' }, ['text', 'select', 'area'].includes(r.type) ? el('label', { for: id }, r.label, req)
         : el('span', { class: 't', id: P + 'lab-' + r.k }, r.label, req), r.hint ? el('small', { text: r.hint }) : null);
       const ctl = el('div', { class: 'ctl' });
@@ -705,15 +709,16 @@ Answer with one JSON object of exactly this shape:
     S.files = []; closePick(); $('#drive-link').value = ''; $('#fl-link').value = ''; say('#read-msg', '', ''); paintRemarks(null); paintFiles();
     paintAll('company'); paintAll('product');
   }
-  async function saveSheet(t) {                                        // by the sheet's own rules; true once it is saved
+  // What a sheet still lacks of the dossier's basic data is said and marked, and stops neither «حفظ» nor «التالي» (his words of 3/12:
+  // «دع امكانيه ان البرنانج يتحرك للامام في التالي حتي لو هناك معلومات نقاصة سوف يتم مليها من التبويبات القادمة»): the base program takes what
+  // the product sheet leaves out from the dossier's own pages (Claude's decisions, shown to him at step 7), and a company document
+  // written without a fact keeps that gap and says it at step 8.
+  const missOf = (t) => SPECS[t].rows.filter((r) => r.req && (r.need ? !r.need(S.f[t].form[r.k]) : emptyVal(r, S.f[t].form[r.k])));
+  const blankSheet = (t) => SPECS[t].rows.every((r) => r.type === 'select' || emptyVal(r, S.f[t].form[r.k]));
+  const missWord = (t, miss) => (miss.length ? 'لم يُملأ بعد: ' + miss.map((r) => r.label).join('، ') + '. لا يمنع ذلك «التالي»: ' + SPECS[t].later : '');
+  async function saveSheet(t, next) {                                  // what is there, as it is; true once it is saved
     const sp = SPECS[t], s = S.f[t]; clearNeeds(t);
-    const miss = sp.rows.filter((r) => r.req && (r.need ? !r.need(s.form[r.k]) : emptyVal(r, s.form[r.k])));
-    if (miss.length) {
-      miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
-      say('#' + sp.msgEl, 'bad', 'أكمل قبل الحفظ: ' + miss.map((r) => r.label).join('، ') + '.');
-      const first = document.querySelector('#' + sp.pfx + 'row-' + miss[0].k + ' input, #' + sp.pfx + 'row-' + miss[0].k + ' select'); if (first) first.focus();
-      return false;
-    }
+    if (!next && !s.id && blankSheet(t)) { say('#' + sp.msgEl, 'bad', sp.empty); return false; }      // nothing of his to keep yet
     if (!S.db) { say('#' + sp.msgEl, 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return false; }
     const btn = $('#' + sp.saveBtn); btn.disabled = true;
     const now = new Date().toISOString(), id = s.id || uid(sp.idp);
@@ -722,7 +727,9 @@ Answer with one JSON object of exactly this shape:
     try {
       await S.db.doc(sp.coll + '/' + id).set(data);
       s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
-      say('#' + sp.msgEl, 'ok', sp.saved + '.');
+      const miss = missOf(t);
+      miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
+      say('#' + sp.msgEl, 'ok', sp.saved + '.' + (miss.length ? ' ' + missWord(t, miss) : ''));
       return true;
     } catch (err) { say('#' + sp.msgEl, 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); return false; }
     finally { btn.disabled = false; }
@@ -777,14 +784,18 @@ Answer with one JSON object of exactly this shape:
       closeAsk(); p.go();
     } finally { e.target.disabled = false; }
   });
-  $('#saved-list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-open]'); if (!b) return;
-    const t = S.tab, st = S.f[t], s = st.items.find((x) => x.id === b.dataset.open); if (!s || (s.id === st.id && !st.dirty)) return;
+  function openSaved(t, id, then, host, before) {
+    const st = S.f[t], s = st.items.find((x) => x.id === id); if (!s || (s.id === st.id && !st.dirty)) return;
     guard(t === 'product' ? TABS : [t], () => {
       if (t === 'product') turnTo(s);                                  // another dossier: its own sheets, and nothing of the one before
       else { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); }
-      $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' });
-    }, null, $('#saved-list'));
+      then(s);
+    }, host, before);
+  }
+  $('#saved-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]'); if (!b) return;
+    const t = S.tab;
+    openSaved(t, b.dataset.open, () => $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' }), null, $('#saved-list'));
   });
 
   // ------------------------------------------------------------------ a paper, read by Claude for the open sheet
@@ -1634,22 +1645,34 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const nextBtn = (attrs, label) => el('button', Object.assign({ type: 'button', class: 'btn primary', disabled: S.R.busy || null }, attrs), label);
 
-  // ---- «التالي» in the two sheets: the sheet is saved by its own rules, then the tab after it shows
+  // ---- «التالي» in the two sheets: the sheet is saved as it is, then the tab after it shows. What is still empty is said under the
+  // button and stops nothing; a company sheet left empty links no company (the one already linked stays), and the saved companies
+  // are offered there to choose from
+  const noCompany = () => !S.f.company.id && blankSheet('company');
   function sheetNext(t) {
     const box = $('#next-' + t), st = S.f[t], run = runNow(), at = reachedIdx(run), saved = !!st.id && !st.dirty;
     const mine = t === 'company' && !!run && !!run.company && run.company === st.id;
     const late = !!askedOf(run, 7), wait = !!S.db && !S.R.loaded, dead = !!S.db && S.R.stale;
+    const none = t === 'company' && !!sidNow() && noCompany(), offer = none && !wait && !dead ? st.items.slice(0, 6) : [];
+    const linked = none && run && run.company ? st.items.find((x) => x.id === run.company) : null;
     const text = dead ? 'تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.' : wait ? 'جارٍ تحميل بيانات الملف…'
       : t === 'product' ? (at >= 1 ? (saved ? 'التالي: بيانات الشركة.' : 'يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».')
-        : saved ? 'اضغط «التالي» ليظهر تبويب «بيانات الشركة».' : 'يحفظ «التالي» الورقة، ثم يظهر تبويب «بيانات الشركة».')
+        : saved ? 'اضغط «التالي» ليظهر تبويب «بيانات الشركة».' : 'يحفظ «التالي» الورقة كما هي، ثم يظهر تبويب «بيانات الشركة».')
         : !sidNow() ? 'احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».'
-          : at >= 2 ? (mine && saved ? 'التالي: الملفات.' : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».')
-            : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».';
+          : none ? (linked ? 'شركة هذا الملف ما زالت «' + SPECS.company.title(linked) + '»: اختر غيرها أو املأ ورقة جديدة لتغيّرها، أو اضغط «التالي».'
+            : (offer.length ? 'اختر شركة هذا الملف، أو املأ بياناتها في الورقة.' : 'املأ بيانات الشركة.') + ' ولك أن تضغط «التالي» وتكملها لاحقًا.')
+            : at >= 2 ? (mine && saved ? 'التالي: الملفات.' : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».')
+              : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».';
+    const miss = wait || dead || late || none || (t === 'company' && !sidNow()) ? [] : missOf(t);
     const off = S.R.busy || wait || dead || (t === 'company' && !sidNow());
-    const sig = JSON.stringify([text, off, late, S.R.msg[t] || null]);
+    const sig = JSON.stringify([text, off, late, S.R.msg[t] || null, miss.map((r) => r.k), offer.map((x) => [x.id, SPECS.company.title(x)])]);
     if (box.dataset.sig === sig) return;                       // drawn again only when it says something else (he may be typing in the sheet)
     box.dataset.sig = sig;
     put(box, el('p', {}, text), el('div', { class: 'acts' }, nextBtn({ 'data-next': t, disabled: off || null }, 'التالي ←')),
+      offer.length ? el('div', { class: 'acts wide', role: 'group', 'aria-label': 'الشركات المحفوظة' },
+        offer.map((x) => el('button', { type: 'button', class: 'btn sm', 'data-company': x.id, disabled: S.R.busy || null }, val(SPECS.company.title(x)))),
+        st.items.length > offer.length ? el('span', { class: 'hint', text: 'وغيرها في «الشركات المحفوظة».' }) : null) : null,
+      miss.length ? el('p', { class: 'hint wide', 'data-miss': miss.length, text: missWord(t, miss) }) : null,
       late ? el('p', { class: 'hint wide', text: 'بدأ Claude قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
       msgOf(t));
   }
@@ -1660,12 +1683,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.R.loaded || S.R.stale) return;
     S.R.busy = true; flow(t, '', '');
     try {
-      if ((!st.id || st.dirty) && !(await saveSheet(t))) return;           // by the same rules as «حفظ»: what is missing is shown in the sheet
+      const none = t === 'company' && noCompany();                         // no company chosen: the dossier goes on, and the one linked to it stays
+      if (!none && (!st.id || st.dirty) && !(await saveSheet(t, true))) return;      // as «حفظ» saves it: what is missing is said, and stops nothing
       const sid = sidNow(), run = S.R.runs[sid], at = reachedIdx(run);
       if (!sid) return;
-      const patch = t === 'product' ? { name: nameNow() } : { company: st.id };
+      const patch = t === 'product' ? { name: nameNow() } : none ? {} : { company: st.id };
       if (at < (t === 'product' ? 1 : 2)) patch.reached = t === 'product' ? 'company' : 'files';
-      const same = run && !patch.reached && (t === 'product' ? run.name === patch.name : run.company === patch.company);
+      const same = run && !patch.reached && (t === 'product' ? run.name === patch.name : none || run.company === patch.company);
       if (!same && !(await saveRun(sid, patch))) return flow(t, 'bad', 'تعذّر الحفظ الآن. اضغط «التالي» مرة أخرى.');
       S.R.busy = false; S.R.want = null;
       setTab(t === 'product' ? 'company' : 'files');
@@ -2206,7 +2230,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
       } finally { S.R.busy = false; paintFlow(); }
     }
   });
-  for (const t of TABS) $('#next-' + t).addEventListener('click', (e) => { const b = e.target.closest('button[data-next]'); if (b && !b.disabled) nextFromSheet(t); });
+  for (const t of TABS) $('#next-' + t).addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.next) nextFromSheet(t);
+    else if (b.dataset.company && !S.R.busy) openSaved('company', b.dataset.company, (c) => flow('company', 'ok', 'فُتحت بيانات «' + SPECS.company.title(c) + '». راجعها، ثم اضغط «التالي».'), $('#company .foot'));
+  });
 
   // ------------------------------------------------------------------ start: the sheets at once; the store, Claude and the dossier's steps when they answer
   for (const t of TABS) { build(t); wire(t); }

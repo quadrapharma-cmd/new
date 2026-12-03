@@ -297,14 +297,88 @@ def test_only_the_first_tab_shows_and_next_opens_the_one_after_it(make):
     assert pg.is_disabled('#next-files button[data-next]')
 
 
-def test_next_does_not_pass_an_incomplete_sheet(make):
+def test_next_goes_on_with_a_sheet_that_lacks_data_and_says_what_is_missing(make):
+    """His words of 3/12: «التالي» moves on even when information is missing; what is missing is said, and stops nothing."""
     pg = make()
+    hint = pg.inner_text('#next-product [data-miss]')                      # said before he presses, under the button
+    assert 'لم يُملأ بعد: الاسم التجاري للمستحضر' in hint and 'لا يمنع ذلك «التالي»' in hint and 'الخطوة ٧' in hint
+    assert pg.inner_text('#row-name .req') == 'أساسي'
     pg.fill('#f-name', 'Examplin')
+    until(pg, "!document.querySelector('#next-product [data-miss]').textContent.includes('الاسم التجاري')")
     pg.click('#next-product button[data-next]')
+    at(pg, 'company')
+    sid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('sheets/'))").split('/')[1]
+    sheet, run = doc(pg, 'sheets/' + sid), doc(pg, 'runs/' + sid)
+    assert sheet['name'] == 'Examplin' and sheet['submission'] == '' and sheet['manufacturers'] == [] and sheet['packs'] == []
+    assert run['reached'] == 'company' and run['name'] == 'Examplin'
+    # the company sheet left empty: the dossier goes on with no company, and no empty company is written
+    assert 'ولك أن تضغط «التالي» وتكملها لاحقًا' in pg.inner_text('#next-company') and not pg.query_selector('#next-company [data-company]')
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    run = doc(pg, 'runs/' + sid)
+    assert run['reached'] == 'files' and not run.get('company')
+    assert not pg.evaluate("[...window.__docs.keys()].some((p) => p.startsWith('companies/'))")
+    # back in the sheet: what it still lacks is marked as waiting, and said again
+    pg.click('#tab-product')
+    assert pg.evaluate("document.querySelector('#row-submission').classList.contains('need')")              # marked by the save «التالي» made
+    assert not pg.evaluate("document.querySelector('#row-name').classList.contains('need')")
+    pg.fill('#f-applicant', 'Example Pharma S.A.E.')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    said = pg.inner_text('#save-msg')
+    assert said.startswith('حُفظت الورقة.') and 'لم يُملأ بعد: نوع المستحضر، نوع الطلب، التصنيع، مواقع التصنيع، المواد الفعالة، العبوات المقدَّمة.' in said
+    assert 'مقدِّم الطلب' not in said and pg.evaluate("document.querySelector('#row-submission').classList.contains('need')")
+    assert pg.evaluate("getComputedStyle(document.querySelector('#row-submission .no')).backgroundColor") == 'rgb(251, 240, 223)'      # waiting, not an error
+    pg.check('input[name=submission][value=new]')
+    assert not pg.evaluate("document.querySelector('#row-submission').classList.contains('need')")
+
+
+def test_a_sheet_with_nothing_in_it_is_not_saved_by_its_button_and_next_still_goes_on(make):
+    pg = make()
+    pg.click('#save')
     pg.wait_for_selector('#save-msg.bad')
-    assert 'أكمل قبل الحفظ' in pg.inner_text('#save-msg')
-    assert tabs(pg) == ['product']
-    assert pg.evaluate('window.__docs.size') == 0
+    assert 'الورقة فارغة، فلم يُحفظ شيء' in pg.inner_text('#save-msg') and pg.evaluate('window.__docs.size') == 0
+    pg.click('#next-product button[data-next]')                            # a dossier may begin with no data of his at all
+    at(pg, 'company')
+    sid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('sheets/'))").split('/')[1]
+    assert doc(pg, 'sheets/' + sid)['name'] == '' and doc(pg, 'sheets/' + sid)['country'] == 'EG' and doc(pg, 'runs/' + sid)['name'] == 'بلا اسم'
+    pg.click('#csave')
+    pg.wait_for_selector('#csave-msg.bad')
+    assert 'الورقة فارغة، فلم يُحفظ شيء' in pg.inner_text('#csave-msg')
+    assert not pg.evaluate("[...window.__docs.keys()].some((p) => p.startsWith('companies/'))")
+    pg.fill('#cf-name_ar', 'شركة المثال للأدوية')                           # a company sheet with one value is saved, and linked by «التالي»
+    hint = pg.inner_text('#next-company [data-miss]')
+    assert 'لم يُملأ بعد: اسم الشركة بالإنجليزية، العنوان بالعربية، المفوَّض بالتوقيع.' in hint and 'الخطوة ٨' in hint
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    cid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('companies/'))").split('/')[1]
+    assert doc(pg, 'runs/' + sid)['company'] == cid and doc(pg, 'companies/' + cid)['name_ar'] == 'شركة المثال للأدوية'
+    pg.click('#tab-product')
+    assert pg.inner_text('#saved-list .sv b') == 'بلا اسم'
+
+
+def test_a_dossier_without_a_company_is_offered_the_saved_ones(make):
+    seed = seeded(run_of('company', company=None))
+    seed['companies/c-20261203-made02'] = dict(COMPANY, name_ar='شركة ثانية للأدوية', name_en='Second Pharma', updated='2026-12-01T09:00:00.000Z')
+    pg = make(seed=seed, hash='#company')
+    at(pg, 'company')
+    assert pg.input_value('#cf-name_ar') == '' and 'اختر شركة هذا الملف' in pg.inner_text('#next-company p')
+    offered = pg.evaluate("[...document.querySelectorAll('#next-company [data-company]')].map((b) => b.textContent)")
+    assert offered == ['شركة ثانية للأدوية', 'شركة المثال للأدوية']                 # the saved companies, the latest first
+    pg.click('#next-company [data-company] >> text=شركة المثال للأدوية')
+    until(pg, "document.querySelector('#cf-name_ar').value === 'شركة المثال للأدوية'")
+    assert 'فُتحت بيانات «شركة المثال للأدوية»' in pg.inner_text('#next-company .msg') and not pg.query_selector('#next-company [data-company]')
+    assert not doc(pg, 'runs/' + SID).get('company')                       # opened to be reviewed: linked only by «التالي»
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    assert doc(pg, 'runs/' + SID)['company'] == CID
+    # the company linked stays when he clears the sheet and goes on
+    pg.click('#tab-company')
+    pg.click('#cnew')
+    pg.wait_for_selector('#next-company p:has-text("شركة هذا الملف ما زالت «شركة المثال للأدوية»")')
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    assert doc(pg, 'runs/' + SID)['company'] == CID
 
 
 def test_a_tab_not_reached_cannot_be_opened_by_its_address(make):
