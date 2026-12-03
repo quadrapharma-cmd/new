@@ -10,6 +10,9 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py page   <dir> <sheet id>                      the page's documents as the store saved them (<dir>/store): what they ask for
   python3 steps/driver.py new    <dir> <inputs.json> [<session id>]   a dossier's folder (received/, work/), his two sheets kept as his word
   python3 steps/driver.py sheets <dir> <inputs.json>                  his two sheets again, changed before Claude's decisions began
+  python3 steps/driver.py inputs <dir> plan                           his files for the reading he asked for: what is still to bring (after `said`)
+  python3 steps/driver.py inputs <dir> take <file> [<file id>] …      a Drive file as the connector gave it (its saved result, or the session's transcript)
+  python3 steps/driver.py inputs <dir> place                          his files under received/ as the reading takes them, each checked; then `run <dir> 1`
   python3 steps/driver.py run    <dir> <step>                         the program's part of a step (1–6, 8, 9, 10); 7 is Claude's
   python3 steps/driver.py hold   <dir> <7|8>                          the step waits for him: 7 his review of the first assessment, 8 a choice of his
   python3 steps/driver.py said   <dir> <run.json>                     his word from the page: answers, choices, remarks, his approval, his go-ahead
@@ -326,9 +329,9 @@ def new(d, inputs_file, session='session'):
     st = state_of(d)
     st.update({'sheet': sheet.get('id'), 'name': sheet.get('name'), 'made': st.get('made') or now()})
     write(d / 'steps.json', st)
-    src = (inputs.get('run') or {}).get('source') or {}
-    print(json.dumps({'dir': str(d), 'received': str(received), 'work': str(work), 'seal': seal_of(inputs),
-                      'drive': src.get('drive'), 'drive_files': len(src.get('files') or []), 'uploads': len(src.get('uploads') or [])},
+    links, his = source_of(inputs.get('run') or {})
+    print(json.dumps({'dir': str(d), 'received': str(received), 'work': str(work), 'seal': seal_of(inputs), 'links': len(links),
+                      'drive_files': sum(1 for e in his if e['via'] == 'drive'), 'uploads': sum(1 for e in his if e['via'] == 'upload')},
                      ensure_ascii=False, indent=1))
     return 0
 
@@ -444,8 +447,14 @@ def run(d, n):
     if was.get('state') == 'running' and alive(was.get('pid')):
         print(f'REFUSED: step {n} is still running on this dossier (its record when it ends); two runs would write over each other.')
         return 2
-    gone = take_back(d, st, n)
+    if n == 1 and was.get('fetching') and was.get('state') == 'running' and not was.get('placed'):
+        print('REFUSED: his files are still being brought for this reading: `inputs <dir> place` first (it says what arrived).')
+        return 2
     asked = ((read(d / 'run.json') or {}).get('asked') or {}).get(str(n)) or {}
+    if n == 1 and (d / 'received.json').exists() and was.get('request') != asked.get('id'):     # the folder stands for an earlier request:
+        print('REFUSED: his files are brought for each request of his: `inputs <dir> plan` first (STEPS.md §4).')     # he may have added,
+        return 2                                                                                    # removed or changed files since
+    gone = take_back(d, st, n)
     step = st['steps'][str(n)] = {'state': 'running', 'started': now(), 'request': asked.get('id')}
     if n != 7:
         step['pid'] = os.getpid()                       # the program's part: `next` tells a run still going from one that was cut off
@@ -665,14 +674,16 @@ def nxt(d):
     a step going on (7 after his approval of the first assessment, 8 after the choices it asked of him); or the program's part
     of a step that is still going (`wait`) or was cut off before it ended (`run`, `interrupted`). Nothing to do: `last`, the
     furthest step this dossier reached and its state — its record is sent again when the page may not hold it. Reads the run
-    document `said` kept."""
+    document `said` kept. Step 1 to run says `files` too: `bring` — his files are brought first (`inputs <dir> plan` … `place`,
+    STEPS.md §4) — or `placed`: they stand under received/ for this request, and the reading itself is next."""
     d, work, _ = dirs(d)
     st, doc = state_of(d), read(d / 'run.json') or {}
     asked = doc.get('asked') or {}
     for n, _, title, _, _ in STEPS:
         a, s = asked.get(str(n)) or {}, step_of(st, n)
         if a.get('id') and a['id'] != s.get('request'):
-            print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n)}, ensure_ascii=False))
+            print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n),
+                              **({'files': 'bring'} if n == 1 else {})}, ensure_ascii=False))
             return 0
         if s.get('state') == 'running' and (n == 7 or (n == 8 and s.get('program'))):
             more = {'approved': bool(s.get('approved'))} if n == 7 else {'resumed': bool(s.get('resumed'))}     # his word reached it
@@ -684,8 +695,9 @@ def nxt(d):
             if alive(s.get('pid')):
                 print(json.dumps({'do': 'wait', 'step': n, 'title': title}, ensure_ascii=False))
             else:
-                print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': s.get('request'), 'refused': gate(st, n),
-                                  'interrupted': True}, ensure_ascii=False))
+                print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': s.get('request'), 'refused': gate(st, n), 'interrupted': True,
+                                  **({'files': 'bring' if s.get('fetching') and not s.get('placed') else 'placed'} if n == 1 else {})},
+                                 ensure_ascii=False))
             return 0
     last = max((n for n in BY_N if step_of(st, n).get('state') != 'waiting'), default=None)
     print(json.dumps({'do': None, 'last': {'step': last, 'state': step_of(st, last).get('state')} if last else None}, ensure_ascii=False))
@@ -712,6 +724,616 @@ def fail(d, n, text):
         step['request'] = asked['id']
     write(d / 'steps.json', st)
     return 0
+
+
+# ---------------------------------------------------------------------------------------------- his files, brought for the reading
+# His words of 3/12 on the files tab: «لا تقرا الملفات من علي الدرايف و لا تنزل ملفات متراكمة … رفع الملفات فيه مشكلة … اربط الرفع بالقراءة و
+# اظهار النتايج لليوزر». The page lists what he gave — any number of Drive links (a folder, or one file) and files of any kind
+# uploaded to its store (what the store does not take as it is, or a large file, in parts, each inside a PDF) — and the session
+# brings the bytes into <dir>/fetch: an asset as Artifact `read` saves it, a Drive file as <its id>.bin. Here: what is still to
+# bring (`plan`), a Drive file out of the connector's result (`take`), and the folder the reading reads (`place`): each file
+# checked, an upload's parts joined, an archive opened into a folder of its own. What became of each file is kept
+# (<dir>/received.json) and goes into step 1's record (`inputs`), which the files tab shows beside the file.
+DRIVE_ID = r'[A-Za-z0-9_-]{8,200}'
+FETCH_MOST = 10 * 1048576                  # what the Drive connector gives in one file
+ARCHIVE_MOST = 1 << 30                     # an archive opened in this machine's memory
+INSIDE_MOST = 30                           # an archive's files named in the record; the rest are counted
+INPUTS_BYTES = 70 * 1024                   # the files' results in step 1's record
+LISTED_MOST = 5000                         # a folder's files the session listed itself
+SKIPPED = {'password': 'محمي بكلمة مرور', 'too large': 'أكبر مما يُفتح هنا', 'unreadable': 'تعذّرت قراءته من الأرشيف', 'link': 'رابط داخل الأرشيف وليس ملفًا'}
+SHUT = 'أرشيف تعذّر فتحه، وقد يكون تالفًا: فُكَّه على جهازك وأضف ما بداخله ملفاتٍ، ثم اطلب القراءة من جديد.'
+NOT_THERE = {
+    'big': 'أكبر من ١٠ ميجابايت ولم يُتَح إحضاره بالرابط: اجعل مشاركته على Google Drive «أي شخص لديه الرابط» (مُشاهد)، أو ارفعه من جهازك في هذا التبويب، ثم اطلب القراءة من جديد.',
+    'drive': 'تعذّر إحضاره من Google Drive: تأكد أنه ما زال في مكانه وأن حسابك يصل إليه، ثم اطلب القراءة من جديد؛ أو ارفعه من جهازك في هذا التبويب.',
+    'asset': 'لم يوجد في مساحة الصفحة: أزله من القائمة وارفعه من جديد، ثم اطلب القراءة.',
+    'differs': 'وصل غير مطابق لما رُفع: أزله من القائمة وارفعه من جديد، ثم اطلب القراءة.',
+    'id': 'بيانه في قائمة الملفات غير سليم: أزله من القائمة وأضفه من جديد.',
+}
+
+
+def not_all(lost, shut):
+    """The line that says not everything of his arrived — for his thread, and the first alert of step 1's record — or None."""
+    said_ = ([f"لم يصل إلى Claude سليمًا {cnt(lost, 'ملف')} من ملفاتك، وقُرئ ما وصل."] if lost else []) + \
+        ([f'ملفات مضغوطة تعذّر فتحها: {shut}.'] if shut else [])
+    return ' '.join(said_ + ['السبب أمام كل ملف في تبويب «الملفات».']) if said_ else None
+
+
+def source_of(run, fetch=None):
+    """His files as the run document lists them, in both shapes — several links, or the one folder of a dossier begun before
+    them — as (the links, the files). A file: `id` (a Drive file's id, an upload's asset id: the page's own key for it), `via`
+    (drive | upload), `name`, `size`, and a Drive file's subfolder (`path`) and link (`from`), an upload's `parts` and `sha256`.
+    A folder the page could list only in part is completed from the list the session wrote (<fetch>/listed-<folder id>.json).
+    An entry whose id could not name a file here is `refused`: nothing is fetched for it."""
+    s = run.get('source') if isinstance(run, dict) and isinstance(run.get('source'), dict) else {}
+    rows = lambda v: [x for x in v if isinstance(x, dict) and x.get('id')] if isinstance(v, list) else []      # noqa: E731
+    num = lambda v: int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else None      # noqa: E731
+    drives = [{'id': str(x['id']), 'kind': 'file' if x.get('kind') == 'file' else 'folder', 'name': x.get('name'), 'more': num(x.get('more')) or 0}
+              for x in rows(s.get('drives'))]
+    if not drives and s.get('drive_id'):
+        drives = [{'id': str(s['drive_id']), 'kind': 'folder', 'name': None, 'more': num(s.get('more')) or 0}]
+    first, seen, out = (drives[0]['id'] if drives else None), set(), []
+
+    def drive_file(f, origin):
+        fid = str(f['id'])
+        if fid in seen:
+            return
+        seen.add(fid)
+        e = {'id': fid, 'via': 'drive', 'name': str(f.get('name') or fid), 'size': num(f.get('size')), 'path': str(f.get('path') or ''), 'from': origin}
+        if not re.fullmatch(DRIVE_ID, fid):
+            e['refused'] = NOT_THERE['id']
+        out.append(e)
+
+    for f in rows(s.get('files')):
+        drive_file(f, str(f.get('from') or first or ''))
+    for dr in drives:                                   # what the page's list left out of a long folder
+        if fetch is not None and dr['more'] and re.fullmatch(DRIVE_ID, dr['id']):
+            for f in rows(read(Path(fetch) / f"listed-{dr['id']}.json"))[:LISTED_MOST]:
+                drive_file(f, dr['id'])
+    for u in rows(s.get('uploads')):
+        uid = str(u['id'])
+        if uid in seen:
+            continue
+        seen.add(uid)
+        e = {'id': uid, 'via': 'upload', 'name': str(u.get('name') or uid), 'size': num(u.get('size')), 'sha256': u.get('sha256') if isinstance(u.get('sha256'), str) else None,
+             'parts': None}
+        if isinstance(u.get('parts'), list) and u['parts']:
+            parts = [{'asset': str(x.get('asset') or ''), 'offset': num(x.get('offset')), 'length': num(x.get('length')), 'sha256': x.get('sha256')}
+                     for x in u['parts'] if isinstance(x, dict)]
+            ok = len(parts) == len(u['parts']) and all(re.fullmatch(ASSET, x['asset']) and x['offset'] is not None and x['length'] is not None
+                                                       and isinstance(x['sha256'], str) for x in parts)
+            e['parts'] = parts if ok else None
+            if not ok:
+                e['refused'] = NOT_THERE['id']
+        if not re.fullmatch(ASSET, uid):
+            e['refused'] = NOT_THERE['id']
+        out.append(e)
+    return drives, out
+
+
+def asset_file(fetch, asset):
+    """An asset of the page as Artifact `read` saved it: <asset id>.<its type's extension>."""
+    return next((p for p in sorted(Path(fetch).glob(asset + '.*')) if p.is_file() and p.suffix not in ('.part', '.nolink')), None)
+
+
+def looks_html(path, name=''):
+    """A web page where a file was asked for (Google answers a link that is not shared with its sign-in page)."""
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(512).lstrip(b'\xef\xbb\xbf \t\r\n').lower()
+    except OSError:
+        return False
+    return head.startswith((b'<!doctype html', b'<html')) and not str(name or '').lower().endswith(('.html', '.htm'))
+
+
+def in_fetch(fetch, e):
+    """What of this file is still to bring into <dir>/fetch: [] when it is there; else its assets, or ['drive']."""
+    fetch = Path(fetch)
+    if e['via'] == 'drive':
+        p = fetch / (e['id'] + '.bin')
+        return [] if p.is_file() and not looks_html(p, e['name']) else ['drive']
+    if e['parts']:
+        whole = fetch / f"joined-{e['id']}.bin"
+        if whole.is_file() and (e['size'] is None or whole.stat().st_size == e['size']):
+            return []
+        return [x['asset'] for x in e['parts'] if not asset_file(fetch, x['asset'])]
+    return [] if asset_file(fetch, e['id']) else [e['id']]
+
+
+def run_for(d, sid=None):
+    """The run document the files are brought for: the one `said` kept (a dossier's request), or — `--for <sheet id>`, a dossier
+    being made again (`restore`), which has no steps yet — the store's copy. (the document, None) or (None, why not)."""
+    d = Path(d)
+    if sid:
+        if not re.fullmatch(DOC_ID, str(sid)):
+            return None, 'inputs <dir> plan|take|place [--for <sheet id>]'
+        run = read(d / 'store' / 'runs' / f'{sid}.json')
+        return (run, None) if isinstance(run, dict) else (None, f'No run document at {d / "store" / "runs" / (str(sid) + ".json")}.')
+    if not (d / 'steps.json').exists():
+        return None, NO_DOSSIER
+    run = read(d / 'run.json')
+    return (run, None) if isinstance(run, dict) else (None, 'REFUSED: his word is not here yet: `said <dir> <run.json>` first, then `next`.')
+
+
+def reading_asked(d, run):
+    """Step 1 as his request for the reading stands: (the steps, step 1, his request's id, where it is) — `new`: nothing was
+    brought for it yet; `fetching`: his files are being brought; `placed`: they stand under received/, the reading itself is
+    next (or was cut off: `run <dir> 1` again). Or (None, None, why his files are not brought now, None)."""
+    st = state_of(d)
+    step, asked = step_of(st, 1), ((run.get('asked') or {}).get('1') or {}) if isinstance(run.get('asked'), dict) else {}
+    if not asked.get('id'):
+        return None, None, 'REFUSED: he has not asked for the reading (asked.1): nothing is brought.', None
+    if step.get('state') == 'running' and alive(step.get('pid')):
+        return None, None, 'REFUSED: the reading is running on this dossier: its record when it ends.', None
+    if step.get('request') != asked['id']:
+        return st, step, asked['id'], 'new'
+    if step.get('fetching') and step.get('state') == 'running':
+        return st, step, asked['id'], 'placed' if step.get('placed') else 'fetching'
+    if step.get('state') == 'running':                  # the reading began and was cut off: his files stand as they were placed
+        return st, step, asked['id'], 'placed'
+    return None, None, ('REFUSED: the reading he asked for last is served: his files are brought again when he asks for the reading again '
+                        '(«اقرأ الملفات من جديد», «أعد القراءة», «أعد المحاولة»).'), None
+
+
+def inputs_plan(d, sid=None):
+    """What is still to bring of his files. Prints `assets` (the page's assets: Artifact `read` each into `out_dir`), `drive`
+    (his Drive files not here yet, each with `how`: `link` — the shared link is tried first for every one, steps/drive_link.py —
+    then `connector` for a file the connector gives, or `none` for a larger one that is not shared), `partial` (a folder the
+    page listed in part: list it and write the files the page's list lacks to `write`, then `plan` again), and `ready`: every
+    file is here, or was tried — `place` is next. A dossier's first call for a request marks step 1 as running: his files are
+    being brought (its record says how many arrived)."""
+    d, _, _ = dirs(d)
+    run, why = run_for(d, sid)
+    if why:
+        print(why)
+        return 2 if why.startswith('REFUSED') or why == NO_DOSSIER else 1
+    fetch = d / 'fetch'
+    fetch.mkdir(parents=True, exist_ok=True)
+    if not sid:
+        st, step, req, phase = reading_asked(d, run)
+        if st is None:
+            print(req)
+            return 2
+        if phase == 'placed':                           # nothing more to bring: the folder the reading reads stands
+            print(json.dumps({'ready': True, 'placed': True, 'then': 'run <dir> 1'}))
+            return 0
+        if phase == 'new':
+            st['steps']['1'] = {'state': 'running', 'started': now(), 'request': req, 'fetching': True}
+            write(d / 'steps.json', st)
+            for p in fetch.glob('*.nolink'):            # a link that was not shared at his last request may be shared now
+                p.unlink()
+            for e in source_of(run, fetch)[1]:          # a Drive file listed now with another size than the one brought for an
+                p = fetch / (e['id'] + '.bin')          # earlier request was changed on his Drive: it is brought again
+                if e['via'] == 'drive' and e['size'] is not None and p.is_file() and p.stat().st_size != e['size']:
+                    p.unlink()
+    drives, entries = source_of(run, fetch)
+    assets, drive, rows, there = [], [], [], 0
+    for e in entries:
+        row = {'id': e['id'], 'via': e['via'], 'name': e['name'], 'size': e['size'], 'state': 'waiting'}
+        rows.append(row)
+        if e.get('refused'):
+            row.update(state='bad', note=e['refused'])
+            continue
+        need = in_fetch(fetch, e)
+        if not need:
+            row['state'] = 'fetched'
+            there += 1
+        elif e['via'] == 'upload':
+            assets += [a for a in need if a not in assets]
+        else:
+            tried = (fetch / (e['id'] + '.nolink')).exists()
+            big = (e['size'] or 0) > FETCH_MOST
+            drive.append({'id': e['id'], 'bytes': e['size'], 'how': 'link' if not tried else 'none' if big else 'connector'})
+    partial = [{'folder': dr['id'], 'more': dr['more'], 'write': str(fetch / f"listed-{dr['id']}.json")} for dr in drives
+               if dr['kind'] == 'folder' and dr['more'] and re.fullmatch(DRIVE_ID, dr['id']) and not (fetch / f"listed-{dr['id']}.json").exists()]
+    write(d / 'received.json', {'at': now(), 'placed': None, 'entries': rows})
+    left = [x for x in drive if x['how'] != 'none']
+    print(json.dumps({'files': len(entries), 'there': there, 'assets': {'out_dir': str(fetch), 'ids': assets}, 'drive': drive, 'partial': partial,
+                      'ready': not assets and not left and not partial}, ensure_ascii=False))
+    return 0
+
+
+def b64_bytes(text):
+    """A file's bytes out of the base64 a connector gave (either alphabet, with or without its padding)."""
+    import base64
+    import binascii
+    t = re.sub(r'\s+', '', text)
+    t += '=' * (-len(t) % 4)
+    try:
+        return base64.urlsafe_b64decode(t) if ('-' in t or '_' in t) else base64.b64decode(t, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+
+
+def drive_results(v, need, out):
+    """The Drive files a value carries, wherever in it: an object with the file's `id` and its bytes as base64 (`content`) —
+    the connector's own result, as it is or inside the text a transcript keeps of it."""
+    if isinstance(v, dict):
+        if isinstance(v.get('id'), str) and v['id'] in need and isinstance(v.get('content'), str) and v['id'] not in out:
+            raw = b64_bytes(v['content'])
+            if raw is not None:
+                out[v['id']] = raw
+                return
+        for x in v.values():
+            drive_results(x, need, out)
+    elif isinstance(v, list):
+        for x in v:
+            drive_results(x, need, out)
+    elif isinstance(v, str) and len(v) > 40 and '"content"' in v and v.lstrip()[:1] in ('{', '['):
+        try:
+            drive_results(json.loads(v), need, out)
+        except ValueError:
+            pass
+
+
+def inputs_take(d, words, sid=None):
+    """A Drive file as his connector gave it, put where `place` takes it from (<dir>/fetch/<file id>.bin). Each word is a file:
+    the result the session's tools saved (the connector's JSON, with the file's id and its bytes in base64); the session's
+    transcript (a .jsonl: every result in it that carries a file still to bring — one that came back inside the conversation
+    is taken from there, never typed again); or the file's own bytes, then followed by its id. Nothing of a file is printed."""
+    d, _, _ = dirs(d)
+    run, why = run_for(d, sid)
+    if why:
+        print(why)
+        return 2 if why.startswith('REFUSED') or why == NO_DOSSIER else 1
+    fetch = d / 'fetch'
+    fetch.mkdir(parents=True, exist_ok=True)
+    listed = {e['id']: e for e in source_of(run, fetch)[1] if e['via'] == 'drive' and not e.get('refused')}
+    need = {i for i, e in listed.items() if in_fetch(fetch, e)}
+    got, no, i = {}, [], 0
+    while i < len(words):
+        p = Path(words[i])
+        fid = words[i + 1] if i + 1 < len(words) and not Path(words[i + 1]).exists() else None
+        i += 2 if fid else 1
+        if not p.is_file():
+            no.append(f'{p.name}: not a file')
+            continue
+        found = {}
+        if p.suffix == '.jsonl':                        # the transcript: a line a result at most, the long ones are the files
+            with open(p, 'rb') as fh:
+                for line in fh:
+                    if b'content' in line and any(x.encode() in line for x in need - set(found)):
+                        try:
+                            drive_results(json.loads(line), need, found)
+                        except ValueError:
+                            continue
+        else:
+            raw = p.read_bytes()
+            if raw.lstrip()[:1] in (b'{', b'['):
+                try:
+                    drive_results(json.loads(raw.decode('utf-8')), set(listed), found)
+                except (ValueError, UnicodeDecodeError):
+                    pass
+            if not found and fid:
+                if fid in listed:
+                    found[fid] = raw
+                else:
+                    no.append(f'{fid}: not a Drive file of this dossier')
+            elif not found:
+                no.append(f'{p.name}: no Drive file of this dossier in it (the file\'s own bytes: give its id after it)')
+        for k, raw in found.items():
+            tmp = fetch / (k + '.part')
+            tmp.write_bytes(raw)
+            if looks_html(tmp, listed[k]['name']):
+                tmp.unlink()
+                no.append(f'{k}: a web page, not the file')
+                continue
+            os.replace(tmp, fetch / (k + '.bin'))
+            (fetch / (k + '.nolink')).unlink(missing_ok=True)
+            got[k] = len(raw)
+    left = sorted(i for i, e in listed.items() if in_fetch(fetch, e))
+    print(json.dumps({'took': [{'id': k, 'bytes': n, 'as_listed': listed[k]['size'] in (None, n)} for k, n in got.items()], 'refused': no,
+                      'left': left}, ensure_ascii=False))
+    return 0 if got or not words else 2
+
+
+def seg(name, default='file'):
+    """A file's or a folder's name as one safe name on this machine: no separator, no control character, never «.» or «..»,
+    short enough for the file system (its extension kept)."""
+    s = re.sub(r'[\x00-\x1f\x7f/\\]', ' ', str(name or '')).strip()
+    if s in ('', '.', '..'):
+        s = default
+    if len(s.encode('utf-8')) > 180:
+        stem, dot, ext = s.rpartition('.')
+        ext = dot + ext if dot and stem and len(ext.encode('utf-8')) <= 12 else ''
+        stem = s[:len(s) - len(ext)] if ext else s
+        while len((stem + ext).encode('utf-8')) > 180:
+            stem = stem[:-1]
+        s = (stem.rstrip() or default) + ext
+    return s
+
+
+def free_rel(files, folders, rel):
+    """`rel` under the received folder, or — where a file or a folder already stands (whatever the letters' case) — the same
+    name numbered: (2), (3) … before a file's extension, after a folder's name. Two links may hold files of one name, and the
+    reading reads both; a folder is never put where a file stands."""
+    parts, done = rel.split('/'), []
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        stem, dot, ext = part.rpartition('.')
+        if not last or not dot or not stem:
+            stem, ext = part, ''
+        else:
+            ext = '.' + ext
+        n = 1
+        while True:
+            name = stem + (f' ({n})' if n > 1 else '') + ext
+            key = '/'.join(done + [name]).casefold()
+            if key not in files and not (last and key in folders):
+                break
+            n += 1
+        done.append(name)
+    return '/'.join(done)
+
+
+def claim(files, folders, rel, folder=False):
+    key = rel.casefold()
+    (folders if folder else files).add(key)
+    folders.update('/'.join(key.split('/')[:i]) for i in range(1, key.count('/') + 1))
+
+
+def by_content(path, name):
+    """The name with the extension its content calls for, where the reading goes by the name: a PDF, and a Word 2007+ file."""
+    import zipfile
+    low = name.lower()
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(8)
+    except OSError:
+        return name
+    if head.startswith(b'%PDF') and not low.endswith('.pdf'):
+        return name + '.pdf'
+    if head.startswith(b'PK') and not low.endswith(('.docx', '.dotx', '.odt')):
+        try:
+            with zipfile.ZipFile(path) as z:
+                if 'word/document.xml' in z.namelist():
+                    return name + '.docx'
+        except (zipfile.BadZipFile, OSError):
+            pass
+    return name
+
+
+def whole_of(fetch, e):
+    """The file that holds this entry's bytes, checked: (the file, None, None); or (None, `missing` | `bad`, why — formal Arabic).
+    An upload carried in parts is joined here, each part checked by its length and SHA-256, the whole by its size; its parts are
+    removed once it stands whole."""
+    import hashlib
+    fetch = Path(fetch)
+    if e['via'] == 'drive':
+        p = fetch / (e['id'] + '.bin')
+        if not p.is_file() or looks_html(p, e['name']):
+            return None, 'missing', NOT_THERE['big' if (e['size'] or 0) > FETCH_MOST else 'drive']
+        return p, None, None
+    if not e['parts']:
+        p = asset_file(fetch, e['id'])
+        if not p:
+            return None, 'missing', NOT_THERE['asset']
+        with open(p, 'rb') as fh:
+            head = fh.read(12)
+        same = (e['size'] is None or p.stat().st_size == e['size']) and (not e['sha256'] or sha_of(p) == e['sha256'])
+        picture = head.startswith((b'\x89PNG', b'\xff\xd8\xff', b'GIF8')) or (head[:4] == b'RIFF' and head[8:12] == b'WEBP')
+        if not same and not picture:                    # a picture may be stored in another encoding of the same picture
+            return None, 'bad', NOT_THERE['differs']
+        return p, None, None
+    out = fetch / f"joined-{e['id']}.bin"
+    if out.is_file() and (e['size'] is None or out.stat().st_size == e['size']):
+        return out, None, None
+    tmp, total, used = out.with_suffix('.part'), 0, []
+    try:
+        with open(tmp, 'wb') as w:
+            for x in e['parts']:
+                p = asset_file(fetch, x['asset'])
+                if not p:
+                    return None, 'missing', NOT_THERE['asset']
+                with open(p, 'rb') as fh:
+                    fh.seek(x['offset'])
+                    raw = fh.read(x['length'])
+                if len(raw) != x['length'] or hashlib.sha256(raw).hexdigest() != x['sha256']:
+                    return None, 'bad', NOT_THERE['differs']
+                w.write(raw)
+                total += len(raw)
+                used.append(p)
+        if e['size'] is not None and total != e['size']:
+            return None, 'bad', NOT_THERE['differs']
+        os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
+    for p in used:                                      # the whole file stands: its parts are not kept beside it
+        p.unlink(missing_ok=True)
+    return out, None, None
+
+
+def put(src, dst):
+    """A fetched file under the received folder without a second copy of its bytes where the disk allows it (the reading only
+    reads; a file fetched again later is a new file in <dir>/fetch, and the one that was read stays as it was read)."""
+    import shutil
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def inputs_place(d, sid=None):
+    """His files under <dir>/received as the reading takes them, from what was brought into <dir>/fetch — the folder is made
+    anew each time, so it holds exactly what he lists now. A Drive file stands under its subfolder, an upload at the top; two
+    of one name both stand (the later one numbered); a file's name takes the extension of its content where the reading goes
+    by the name; an archive (ZIP, RAR, 7z, TAR …) is opened by the base program's own opener into a folder of its name. What
+    became of each file is kept in <dir>/received.json. Prints `placed` (files under received), `missing` and `bad` (his files
+    that did not arrive, or not as they were given: each with its reason in the record), `unread` (archives that could not be
+    opened) and `tell`, the line for his thread when not everything arrived. Something was placed: exit 0, `run <dir> 1` is next (what did not arrive is said
+    in the record, never skipped silently). Nothing at all: step 1 is failed with the reason, exit 2."""
+    import shutil
+    d, work, received = dirs(d)
+    run, why = run_for(d, sid)
+    if why:
+        print(why)
+        return 2 if why.startswith('REFUSED') or why == NO_DOSSIER else 1
+    st = step = None
+    if not sid:
+        st, step, req, phase = reading_asked(d, run)
+        if st is None:
+            print(req)
+            return 2
+        if phase != 'fetching':
+            print('REFUSED: his files stand under received/ for this request: `run <dir> 1` is next.' if phase == 'placed' else
+                  'REFUSED: `inputs <dir> plan` first: it says what is still to bring for the reading he asked for.')
+            return 2
+    if str(ENGINE) not in sys.path:
+        sys.path.insert(0, str(ENGINE))
+    from dossier_engine import archives
+    fetch, new = d / 'fetch', d / 'received.new'
+    if new.exists():
+        shutil.rmtree(new)
+    new.mkdir(parents=True)
+    files, folders, rows, placed = set(), set(), [], 0
+    for e in source_of(run, fetch)[1]:
+        row = {'id': e['id'], 'via': e['via'], 'name': e['name'], 'size': e['size']}
+        rows.append(row)
+        if e.get('refused'):
+            row.update(state='bad', note=e['refused'])
+            continue
+        src, state, note = whole_of(fetch, e)
+        if not src:
+            row.update(state=state, note=note)
+            continue
+        name = by_content(src, seg(e['name']))
+        rel = free_rel(files, folders, '/'.join([seg(x, 'folder') for x in e.get('path', '').split('/') if x.strip()] + [name]))
+        with open(src, 'rb') as fh:
+            head = fh.read(512)
+        packed = head[:2] == b'PK' or bool(archives.archive_kind(name, head))      # a ZIP is told from an office file by what it holds
+        data = kind = None
+        if packed and src.stat().st_size > ARCHIVE_MOST:
+            if head[:2] != b'PK' or name.lower().endswith('.zip'):
+                row.update(state='unread', note='أرشيف أكبر من أن يُفتح هنا: فُكَّه على جهازك وأضف ما بداخله ملفاتٍ، ثم اطلب القراءة من جديد.')
+                continue
+        elif packed:
+            data = src.read_bytes()
+            kind = archives.archive_kind(name, data)
+        if not kind:
+            del data
+            if name.lower().endswith(tuple(archives.EXTENSIONS)):      # an archive by its name, and none that opens by its bytes
+                row.update(state='unread', note=SHUT)
+                continue
+            put(src, new / rel)
+            claim(files, folders, rel)
+            row.update(state='placed', files=[rel])
+            placed += 1
+            continue
+        try:
+            res = archives.unpack(name, data)
+        except archives.ArchiveError as err:
+            row.update(state='unread', note=err.ar)
+            continue
+        finally:
+            del data
+        claim(files, folders, rel, folder=True)
+        inside = []
+        for path, blob in res['files']:
+            inner = free_rel(files, folders, rel + '/' + ('/'.join(seg(x) for x in path.split('/') if x.strip()) or 'file'))
+            (new / inner).parent.mkdir(parents=True, exist_ok=True)
+            (new / inner).write_bytes(blob)
+            fixed = by_content(new / inner, (new / inner).name)
+            if fixed != (new / inner).name:
+                better = free_rel(files, folders, inner.rsplit('/', 1)[0] + '/' + fixed)
+                os.replace(new / inner, new / better)
+                inner = better
+            claim(files, folders, inner)
+            inside.append(inner)
+        del res['files'][:]
+        row.update(state='opened', root=rel, files=inside, skipped=[{'name': cut(x.get('name'), 160), 'why': SKIPPED.get(x.get('why'), SKIPPED['unreadable'])}
+                                                            for x in res.get('skipped') or []][:INSIDE_MOST])
+        placed += len(inside)
+    if received.exists():
+        shutil.rmtree(received)
+    os.replace(new, received)
+    write(d / 'received.json', {'at': now(), 'placed': now(), 'entries': rows})
+    ids = lambda s: [r['id'] for r in rows if r['state'] == s]      # noqa: E731
+    lost = len(ids('missing')) + len(ids('bad'))
+    out = {'placed': placed, 'files': len(rows), 'missing': ids('missing'), 'bad': ids('bad'), 'unread': ids('unread'), 'received': str(received)}
+    if not placed:
+        out['tell'] = ('لم يصل إلى Claude أيٌّ من ملفاتك: السبب أمام كل ملف في تبويب «الملفات». عالجه ثم اضغط «أعد المحاولة».' if rows
+                       else 'لا ملفات في هذا الملف: أضف ملفات المستحضر في تبويب «الملفات» ثم اطلب القراءة.')
+        if step is not None:
+            step.update({'state': 'failed', 'ended': now(), 'fault': out['tell']})
+            write(d / 'steps.json', st)
+        print(json.dumps(out, ensure_ascii=False))
+        return 2
+    if not_all(lost, len(out['unread'])):
+        out['tell'] = not_all(lost, len(out['unread']))
+    if step is not None:
+        step['placed'] = now()
+        write(d / 'steps.json', st)
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+def read_state(f, done):
+    """What the reading made of one file under the received folder, as the files tab says it."""
+    if not isinstance(f, dict):
+        return {'state': 'unread', 'note': 'لم يدخل القراءة.'} if done else {'state': 'fetched'}
+    k = f.get('kind')
+    if f.get('pages'):
+        note = {'word': 'ورد بصيغة Word: حُوِّل إلى PDF وقُرئ.', 'image': 'صورة: صارت صفحات PDF.'}.get(f.get('received_as'))
+        return {'state': 'read', 'pages': f['pages'], 'from': f.get('from'), 'to': f.get('to'), **({'note': note} if note else {})}
+    if f.get('convert_error') or (k in ('doc', 'docx', 'rtf') and not f.get('aside')):
+        return {'state': 'unread', 'note': 'تعذّر تحويله إلى PDF: قدّمه بصيغة PDF.'}
+    if k in ('doc', 'docx', 'rtf'):
+        m = f.get('matches') or {}
+        return {'state': 'aside', 'note': 'نسخة Word من جزء في ملف PDF' + (f" (ص {m['from']}–{m['to']})" if m.get('from') and m.get('to') else '') + ': وُضعت جانبًا.'}
+    if k == 'pdf':
+        return {'state': 'unread', 'note': 'لا صفحات فيه.'}
+    return {'state': 'unread', 'note': 'نوع لا يقرؤه البرنامج: إن كان من الملف فقدّمه بصيغة PDF.'}
+
+
+def inputs_view(d, done=False):
+    """Each file of his as the files tab shows it (by its id there): arrived or not while his files are brought, and once the
+    reading is done what it made of it — read (its pages, where they stand), an archive with what was in it, set aside, not
+    read and why. Returns (the list, how many files it leaves out to stay within the record, the counts on the whole list:
+    `lost` — his files that did not arrive sound — and `shut`, archives that could not be opened), or (None, 0, None) for a
+    dossier whose files were brought before this was kept."""
+    d, work, received = dirs(d)
+    rc = read(d / 'received.json')
+    if not isinstance(rc, dict) or not isinstance(rc.get('entries'), list):
+        return None, 0, None
+    by_rel = {}
+    for f in (read(work / 'read/files.json', []) or []) if done else []:
+        try:
+            by_rel[Path(str(f.get('source') or f.get('path') or '')).resolve().relative_to(received).as_posix()] = f
+        except ValueError:
+            continue
+    out = []
+    for e in rc['entries']:
+        if not isinstance(e, dict) or not e.get('id'):
+            continue
+        x = {'id': e['id'], 'state': e.get('state')}
+        if e.get('state') == 'placed':
+            x.update(read_state(by_rel.get((e.get('files') or [None])[0]), done) if rc.get('placed') else {'state': 'fetched'})
+        elif e.get('state') == 'opened':
+            root = str(e.get('root') or '') + '/'
+            inside = [{'name': cut(rel[len(root):] if rel.startswith(root) else rel, 160), **read_state(by_rel.get(rel), done)} for rel in e.get('files') or []]
+            inside += [{'name': s.get('name'), 'state': 'unread', 'note': s.get('why')} for s in e.get('skipped') or [] if isinstance(s, dict)]
+            pages = sum(int(y.get('pages') or 0) for y in inside)
+            x['state'] = 'fetched' if not done else 'opened' if pages else 'unread'
+            if done:
+                slim = [{k: v for k, v in y.items() if k in ('name', 'state', 'pages', 'note')} for y in inside]
+                x.update({'pages': pages or None, 'inside': slim[:INSIDE_MOST], 'inside_more': max(0, len(slim) - INSIDE_MOST) or None,
+                          'note': None if pages else 'لا شيء مما بداخله يقرؤه البرنامج.' if inside else 'الأرشيف فارغ.'})
+        elif e.get('note'):
+            x['note'] = e['note']
+        out.append({k: v for k, v in x.items() if v is not None})
+    counts = {'lost': sum(1 for x in out if x.get('state') in ('missing', 'bad')),
+              'shut': sum(1 for e in rc['entries'] if isinstance(e, dict) and e.get('id') and e.get('state') == 'unread')}
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode('utf-8'))       # noqa: E731
+    if size(out) > INPUTS_BYTES:                        # a very long dossier: what is inside each archive is counted, not named
+        for x in out:
+            if x.get('inside'):
+                x['inside_more'] = (x.get('inside_more') or 0) + len(x.pop('inside'))
+    more = 0
+    while size(out) > INPUTS_BYTES and len(out) > 1:
+        cut_at = max(1, len(out) * 3 // 4)
+        more += len(out) - cut_at
+        out = out[:cut_at]
+    return out, more, counts
 
 
 # ---------------------------------------------------------------------------------------------- step 10's results, into the page's store
@@ -1312,7 +1934,8 @@ def view(d, n, quiet=False):
     v = {'step': n, 'key': key, 'title': title, 'does': does, 'state': step.get('state', 'waiting'), 'at': now(),
          'started': step.get('started'), 'ended': step.get('ended'), 'look': LOOK.get(n),
          'headline': (ws.get('notes') or {}).get(stages[-1]) or '', 'numbers': [], 'tables': [], 'alerts': []}
-    if v['state'] in ('running', 'failed') and n != 7:
+    brought = n == 1 and bool(step.get('fetching'))     # his files are being brought: the reading itself has not begun
+    if v['state'] in ('running', 'failed') and n != 7 and not brought:
         v['said'] = live_lines(work, stages)
     if v['state'] == 'failed':
         v['fault'] = step.get('fault') or 'تعذّرت هذه الخطوة.'
@@ -1325,6 +1948,16 @@ def view(d, n, quiet=False):
             v['error'] = f'{type(e).__name__}: {e}'[:300]
     if v['state'] == 'running':
         v['headline'] = 'يعمل الآن' + (f': {v["said"][-1]}' if v.get('said') else '…')
+    if n == 1:                                          # each file of his, for the files tab: arrived or not, and what the reading made of it
+        ins, more, counts = inputs_view(d, done=v['state'] == 'done')
+        if ins is not None:
+            v['inputs'], v['inputs_more'] = ins, more or None
+            lost, shut = counts['lost'], counts['shut']
+            if brought and v['state'] == 'running':
+                here = sum(1 for x in ins if x.get('state') == 'fetched')
+                v['headline'] = f"يُحضر Claude ملفاتك: وصل {here} من {len(ins) + more}."
+            elif v['state'] == 'done' and (lost or shut):
+                v['alerts'] = [{'tone': 'bad', 'text': not_all(lost, shut)}] + list(v.get('alerts') or [])
     if v['state'] == 'needs':
         v['headline'] = 'ينتظر مراجعتك.'
     v['headline'] = cut(no_paths(v['headline']), 400)
@@ -1722,6 +2355,24 @@ def inputs_in(received, need, aside=None):
     return missing, extra, moves
 
 
+def inputs_again(d, need, moves):
+    """After his files were brought again for `restore`: what is kept of each of them (<dir>/received.json), on the files of the
+    reading that was kept — a file that came under another name stands where that reading had it, and one that is no part of
+    that reading is no part of its record (the files tab then shows it as new, to be read when he asks again)."""
+    rc = read(Path(d) / 'received.json')
+    if not isinstance(rc, dict) or not isinstance(rc.get('entries'), list):
+        return
+    want, rows = {x[0] for x in need}, []
+    for e in rc['entries']:
+        if isinstance(e, dict) and e.get('state') in ('placed', 'opened'):
+            files = [rel for rel in (moves.get(rel, rel) for rel in e.get('files') or []) if rel in want]
+            if not files:
+                continue
+            e = {**e, 'files': files}
+        rows.append(e)
+    write(Path(d) / 'received.json', {**rc, 'entries': rows})
+
+
 def after_task(work, task):
     """The stages a finished task of Claude's changes, made again by the decide tool's own rule (decide/run.py `after`)."""
     code = ('import sys\nfrom pathlib import Path\nfrom dossier_engine.combined.common import Work\n'
@@ -1735,9 +2386,10 @@ def restore(d, sid, session=None, fetched=False):
     """The dossier made again on a machine that has nothing of it, from what `keep` left in his page. Call it again after each
     thing it asks for; each call prints one line, `then`:
       `read`     — Artifact `read` the kept file (`asset`) into `out_dir`, then again.
-      `inputs`   — bring his files into `received` as STEPS.md §4 brings them (`need`: the files that were read; `missing`:
-                   the ones not there yet), and the company's stamp and signature (`seal`: the two assets, into `seal.dir`)
-                   when it names them; then again with `--fetched`.
+      `inputs`   — bring his files into `received` as STEPS.md §4 brings them, with `--for <sheet id>` on each call (`inputs
+                   <dir> plan --for …`, … `place --for …`: there is no step to mark yet) (`need`: the files that were read;
+                   `missing`: the ones not there yet), and the company's stamp and signature (`seal`: the two assets, into
+                   `seal.dir`) when it names them; then again with `--fetched`.
       `wait`     — a restore of this dossier is going on this machine.
       `restored` — done: the steps as they were (`steps`), the ones made again, `records` (the steps whose record is sent to the
                    page again: `back` — steps that could not be made again by themselves and are his requests to serve anew,
@@ -1790,7 +2442,7 @@ def restore(d, sid, session=None, fetched=False):
         return out(then='lost', why='files of the reading are not there, or are not the files that were read: ' + ', '.join(missing[:8]),
                    tell=lost_reply('، وملفاتك ليست كما قُرئت أول مرة (تغيّر أو تعذّر إحضار: ' + '، '.join(missing[:6]) + ')'))
     aside = d / 'received-not-read'
-    inputs_in(received, need, aside)
+    inputs_again(d, need, inputs_in(received, need, aside)[2])
     extra = sorted(p.relative_to(aside).as_posix() for p in aside.rglob('*')        # whichever call of this restore set them aside
                    if p.is_file() and not p.name.startswith('.moving-')) if aside.exists() else []
     code, res = again(d, b, ptr, j, session, seal, prog, extra)
@@ -2217,8 +2869,8 @@ def cancel(d, sid, gone=False):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view', 'status',
-                                        'build', 'keep', 'kept', 'restore', 'cancel'):
+    if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'inputs', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view',
+                                        'status', 'build', 'keep', 'kept', 'restore', 'cancel'):
         print(__doc__)
         return 1
     cmd, d, rest = argv[0], argv[1], argv[2:]
@@ -2227,6 +2879,22 @@ def main(argv):
         return cancel(d, words[0], gone='--gone' in rest) if words else 1
     if cmd == 'build':
         return build(d, rest)
+    if cmd == 'inputs':
+        sid = rest[rest.index('--for') + 1] if '--for' in rest and rest.index('--for') + 1 < len(rest) else None
+        if '--for' in rest:
+            at = rest.index('--for')
+            rest = rest[:at] + rest[at + 2:]
+            if not sid:
+                print('inputs <dir> plan|take|place --for <sheet id>')
+                return 1
+        if rest[:1] == ['plan']:
+            return inputs_plan(d, sid)
+        if rest[:1] == ['take']:
+            return inputs_take(d, rest[1:], sid)
+        if rest[:1] == ['place']:
+            return inputs_place(d, sid)
+        print('inputs <dir> plan | take <file> [<file id>] … | place   [--for <sheet id>: a dossier being made again]')
+        return 1
     if cmd == 'keep':
         return keep(d)
     if cmd == 'kept':

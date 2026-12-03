@@ -55,8 +55,14 @@ made again from what was kept — never `new` under his old requests, as if the 
 - `sheets/<sheet id>` — the product sheet he filled (or that the page read from a paper of his and he reviewed).
 - `companies/<company id>` — the company sheet: names, address, signatory, and — only with his consent in it — the stamp and
   the signature as assets.
-- `runs/<sheet id>` — **the page's**; you never write it. `sheet`, `company`, `source` (`drive`, `drive_id`, `files[{id, name,
-  size, path}]`, `more`, `native`, `uploads[{id, name, size, type}]`), `reached`, `asked.<n>` = `{id, at}` (his request for step
+- `runs/<sheet id>` — **the page's**; you never write it. `sheet`, `company`, `source` — his files as the files tab lists
+  them: `drives[{id, kind: folder|file, name, listed, total, more, native}]` (every Google Drive link he gave: a folder with
+  all under it, or one file), `files[{id, name, size, path, from, at}]` (the Drive files, each under its link `from`),
+  `uploads[{id, name, size, type, kind, at, sha256}]` (a file the store took as it is: the asset is `id`) or `uploads[{…,
+  parts[{asset, offset, length, sha256}]}]` (a file of another kind, or a large one, carried in parts, each inside a PDF
+  asset); a dossier begun before the links were several holds one folder as `drive_id`, `listed`, `total`, `more`, `native`
+  and its files without `from`. You never read these lists yourself: `$DRV inputs` does (§4). Then `reached`, `asked.<n>` =
+  `{id, at}` (his request for step
   n; `null` once a step before it was asked again), `remarks.<n>` (his remark on step n's result; empty = removed),
   `choices.<key>` = `{slot, choice, reason}` (his word on an item of the first assessment), `answers.<question id>`,
   `approved` = `{held, at, note}` (his approval of the first assessment he saw), `resumed.8` = `{held, at}` (his go-ahead after
@@ -68,6 +74,9 @@ made again from what was kept — never `new` under his old requests, as if the 
   collection, which gives every record's version). Several records at once (after `close 7`, after a step run again): one
   `batch`, each entry with its `file_path` and `if_version`. The page shows a record only when its `request` is the id of his
   last request for that step, so a record of an earlier run is harmless until replaced.
+  **Record 1 is also the files tab's**: its `inputs` names each file of his by the id the tab lists it under, with what
+  became of it — waiting, arrived, read (its pages, where they stand), an archive opened (what was in it), set aside, not
+  read and why, never arrived and what he does about it — so record 1 is sent while his files are brought, too (§4).
 - `kept/<sheet id>` — **yours**: where the dossier's kept file is in the asset store (its asset id, its SHA-256, where the
   record lies in it). Written only with the file `$DRV kept` makes (`$D/kept.json`), never by hand. The page does not read it.
 - The asset store (Artifact `list`, `scope: assets`: every asset with its size and SHA-256, and the bytes used): his
@@ -87,8 +96,9 @@ he asked is what the run document holds**:
 2. `get` `runs/<sheet id>` with `out_dir: $D/store` — the document is saved as `$D/store/runs/<sheet id>.json` and does not
    pass through the conversation. Then `$DRV page $D <sheet id>`: it prints `get`, the documents still to read from the store
    (`sheets/<id>`, `companies/<id>`: `get` each with the same `out_dir`, then `page` again), and then `then`:
-   - `"new"` — the dossier's first request: `$DRV new $D $D/page-inputs.json session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}`,
-     then the inputs (§4).
+   - `"new"` — the dossier's first request: `$DRV new $D $D/page-inputs.json session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}`.
+     It prints how many links, Drive files and uploads the dossier lists, and `seal` (§4). His files are brought when
+     `next` hands out step 1 (4 below, then §4) — after `said`, never before it.
    - `"sheets"` — he changed one of his two sheets before Claude's decisions began: `$DRV sheets $D $D/page-inputs.json`, his
      word as he left it.
    - `null` — nothing changed; and once step 7 began the sheets are not read again: the decisions stand on them as they
@@ -99,8 +109,11 @@ he asked is what the run document holds**:
      session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}`, and the same call again after each thing it asks for. Each call prints
      one line, `then`:
      - `"read"` — Artifact `read` with the `url`, `path: <asset>`, `out_dir: <out_dir>` (the kept file).
-     - `"inputs"` — bring the files under `missing` into `received` as §4 brings them, under the same names and
-       subfolders (`need` is the whole reading: each file's name and size); when `seal` is not null, Artifact `read` its
+     - `"inputs"` — bring his files as §4 brings them, with `--for <sheet id>` at the end of each call (`$DRV inputs $D
+       plan --for <sheet id>`, `python3 $APP/steps/drive_link.py $D --for <sheet id>`, `… take … --for <sheet id>`, `…
+       place --for <sheet id>`): there is no step to mark yet, so no record is sent meanwhile. `need` is the whole
+       reading (each file's name and size) and `missing` what is not there yet; a file that stands under another name
+       than the reading had it is put back where it was by `restore` itself. When `seal` is not null, Artifact `read` its
        two assets into `seal.dir`, as they come. Then the call with `--fetched` at its end. **That call makes again every
        step that was done, in its order — the minutes those steps took**: run it in the background, and say it in the
        thread once: «يُعاد تجهيز ملفك على جهاز Claude بعد انقطاع العمل عليه؛ يستغرق ذلك بضع دقائق، ثم تُنفَّذ الخطوة التي
@@ -132,7 +145,9 @@ he asked is what the run document holds**:
    counts his answers to questions the dossier does not ask now (the decisions were set aside by a reading made again, or
    are not made yet): nothing to say or do — each is given by itself at the wake where its question is asked again.
 4. `$DRV next $D` —
-   - `{"do": "run", "step": n, "request": …, "refused": null}` → §5, step n.
+   - `{"do": "run", "step": n, "request": …, "refused": null}` → §5, step n. For step 1 the line also says where his files
+     stand: `"files": "bring"` → bring them first (§4), then the step; `"files": "placed"` → they stand under
+     `$D/received` for this request (the reading was cut off after they were placed): `$DRV run $D 1` at once.
    - `"refused": "<why>"` → the step before it is not done: say so in the thread, run nothing.
    - `{"do": "continue", "step": 7, "approved": true}` → go on with step 7 after his approval; `"approved": false` → step 7 was
      interrupted before the assessment: go on with its tasks (`$T status`).
@@ -174,34 +189,65 @@ company's documents would not be written again by themselves (a document supplie
 a call made beside the driver). `too_big` or `REFUSED` (exit 2): say it in the chat; the dossier goes on, and would be read
 again from step 1 on another machine. The kept file is company data: his private page only (§0).
 
-## 4. The inputs, into `$D/received` (before step 1, and again when step 1 is asked again)
-Step 1 asked again («أعد القراءة»): the files may have changed — move the folder aside (`mv "$D/received"
-"$D/received-<time>"`) and fetch anew.
-- **Uploads** (`source.uploads`): Artifact `read` with the `url`, `path: <asset id>`, `out_dir: $D/received`; rename each file
-  to its `name`.
-- **A Drive folder** (`source.drive_id`): the page lists the folder for him; when `source.more` is not 0 its list is partial,
-  so list the folder yourself (`search_files`, `query: "parentId = '<id>'"`, every page by `pageToken`, each subfolder too) and
-  keep the same subfolders under `$D/received`. A file of up to 10 MB: `download_file_content`; a large result is saved to a
-  tool-results file — decode its base64 `content` into the file with a short script, without reading it into the conversation.
-  A file over 10 MB (the connector's limit): `curl -sS -L --retry 3 -o "$D/received/<path>/<name>"
-  "https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t"`, which works only while the folder is
-  shared «أي شخص لديه الرابط»; check the size against `size` (a page of HTML instead means it is not shared).
-- Google's own documents (`source.native`) are not downloaded as they are: the page tells him to put them in the folder as PDF.
-- Check the free disk first (`df -h /`): a dossier keeps about five times its size once worked, and up to eight times for a
-  while during step 3.
-- Once step 1 ran, nothing is added to `$D/received` and nothing in it is changed: the reading reads every file under it,
-  and a dossier is made again only from exactly the files that were read. A file he gives later comes in with «أعد القراءة».
-- **A file that could not be fetched is never skipped silently**: `$DRV fail $D 1 '<which files, and what he must do, formal
-  Arabic>'`, send record 1, say it in the thread. Nothing there at all: the same. `fail` is his request's result (it takes
-  the request's id from the run document `said` kept, so `said` comes before it): the tab shows the reason with «أعد
-  المحاولة», and his next press is a new request.
+## 4. His files, into `$D/received` (when `next` hands out step 1 with `"files": "bring"`)
+His words of 3/12 on the files tab: it must read his files from Drive where they are, add up what he gives, upload any file,
+and say what became of each. The tab lists what he gave — any number of Google Drive links (a folder with all under it, or
+one file) and files of any kind and size uploaded to the page's store. You bring the bytes into `$D/fetch`; **the driver
+does the rest**: it checks each file, joins an upload's parts, opens the archives, names a file by what it holds, and builds
+`$D/received` anew for each request of his, so the reading reads exactly what he lists now. Nothing of a file passes through
+the conversation, and you never name, move, decode or unpack a file of his by hand. Check the free disk first (`df -h /`): a
+dossier keeps about five times its size once worked, and up to eight times for a while during step 3.
+
+1. `$DRV inputs $D plan` — one line: `files` (how many he lists), `there` (already on this machine), `assets`, `drive`,
+   `partial`, `ready`. The first call for a request marks step 1 as running («يُحضر Claude ملفاتك»): send **record 1** now —
+   the files tab then shows each file as waiting or arrived — and again after each of the steps below that took a while.
+   `{"ready": true, "placed": true}`: his files already stand for this request — `$DRV run $D 1` (§5).
+2. `assets.ids` — each one: Artifact `read` with the `url`, `path: <asset id>`, `out_dir: <assets.out_dir>`, the file left
+   under the name it is saved with. One the store does not have is left: `place` says so in words he can act on.
+3. `drive` not empty — `python3 $APP/steps/drive_link.py $D`: every Drive file is tried by its shared link first, whatever
+   its size (a line a file: its id, its size, what happened; never a name). Then `plan` again; each file still listed says `how`:
+   - `"connector"` — not shared by link, and of a size his connector gives (10 MB): `download_file_content` with the
+     file's id, then `$DRV inputs $D take <file>` — the file your tools saved the result to (a large result is saved, not
+     shown); for a result that came back inside the conversation, this session's transcript (the newest `.jsonl` under
+     `~/.claude/projects/`: `take <that file>` finds every such result in it — a file's content is never typed or decoded
+     by hand); a file that is the file's own bytes: `take <file> <the Drive file's id>`. It prints `took`, `refused` and
+     `left`, and nothing of a file.
+   - `"none"` — larger than the connector gives and not shared by link: nothing brings it here. `place` tells him what to
+     do (share it «أي شخص لديه الرابط», or upload it from his computer in the files tab).
+   - `"link"` again — only after a new request of his: the link is tried anew each time he asks for the reading.
+   A refusal by this environment's network proxy for Google's download host (the proxy's own line, not Google's answer) is
+   a limit of the environment: say it in the chat, and never go around it — those files go by the connector, or are his to
+   upload.
+4. `partial` not empty — the page could list that folder only in part. List it yourself (`search_files`, `query: "parentId
+   = '<folder>'"`, every page by `pageToken`, each subfolder too) and write the files to the path under `write`, a JSON list
+   `[{"id", "name", "size", "path": "<its subfolders, a/b>"}]` (the whole folder; files the page listed are not taken
+   twice). Then `plan` again.
+5. `$DRV inputs $D place` — `ready` in `plan` is only a hint: `place` works whenever `plan` was called for this request,
+   and what did not arrive is said, never skipped silently. It prints `placed` (files under `$D/received`), `missing` and
+   `bad` (his files that did not arrive, or not as he gave them), `unread` (archives that could not be opened) and `tell`.
+   - Exit 0 — something stands: record 1, then `$DRV run $D 1` (§5). `tell`, when present, is said in the thread as it is,
+     with the reading's result: the reason stands beside each file in the files tab, and the tab offers «اقرأ الملفات من
+     جديد» once he has seen to it.
+   - Exit 2 — nothing arrived, or the dossier lists no file: step 1 is failed with the reason, as his request's result.
+     Record 1, reply with `tell`, resolve, notify. His «أعد المحاولة» is a new request.
+
+- He asks for the reading again («اقرأ الملفات من جديد», «أعد القراءة», «أعد المحاولة»): the same five steps for the new
+  request. What was brought stays in `$D/fetch` and is not fetched twice; a Drive file the page lists now with another size
+  is brought again; a file he removed from the list is no longer under `$D/received`.
+- `$D/received` is the driver's: never add, rename or remove a file in it. A dossier is made again (`restore`) only from
+  exactly the files that were read. A file he gives after the reading shows in the tab as «جديد» and comes in when he asks
+  for the reading again.
+- Google's own documents (a link's `native`) are not downloaded as they are: the page tells him to put them in the folder
+  as PDF.
 - **The company's seal**: `new` (and `sheets`) print `seal` — null without his consent in the company sheet or without both
   images. With one: Artifact `read` the two assets (`seal.stamp`, `seal.signature`) into `$D/seal`, then
   `$B seal <the stamp file> <the signature file> '<seal.name>' '<seal.title>' '<seal.said>'`. Without one, what the company
   must sign stays a draft for him to sign.
 
 ## 5. The steps
-**Steps 1–6, 9** — the program's own. `$DRV run $D <n>`; record. Steps 1, 3, 5 and 9 take minutes on a real dossier: run
+**Steps 1–6, 9** — the program's own. `$DRV run $D <n>`; record. Step 1 runs only once his files stand for this request
+(§4: `run 1` is refused before `inputs … place`, and for a new request of his before `inputs … plan`: the folder brought for
+an earlier request is never read as this one's). Steps 1, 3, 5 and 9 take minutes on a real dossier: run
 them in the background, send the record at once (the tab then says «يعمل الآن» with the program's own lines) and again every
 minute or two until the run ends, then the last record. Exit 2 = the step failed: the record says so with the reason
 (`fault`); read `$D/work/desk/<stage>.log`, tell him in plain words what failed and what he can do, and stop. `REFUSED: step
@@ -297,8 +343,13 @@ you never write a list of titles and asset ids by hand:
 - Variations («تغيير على مستحضر مسجّل») are not built by the base program yet; a sheet with `submission: variation` is read and
   cut, but its requirements are those of a new registration. Say so before step 7.
 - The company's letterhead is kept in the company sheet; the base program does not put it on the documents it writes.
-- The page takes PDF and pictures, up to 20 MiB a file; Word files and larger ones go in the Drive folder. The Drive connector
-  gives up to 10 MB a file; larger ones need the folder shared by link while they are fetched.
+- His files: the page uploads a file of any kind and size (what the store does not take as it is — it takes PDF, pictures
+  and text up to 20 MiB an asset — goes in parts inside PDFs), within the room the store has (Artifact `list`, `scope:
+  assets`). A Drive file comes by its shared link whatever its size, or through his connector up to 10 MB; a larger one
+  that is not shared «أي شخص لديه الرابط» does not arrive, and the tab tells him to share it or upload it. An archive over
+  1 GiB is not opened here. What arrived is read, and what did not is said with its reason beside the file.
+- A file added after the reading is read only by a reading made again, which takes back the steps after it (the base
+  program reads the whole folder at once); after Claude's decisions (step 7) say so before he asks for it.
 - A dossier's work folder lives in this session's scratchpad; what makes it again is kept in his page (§3, «Keeping»), and
   a machine that was replaced makes it again by itself (§3 step 2). Say what that costs when it happens, and never more
   than it does: the program's steps run again (the minutes they took), while Claude's decisions and the documents he wrote

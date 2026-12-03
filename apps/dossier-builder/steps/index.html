@@ -2011,12 +2011,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // the files added after the reading he asked for last, and the ones of that reading that are no longer here
   function sinceRead(run) {
     const a1 = askedOf(run, 1), { files, ups } = srcOf(run), all = [...files, ...ups];
-    if (!a1) return { fresh: new Set(), gone: 0, changed: false };
-    const st = stateOf(1), by = st === 'done' || st === 'failed' ? inputsOf(recOf(1)) : new Map();
-    const fresh = new Set(all.filter((f) => (by.size ? !by.has(String(f.id)) : typeof f.at === 'string' && f.at > a1.at)).map((f) => String(f.id)));
+    if (!a1) return { fresh: new Set(), gone: 0, changed: false, lost: 0, cut: 0 };
+    const st = stateOf(1), rec = st === 'done' || st === 'failed' ? recOf(1) : null, by = inputsOf(rec), cut = by.size && rec ? +rec.inputs_more || 0 : 0;
+    // the record names every file the reading took, and a file it does not name is new; the record of a very long dossier names
+    // its first files only (`inputs_more`): there a file it does not name is new by the time it was added
+    const whole = by.size > 0 && !cut, later = (f) => typeof f.at === 'string' && f.at > a1.at;
+    const fresh = new Set(all.filter((f) => !by.has(String(f.id)) && (whole || later(f))).map((f) => String(f.id)));
     const here = new Set(all.map((f) => String(f.id))), gone = [...by.keys()].filter((id) => !here.has(id)).length;
     const sig = typeof a1.src === 'string' && a1.src !== srcSig(run) && a1.src !== oldSig(run);
-    return { fresh, gone, changed: fresh.size > 0 || gone > 0 || (!by.size && sig) };
+    // his files that did not reach Claude, or not sound, and are still listed: the reading is offered again once he has seen to them
+    const lost = all.filter((f) => ['missing', 'bad'].includes((by.get(String(f.id)) || {}).state)).length;
+    return { fresh, gone, changed: fresh.size > 0 || gone > 0 || (!whole && sig), lost, cut };
   }
   function fileRow(f, mine, by, fresh, a1, st) {
     const id = String(f.id), x = by.get(id), isNew = fresh.has(id), big = !mine && +f.size > DRIVE_MAX;
@@ -2075,9 +2080,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (rec && rec.headline) out.push(el('p', { class: 'wide', id: 'fl-read', text: rec.headline }));
       const alerts = rec && Array.isArray(rec.alerts) ? rec.alerts.filter(isMap) : [];
       if (alerts.length) out.push(el('ul', { class: 'alerts wide', id: 'fl-alerts' }, alerts.map((x) => el('li', { class: ['ok', 'note', 'warn', 'bad', 'ask'].includes(x.tone) ? x.tone : 'note', text: x.text || '' }))));
-      if (since.changed) out.push(el('p', { id: 'fl-changed' }, (more || 'تغيّرت الملفات') + ' بعد القراءة. «اقرأ الملفات من جديد» يجعل القراءة على ملفاتك كما هي الآن.'),
-        el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', disabled: S.R.busy || !on || null }, 'اقرأ الملفات من جديد'),
-          el('button', { type: 'button', class: 'btn', 'data-goto': 's1' }, 'إلى الخطوة ١ ←')));
+      const anew = () => el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', disabled: S.R.busy || !on || null }, 'اقرأ الملفات من جديد'),
+        el('button', { type: 'button', class: 'btn', 'data-goto': 's1' }, 'إلى الخطوة ١ ←'));
+      if (since.changed) out.push(el('p', { id: 'fl-changed' }, (more || 'تغيّرت الملفات') + ' بعد القراءة. «اقرأ الملفات من جديد» يجعل القراءة على ملفاتك كما هي الآن.'), anew());
+      // a file that did not arrive may be seen to outside this page (its sharing on Google Drive): the reading is asked again here
+      else if (since.lost) out.push(el('p', { id: 'fl-lost' }, 'عالج السبب المذكور أمام كل ملف لم يصل (' + AR(since.lost) + ')، ثم اضغط «اقرأ الملفات من جديد» ليُحضر Claude ملفاتك كلها ويقرأها. ولك أن تمضي بما قُرئ.'), anew());
       else out.push(el('p', {}, (inputsOf(rec).size ? 'قُرئت ملفاتك: نتيجة كل ملف أمامه، وتفاصيل القراءة في تبويب «١ القراءة».' : 'قُرئت ملفاتك؛ تفاصيل القراءة في تبويب «١ القراءة».')
           + ' ما تضيفه بعد الآن يظهر هنا «جديدًا» إلى أن تُعاد القراءة.'),
         el('div', { class: 'acts' }, nextBtn({ 'data-goto': 's1', disabled: null }, 'إلى الخطوة ١ ←')));
@@ -2097,7 +2104,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     put($('#fl-up'), upBox());
     const a1 = askedOf(run, 1), st = stateOf(1), rec = recOf(1), since = sinceRead(run), by = st === 'done' || st === 'failed' || st === 'running' ? inputsOf(rec) : new Map();
     const total = [...files, ...ups].reduce((a, f) => a + (+f.size || 0), 0);
-    const sig = JSON.stringify([sid, run && run.source, a1, st, rec && [rec.state, rec.at, rec.headline, rec.inputs, rec.alerts, rec.fault, rec.said], S.R.busy, S.R.msg.files || null,
+    const sig = JSON.stringify([sid, run && run.source, a1, st, rec && [rec.state, rec.at, rec.headline, rec.inputs, rec.inputs_more, rec.alerts, rec.fault, rec.said], S.R.busy, S.R.msg.files || null,
       S.ask, S.R.confirm, S.R.stepsLoaded, on, S.ready, !!S.mcp, !!S.assets, !!askedOf(run, 7), reachedIdx(run)]);
     if (sig === S.R.fsig) return;                              // drawn again only when it says something else: a long list keeps its place
     S.R.fsig = sig;
@@ -2125,6 +2132,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       rows.push(...left.map((u) => fileRow(u, true, by, since.fresh, a1, st)));
       if (ups.length > left.length) rows.push(el('li', { class: 'in' }, el('span', { text: 'وملفات أخرى: ' + AR(ups.length - left.length) })));
     }
+    if (since.cut) rows.push(el('li', { class: 'in', 'data-cut': since.cut }, el('span', { class: 'fnote', text: 'لا يتسع هذا العرض لنتيجة كل ملف: نتائج بقية الملفات (' + AR(since.cut) + ') في جدول «الملفات المستلمة» في تبويب «١ القراءة».' })));
     put(box, n ? [el('h3', { id: 'fl-count', text: 'ملفات هذا الملف: ' + AR(n) + (total ? ' (' + size(total) + ')' : '') }),
       el('div', { class: 'fscroll' + (rows.length > 12 ? ' long' : ''), 'data-scroll': 'fl-files' }, el('ul', { class: 'files', id: 'fl-files' }, rows))] : []);
     back();

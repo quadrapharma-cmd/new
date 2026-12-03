@@ -763,6 +763,44 @@ def test_files_added_after_the_reading_show_as_new_and_the_reading_is_asked_agai
     assert after['reached'] == 's1' and open_tab(pg) == 'files' and tabs(pg)[-1] == 's1'
 
 
+def test_a_file_that_did_not_arrive_is_said_and_the_reading_is_asked_again(make, tmp_path):
+    """A file that did not reach Claude may be seen to outside the page (its sharing on Google Drive), so nothing in the list
+    changes: the reading is done on what arrived, the reason stands beside the file, and the reading is asked again from here.
+    The record of a very long dossier names its first files only: a file it does not name is not called new for that."""
+    told = 'لم يصل إلى Claude سليمًا ملفان من ملفاتك، وقُرئ ما وصل. السبب أمام كل ملف في تبويب «الملفات».'
+    lost = record(1, headline='قُرئ ما استُلم: ملفان، 45 صفحة.', alerts=[{'tone': 'bad', 'text': told}], inputs=[
+        {'id': 'f1', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40},
+        {'id': 'f3', 'state': 'missing', 'note': 'تعذّر إحضاره من Google Drive.'},
+        {'id': 'a' * 32, 'state': 'opened', 'pages': 5, 'inside': [{'name': 'coa.pdf', 'state': 'read', 'pages': 5}]},
+        {'id': 'b' * 32, 'state': 'bad', 'note': 'وصل غير مطابق لما رُفع.'}])
+    pg = make(seed=seeded(run_of('s1', 1, source=READ_SRC), {1: lost}), hash='#files')
+    at(pg, 'files')
+    assert told in pg.inner_text('#fl-alerts li.bad')
+    say = pg.inner_text('#fl-lost')
+    assert 'عالج السبب المذكور أمام كل ملف لم يصل (٢)' in say and '«اقرأ الملفات من جديد»' in say and 'ولك أن تمضي بما قُرئ' in say
+    assert [b.inner_text() for b in pg.query_selector_all('#next-files button')] == ['اقرأ الملفات من جديد', 'إلى الخطوة ١ ←']
+    assert not pg.query_selector('#fl-changed') and not pg.query_selector('#fl-files li[data-state="new"]')
+    miss = pg.inner_text('#fl-files li[data-file="f3"][data-state="missing"]')
+    bad = pg.inner_text('#fl-files li[data-file="%s"][data-state="bad"]' % ('b' * 32))
+    assert 'لم يصل إلى Claude' in miss and 'تعذّر إحضاره من Google Drive.' in miss and 'وصل غير سليم' in bad and 'غير مطابق' in bad
+    pg.click('#next-files button[data-read="again"]')
+    assert 'تُعاد القراءة من أولها بكل الملفات' in pg.inner_text('#next-files') and sent(pg) == []
+    pg.click('#next-files button[data-sure]')
+    pg.wait_for_selector('#next-files [data-working]')
+    assert sent(pg)[0]['text'] == f'أعد الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and doc(pg, 'runs/' + SID)['asked']['1']['id'] != 'r-made-1'
+    # a record that names the first file only (the others are counted): none of them is new, nor gone, for that
+    short = record(1, inputs=[{'id': 'f1', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40}], inputs_more=3)
+    pg = make(seed=seeded(run_of('s1', 1, source=READ_SRC), {1: short}), hash='#files')
+    at(pg, 'files')
+    assert 'قُرئ: ٤٠ صفحة' in pg.inner_text('#fl-files li[data-file="f1"]')
+    assert 'نتائج بقية الملفات (٣)' in pg.inner_text('#fl-files li[data-cut="3"]') and '«١ القراءة»' in pg.inner_text('#fl-files li[data-cut="3"]')
+    assert not pg.query_selector('#fl-files li[data-state="new"]') and not pg.query_selector('#fl-changed') and not pg.query_selector('#fl-lost')
+    assert pg.inner_text('#next-files button') == 'إلى الخطوة ١ ←'
+    pg.set_input_files('#fl-pick', str(made_pdf(tmp_path / 'label.pdf')))     # one added now is new by its time
+    pg.wait_for_selector('#fl-changed')
+    assert len(pg.query_selector_all('#fl-files li[data-state="new"]')) == 1 and 'أُضيف ملف واحد بعد القراءة' in pg.inner_text('#fl-changed')
+
+
 def test_a_dossier_begun_with_one_folder_shows_as_it_was_and_goes_on(make):
     """A dossier begun before several links were held keeps its one folder; nothing of it reads as changed until it does change."""
     old = {'drive': 'https://drive.google.com/drive/folders/FOLDERmadeup01', 'drive_id': 'FOLDERmadeup01', 'listed': '2026-12-01T08:00:00.000Z', 'total': 2, 'more': 0,

@@ -738,7 +738,7 @@ def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path)
     ended = subprocess.Popen([sys.executable, '-c', 'pass'])
     ended.wait()
     running(1, ended.pid)                                                       # as a run cut off leaves it
-    cut = {'do': 'run', 'step': 1, 'title': 'القراءة', 'request': 'r-1-0', 'refused': None, 'interrupted': True}
+    cut = {'do': 'run', 'step': 1, 'title': 'القراءة', 'request': 'r-1-0', 'refused': None, 'interrupted': True, 'files': 'placed'}     # his files stand: the reading itself
     assert json.loads(drv('next', d)[1]) == cut
     going = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'driver.py'])     # a run of this program, still going
     other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'test_steps_driver.py'])   # its number given to another program
@@ -949,6 +949,12 @@ def bare_of(v, *more):
     return {k: x for k, x in v.items() if k not in ('at', *more)}
 
 
+def held(m):
+    """The run document as the page holds it, as `said` last took it: the store's copy is read once (the next wake `get`s it
+    anew), and the driver keeps what it took as <dir>/run.json. A change of his is then written where a new `get` puts it."""
+    return json.loads((Path(m) / 'run.json').read_text(encoding='utf-8'))
+
+
 def until(cond, seconds):
     end = time.time() + seconds
     while not cond():
@@ -1129,7 +1135,7 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     seal = json.loads((m / 'work' / 'seal.json').read_text(encoding='utf-8'))
     assert seal['name'] == COMPANY['signer']['name_ar'] and Path(seal['stamp']).read_bytes() == got['images']['stamp']
     # «التقرير» asked again
-    doc, before = json.loads(run.read_text(encoding='utf-8')), json.loads((m / 'uploaded.json').read_text(encoding='utf-8'))
+    doc, before = held(m), json.loads((m / 'uploaded.json').read_text(encoding='utf-8'))
     doc['asked']['10'] = {'id': 'r-10-again', 'at': '2026-12-04T09:00:00.000Z'}
     run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
     assert drv('said', m, run)[0] == 0
@@ -1236,7 +1242,7 @@ def test_a_dossier_waiting_for_his_review_comes_back_and_goes_on(ran, kept7, tmp
     assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW                    # his remark was given, and is not given twice
     assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 7, 'state': 'needs'}}
     # his word in the page, as in the dossier that never left its machine
-    doc, q = json.loads(run.read_text(encoding='utf-8')), v['questions'][0]
+    doc, q = held(m), v['questions'][0]
     doc['choices'] = {'M1~2d~02': {'slot': 'M1-02', 'choice': 'have', 'reason': 'في الملف المجمّع ص 12', 'at': '2026-12-03T10:04:00.000Z'},
                       'M1-01': {'slot': 'M1-01', 'choice': 'request', 'reason': None, 'at': '2026-12-03T10:04:30.000Z'}}
     doc['answers'] = {q['id']: q['options'][0]['value']}
@@ -1282,7 +1288,7 @@ def test_a_dossier_whose_decisions_are_made_comes_back_as_step_seven_left_it(ran
     assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 7, 'state': 'done'}}
     assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True}
     assert (m / 'work' / 'ectd.json').exists() and (m / 'work' / 'fixed.json').exists()      # as the sequence task left them
-    doc = json.loads(run.read_text(encoding='utf-8'))                           # «التالي»
+    doc = held(m)                                                               # «التالي»
     doc['asked']['8'] = {'id': seen['views']['8-running']['request'], 'at': '2026-12-03T10:30:00.000Z'}
     run.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
     assert drv('said', m, run)[0] == 0 and json.loads(drv('next', m)[1])['do'] == 'run'
@@ -1351,7 +1357,7 @@ def test_a_list_changed_beside_the_driver_is_claudes_to_write_again(ran, tmp_pat
     run = m / 'store' / 'runs' / 's-test-1.json'
     assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
     assert json.loads(drv('next', m)[1]) == {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'refused': None,
-                                             'request': json.loads(run.read_text(encoding='utf-8'))['asked']['8']['id']}
+                                             'request': held(m)['asked']['8']['id']}
     code, out = drv('run', m, 8)
     assert code == 0, out
     code, out = drv('build', m, 'write', 'M1-15', '@' + str(m / 'answers' / name))
