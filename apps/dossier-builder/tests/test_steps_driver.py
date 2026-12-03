@@ -4,6 +4,7 @@ his remarks, his choices, his approval of the first assessment) given to the bas
 the same dossier the base program makes when the desk's worker runs it straight through (tests/test_desk_gate.py)."""
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -161,7 +162,9 @@ def test_his_request_is_known_by_its_id_and_served_once(ran):
     for n in list(range(1, 7)) + [8, 9, 10]:
         nx = seen['next'][n]
         assert nx['do'] == 'run' and nx['step'] == n and nx['refused'] is None and nx['request'] == seen['views'][n]['request']
-    assert seen['next']['after6'] == {'do': None} and seen['next']['end'] == {'do': None}
+    # nothing asked: the furthest step the dossier reached, whose record is sent again when the page may not hold it
+    assert seen['next']['after6'] == {'do': None, 'last': {'step': 6, 'state': 'done'}}
+    assert seen['next']['end'] == {'do': None, 'last': {'step': 10, 'state': 'done'}}
     assert seen['next']['7-approved'] == {'do': 'continue', 'step': 7, 'title': 'القرار', 'approved': True}
 
 
@@ -229,7 +232,7 @@ def test_the_first_assessment_waits_for_his_review(ran):
     items = {i['slot']: i for g in ch['assessment']['groups'] for i in g['items']}
     assert ch['state'] == 'needs' and items['M1-02']['tri'] == 'have' and items['M1-02']['choice'] == 'have' and items['M1-01']['tri'] == 'provide'
     assert ch['questions'][0]['state'] == 'answered' and ch['questions'][0]['answer']
-    assert seen['said'] == {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': True, 'resumed': False, 'refused': []}      # nothing given twice
+    assert seen['said'] == {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': True, 'resumed': False, 'later': 0, 'refused': []}   # nothing given twice
     done = seen['views'][7]
     assert done['state'] == 'done' and [r[1] for r in done['tables'][0]['rows']] == ['اكتمل'] * 5
     assert any(t['title'] == 'القرارات وأسبابها' and t['rows'] for t in done['tables'])
@@ -322,7 +325,7 @@ def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     row = lambda v, name: next(r for r in v['tables'][2]['rows'] if r[1] == name)         # noqa: E731
     assert row(v, 'بيان طريقة تقديم المادة الفعالة')[2] == 'ينتظر اختيارك'
     assert qid not in [x['id'] for x in record(c, 7)['questions']]             # step 7's questions are the values to confirm
-    assert json.loads(drv('next', c)[1]) == {'do': None}                        # it waits: nothing for the session to do
+    assert json.loads(drv('next', c)[1]) == {'do': None, 'last': {'step': 8, 'state': 'needs'}}      # it waits: nothing for the session to do
     doc = json.loads((c / 'page-run.json').read_text(encoding='utf-8'))
     doc['answers'] = dict(doc.get('answers') or {}, **{qid: 'CEP'})
     doc['resumed'] = {'8': {'held': 'an-older-wait', 'at': '2026-12-03T11:00:00.000Z'}}
@@ -334,7 +337,7 @@ def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     doc['resumed'] = {'8': {'held': v['held'], 'at': '2026-12-03T11:01:00.000Z'}}
     (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
     got = json.loads(drv('said', c, c / 'page-run.json')[1])
-    assert got == {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': True, 'refused': []}
+    assert got == {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': True, 'later': 0, 'refused': []}
     assert json.loads(drv('next', c)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': True,
                                              'chosen': {it['item']: 'CEP'}}      # what he chose, for the item it is written with
     assert json.loads(drv('said', c, c / 'page-run.json')[1])['resumed'] is False            # his go-ahead is taken once
@@ -576,14 +579,29 @@ def test_a_step_run_again_takes_back_the_steps_after_it(ran, tmp_path):
         (copy / 'views' / f'{n}.json').write_text('{}', encoding='utf-8')
     (copy / 'work' / 'decide.json').write_text('{"finished": true}', encoding='utf-8')
     (copy / 'work' / 'dossier.json').write_text('{"plan": []}', encoding='utf-8')
+    w, item = driver.wmod(), 'مدة الصلاحية'
+    his = {'value': '24 شهرًا', 'at': '2026-12-03T10:05:00Z'}                    # an answer of his, applied in the decisions that stand
+    state = copy / 'work' / 'desk' / 'state.json'
+    state.parent.mkdir()
+    state.write_text(json.dumps({'log': [], 'answers': {w.qid(item): dict(his, applied=True, note='كُتبت في النشرة.', applied_at='2026-12-03T10:20:00Z')}},
+                                ensure_ascii=False), encoding='utf-8')
+    answers = lambda: json.loads(state.read_text(encoding='utf-8'))['answers']    # noqa: E731
     st = json.loads((d / 'steps.json').read_text(encoding='utf-8'))
     assert driver.take_back(copy, st, 4) == [5, 6, 7, 8, 9, 10]                  # the cut again: the pages are the same pages
+    assert answers()[w.qid(item)]['applied'] is True                            # and the decisions stand, his answer applied in them
     assert (copy / 'work' / 'decide.json').exists() and not (copy / 'views' / '5.json').exists() and (copy / 'views' / '4.json').exists()
     assert all(st['steps'][str(k)]['state'] == 'waiting' for k in range(5, 11)) and st['steps']['3']['state'] == 'done'
     assert driver.gate(st, 6) and driver.gate(st, 5) is None
     assert driver.take_back(copy, st, 1) == [2, 3, 4]                           # the reading again: Claude's decisions set aside
     assert not (copy / 'work' / 'decide.json').exists() and not (copy / 'work' / 'dossier.json').exists()
     assert len(list((copy / 'work').glob('before-*/decide.json'))) == 1
+    # his answer stands as his word, and is applied in no decision now: when the decisions made anew ask the same question, it
+    # reads «answered» — his value to write into them — never «applied» with the line of the decisions that are gone
+    assert answers() == {w.qid(item): his}
+    (copy / 'work' / 'dossier.json').write_text(json.dumps({'report': {'to_confirm': [[item, '36 شهرًا', 'ورد في الملف قيمتان.']]}}, ensure_ascii=False),
+                                               encoding='utf-8')
+    q = w.questions(copy / 'work', w.load(copy / 'work'))[0]
+    assert (q['id'], q['state'], q['answer'], q['note']) == (w.qid(item), 'answered', '24 شهرًا', None)
 
 
 def test_a_failed_step_is_said_plainly(tmp_path):
@@ -596,3 +614,125 @@ def test_a_failed_step_is_said_plainly(tmp_path):
     v = record(d, 1)
     assert v['state'] == 'failed' and v['fault'] == 'لا ملفات في المجلد الوارد، فلم يُقرأ شيء.' and v['headline'] == v['fault']
     assert drv('run', d, 2)[0] == 2                                            # and the next step does not start
+
+
+def bare(tmp_path, name='d'):
+    """A dossier that has not begun, and its run document as the page keeps it."""
+    d = tmp_path / name
+    inputs = tmp_path / f'{name}-inputs.json'
+    inputs.write_text(json.dumps({'sheet': SHEET, 'company': None, 'run': {}}, ensure_ascii=False), encoding='utf-8')
+    assert drv('new', d, inputs)[0] == 0
+    return d, {'sheet': SHEET['id']}
+
+
+def test_a_failure_before_the_step_began_answers_his_request(tmp_path):
+    """A file of his could not be fetched: the step never began, and the failure is still his request's result. Its tab shows it
+    (the page shows a record only of his last request), and the same request is not handed out again; pressed again, it is a
+    new request."""
+    d, doc = bare(tmp_path)
+    assert ask(d, doc, 1)['request'] == 'r-1-0'
+    assert drv('fail', d, 1, 'تعذّر إحضار ملفين من المجلد: اجعل مشاركة المجلد بالرابط ثم اضغط «أعد المحاولة».')[0] == 0
+    v = record(d, 1)
+    assert v['state'] == 'failed' and v['request'] == 'r-1-0' and v['fault'].startswith('تعذّر إحضار ملفين') and v['headline'] == v['fault']
+    assert json.loads(drv('next', d)[1]) == {'do': None, 'last': {'step': 1, 'state': 'failed'}}
+    nx = ask(d, doc, 1)                                                         # «أعد المحاولة»
+    assert nx['do'] == 'run' and nx['step'] == 1 and nx['request'] == 'r-1-1' and nx['refused'] is None
+    code, out = drv('fail', d, 99, 'لا خطوة بهذا الرقم.')
+    assert code == 1 and '1–10' in out
+    assert '99' not in json.loads((d / 'steps.json').read_text(encoding='utf-8'))['steps']       # and no step is made up for it
+
+
+def test_a_dossier_whose_folder_is_gone_is_not_pretended(tmp_path):
+    """The dossier's folder lives on the session's machine. When it is gone and he had handed over past the reading, the
+    program does not begin a dossier under his old requests, as if the steps he saw were still there: `page` says so, nothing is
+    made, and the reading is his to ask again. Once he does, the page has withdrawn the later requests, and it is a new dossier."""
+    d = tmp_path / 's-made-3'
+    store = d / 'store'
+
+    def put(coll, name, doc):
+        f = store / coll / f'{name}.json'
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+
+    at = '2026-12-03T10:00:00.000Z'
+    run = {'sheet': 's-made-3', 'reached': 's4', 'asked': {'1': {'id': 'r-1', 'at': at}, '2': {'id': 'r-2', 'at': at}, '3': {'id': 'r-3', 'at': at},
+                                                           '4': {'id': 'r-4', 'at': at}, '5': None}}
+    put('runs', 's-made-3', run)
+    assert json.loads(drv('page', d, 's-made-3')[1]) == {'run': str(store / 'runs' / 's-made-3.json'), 'then': 'lost', 'inputs': None, 'get': [],
+                                                         'asked': [2, 3, 4]}
+    assert not (d / 'steps.json').exists() and not (d / 'page-inputs.json').exists() and not (d / 'work').exists()
+    run['asked'] = {'1': {'id': 'r-1-again', 'at': at}, **{str(k): None for k in range(2, 11)}}      # «أعد القراءة» in the page
+    run['reached'] = 's1'
+    put('runs', 's-made-3', run)
+    assert json.loads(drv('page', d, 's-made-3')[1])['get'] == ['sheets/s-made-3']
+    put('sheets', 's-made-3', {k: v for k, v in SHEET.items() if k != 'id'})
+    said = json.loads(drv('page', d, 's-made-3')[1])
+    assert said['then'] == 'new' and 'asked' not in said
+    assert drv('new', d, said['inputs'])[0] == 0 and drv('said', d, said['run'])[0] == 0
+    assert json.loads(drv('next', d)[1])['request'] == 'r-1-again'
+
+
+def test_an_answer_to_a_question_not_asked_now_waits(tmp_path):
+    """His answers stay in the page. One whose question the dossier does not ask now — the decisions were set aside by a reading
+    made again, or are not made yet — is not a refusal to report to him at every wake: it waits, and is given when asked again
+    (the dossier that ran above: his answer at the first assessment)."""
+    d, doc = bare(tmp_path)
+    doc['answers'] = {'q0a1b2c3d': '24 شهرًا'}
+    (d / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    for _ in range(2):                                                          # not taken as given: it waits at each wake
+        got = json.loads(drv('said', d, d / 'page-run.json')[1])
+        assert got['answers'] == 0 and got['later'] == 1 and got['refused'] == []
+    assert json.loads((d / 'steps.json').read_text(encoding='utf-8'))['said']['answers'] == {}
+
+
+def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path):
+    """A program's step is one process on the session's machine. Cut off before its end, it would stay «running» for ever — and
+    the page gives no button on a running step: `next` says to run it again under the same request. While it is still going,
+    `next` says to wait, and a second run of it is refused (two would write over each other). Step 8 cut off inside the
+    program's part is the program's to run again, not Claude's part to go on with."""
+    d, doc = bare(tmp_path)
+    assert ask(d, doc, 1)['request'] == 'r-1-0'
+    f = d / 'steps.json'
+    st = json.loads(f.read_text(encoding='utf-8'))
+
+    def running(n, pid, **more):
+        st['steps'][str(n)] = dict({'state': 'running', 'started': '2026-12-03T10:00:00Z', 'request': doc['asked'][str(n)]['id'], 'pid': pid}, **more)
+        f.write_text(json.dumps(st, ensure_ascii=False), encoding='utf-8')
+
+    ended = subprocess.Popen([sys.executable, '-c', 'pass'])
+    ended.wait()
+    running(1, ended.pid)                                                       # as a run cut off leaves it
+    cut = {'do': 'run', 'step': 1, 'title': 'القراءة', 'request': 'r-1-0', 'refused': None, 'interrupted': True}
+    assert json.loads(drv('next', d)[1]) == cut
+    going = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'driver.py'])     # a run of this program, still going
+    other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'test_steps_driver.py'])   # its number given to another program
+    try:
+        assert driver.alive(going.pid) and not driver.alive(ended.pid) and not driver.alive(None)
+        assert not driver.alive(other.pid) and not driver.alive(os.getpid())    # never another program, never the one that asks
+        running(1, other.pid)
+        assert json.loads(drv('next', d)[1]) == cut
+        running(1, going.pid)
+        assert json.loads(drv('next', d)[1]) == {'do': 'wait', 'step': 1, 'title': 'القراءة'}
+        code, out = drv('run', d, 1)
+        assert code == 2 and 'REFUSED' in out and 'still running' in out
+        assert json.loads(f.read_text(encoding='utf-8'))['steps']['1']['pid'] == going.pid      # and nothing of it was touched
+    finally:
+        for p in (going, other):
+            p.kill()
+            p.wait()
+    assert json.loads(drv('next', d)[1]) == cut
+    code, out = drv('run', d, 1)                                                # run again: it ends, with its own result (nothing received)
+    assert code == 2 and 'REFUSED' not in out
+    s1 = json.loads(f.read_text(encoding='utf-8'))['steps']['1']
+    assert s1['state'] == 'failed' and s1['request'] == 'r-1-0' and 'pid' not in s1
+    # step 8: cut off inside the program's part, the program's to run again; once its part is done, Claude's to go on with
+    st = json.loads(f.read_text(encoding='utf-8'))
+    for n in range(1, 8):
+        st['steps'][str(n)] = {'state': 'done', 'request': f'r-{n}'}
+    doc['asked'] = {str(n): {'id': f'r-{n}', 'at': '2026-12-03T10:00:00.000Z'} for n in range(1, 9)}
+    (d / 'run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    running(8, ended.pid)
+    assert json.loads(drv('next', d)[1]) == {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'request': 'r-8', 'refused': None, 'interrupted': True}
+    running(8, None, program='2026-12-03T10:10:00Z')
+    assert json.loads(drv('next', d)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
+

@@ -25,6 +25,9 @@ A step is run only when the one before it is done (the page shows a tab only aft
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
 reading itself is made again (steps 1–3) the pages may be numbered otherwise, so Claude's earlier decisions are set aside too.
 A request of his is known by its id (runs/<sheet id>.asked.<step>.id), never by comparing his clock with this machine's.
+A failure answers the request it met (`fail` before the step began: a file that could not be fetched), so its tab shows it.
+A dossier's folder lives on this machine only: when it is gone and he had handed over past the reading, `page` says `lost`
+and nothing runs — the reading is his to ask again («أعد القراءة»), never an earlier step pretended.
 The records' texts are the program's own, in formal Arabic. Nothing here reaches the network or the page: the session sends
 each record with ArtifactData (collection runs/<sheet id>/steps, document <step>).
 """
@@ -236,7 +239,8 @@ def page(d, sid):
     """The page's documents as ArtifactData saved them (`get` with out_dir <dir>/store: store/runs/<sheet id>.json,
     store/sheets/<id>.json, store/companies/<id>.json), put together as `new` and `sheets` take them. Prints what this wake
     does with them: `then` is `new` for a dossier's first request, `sheets` when he changed one of his two sheets before
-    Claude's decisions began, null otherwise; `get` names the documents still to be read from the store first. His sheets are
+    Claude's decisions began, `lost` when the dossier's folder is not on this machine although he had handed over past the
+    reading (nothing is run: STEPS.md §3), null otherwise; `get` names the documents still to be read from the store first. His sheets are
     read from the store at every wake until the decisions begin — the copies here are used once — and nothing of them
     passes through the conversation."""
     d = Path(d).resolve()
@@ -248,6 +252,12 @@ def page(d, sid):
         return 1
     first = not (d / 'steps.json').exists()
     out = {'run': str(run_file), 'then': None, 'inputs': None, 'get': []}
+    asked = run.get('asked') if isinstance(run.get('asked'), dict) else {}
+    past = [n for n in BY_N if n > 1 and isinstance(asked.get(str(n)), dict) and asked[str(n)].get('id')]
+    if first and past:                                   # he handed over past the reading, and its work is not on this machine
+        out.update({'then': 'lost', 'asked': past})
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     if not first and step_of(state_of(d), 7).get('state') != 'waiting':     # the decisions stand on the sheets as they were
         print(json.dumps(out, ensure_ascii=False))
         return 0
@@ -349,6 +359,7 @@ def take_back(d, st, n):
         for name in ('dossier.json', 'decide.json', 'decide', 'decisions', 'build_asks.json'):
             if (work / name).exists():
                 os.replace(work / name, aside / name)
+        unapply(work)
     if n <= 7:
         (Path(d) / 'assessed.json').unlink(missing_ok=True)       # the first assessment is made again with step 7
     for k in range(n + 1, len(STEPS) + 1):
@@ -361,6 +372,44 @@ def take_back(d, st, n):
     return gone
 
 
+def unapply(work):
+    """Claude's decisions were set aside: his answers stand as his word, and none of them is applied in the decisions to come.
+    The worker keeps an answer by its question's own name, so a question asked again would otherwise read «applied» with the
+    line of the decisions that are gone, and his value would never be written into the new ones."""
+    p = Path(work) / 'desk' / 'state.json'
+    ws = read(p)
+    if not isinstance(ws, dict):
+        return
+    marks = [a for a in (ws.get('answers') or {}).values() if isinstance(a, dict) and any(k in a for k in ('applied', 'note', 'applied_at'))]
+    for a in marks:
+        for k in ('applied', 'note', 'applied_at'):
+            a.pop(k, None)
+    if marks:
+        write(p, ws)                                    # the worker's next command (the stage that follows) reads it and draws its lists again
+
+
+def alive(pid):
+    """Whether the run that took a step is still going on this machine: its process, by this program's own file. The process
+    that asks is never the run it asks about (a number given again by the machine)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid == os.getpid():
+        return False
+    if Path('/proc/self').exists():
+        try:
+            args = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+        except OSError:
+            return False
+        return any(a == b'driver.py' or a.endswith(b'/driver.py') for a in args)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 def run(d, n):
     d, work, received = dirs(d)
     st = state_of(d)
@@ -368,9 +417,15 @@ def run(d, n):
     if no:
         print(f'REFUSED: {no}')
         return 2
+    was = step_of(st, n)
+    if was.get('state') == 'running' and alive(was.get('pid')):
+        print(f'REFUSED: step {n} is still running on this dossier (its record when it ends); two runs would write over each other.')
+        return 2
     gone = take_back(d, st, n)
     asked = ((read(d / 'run.json') or {}).get('asked') or {}).get(str(n)) or {}
     step = st['steps'][str(n)] = {'state': 'running', 'started': now(), 'request': asked.get('id')}
+    if n != 7:
+        step['pid'] = os.getpid()                       # the program's part: `next` tells a run still going from one that was cut off
     write(d / 'steps.json', st)
     if n == 7:                                          # Claude's own: the decide tool, task by task (STEPS.md)
         worker('mark', work, 'decide', 'running', 'المستندات وأماكنها')
@@ -381,6 +436,7 @@ def run(d, n):
         if code:
             note = (wstate(work).get('notes') or {}).get(stage) or 'تعذّرت هذه الخطوة.'
             step.update({'state': 'failed', 'ended': now(), 'fault': note, 'detail': out[-1500:]})
+            step.pop('pid', None)
             write(d / 'steps.json', st)
             print(out)
             return 2
@@ -389,9 +445,11 @@ def run(d, n):
         write(d / 'summary.json', read_json_text(out) or {})
         if code:
             step.update({'state': 'failed', 'ended': now(), 'fault': 'تعذّر جمع أرقام الملف ونتائجه.', 'detail': out[-1500:]})
+            step.pop('pid', None)
             write(d / 'steps.json', st)
             print(out)
             return 2
+    step.pop('pid', None)
     if n in CLAUDE_PART:
         step['program'] = now()                         # the program's part is done; Claude's follows, then `close`
     else:
@@ -444,7 +502,7 @@ def hold(d, n):
 def said(d, run_file):
     """His word from the page (the run document): what he chose for a question, for an item, his remarks, his approval of the
     first assessment (step 7) and his go-ahead after the choices step 8 asked of him. Each is given to the worker once; what he
-    changed since is given again."""
+    changed since is given again. An answer to a question the dossier does not ask now is counted under `later`, never refused."""
     d, work, _ = dirs(d)
     doc = read(run_file)
     if not isinstance(doc, dict):
@@ -453,10 +511,15 @@ def said(d, run_file):
     write(d / 'run.json', doc)
     st = state_of(d)
     seen = st.setdefault('said', {'answers': {}, 'choices': {}, 'remarks': {}})
-    did = {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': False, 'refused': []}
+    did = {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': False, 'later': 0, 'refused': []}
+    w = wmod()
+    known = {q['id'] for q in w.questions(work, w.load(work))}
     for q, v in (doc.get('answers') or {}).items():
         v = cut(v, 300)
         if v and seen['answers'].get(q) != v:
+            if q not in known:                          # a question the dossier does not ask now (the decisions were set aside, or are
+                did['later'] += 1                       # not made yet): his answer stays in the page and is given when it is asked again
+                continue
             code, out = worker('answer', work, q, v)
             if code:
                 did['refused'].append(out)
@@ -554,8 +617,10 @@ def close(d, n, note=None):
 
 def nxt(d):
     """What the page asked that is not done: the first step whose request (its id) no run has served; or Claude's own part of
-    a step going on (7 after his approval of the first assessment, 8 after the choices it asked of him). Reads the run document
-    `said` kept."""
+    a step going on (7 after his approval of the first assessment, 8 after the choices it asked of him); or the program's part
+    of a step that is still going (`wait`) or was cut off before it ended (`run`, `interrupted`). Nothing to do: `last`, the
+    furthest step this dossier reached and its state — its record is sent again when the page may not hold it. Reads the run
+    document `said` kept."""
     d, work, _ = dirs(d)
     st, doc = state_of(d), read(d / 'run.json') or {}
     asked = doc.get('asked') or {}
@@ -564,20 +629,39 @@ def nxt(d):
         if a.get('id') and a['id'] != s.get('request'):
             print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n)}, ensure_ascii=False))
             return 0
-        if s.get('state') == 'running' and n in CLAUDE_PART:
+        if s.get('state') == 'running' and (n == 7 or (n == 8 and s.get('program'))):
             more = {'approved': bool(s.get('approved'))} if n == 7 else {'resumed': bool(s.get('resumed'))}     # his word reached it
             if n == 8 and s.get('resumed'):             # each asked item with his choice: written with it where it stands
                 more['chosen'] = chosen(work, (read(work / 'build.json') or {}).get('items') or [])
             print(json.dumps({'do': 'continue', 'step': n, 'title': title, **more}, ensure_ascii=False))
             return 0
-    print(json.dumps({'do': None}))
+        if s.get('state') == 'running':                 # the program's part: still going, or cut off before it ended
+            if alive(s.get('pid')):
+                print(json.dumps({'do': 'wait', 'step': n, 'title': title}, ensure_ascii=False))
+            else:
+                print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': s.get('request'), 'refused': gate(st, n),
+                                  'interrupted': True}, ensure_ascii=False))
+            return 0
+    last = max((n for n in BY_N if step_of(st, n).get('state') != 'waiting'), default=None)
+    print(json.dumps({'do': None, 'last': {'step': last, 'state': step_of(st, last).get('state')} if last else None}, ensure_ascii=False))
     return 0
 
 
 def fail(d, n, text):
+    """A step that could not be done, said plainly. The failure answers his last request for that step (the run document `said`
+    kept): one met before the step began — a file of his that could not be fetched — is his request's result too, so its tab
+    shows it with «أعد المحاولة», and `next` does not hand the same request out again."""
     d, _, _ = dirs(d)
+    if n not in BY_N:
+        print(f'A step: 1–{len(STEPS)}.')
+        return 1
     st = state_of(d)
-    step_of(st, n).update({'state': 'failed', 'ended': now(), 'fault': cut(text, 600)})
+    step = step_of(st, n)
+    step.update({'state': 'failed', 'ended': now(), 'fault': cut(text, 600)})
+    step.pop('pid', None)
+    asked = ((read(d / 'run.json') or {}).get('asked') or {}).get(str(n)) or {}
+    if asked.get('id'):
+        step['request'] = asked['id']
     write(d / 'steps.json', st)
     return 0
 

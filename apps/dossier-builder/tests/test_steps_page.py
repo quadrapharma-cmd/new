@@ -398,6 +398,24 @@ def test_files_are_uploaded_and_a_word_file_is_sent_to_the_drive_folder(make, tm
     assert pg.evaluate('window.__deleted') == [ups[0]['id']]                # taken out of the page's store too
 
 
+def test_a_file_dropped_here_is_held_to_what_the_picker_offers(make):
+    """The picker offers PDF and pictures; a file dragged in passes it by. The page's store would take a text file — which is
+    no paper of a dossier — so the page itself says no, before anything is uploaded."""
+    pg = make(seed=seeded(run_of('files', source={'files': [], 'uploads': []})))
+    at(pg, 'files')
+    pg.evaluate("""() => { const dt = new DataTransfer();
+        dt.items.add(new File(['made-up notes'], 'notes.txt', { type: 'text/plain' }));
+        dt.items.add(new File(['x'], 'pack.zip', { type: 'application/zip' }));
+        dt.items.add(new File(['%PDF-1.4 made up'], 'label.pdf', { type: 'application/pdf' }));
+        dt.items.add(new File(['made up'], 'photo', { type: 'image/jpeg' }));
+        document.querySelector('#fl-drop').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }""")
+    until(pg, "document.querySelectorAll('#fl-uploads li').length === 2")
+    assert [u['name'] for u in pg.evaluate('window.__uploads')] == ['label.pdf', 'photo']        # by its name or by its kind
+    assert [u['name'] for u in doc(pg, 'runs/' + SID)['source']['uploads']] == ['label.pdf', 'photo']
+    msg = pg.inner_text('#next-files .msg')
+    assert 'رُفع ملفان' in msg and '«notes.txt»: نوع لا يُرفع هنا' in msg and '«pack.zip»: نوع لا يُرفع هنا' in msg
+
+
 def test_next_in_the_files_tab_hands_over_to_the_reading(make):
     pg = make(seed=seeded(run_of('files')))
     at(pg, 'files')
@@ -542,6 +560,13 @@ def test_reading_again_takes_the_later_tabs_back(make):
     assert 'تُعاد القراءة من أولها' in pg.inner_text('#next-step') and sent(pg) == []      # asked once more before anything is withdrawn
     pg.click('#next-step [data-cancel]')
     assert doc(pg, 'runs/' + SID)['asked']['1']['id'] == 'r-made-1'
+    pg.click('#next-step [data-again="1"]')                               # asked, and he goes to another tab: the question does not wait
+    pg.click('#tab-s2')                                                   # for him here, where a later tap would take the steps back
+    at(pg, 's2')
+    pg.click('#tab-s1')
+    at(pg, 's1')
+    assert 'تُعاد القراءة من أولها' not in pg.inner_text('#next-step') and not pg.query_selector('#next-step [data-sure]')
+    assert pg.is_enabled('#next-step [data-goto="s2"]')
     pg.click('#next-step [data-again="1"]')
     pg.click('#next-step [data-sure]')
     until(pg, "document.querySelectorAll('#tabs button').length === 4")
@@ -652,12 +677,15 @@ def test_the_assessment_waits_for_his_answers_and_his_approval(make):
     pg.click('#assess details[data-tri=exempt] > summary')
     assert 'الطلب تسجيل جديد.' in pg.inner_text('#assess details[data-tri=exempt]')
     assert pg.is_disabled('#go [data-go="7"]') and 'أجب عن الأسئلة كلها أولًا (الباقي: ٢)' in pg.inner_text('#go')
-    # a company item: it is in the file, the program writes it, or it does not apply; an authority's item is never written by the program
-    assert [b.inner_text() for b in pg.query_selector_all('[data-assess="M1-02"] [data-choice]')] == ['هو موجود في الملف', 'تستطيع إعداده', 'غير منطبق']
-    assert [b.inner_text() for b in pg.query_selector_all('[data-assess="M1-05"] [data-choice]')] == ['هو موجود في الملف', 'غير منطبق']
+    # what the program proposed stands first and reads as chosen; a company item: he provides it, it is in the file, the program
+    # writes it, or it does not apply; an authority's item is never written by the program
+    picks = lambda slot: [b.inner_text() + ('*' if b.get_attribute('aria-pressed') == 'true' else '')      # noqa: E731
+                          for b in pg.query_selector_all(f'[data-assess="{slot}"] [data-choice]')]
+    assert picks('M1-02') == ['سأوفّره*', 'هو موجود في الملف', 'تستطيع إعداده', 'غير منطبق']
+    assert picks('M1-05') == ['سأوفّره*', 'هو موجود في الملف', 'غير منطبق']
     assert not pg.is_visible('[data-assess="M1-01"]')                      # what the program writes is folded: he opens it to change it
     pg.click('#assess details[data-tri=make] > summary')
-    assert [b.inner_text() for b in pg.query_selector_all('[data-assess="M1-01"] [data-choice]')] == ['هو موجود في الملف', 'سأوفّره', 'غير منطبق']
+    assert picks('M1-01') == ['تستطيع إعداده*', 'هو موجود في الملف', 'سأوفّره', 'غير منطبق']
     assert not pg.query_selector('[data-assess="M3-P1"] [data-choice]')    # what is in the file is not his to choose
     pg.click('[data-assess="M1-02"] [data-choice=write]')
     pg.wait_for_selector('[data-mine="M1-02"]')
@@ -695,6 +723,55 @@ def test_the_assessment_waits_for_his_answers_and_his_approval(make):
     assert 'اعتمدتَ التقييم، ويكمل Claude الآن' in pg.inner_text('[data-working]')
     assert not pg.query_selector('#assess [data-choice]') and not pg.query_selector('#go')       # approved: his choices are locked
     assert pg.get_attribute('#assess', 'data-open') == 'false'
+    # his answers went with his approval: the page does not say in the same breath that they have not reached Claude
+    assert not pg.query_selector('[data-send-answers]') and 'لم تصل إلى Claude' not in pg.inner_text('#step-body')
+    # Claude took the approval up (the record no longer waits) and he changes an answer: that one is his to send
+    taken = dict(step7(), state='running', questions=[dict(QUESTIONS[0], state='answered', answer='36 شهرًا'),
+                                                      dict(QUESTIONS[1], state='answered', answer='يُحفظ في الثلاجة')])
+    pg.evaluate("(r) => window.__seed('runs/%s/steps/7', r)" % SID, taken)
+    until(pg, "document.querySelector('[data-working] b').textContent.includes('يعمل Claude الآن')")
+    assert not pg.query_selector('[data-send-answers]')
+    pg.click('[data-q="q1a2b3c4d"] [data-answer]:has-text("24 شهرًا")')
+    pg.wait_for_selector('[data-send-answers]')
+
+
+def test_a_word_on_an_item_given_by_mistake_has_its_way_back(make):
+    """A tap saves his word on an item at once. What the program proposed is therefore one of the choices, so the tap is undone
+    by another; and a line opened for a reason, or for where the paper is, can be closed without saving anything."""
+    done = {n: record(n) for n in range(1, 7)}
+    pg = make(seed=seeded(run_of('s7', *range(1, 8)), {**done, 7: step7()}))
+    at(pg, 's7')
+    pressed = lambda slot: [b.get_attribute('data-choice') for b in pg.query_selector_all(f'[data-assess="{slot}"] [data-choice][aria-pressed=true]')]   # noqa: E731
+    saved = lambda: doc(pg, 'runs/' + SID).get('choices') or {}             # noqa: E731
+    pg.click('[data-assess="M1-02"] [data-choice=request]')               # what the program proposed, and nothing of his saved: nothing is written
+    pg.wait_for_timeout(150)
+    assert saved() == {} and not pg.query_selector('[data-mine="M1-02"]') and pressed('M1-02') == ['request']
+    pg.click('[data-assess="M1-02"] [data-choice=write]')                 # the tap by mistake
+    pg.wait_for_selector('[data-mine="M1-02"]')
+    assert pg.inner_text('[data-mine="M1-02"]') == 'اخترتَ: يُعِدّه البرنامج' and pressed('M1-02') == ['write']
+    pg.click('[data-assess="M1-02"] [data-choice=request]')               # and its way back: his word now says what the program had proposed
+    until(pg, "document.querySelector('[data-mine=\"M1-02\"]').textContent === 'اخترتَ: توفّره أنت'")
+    assert saved()['M1-02']['choice'] == 'request' and saved()['M1-02']['reason'] is None and pressed('M1-02') == ['request']
+    pg.click('[data-assess="M1-05"] [data-choice=na]')                    # a line opened by mistake: closed, and nothing is saved
+    pg.fill('[data-assess="M1-05"] input.why-in', 'سبب لم يكتمل')
+    assert pressed('M1-05') == ['na']
+    pg.click('[data-assess="M1-05"] [data-choice-cancel]')
+    until(pg, "!document.querySelector('[data-assess=\"M1-05\"] input.why-in')")
+    assert 'M1-05' not in saved() and pressed('M1-05') == ['request'] and not pg.query_selector('[data-mine="M1-05"]')
+    pg.click('[data-assess="M1-05"] [data-choice=have]')                  # the line again: what he typed and dropped is not brought back
+    assert pg.input_value('[data-assess="M1-05"] input.why-in') == ''
+    pg.click('[data-assess="M1-05"] [data-choice=request]')               # what the program proposed closes the line too
+    until(pg, "!document.querySelector('[data-assess=\"M1-05\"] input.why-in')")
+    assert 'M1-05' not in saved() and sent(pg) == []
+    # a word of his that stands in the record alone (the program holds it; this dossier's page document does not): what the
+    # program proposed is still its way back, never a button that does nothing
+    held = dict(ASSESSMENT, groups=[{'module': '1', 'items': [dict(ASSESSMENT['groups'][0]['items'][1], choice='na', reason='لا ممثل للشركة.')]}])
+    pg = make(seed=seeded(run_of('s7', *range(1, 8)), {**done, 7: dict(step7(), assessment=held)}))
+    at(pg, 's7')
+    assert pg.inner_text('[data-mine="M1-02"]') == 'اخترتَ: غير منطبق — لا ممثل للشركة.' and pressed('M1-02') == ['na']
+    pg.click('[data-assess="M1-02"] [data-choice=request]')
+    until(pg, "document.querySelector('[data-mine=\"M1-02\"]').textContent === 'اخترتَ: توفّره أنت'")
+    assert saved()['M1-02']['choice'] == 'request' and pressed('M1-02') == ['request']
 
 
 def test_an_approval_of_an_older_assessment_does_not_pass_a_new_one(make):
@@ -740,6 +817,7 @@ def test_step_8_waits_for_his_choice_and_goes_on_after_it(make):
     assert run['resumed']['8']['held'] == '2026-12-02T12:00:00Z' and run['answers'] == {'q9a8b7c6d': 'باسم مدير التسجيل'}
     assert sent(pg)[-1]['text'] == f'أرسلتُ إجاباتي — أكمل الخطوة 8 — الملف «Examplin» ({SID}).'
     assert 'وصلت إجاباتك، ويكمل Claude الآن' in pg.inner_text('[data-working]')
+    assert not pg.query_selector('[data-send-answers]')                    # they went with his go-ahead
 
 
 # ------------------------------------------------------------------ step 10: the report, the package, a Word file out of its carrying PDF

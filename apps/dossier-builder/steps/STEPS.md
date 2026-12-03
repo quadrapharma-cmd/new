@@ -44,8 +44,9 @@ $APP/mac/requirements.txt`; `tesseract --list-langs` lists `ara` and `eng`; `ocr
 `soffice --version` answer (`desk/setup.sh` installs them); `python3 -c "import fastapi, httpx, multipart"` answers (the review
 at step 9 needs them). One missing and not installable: `driver fail` on the step that needs it, and say why.
 
-The scratchpad does not outlive the container. If `$D` is gone when a request comes, say so in the thread — the dossier is
-read again from step 1 («أعد القراءة» in the tab «١ القراءة») — and do not pretend an earlier step is still there.
+The scratchpad does not outlive the container. When `$D` is gone and he had handed over past the reading, `page` says
+`"lost"` (§3 step 2): nothing is made and nothing runs — never `new` under his old requests, as if the steps he saw were
+still there.
 
 ## 2. The store (ArtifactData, with the page's `url`)
 - `sheets/<sheet id>` — the product sheet he filled (or that the page read from a paper of his and he reviewed).
@@ -85,9 +86,17 @@ he asked is what the run document holds**:
      word as he left it.
    - `null` — nothing changed; and once step 7 began the sheets are not read again: the decisions stand on them as they
      were, and a change is his to say to Claude (§6).
+   - `"lost"` — the dossier's folder is not on this machine (the container was replaced since) and the run document still
+     asks for steps after the reading (`asked`: which). **Run nothing, and do not call `new`.** Reply in the thread: «لم تبقَ
+     نتائج خطوات هذا الملف على جهاز Claude بعد انقطاع العمل عليه. بياناتك وملفاتك وإجاباتك محفوظة في الصفحة: اضغط «أعد
+     القراءة» في تبويب «١ القراءة»، ثم سلّم الخطوات واحدةً بعد أخرى.» — resolve, notify, end your turn. His «أعد القراءة»
+     withdraws the later requests in the page; the wake that follows is `"new"`, and `said` gives the new dossier his
+     choices and remarks as the page kept them (his answers when their questions are asked again).
    His two sheets are read from the store at every wake until step 7 begins (`page` removes its copies once used).
 3. `$DRV said $D $D/store/runs/<sheet id>.json` — his answers, his choices, his remarks, his approval and his go-ahead, each
-   given to the base program once. It prints what it gave; a line under `refused` is said to him in the thread.
+   given to the base program once. It prints what it gave; a line under `refused` is said to him in the thread. `later`
+   counts his answers to questions the dossier does not ask now (the decisions were set aside by a reading made again, or
+   are not made yet): nothing to say or do — each is given by itself at the wake where its question is asked again.
 4. `$DRV next $D` —
    - `{"do": "run", "step": n, "request": …, "refused": null}` → §5, step n.
    - `"refused": "<why>"` → the step before it is not done: say so in the thread, run nothing.
@@ -96,9 +105,17 @@ he asked is what the run document holds**:
    - `{"do": "continue", "step": 8, "resumed": true, "chosen": {…}}` → go on with step 8 after his answers (§5: each item of
      `chosen` is written with his choice); `"resumed": false` → your own part of step 8 was interrupted: go on with it
      (`$B list`).
-   - `{"do": null}` → nothing is asked. Right after «نفّذ الخطوة …» this means the page had not saved the request yet (it
-     sends the comment first): read the run document again, up to three times a few seconds apart. Still nothing: answer
-     «لم يُحفظ طلب هذه الخطوة في الصفحة؛ اضغط الزر مرة أخرى.» and stop.
+   - `{"do": "run", …, "interrupted": true}` → the program's part of that step was cut off before it ended (this machine
+     restarted under it): the same request, run again as any step (§5) — the tab has no button while it says «يعمل الآن»,
+     so nobody else can ask for it.
+   - `{"do": "wait", "step": n}` → that step is still running here (a run you started in the background): start nothing;
+     its record goes when it ends. A comment that woke you meanwhile is answered with that («الخطوة n ما زالت تعمل»).
+   - `{"do": null, "last": {"step": n, "state": …}}` → nothing is asked; `last` is the furthest step this dossier reached.
+     Right after «نفّذ الخطوة …» this means the page had not saved the request yet (it sends the comment first): read the
+     run document again, up to three times a few seconds apart. Still nothing: answer «لم يُحفظ طلب هذه الخطوة في الصفحة؛
+     اضغط الزر مرة أخرى.» and stop. At «كمل» (§6), or when a turn of yours was cut off after a step ended: the page may not
+     hold that step's record — send record `n` again (after `close 7`: 4, 5 and 6 with it), so that its tab leaves «يعمل
+     الآن».
 5. Do the step (§5); after each change of its state, its record.
 6. Reply in the thread, in formal Arabic, in two lines at most — what the step gave (the record's `headline`) and what waits
    for him, if anything — then `resolve` it. In the chat: one short Egyptian line. A step that took minutes, a step that waits
@@ -121,7 +138,9 @@ Step 1 asked again («أعد القراءة»): the files may have changed — m
 - Check the free disk first (`df -h /`): a dossier keeps about five times its size once worked, and up to eight times for a
   while during step 3.
 - **A file that could not be fetched is never skipped silently**: `$DRV fail $D 1 '<which files, and what he must do, formal
-  Arabic>'`, send record 1, say it in the thread. Nothing there at all: the same.
+  Arabic>'`, send record 1, say it in the thread. Nothing there at all: the same. `fail` is his request's result (it takes
+  the request's id from the run document `said` kept, so `said` comes before it): the tab shows the reason with «أعد
+  المحاولة», and his next press is a new request.
 - **The company's seal**: `new` (and `sheets`) print `seal` — null without his consent in the company sheet or without both
   images. With one: Artifact `read` the two assets (`seal.stamp`, `seal.signature`) into `$D/seal`, then
   `$B seal <the stamp file> <the signature file> '<seal.name>' '<seal.title>' '<seal.said>'`. Without one, what the company
@@ -131,7 +150,9 @@ Step 1 asked again («أعد القراءة»): the files may have changed — m
 **Steps 1–6, 9** — the program's own. `$DRV run $D <n>`; record. Steps 1, 3, 5 and 9 take minutes on a real dossier: run
 them in the background, send the record at once (the tab then says «يعمل الآن» with the program's own lines) and again every
 minute or two until the run ends, then the last record. Exit 2 = the step failed: the record says so with the reason
-(`fault`); read `$D/work/desk/<stage>.log`, tell him in plain words what failed and what he can do, and stop. `run` prints
+(`fault`); read `$D/work/desk/<stage>.log`, tell him in plain words what failed and what he can do, and stop. `REFUSED: step
+n is still running` = a run of that step is going on this dossier: never a second one beside it (two would write over each
+other) — wait for it. `run` prints
 `withdrawn`: the steps after it that it took back (a step run again). For each of them that the run document still asks for
 (`asked.<k>` not null), its record too — the tab then says the request is waiting, not an old result — and `next` gives them
 back, one at a time.
@@ -220,7 +241,9 @@ you never write a list of titles and asset ids by hand:
 - The company's letterhead is kept in the company sheet; the base program does not put it on the documents it writes.
 - The page takes PDF and pictures, up to 20 MiB a file; Word files and larger ones go in the Drive folder. The Drive connector
   gives up to 10 MB a file; larger ones need the folder shared by link while they are fetched.
-- A dossier's work folder lives in this session's scratchpad: if the container is replaced, the dossier is read again from
-  step 1, and Claude decides again.
+- A dossier's work folder lives in this session's scratchpad: if the container is replaced, `page` says `"lost"`, the
+  dossier is read again from step 1 at his «أعد القراءة», and Claude decides again. His sheets, his files, his choices, his
+  answers and his remarks are the page's and stay. (The base program can keep Claude's decisions outside the machine —
+  `worker.py keep` / `restore`, `desk/WORKER.md` §4 step 8 — and the step program does not use it yet: his to decide.)
 - Step 8 run again writes the company's documents again from the start (the base program's build stage keeps nothing of
   its earlier list): minutes of work on a real dossier, said to him before it is done.

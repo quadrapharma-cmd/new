@@ -1496,6 +1496,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function setTab(t) {
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(t) < 0 || ORDER.indexOf(t) > upto) t = ORDER[upto];        // a tab this dossier has not reached is not shown
+    if (t !== S.tab) S.R.confirm = null;                                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
     S.tab = t;
     const pane = stepOf(t) ? 'step' : t;
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== pane;
@@ -1700,6 +1701,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const UP_WHY = { unsupported_type: 'نوع لا يُرفع هنا (يُرفع PDF والصور): ضعه في مجلد Drive.', too_large: 'أكبر من حد الرفع: ضعه في مجلد Drive.',
     quota_or_state: 'امتلأت مساحة الصفحة: ضع الملفات في مجلد Drive.' };
+  // a file dropped here is held to what the file picker offers: the store itself would take a text file, which is no paper of a dossier
+  const upKind = (f) => /\.(pdf|png|jpe?g|webp)$/i.test(f.name || '') || ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'].includes(f.type || '');
   async function addUploads(list) {
     const sid = sidNow();
     if (!sid || S.R.busy || !list.length) return;
@@ -1709,6 +1712,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     try {
       for (const f of list) {
         const { ups } = srcOf(runNow());
+        if (!upKind(f)) { notes.push('«' + f.name + '»: ' + UP_WHY.unsupported_type); continue; }
         if (ups.some((u) => u.name === f.name && +u.size === f.size)) continue;
         if (f.size > 20 * 1048576) { notes.push('«' + f.name + '» أكبر من ٢٠ ميجابايت: ضعه في مجلد Drive.'); continue; }
         flow('files', 'run', 'جارٍ رفع «' + f.name + '»…');
@@ -1878,7 +1882,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (alerts.length) out.push(el('ul', { class: 'alerts', id: 'alerts' }, alerts.map((x) => el('li', { class: ['ok', 'note', 'warn', 'bad', 'ask'].includes(x.tone) ? x.tone : 'note', text: x.text || '' }))));
     if (rec.error) out.push(muted('تعذّر عرض بعض تفاصيل هذه الخطوة؛ نتائجها محفوظة لدى Claude.'));
     if (n === 7 && isMap(rec.assessment)) out.push(assessBox(rec, run, st));
-    if ((n === 7 || n === 8) && Array.isArray(rec.questions) && rec.questions.length) out.push(questionsBox(n, rec, run, st));
+    if ((n === 7 || n === 8) && Array.isArray(rec.questions) && rec.questions.length) out.push(questionsBox(n, rec, run));
     if (n === 7 && st === 'needs' && isMap(rec.assessment)) out.push(goBox(7, rec, run));
     if (n === 8 && st === 'needs') out.push(goBox(8, rec, run));
     if (n === STEPS_N) out.push(packageBox(rec), resultsBox(rec));
@@ -1892,22 +1896,28 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // why), his word on an item, the questions, and his approval; the work goes on only after it
   const TRI_AR = { have: 'موجود في الملف', make: 'يُعِدّه البرنامج', provide: 'يلزم أن توفّره', exempt: 'مُعفى منه', optional: 'اختياري' };
   const TRI_CHIP = { have: 'ready', make: 'make', provide: 'mine', exempt: '', optional: '' };
-  const CHOICE_AR = { write: 'نكتبه', request: 'نطلبه', na: 'غير منطبق', have: 'موجود في الملف' };
+  const CHOICE_AR = { write: 'يُعِدّه البرنامج', request: 'توفّره أنت', na: 'غير منطبق', have: 'موجود في الملف' };
   const PICK_AR = { have: 'هو موجود في الملف', write: 'تستطيع إعداده', request: 'سأوفّره', na: 'غير منطبق' };
+  // What the program proposed for an item stands first among his choices and reads as chosen until he says otherwise: a tap by
+  // mistake has its way back. An authority's paper, or a substance maker's, is never the program's to write.
+  const proposedOf = (it) => (it.tri === 'make' ? 'write' : 'request');
+  const picksOf = (it) => { const first = proposedOf(it), theirs = it.kind === 'authority' || it.kind === 'api';
+    return [first, ...['have', 'write', 'request', 'na'].filter((k) => k !== first && !(k === 'write' && theirs))]; };
   const slotKey = (slot) => String(slot).replace(/[^A-Za-z0-9_-]/g, (c) => '~' + c.charCodeAt(0).toString(16) + '~');   // a slot may hold dots and spaces: a plain key for it
   const choiceOf = (run, it) => { const c = isMap(run.choices) ? run.choices[slotKey(it.slot)] : null;
     return isMap(c) && c.choice ? c : it.choice ? { choice: it.choice, reason: it.reason } : null; };
   function assessRow(it, run, open) {
     const sid = sidNow(), mine = choiceOf(run, it), dk = sid + ':c:' + it.slot, d = isMap(S.R.drafts[dk + ':ask']) ? S.R.drafts[dk + ':ask'] : null;
     const can = open && !!S.db && it.open && (it.tri === 'provide' || it.tri === 'make');
-    const keys = it.tri === 'provide' ? (it.kind === 'authority' || it.kind === 'api' ? ['have', 'na'] : ['have', 'write', 'na']) : ['have', 'request', 'na'];
+    const keys = picksOf(it), first = keys[0], on = d ? d.c : mine ? mine.choice : first;
     let acts = null;
     if (can) {
       const line = d ? typed('input', dk, { type: 'text', class: 'why-in', maxlength: 300, placeholder: d.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو؟ اسم الملف أو صفحاته (اختياري)',
         'aria-label': (d.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو') + ' — ' + it.title }) : null;
       acts = el('div', { class: 'acts' }, el('div', { class: 'choose' }, keys.map((k) => el('button', { type: 'button', class: 'opt', 'data-keep': dk + ':' + k, 'data-choice': k, 'data-slot': it.slot,
-        'aria-pressed': String(!!mine && mine.choice === k && !d || (!!d && d.c === k)), disabled: S.R.busy || null }, PICK_AR[k]))),
+        'data-proposed': k === first && !mine ? '1' : null, 'aria-pressed': String(on === k), disabled: S.R.busy || null }, PICK_AR[k]))),
         line, d ? el('button', { type: 'button', class: 'btn sm', 'data-keep': dk + ':ok', 'data-choice-ok': it.slot }, 'حفظ الاختيار') : null,
+        d ? el('button', { type: 'button', class: 'btn sm', 'data-keep': dk + ':no', 'data-choice-cancel': it.slot }, 'إلغاء') : null,
         d && d.bad ? el('span', { class: 'msg bad', text: 'اكتب السبب أولًا.' }) : null);
     }
     return el('li', { class: 'req-item', 'data-assess': it.slot },
@@ -1951,7 +1961,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const answerOf = (q, run) => (q.state === 'applied' ? q.answer : isMap(run.answers) && typeof run.answers[q.id] === 'string' && run.answers[q.id] ? run.answers[q.id] : q.answer || null);
   const unsent = (q, run) => q.state !== 'applied' && isMap(run.answers) && typeof run.answers[q.id] === 'string' && !!run.answers[q.id] && run.answers[q.id] !== q.answer;
-  function questionsBox(n, rec, run, st) {
+  function questionsBox(n, rec, run) {
     const sid = sidNow(), qs = rec.questions.filter(isMap), left = qs.filter((q) => answerOf(q, run) == null).length, wait = qs.some((q) => unsent(q, run));
     return el('section', { class: 'pane', id: 'questions', 'data-left': left },
       el('h3', { text: left ? 'أسئلة تحتاج قرارك (' + AR(left) + ')' : 'أسئلتك وقراراتك' }),
@@ -1968,7 +1978,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
           applied ? el('div', { class: 'why' }, 'طُبِّق: «', val(q.answer), '»', q.note ? [' — ', val(q.note)] : null)
             : chosen != null ? el('div', { class: 'why', 'data-chosen': q.id }, 'اخترتَ: «', val(chosen), '»') : null);
       }),
-      st !== 'needs' && wait ? el('div', { class: 'next' }, el('p', {}, 'لديك إجابات لم تصل إلى Claude بعد.'), el('div', { class: 'acts' }, nextBtn({ 'data-send-answers': n }, 'أرسل إجاباتي إلى Claude'))) : null);
+      // while the record itself waits for him his answers travel with his go-ahead, also in the moment after it, before Claude has taken it up
+      rec.state !== 'needs' && wait ? el('div', { class: 'next' }, el('p', {}, 'لديك إجابات لم تصل إلى Claude بعد.'), el('div', { class: 'acts' }, nextBtn({ 'data-send-answers': n }, 'أرسل إجاباتي إلى Claude'))) : null);
   }
   function goBox(n, rec, run) {                                // his go-ahead for the record he sees; every question answered first
     const sid = sidNow(), qs = Array.isArray(rec.questions) ? rec.questions.filter(isMap) : [], left = qs.filter((q) => answerOf(q, run) == null).length;
@@ -2103,8 +2114,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const slot = d.slot, dk = sid + ':c:' + slot;
       if (d.choice === 'na' || d.choice === 'have') { S.R.drafts[dk + ':ask'] = { c: d.choice }; S.R.rev++; paintFlow();       // its line first: the reason, or where it is
         const line = [...document.querySelectorAll('#step-body [data-keep]')].find((x) => x.getAttribute('data-keep') === dk); if (line) line.focus(); return; }
+      if (d.proposed) {                                    // what the program proposed, and no word of his stands on the item: nothing to save
+        delete S.R.drafts[dk]; delete S.R.drafts[dk + ':ask']; S.R.rev++; return paintFlow(); }
       return saveChoice(slot, d.choice, '');
     }
+    if (d.choiceCancel) { const dk = sid + ':c:' + d.choiceCancel; delete S.R.drafts[dk]; delete S.R.drafts[dk + ':ask']; S.R.rev++; return paintFlow(); }
     if (d.choiceOk) {
       const slot = d.choiceOk, dk = sid + ':c:' + slot, ask = S.R.drafts[dk + ':ask'], reason = clean(S.R.drafts[dk] || '', 300);
       if (!isMap(ask)) return;
