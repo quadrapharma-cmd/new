@@ -1115,7 +1115,7 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     start = time.time()
     code, r = restore(m)
     assert code == 0 and r == {'then': 'restored', 'steps': {str(n): 'done' for n in range(1, 11)}, 'made_again': list(range(1, 11)), 'back': [],
-                               'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'program_changed': False}, r
+                               'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'program_changed': False, 'gaps': False}, r
     print(f'\nrestore: {time.time() - start:.0f} s for the ten steps')
     assert restore(m) == (0, r)                                                 # asked again: the same answer, nothing made twice
     for n in range(1, 11):                                                      # each tab's record, as the page holds it
@@ -1155,6 +1155,174 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     assert json.loads(drv('keep', m)[1])['step8'] == 'kept'                     # and what is kept next follows the dossier
 
 
+# ---------------------------------------------------------------------------------------------- files for the items still missing
+GAP_AT, SENT_AT, LATE_AT = '2026-12-04T09:00:00.000Z', '2026-12-04T09:05:00.000Z', '2026-12-04T09:10:00.000Z'
+NOT_HIS = 'ليس مستندًا لبند ناقص في هذا الملف: صفحاته مذكرة داخلية.'
+
+
+def pdf_bytes(*lines):
+    import io
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    combined_fixture.text_page(c, list(lines))
+    c.save()
+    return buf.getvalue()
+
+
+def docx_bytes(*lines):
+    import io
+    import docx
+    doc, buf = docx.Document(), io.BytesIO()
+    for line in lines:
+        doc.add_paragraph(line)
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def gap_upload(asset, name, raw, slot, at, parts=False):
+    """A file he added in the files tab for an item, as the page keeps it (the run document's `gaps`): (its entry, the store's
+    bytes of it) — a PDF the store took as it is, or any other file carried inside a PDF (index.html `carried`)."""
+    sha = hashlib.sha256(raw).hexdigest()
+    e = {'name': name, 'size': len(raw), 'type': '' if parts else 'application/pdf', 'kind': 'other' if parts else 'pdf', 'at': at,
+         'id': asset, 'slot': slot, 'title': 'بند مصطنع', 'ctd': ''}
+    if not parts:
+        return dict(e, sha256=sha), {asset: raw}
+    head = b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n7 0 obj\n<< /Type /EmbeddedFile /Length ' + str(len(raw)).encode() + b' >>\nstream\n'
+    e['parts'] = [{'asset': asset, 'offset': len(head), 'length': len(raw), 'sha256': sha}]
+    return e, {asset: head + raw + b'\nendstream\nendobj\n%%EOF\n'}
+
+
+def gaps_of(d, *args):
+    code, out = drv('gaps', d, *args)
+    try:
+        return code, json.loads(out)
+    except ValueError:
+        return code, out
+
+
+def gap_record(d):
+    code, out = drv('gaps', d, 'view')
+    assert code == 0, out
+    return json.loads(Path(out.strip()).read_text(encoding='utf-8'))
+
+
+def bring(d, store, *more):
+    """The session brings what `gaps plan` asks for (Artifact `read` of each asset into `out_dir`), then `take`."""
+    code, plan = gaps_of(d, 'plan', *more)
+    assert code == 0, plan
+    for a in plan['assets']['ids']:
+        if a in store:
+            (Path(plan['assets']['out_dir']) / f'{a}.pdf').write_bytes(store[a])
+    code, took = gaps_of(d, 'take', *more)
+    assert code == 0, took
+    return plan, took
+
+
+def test_a_file_he_adds_for_a_missing_item_goes_into_its_item_and_comes_back(whole, tmp_path):
+    """After «التالي» the files tab takes files for the items he is to provide, never into the reading: each file brought and
+    checked as his other files are, read by Claude, and given to its item the base program's own way (the build tool's
+    `supply`, kept as any call that changes the list). Once step 9 made the list, at once; before it, the file waits and goes in
+    when step 9 runs — and the eCTD stage runs again with it. A file that is no document, did not arrive, is for an item that has
+    its document, or is no item's is said, each with its reason; one added after his send waits for the next. Then the machine is
+    replaced: the dossier comes back with his files in their items, and their record is the one the page holds."""
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    opens = list(driver.open_items(work))
+    have = next(s for s, i in driver.model_items(work).items() if not i['open'])
+    a, w = opens[0], opens[1]
+    A = {k: f'{n:032x}' for n, k in enumerate(('cert', 'word', 'sheet', 'gone', 'memo', 'late'), 0xe0)}
+    raw = {'cert': pdf_bytes('Certificate of suitability', 'A made-up certificate for a made-up substance, valid until 2029.'),
+           'word': docx_bytes('Letter of access', 'A made-up letter of access to a made-up file, dated 1 December 2026.'),
+           'sheet': b'PK\x03\x04 a made-up table nobody reads here', 'gone': pdf_bytes('A file the store no longer holds'),
+           'memo': pdf_bytes('Internal memo', 'A made-up note that is no document of the dossier.'), 'late': pdf_bytes('Added after the send')}
+    names = {'cert': 'certificate.pdf', 'word': 'letter.docx', 'sheet': 'table.xlsx', 'gone': 'gone.pdf', 'memo': 'memo.pdf', 'late': 'late.pdf'}
+    ups, store = {}, {}
+    for k, slot, at, parts in (('cert', a, GAP_AT, False), ('word', None, GAP_AT, True), ('sheet', w, GAP_AT, True),
+                               ('gone', w, GAP_AT, False), ('memo', None, GAP_AT, False), ('late', w, LATE_AT, False)):
+        ups[A[k]], held_ = gap_upload(A[k], names[k], raw[k], slot, at, parts)
+        store.update(held_)
+    del store[A['gone']]
+    doc = held(c)
+    doc.update(gaps=ups, supply={'id': 'g-1', 'at': SENT_AT})                   # «أرسل الملفات إلى Claude»
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    assert json.loads(drv('next', c)[1]) == {'do': 'gaps', 'request': 'g-1'}
+    plan, took = bring(c, store)
+    assert plan['files'] == 5 and sorted(plan['assets']['ids']) == sorted(A[k] for k in ('cert', 'word', 'sheet', 'gone', 'memo'))
+    by = {x['id']: x for x in took['took']}
+    assert set(by) == {A['cert'], A['word'], A['memo']} and took['after9'] is True
+    assert (by[A['cert']]['asked'], by[A['word']]['asked'], by[A['word']]['kind']) == (a, None, 'word')
+    assert by[A['word']]['look'].endswith('.pdf') and Path(by[A['word']]['look']).is_file() and by[A['word']]['pages'] >= 1
+    assert {x['id']: x['why'] for x in took['not']} == {A['sheet']: driver.GAP_KIND, A['gone']: driver.GAP_THERE[driver.NOT_THERE['asset']]}
+    assert [x[0] for x in took['items']] == opens
+    assert gaps_of(c, 'take')[1]['took'] == took['took']                         # taken, not answered yet: listed again
+    # Claude's own mistakes change nothing
+    before = driver.stamp(work)
+    for wrong in (('no-such-item', '--seen', 'x'), (a,), (a, '--seen', 'x', '--pages', '3-9'), (a, '--seen', ' ')):
+        assert gaps_of(c, 'give', A['cert'], *wrong)[0] == 2, wrong
+    assert driver.gaps_state(c)['entries'][A['cert']]['state'] == 'taken' and driver.stamp(work) == before
+    # step 9 made the list: the file goes into its item at once
+    code, out = gaps_of(c, 'give', A['cert'], a, '--seen', 'A made-up certificate of suitability, valid until 2029.')
+    assert code == 0 and out['state'] == 'placed', out
+    sup = json.loads((work / 'supplied.json').read_text(encoding='utf-8'))
+    assert [(x['item'], x['state'], x['name']) for x in sup] == [(a, 'ready', 'certificate.pdf')] and a not in driver.open_items(work)
+    for slot in (a, have):                                                      # an item that has its document takes no other
+        code, out = gaps_of(c, 'give', A['word'], slot, '--seen', 'A made-up letter of access.')
+        assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_OPEN), out
+    assert gaps_of(c, 'refuse', A['memo'], NOT_HIS)[0] == 0
+    assert gaps_of(c, 'refuse', A['cert'], NOT_HIS)[0] == 2                      # placed: in the dossier
+    v = gap_record(c)
+    st = {k: x['state'] for k, x in v['entries'].items()}
+    assert st == {A['cert']: 'placed', A['word']: 'refused', A['sheet']: 'refused', A['gone']: 'missing', A['memo']: 'refused'}
+    assert v['entries'][A['memo']]['note'] == NOT_HIS and v['entries'][A['cert']]['word'] == 'وُضع في بنده'
+    assert v['request'] == 'g-1' and v['step9'] == 'done' and v['after9'] == 1      # every file of his send answered
+    assert [x['slot'] for x in v['open']] == opens[1:] and A['late'] not in v['entries']
+    assert json.loads(drv('next', c)[1])['do'] is None
+    # before step 9 made the list: the file waits, and goes in when step 9 runs
+    st = driver.state_of(c)
+    assert driver.take_back(c, st, 8) == [9, 10]                                # as when he asks for step 8 again
+    driver.write(c / 'steps.json', st)
+    code, out = gaps_of(c, 'give', A['word'], w, '--seen', 'A made-up letter of access, dated 1 December 2026.')
+    assert code == 0 and out['state'] == 'waiting', out
+    assert gap_record(c)['entries'][A['word']]['state'] == 'waiting' and 'open' not in gap_record(c)
+    ask(c, doc, 9)
+    code, out = drv('run', c, 9)
+    assert code == 0 and json.loads(out)['gaps'] == {'placed': 1, 'refused': 0}, out
+    sup = json.loads((work / 'supplied.json').read_text(encoding='utf-8'))
+    assert sorted((x['item'], x['state'], x['name']) for x in sup) == sorted([(a, 'ready', 'certificate.pdf'), (w, 'ready', 'letter.docx')])
+    assert not {a, w} & driver.review_slots(work)                               # the list made again counts them as there
+    r9 = record(c, 9)
+    assert r9['state'] == 'done' and r9['alerts'][0] == {'tone': 'ok', 'text': 'ما أضفتَه لبنود ناقصة: وُضع ملف واحد في بنوده ودخل التسلسل.'}
+    log = json.loads((c / 'build-calls.json').read_text(encoding='utf-8'))
+    tail = [e.get('cmd') or ('close' if 'close' in e else f"run {e['run']}") for e in log['events']][-7:]
+    assert tail == ['close', 'run 9', 'run 10', 'supply', 'run 9', 'supply', 'run 9']
+    shas = {driver.sha_of(c / 'received' / n) for n in RECEIVED} | set(driver.gap_files(c))
+    assert driver.calls_ok(work, log, shas) == (True, None)
+    # the machine is replaced: his files come back in their items
+    k, pdf, _, ptr = keep_of(c, 'd' * 32)
+    assert k['step8'] == 'kept'
+    m = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(m)[1]['then'] == 'read'
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert r['then'] == 'inputs' and r['gaps'] == sorted([A['cert'], A['word']]) and r['missing'] == []
+    _, took = bring(m, store, '--for', 's-test-1')
+    assert {x['id']: x.get('state') for x in took['took']} == {A['cert']: 'placed', A['word']: 'placed'}
+    (m / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (m / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(m)
+    assert code == 0 and (r['then'], r['back'], r['differs'], r['gaps']) == ('restored', [], [], True), r
+    assert r['steps'] == {**{str(n): 'done' for n in range(1, 10)}, '10': 'waiting'}
+    sup_m = json.loads((m / 'work' / 'supplied.json').read_text(encoding='utf-8'))
+    assert sorted((x['item'], x['state'], x['name']) for x in sup_m) == sorted((x['item'], x['state'], x['name']) for x in sup)
+    assert bare_of(gap_record(m)) == bare_of(gap_record(c)) and bare_of(record(m, 9)) == bare_of(record(c, 9))
+    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+
+
 def test_a_dossier_that_was_only_read_comes_back_and_goes_on(ran, tmp_path):
     """The machine was replaced early — three steps done, nothing of Claude's yet — and his «التالي» for the fourth arrives on
     one that has nothing of the dossier. The kept record holds no decision: the reading is made again and compared with the
@@ -1178,7 +1346,7 @@ def test_a_dossier_that_was_only_read_comes_back_and_goes_on(ran, tmp_path):
     code, r = restore(m)
     assert code == 0 and r == {'then': 'restored', 'steps': {'1': 'done', '2': 'done', '3': 'done', **{str(n): 'waiting' for n in range(4, 11)}},
                                'made_again': [1, 2, 3], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [],
-                               'seal': None, 'program_changed': False}, r
+                               'seal': None, 'program_changed': False, 'gaps': False}, r
     assert not (m / 'work' / 'decide.json').exists() and not (m / 'work' / 'dossier.json').exists()
     for n in (1, 2, 3):
         assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n
@@ -1230,7 +1398,7 @@ def test_a_dossier_waiting_for_his_review_comes_back_and_goes_on(ran, kept7, tmp
     assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 7)}, '7': 'needs', '8': 'waiting', '9': 'waiting',
                                                              '10': 'waiting'},
                                'made_again': [1, 2, 3, 4, 5, 6], 'back': [], 'why_back': None, 'differs': [], 'records': [],
-                               'extra': ['added later.txt'], 'later': [], 'seal': None, 'program_changed': False}, r
+                               'extra': ['added later.txt'], 'later': [], 'seal': None, 'program_changed': False, 'gaps': False}, r
     assert before and set(before) <= {1, 2, 3, 4, 5, 6}
     assert sorted(p.name for p in (m / 'received').iterdir()) == RECEIVED and (m / 'received-not-read' / 'added later.txt').exists()
     assert driver.wstate(m / 'work')['session'] == 'session_other'
@@ -1277,7 +1445,7 @@ def test_a_dossier_whose_decisions_are_made_comes_back_as_step_seven_left_it(ran
     code, r = restore(m)
     assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 8)}, '8': 'waiting', '9': 'waiting', '10': 'waiting'},
                                'made_again': [1, 2, 3, 4, 5, 6, 7], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [],
-                               'later': [], 'seal': None, 'program_changed': False}, r
+                               'later': [], 'seal': None, 'program_changed': False, 'gaps': False}, r
     assert bare_of(record(m, 7)) == bare_of(seen['views'][7])
     for n in (1, 2, 3):
         assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n

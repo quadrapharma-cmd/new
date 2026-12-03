@@ -284,6 +284,12 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .up-now { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper-soft); }
 .up-now .line { justify-content: space-between; }
 .files li > div { overflow-wrap: anywhere; }
+.files li.gap { margin-inline-start: 28px; }                      /* his file, under the item it was given for */
+.files li.gap-item { border-style: dashed; }
+.files li[data-state="refused"], .files li[data-state="replaced"] { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.files li[data-state="placed"], .files li[data-state="waiting"] { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+#fl-gaps { margin-top: 18px; }
+#fl-gaps h3 { margin: 0 0 4px; font-size: 16px; }
 </style>
 
 <datalist id="forms">
@@ -387,7 +393,8 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
         </div>
         <div id="fl-all" class="pane"></div>
         <div class="next" id="next-files"></div>
-        <div id="fl-gaps" class="pane"></div>
+        <div id="fl-gaps" class="pane" hidden></div>
+        <input type="file" id="fl-gap-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند ناقص" tabindex="-1">
       </div>
       <div class="pane" data-pane="step" hidden>
         <div id="step-body" class="pane"></div>
@@ -1733,7 +1740,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     else if (isMap(v)) for (const [k, x] of Object.entries(v)) { if (k === 'asset' && typeof x === 'string' && HEX32.test(x)) out.add(x); else assetsIn(x, out); }
     return out;
   };
-  const uploadsIn = (run, out) => { for (const u of srcOf(run).ups) for (const a of assetsOf(u)) out.add(a); return out; };   // a file carried in parts: every part
+  // his uploads (a file carried in parts: every part), and the files he gave for items still missing
+  const uploadsIn = (run, out) => { for (const u of [...srcOf(run).ups, ...gapsOf(run)]) for (const a of assetsOf(u)) out.add(a); return out; };
   const askedAny = (run) => isMap(run) && isMap(run.asked) && Object.values(run.asked).some((a) => isMap(a) && a.id);
   async function dropPlan(sid) {                               // read from the store itself; a read that fails throws, and then nothing is deleted
     const run = S.R.runs[sid] || null, mine = uploadsIn(run, new Set()), others = new Set();
@@ -2044,16 +2052,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return el('li', { class: 'in', 'data-file': id, 'data-state': state || null }, el('div', {}, val((!mine && f.path ? f.path + '/' : '') + f.name), el('br'), el('span', { text: meta }), note, more),
       el('div', { class: 'fact' }, chip, mine ? el('button', { type: 'button', class: 'del', 'data-unup': id, disabled: S.R.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة') : null));
   }
-  function upBox() {                                           // the upload going on, with its stop; and how full the page's store is
-    const u = S.R.up, use = S.R.usage, out = [];
-    if (u) {
-      const done = u.parts ? Math.max(0, u.part - 1) / u.parts : 0;
-      out.push(el('div', { class: 'up-now', id: 'fl-up-now', role: 'status' },
-        el('div', { class: 'line' }, el('span', {}, 'جارٍ رفع ', val('«' + u.name + '»'), u.n > 1 ? ' (' + AR(u.i + 1) + ' من ' + AR(u.n) + ')' : '',
-          u.parts > 1 ? ' — الجزء ' + AR(Math.max(1, u.part)) + ' من ' + AR(u.parts) : '', '…'),
-          el('button', { type: 'button', class: 'btn sm', 'data-stop-up': '1', disabled: S.R.stopUp || null }, S.R.stopUp ? 'يتوقف بعد هذا الجزء…' : 'أوقف الرفع')),
-        el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(done * 100) + '%' }))));
-    }
+  function upNow(u, id) {                                      // an upload going on, with its stop
+    const done = u.parts ? Math.max(0, u.part - 1) / u.parts : 0;
+    return el('div', { class: 'up-now', id, role: 'status' },
+      el('div', { class: 'line' }, el('span', {}, 'جارٍ رفع ', val('«' + u.name + '»'), u.n > 1 ? ' (' + AR(u.i + 1) + ' من ' + AR(u.n) + ')' : '',
+        u.parts > 1 ? ' — الجزء ' + AR(Math.max(1, u.part)) + ' من ' + AR(u.parts) : '', '…'),
+        el('button', { type: 'button', class: 'btn sm', 'data-stop-up': '1', disabled: S.R.stopUp || null }, S.R.stopUp ? 'يتوقف بعد هذا الجزء…' : 'أوقف الرفع')),
+      el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(done * 100) + '%' })));
+  }
+  function upBox() {                                           // the upload of his files going on; and how full the page's store is
+    const u = S.R.up && !S.R.up.gap ? S.R.up : null, use = S.R.usage, out = [];
+    if (u) out.push(upNow(u, 'fl-up-now'));
     if (use) out.push(el('p', { class: 'hint', id: 'fl-usage', text: 'مساحة الصفحة للملفات المرفوعة: ' + (use.used ? 'المستعمل ' + size(use.used) + ' من ' + size(use.max) : 'المتاح ' + size(use.max)) + '.' }));
     return out;
   }
@@ -2093,6 +2102,131 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!over) out.push(msgOf('files'));                         // «أُرسل إلى Claude» says nothing once the reading has ended
     return out;
   }
+  // ---- files for the items still missing (his words of 2/12: «اضافه ملفات اخري لسد اي ملفات ناقصه»). Once the first assessment
+  // named what he is to provide, each such item has its place here to upload its file; a file whose item he does not know goes under
+  // «ملف لبند آخر», and Claude finds its item. They go to Claude together («أرسل الملفات إلى Claude»): Claude checks each and gives it
+  // to its item, or says why not (driver `gaps`). Given before step 9, a file waits and goes in when step 9 runs; given after it, it is
+  // in its item at once, and goes into the outputs when step 9 is asked again.
+  // run document: gaps: {the file's id: the upload, as source.uploads, + slot (null: Claude finds it), ctd, title, from};
+  //               supply: {id, at} — his last send: a file added after it goes with the next one
+  // record runs/<sid>/steps/gaps: {request, step9, entries: {id: {state, slot, ctd, item, note, warn, pages, word}}, after9, open, open_more}
+  const GAP_ACCEPT = '.pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt', GAP_UP_MOST = 500 * 1048576, GAPS_MOST = 200, GAPS_BYTES = 60 * 1024;
+  const GAP_KIND = 'نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.';
+  const GAP_CHIP = { new: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى Claude'], taken: ['wait', 'وصل إلى Claude'], waiting: ['ready', 'قُبل: يدخل بنده مع الخطوة ٩'],
+    placed: ['ready', 'وُضع في بنده'], refused: ['bad', 'لم يُوضع'], replaced: ['bad', 'حلّ محلّه غيره'], missing: ['bad', 'لم يصل'], bad: ['bad', 'لم يصل سليمًا'] };
+  const items_ = (n) => counted(n, 'بند واحد', 'بندان', 'بنود', 'بندًا');
+  const gapsOf = (run) => (isMap(run) && isMap(run.gaps) ? Object.values(run.gaps).filter((u) => isMap(u) && typeof u.id === 'string' && HEX32.test(u.id)) : []);
+  const gapRec = () => (isMap(S.R.steps.gaps) ? S.R.steps.gaps : null);
+  function gapOf(u, run, G) {                                  // [its state, Claude's record of it]: not sent yet, sent, then what Claude made of it
+    const r = G && isMap(G.entries) && isMap(G.entries[u.id]) ? G.entries[u.id] : null, sup = isMap(run.supply) ? run.supply : null;
+    if (r && typeof r.state === 'string' && r.state) return [r.state, r];
+    return [sup && typeof sup.at === 'string' && typeof u.at === 'string' && u.at <= sup.at ? 'sent' : 'new', r];
+  }
+  // the items a file may be given to now: once step 9 made the list, those its record names as still missing; before it, the first
+  // assessment's items he is to provide, his own choice taken (not one he said is there, not applicable, or the program's to write)
+  function gapItems(run) {
+    const G = gapRec();
+    if (stateOf(9) === 'done' && G && Array.isArray(G.open)) return { items: G.open.filter((x) => isMap(x) && x.slot), more: +G.open_more || 0, built: true };
+    const r7 = recOf(7), A = r7 && isMap(r7.assessment) ? r7.assessment : null;
+    if (!A) return null;
+    const items = (Array.isArray(A.groups) ? A.groups : []).flatMap((g) => (isMap(g) && Array.isArray(g.items) ? g.items.filter(isMap) : []))
+      .filter((it) => { const c = choiceOf(run, it), ch = c ? c.choice : null;
+        return !!it.slot && !!it.open && !['na', 'have', 'write'].includes(ch) && (it.tri === 'provide' || ch === 'request'); });
+    return { items, more: 0, built: false };
+  }
+  function gapRow(u, run, G, under) {
+    const [st, r] = gapOf(u, run, G), w = GAP_CHIP[st] || ['', (r && r.word) || ''];
+    const meta = [KIND_AR[u.kind || kindByName(u.name)] || '', u.size ? size(+u.size) : '', r && +r.pages ? pages_(+r.pages) : ''].filter(Boolean).join('، ');
+    const slot = (r && r.slot) || u.slot || null, ctd = (r && r.ctd) || u.ctd || '', title = (r && r.item) || u.title || '';
+    const where = !under && slot ? el('div', { class: 'fnote' }, st === 'placed' || st === 'waiting' ? 'بنده: ' : 'للبند: ', ctd ? el('bdi', { dir: 'ltr', text: ctd }) : null, ctd && title ? ' — ' : '', val(title)) : null;
+    const notes = [r && r.note ? el('div', { class: 'fnote' + (w[0] === 'bad' ? ' bad-t' : '') }, val(String(r.note))) : null,
+      r && r.warn ? el('div', { class: 'fnote warn-t' }, val(String(r.warn))) : null];
+    return el('li', { class: 'in gap', 'data-gap': u.id, 'data-state': st }, el('div', {}, val(u.name || 'ملف'), el('br'), el('span', { text: meta }), where, notes),
+      el('div', { class: 'fact' }, el('span', { class: 'chip ' + w[0], text: w[1] }),
+        st !== 'placed' && st !== 'taken' ? el('button', { type: 'button', class: 'del', 'data-ungap': u.id, disabled: S.R.busy || null, 'aria-label': 'إزالة ' + (u.name || 'الملف') }, 'إزالة') : null));
+  }
+  function gapsBox(run, L, ups, G) {
+    const can = !!sidNow() && !!S.db && !!S.assets && !S.R.busy, items = L ? L.items : [], sup = isMap(run.supply) ? run.supply : null;
+    const slotOf = (u) => { const r = G && isMap(G.entries) && isMap(G.entries[u.id]) ? G.entries[u.id] : null; return (r && r.slot) || u.slot || null; };
+    const here = new Set(items.map((it) => String(it.slot))), rows = [], parties = [];
+    for (const it of items) { const p = clean(it.from, 120); if (!parties.includes(p)) parties.push(p); }
+    for (const p of parties) {
+      const mine = items.filter((it) => clean(it.from, 120) === p);
+      rows.push(el('li', { class: 'src' }, el('div', {}, p ? val(p) : L.built ? 'جهة لم تُسمَّ' : 'بنود اخترتَ أن توفّرها', el('br'), el('span', { text: items_(mine.length) }))));
+      for (const it of mine) {
+        rows.push(el('li', { class: 'in gap-item', 'data-gap-item': it.slot },
+          el('div', {}, it.ctd ? el('bdi', { dir: 'ltr', text: it.ctd }) : null, it.ctd ? ' — ' : '', val(it.title || it.slot), it.sub ? [' — ', val(it.sub)] : null),
+          el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-gap-add': it.slot, disabled: !can || null, 'aria-label': 'أضف ملف ' + (it.title || it.slot) }, 'أضف ملفه'))));
+        rows.push(...ups.filter((u) => slotOf(u) === it.slot).map((u) => gapRow(u, run, G, true)));
+      }
+    }
+    if (L && L.more) rows.push(el('li', { class: 'in' }, el('span', { text: 'وبنود أخرى ناقصة: ' + AR(L.more) + '؛ أضف ملفاتها في «ملف لبند آخر».' })));
+    const rest = ups.filter((u) => !here.has(String(slotOf(u))));
+    rows.push(el('li', { class: 'src', 'data-gap-other': '1' }, el('div', {}, 'ملف لبند آخر', el('br'), el('span', { text: 'ملف لا تعرف بنده، أو لبند غير مذكور هنا: يقرؤه Claude ويضعه في بنده.' })),
+      el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-gap-add': '', disabled: !can || null }, 'أضف ملفًا'))));
+    rows.push(...rest.map((u) => gapRow(u, run, G, false)));
+    const fresh = ups.filter((u) => gapOf(u, run, G)[0] === 'new').length, waits = !!(sup && sup.id) && !(G && G.request === sup.id);
+    const after = G && stateOf(9) === 'done' ? +G.after9 || 0 : 0, out = [
+      el('h3', { id: 'fl-gaps-h', text: 'ملفات البنود الناقصة' }),
+      el('p', { class: 'hint' }, 'لكل بند يلزم أن توفّره مكانٌ ترفع فيه ملفه: PDF، أو صورة PNG أو JPEG، أو ملف Word، ملفًا واحدًا لكل بند (الأحدث يحلّ محلّ ما قبله). ثم اضغط «أرسل الملفات إلى Claude»: يفحص Claude كل ملف ويضعه في بنده، أو يذكر سبب ردّه أمامه. '
+        + (L && L.built ? 'الملف مبنيّ (الخطوة ٩): ما يُوضع الآن يدخل ملفات التقديم حين تُعاد الخطوة ٩.' : 'ما يُقبل الآن يدخل بنده حين تعمل الخطوة ٩.')),
+      L && !items.length ? el('p', { class: 'hint', id: 'fl-gaps-none', text: L.built ? 'لا بند ناقص يلزم أن توفّره الآن.' : 'لم يذكر التقييم بندًا يلزم أن توفّره.' }) : null,
+      el('div', { class: 'fscroll' + (rows.length > 14 ? ' long' : ''), 'data-scroll': 'fl-gaps' }, el('ul', { class: 'files', id: 'fl-gap-list' }, rows)),
+      S.R.up && S.R.up.gap ? upNow(S.R.up, 'fl-gap-now') : null];
+    const acts = [nextBtn({ 'data-gap-send': '1', disabled: !fresh || !can || null }, fresh ? 'أرسل الملفات إلى Claude (' + AR(fresh) + ')' : 'أرسل الملفات إلى Claude')];
+    if (after) acts.push(el('button', { type: 'button', class: 'btn', 'data-gap-redo': '1', disabled: S.R.busy || !S.db || null }, 'أعد الخطوة ٩'));
+    out.push(el('div', { class: 'acts' }, acts));
+    if (after) out.push(el('p', { class: 'hint wide', id: 'fl-gaps-after' }, 'وُضع ' + files_(after) + ' في بنوده بعد بناء الملف: «أعد الخطوة ٩» يُدخلها ملفات التقديم، ثم اطلب الخطوة ١٠ لتقريرها.'));
+    if (waits) out.push(el('p', { class: 'hint wide', id: 'fl-gaps-wait' }, 'أُرسلت الملفات ' + when(sup.at) + '، ويفحصها Claude ويضعها في بنودها؛ ويحدّث هذا القسم بنفسه. ' + (S.ask === 'no_session' ? 'لا تتصل الآن جلسة Claude بهذه الصفحة. ' : 'إن طال الانتظار ف') + CHAT));
+    else if (fresh && S.ready && !canAsk()) out.push(el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «أرسل الملفات إلى Claude» ' + CHAT }));
+    if (!S.assets && S.ready) out.push(el('p', { class: 'hint wide', text: UP_OFF }));
+    out.push(msgOf('gaps'));
+    return out;
+  }
+  function paintGaps() {
+    const box = $('#fl-gaps'), run = runNow() || {}, L = sidNow() ? gapItems(run) : null, ups = gapsOf(run), G = gapRec();
+    const sig = JSON.stringify([sidNow(), L, ups.map((u) => [u.id, u.name, u.size, u.slot, u.at]), run.supply || null, G, S.R.busy, S.R.up && S.R.up.gap ? S.R.up : null,
+      S.R.stopUp, S.R.msg.gaps || null, S.ask, S.ready, !!S.assets, !!S.db, stateOf(9)]);
+    if (sig === S.R.gsig) return;
+    S.R.gsig = sig;
+    if (!L && !ups.length) { box.hidden = true; return put(box); }
+    const back = keeping(box);
+    box.hidden = false; put(box, gapsBox(run, L, ups, G)); back();
+  }
+  async function addGaps(list, it) {                           // his files for an item (`it`), or for an item Claude finds (null)
+    const sid = sidNow();
+    if (!sid || S.R.busy || !list.length) return;
+    if (!S.assets || !S.db) return flow('gaps', 'bad', UP_OFF);
+    S.R.busy = true; S.R.stopUp = false; S.R.up = null;
+    const notes = [], enc = new TextEncoder(); let done = 0;
+    try {
+      await refreshUsage();
+      const room = S.R.usage ? { bytes: S.R.usage.max - S.R.usage.used, files: S.R.usage.maxFiles ? S.R.usage.maxFiles - S.R.usage.files : Infinity } : null;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i], name = clean(f.name, 200) || 'ملف', n = Math.max(1, Math.ceil(f.size / PART)), need = f.size + n * 2048, have = gapsOf(S.R.runs[sid]);
+        if (S.R.stopUp) { notes.push('أُوقف الرفع: لم يُرفع ' + files_(list.length - i) + '.'); break; }
+        if (!f.size) { notes.push('«' + name + '» ملف فارغ.'); continue; }
+        const k = kindOfBytes(new Uint8Array(await f.slice(0, 16).arrayBuffer()), f.name);
+        if (!(k[0] === 'pdf' || k[0] === 'word' || (k[0] === 'image' && ['image/png', 'image/jpeg'].includes(k[1])))) { notes.push('«' + name + '»: ' + GAP_KIND); continue; }
+        if (have.some((u) => u.name === name && +u.size === f.size && (u.slot || null) === (it ? it.slot : null))) { notes.push('«' + name + '» مرفوع من قبل لهذا البند.'); continue; }
+        if (f.size > GAP_UP_MOST) { notes.push('«' + name + '» أكبر من ' + size(GAP_UP_MOST) + ': لا يكون مستند بند واحد بهذا الحجم؛ ضعه مع ملفات المستحضر في أعلى هذا التبويب.'); continue; }
+        if (have.length >= GAPS_MOST || enc.encode(JSON.stringify(S.R.runs[sid].gaps || {})).length + 800 + n * 160 > GAPS_BYTES) { notes.push('«' + name + '»: امتلأت قائمة ملفات البنود الناقصة لهذا الملف: أزل منها ما لم يُوضع، ثم أضفه.'); continue; }
+        if (room && (need > room.bytes || n > room.files)) { notes.push('«' + name + '» (' + size(f.size) + ') لا تتسع له مساحة الصفحة، والمتاح ' + size(Math.max(0, room.bytes)) + '.'); continue; }
+        S.R.up = { gap: true, i, n: list.length, name, part: 0, parts: n, bytes: f.size }; paintSource();
+        try {
+          const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, i, n: list.length, name, part: p, parts: of, bytes: f.size }; paintSource(); });
+          const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {});
+          if (await saveRun(sid, { gaps: { [up.id]: entry } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
+          else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
+        } catch (e) {
+          const code = e && e.code;
+          notes.push(code === 'stopped' ? 'أُوقف رفع «' + name + '»' + (list.length - i - 1 ? '، ولم يُرفع ما بعده: ' + AR(list.length - i - 1) + '.' : '.') : '«' + name + '»: ' + (UP_WHY[code] || 'تعذّر رفعه (' + errOf(e) + ').'));
+          if (UP_STOP.includes(code)) break;
+        }
+      }
+      flow('gaps', notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + '. اضغط «أرسل الملفات إلى Claude» حين تنتهي.' : '', ...notes].filter(Boolean).join(' '));
+    } finally { S.R.busy = false; S.R.up = null; S.R.stopUp = false; refreshUsage(); paintFlow(); }
+  }
   function paintSource() {
     const sid = sidNow(), run = runNow(), { drives, files, ups } = srcOf(run), n = files.length + ups.length, on = !!sid && !!S.db;
     $('#fl-for').replaceChildren('الملف: «', val(nameNow()), '»');
@@ -2102,6 +2236,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     $('#fl-up-off').hidden = !S.ready || !!S.assets;
     if (S.assets && S.R.usage === undefined) { S.R.usage = null; refreshUsage(); }
     put($('#fl-up'), upBox());
+    paintGaps();
     const a1 = askedOf(run, 1), st = stateOf(1), rec = recOf(1), since = sinceRead(run), by = st === 'done' || st === 'failed' || st === 'running' ? inputsOf(rec) : new Map();
     const total = [...files, ...ups].reduce((a, f) => a + (+f.size || 0), 0);
     const sig = JSON.stringify([sid, run && run.source, a1, st, rec && [rec.state, rec.at, rec.headline, rec.inputs, rec.inputs_more, rec.alerts, rec.fault, rec.said], S.R.busy, S.R.msg.files || null,
@@ -2142,6 +2277,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   $('#fl-list').addEventListener('click', () => addDrive());
   $('#fl-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDrive(); } });
   $('#fl-pick').addEventListener('change', (e) => { const list = [...e.target.files]; e.target.value = ''; addUploads(list); });
+  $('#fl-gap-pick').addEventListener('change', (e) => { const list = [...e.target.files], it = S.R.gapFor || null; e.target.value = ''; S.R.gapFor = null; addGaps(it ? list.slice(0, 1) : list, it); });
   { const d = $('#fl-drop');
     d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('over'); });
     d.addEventListener('dragleave', () => d.classList.remove('over'));
@@ -2158,6 +2294,32 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return handOver(1, b, 'files', d.read === 'again');
     }
     if (d.redrive) { const x = srcOf(run).drives.find((y) => y.id === d.redrive); return x ? addDrive(x) : null; }
+    if (d.gapAdd !== undefined) {                                // the picker for this item's file (one), or for files Claude places (several)
+      const L = gapItems(run || {}), p = $('#fl-gap-pick');
+      S.R.gapFor = d.gapAdd ? (L && L.items.find((x) => String(x.slot) === d.gapAdd)) || null : null;
+      if (d.gapAdd && !S.R.gapFor) return;
+      p.multiple = !S.R.gapFor; p.value = ''; return p.click();
+    }
+    if (d.gapSend) {
+      S.R.busy = true; b.disabled = true;
+      try {
+        const how = await wake(b, 'أضفتُ ملفات لبنود ناقصة — الملف «' + nameNow() + '» (' + sid + ').', 'gaps');
+        if (how === 'stop') return;
+        if (!(await saveRun(sid, { supply: { id: rid(), at: new Date().toISOString() } }))) return flow('gaps', 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');
+        S.R.msg.gaps = sentWord(how);
+      } finally { S.R.busy = false; paintFlow(); }
+      return;
+    }
+    if (d.gapRedo) return handOver(9, b, 'gaps', true);           // his files placed after the dossier was built go into its outputs
+    if (d.ungap) {
+      const u = isMap(run && run.gaps) ? run.gaps[d.ungap] : null; if (!isMap(u)) return;
+      S.R.busy = true;
+      try {
+        if (await saveRun(sid, { gaps: { [d.ungap]: null } })) { if (S.assets) await dropAssets(Object.assign({}, u, { id: d.ungap })); flow('gaps', '', ''); refreshUsage(); }
+        else flow('gaps', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+      } finally { S.R.busy = false; paintFlow(); }
+      return;
+    }
     if (d.unup) {
       const { ups } = srcOf(run), u = ups.find((x) => String(x.id) === d.unup); if (!u) return;
       S.R.busy = true;
@@ -2378,6 +2540,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       open ? el('p', { class: 'hint', text: 'إن كان في نوع الملف خطأ فاذكره في ملاحظتك مع الاعتماد؛ فالقائمة كلها تُبنى عليه.' }) : null,
       el('div', { class: 'counts' }, ['have', 'make', 'provide', 'exempt', 'optional'].filter((w) => k[w]).map((w) => el('span', { class: 'count ' + (w === 'make' ? 'make' : w === 'have' ? 'ready' : ''), 'data-count': w }, el('b', { text: AR(k[w]) }), TRI_AR[w]))),
       +A.claimed ? el('p', { class: 'hint', text: 'قلتَ إن ' + AR(+A.claimed) + ' منها موجود في الملف: يبحث عنه Claude فيما ورد ويضعه في مكانه.' }) : null,
+      give.length ? el('p', { class: 'hint', id: 'assess-gaps' }, 'لكل بند يلزم أن توفّره مكانٌ ترفع فيه ملفه: قسم «ملفات البنود الناقصة» في تبويب «الملفات». ',
+        el('button', { type: 'button', class: 'btn sm', 'data-goto': 'files', 'data-at': 'fl-gaps' }, 'إلى ملفات البنود الناقصة')) : null,
       open ? groups : fold(el('details', { class: 'tbl' }, el('summary', {}, 'تفاصيل التقييم'), el('div', { class: 'pane pad' }, groups)), sid + ':7:details', false));
   }
   const answerOf = (q, run) => (q.state === 'applied' ? q.answer : isMap(run.answers) && typeof run.answers[q.id] === 'string' && run.answers[q.id] ? run.answers[q.id] : q.answer || null);
@@ -2519,7 +2683,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const d = b.dataset, n = stepOf(S.tab), key = 's' + n, sid = sidNow(), run = runNow() || {};
     if (!n || !sid) return;
     if (d.cancel) { S.R.confirm = null; return paintFlow(); }
-    if (d.goto) { S.R.want = null; return setTab(d.goto); }
+    if (d.goto) {                                                   // a tab, and where in it (`data-at`): the files of the items still missing
+      S.R.want = null; setTab(d.goto);
+      const x = d.at ? $('#' + d.at) : null; if (x && !x.hidden && x.scrollIntoView) x.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (d.hand) return handOver(+d.hand, b, key, false);
     if (d.again) {
       if (!d.sure) { S.R.confirm = key; return paintFlow(); }           // the reading made again takes the later steps back: asked once more

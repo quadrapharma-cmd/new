@@ -29,6 +29,13 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py restore <dir> <sheet id> [<session id>] [--fetched]
                                                                       the dossier made again on a machine that has nothing of it
   python3 steps/driver.py cancel <dir> <sheet id> [--gone]            he cancelled the dossier in the page: its work stopped, its folder removed
+  python3 steps/driver.py gaps   <dir> plan | take [--for <sheet id>]   the files he gave for the items still missing: what is still to
+                                                                      bring, then each one checked and put where Claude reads it
+  python3 steps/driver.py gaps   <dir> give <file id> <item> --seen '…' [--pages 1-3]
+                                                                      a file given to its item (at once once step 9 made the list, else
+                                                                      when step 9 runs)
+  python3 steps/driver.py gaps   <dir> refuse <file id> '<why>'       a file that is no item's, said plainly (formal Arabic)
+  python3 steps/driver.py gaps   <dir> view                           their record for the files tab: <dir>/views/gaps.json
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -39,6 +46,8 @@ A dossier's folder lives on this machine only: when it is gone and he had handed
 and nothing runs — an earlier step is never pretended. What was kept in his page (`keep`, `kept`) brings the dossier back
 (`restore`): the same files read again, Claude's decisions and his own word put back, each step done made again in its order.
 Nothing kept, or the files not the ones that were read: the reading is his to ask again («أعد القراءة»).
+After the first assessment the files tab takes files for the items he is to provide (`gaps`): never read into the reading
+(that would take every step back), each is given to its item the base program's own way for a document the owner supplies.
 A dossier he cancelled in the page («إلغاء الملف») is his to delete, there: the page deletes its sheet, his uploads and the
 steps' results. Here `page` says `cancelled` and nothing of it is run; `cancel` stops whatever works on it on this machine and
 removes its folder — only on his word as the store holds it (the run document carries `cancelled`, or is not there any more).
@@ -463,8 +472,14 @@ def run(d, n):
         worker('mark', work, 'decide', 'running', 'المستندات وأماكنها')
         print(json.dumps({'step': 7, 'state': 'running', 'withdrawn': gone, 'tasks': [t for t, _ in TASKS]}, ensure_ascii=False))
         return 0
-    before = stamp(work) if n > 8 else None
+    before, gp = (stamp(work) if n > 8 else None), None
     fault, out = stages_of(d, n)
+    if not fault and n == 9 and gaps_waiting(d):        # files he gave for items still missing: given now that the list is made,
+        calls_event(d, {'run': 9, 'before': before, 'stamp': stamp(work)})       # then the eCTD stage again, with them
+        before, gp = None, gaps_apply(d)
+        if gp['placed']:
+            before = stamp(work)
+            fault, out = stages_of(d, n)
     if fault:
         step.update({'state': 'failed', 'ended': now(), 'fault': fault, 'detail': out[-1500:]})
         step.pop('pid', None)
@@ -479,10 +494,10 @@ def run(d, n):
     write(d / 'steps.json', st)
     if n == 8:
         calls_begin(d)                                  # the list of the company's items begins anew: what is done to it from here
-    elif n > 8:
+    elif n > 8 and before is not None:
         calls_event(d, {'run': n, 'before': before, 'stamp': stamp(work)})
     print(json.dumps({'step': n, 'state': step['state'], 'withdrawn': gone,
-                      'note': (wstate(work).get('notes') or {}).get(BY_N[n][3][-1])}, ensure_ascii=False))
+                      'note': (wstate(work).get('notes') or {}).get(BY_N[n][3][-1]), **({'gaps': gp} if gp else {})}, ensure_ascii=False))
     return 0
 
 
@@ -675,7 +690,8 @@ def nxt(d):
     of a step that is still going (`wait`) or was cut off before it ended (`run`, `interrupted`). Nothing to do: `last`, the
     furthest step this dossier reached and its state — its record is sent again when the page may not hold it. Reads the run
     document `said` kept. Step 1 to run says `files` too: `bring` — his files are brought first (`inputs <dir> plan` … `place`,
-    STEPS.md §4) — or `placed`: they stand under received/ for this request, and the reading itself is next."""
+    STEPS.md §4) — or `placed`: they stand under received/ for this request, and the reading itself is next. Files he sent for
+    the items still missing that no record answers yet: `gaps` (STEPS.md §4b), once no step is asked or going on."""
     d, work, _ = dirs(d)
     st, doc = state_of(d), read(d / 'run.json') or {}
     asked = doc.get('asked') or {}
@@ -699,6 +715,10 @@ def nxt(d):
                                   **({'files': 'bring' if s.get('fetching') and not s.get('placed') else 'placed'} if n == 1 else {})},
                                  ensure_ascii=False))
             return 0
+    sup = doc.get('supply') if isinstance(doc.get('supply'), dict) else {}
+    if sup.get('id') and sup['id'] != gaps_state(d).get('request'):     # files he sent for items still missing (STEPS.md §4b)
+        print(json.dumps({'do': 'gaps', 'request': sup['id']}, ensure_ascii=False))
+        return 0
     last = max((n for n in BY_N if step_of(st, n).get('state') != 'waiting'), default=None)
     print(json.dumps({'do': None, 'last': {'step': last, 'state': step_of(st, last).get('state')} if last else None}, ensure_ascii=False))
     return 0
@@ -1958,6 +1978,14 @@ def view(d, n, quiet=False):
                 v['headline'] = f"يُحضر Claude ملفاتك: وصل {here} من {len(ins) + more}."
             elif v['state'] == 'done' and (lost or shut):
                 v['alerts'] = [{'tone': 'bad', 'text': not_all(lost, shut)}] + list(v.get('alerts') or [])
+    if n == 9 and v['state'] == 'done':                 # his files for items still missing, given to their items in this run
+        ap = gaps_state(d).get('applied') or {}
+        if ap and str(step.get('started') or '') <= str(ap.get('at') or '') <= str(step.get('ended') or '~'):
+            said_ = ([f"وُضع {cnt(ap.get('placed'), 'ملف')} في بنوده ودخل التسلسل"] if ap.get('placed') else []) + \
+                ([f"ولم يُوضع {cnt(ap.get('refused'), 'ملف')}، والسبب أمام كل ملف في تبويب «الملفات»"] if ap.get('refused') else [])
+            if said_:
+                v['alerts'] = [{'tone': 'warn' if ap.get('refused') else 'ok', 'text': 'ما أضفتَه لبنود ناقصة: ' + '، '.join(said_) + '.'}] \
+                    + list(v.get('alerts') or [])
     if v['state'] == 'needs':
         v['headline'] = 'ينتظر مراجعتك.'
     v['headline'] = cut(no_paths(v['headline']), 400)
@@ -2062,9 +2090,10 @@ def build_call(d, cmd, args, text=None):
         sent, kept = [args[0], str(f), *args[2:]], [args[0], f.name, *args[2:]]
     before = stamp(work)
     code, out = tool(work, cmd, *sent)
-    if code == 0:
-        calls_event(d, {'at': now(), 'cmd': cmd, 'args': kept, **({'text': text} if text is not None else {}),
-                        **({'files': files} if files else {}), 'before': before, 'stamp': stamp(work)})
+    after = stamp(work)
+    if code == 0 or after != before:                    # a refusal that changed the list (a document the tool records as not
+        calls_event(d, {'at': now(), 'cmd': cmd, 'args': kept, **({'text': text} if text is not None else {}),   # placed, with why) is kept too
+                        **({'files': files} if files else {}), 'before': before, 'stamp': after, **({'refused': True} if code else {})})
     return code, out
 
 
@@ -2094,6 +2123,471 @@ def build(d, args):
     code, out = build_call(d, cmd, rest, text)
     print(out)
     return code
+
+
+# ---------------------------------------------------------------------------------------------- files for the items still missing
+GAPS = 'gaps.json'
+GAP_GIVE = ('taken', 'waiting', 'refused')          # an entry Claude may give to an item (again), or refuse
+GAP_FILE = ('taken', 'waiting', 'placed')           # an entry whose file is kept here: it goes, or went, into its item
+GAP_MOST = 300                                      # the items still missing named in the record; the rest are counted
+GAP_NOT_OPEN = ('لم يعد هذا البند ناقصًا: في الملف مستند له، فلا يُوضع له مستند آخر من هنا. إن كان ما في الملف غير صالح فاذكر '
+                'ذلك لـ Claude في المحادثة.')
+GAP_KIND = 'نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.'
+GAP_WORD = 'تعذّر فتح ملف Word هذا على جهاز Claude: احفظه PDF وأضفه من جديد.'
+GAP_REPLACED = ('حلّ محلّه ملف آخر أضفتَه لهذا البند: يُقبل لكل بند ملف واحد، فإن كان له أكثر من ملف فاجمعها في ملف PDF '
+                'واحد وأضفه.')
+GAP_NOT_PLACED = 'تعذّر وضعه في بنده على جهاز Claude: أرسله من جديد، أو اذكر ذلك لـ Claude في المحادثة.'
+GAP_THERE = {NOT_THERE['asset']: 'لم يوجد في مساحة الصفحة: أزله وأضفه من جديد، ثم أرسله إلى Claude.',
+             NOT_THERE['differs']: 'وصل غير مطابق لما رُفع: أزله وأضفه من جديد، ثم أرسله إلى Claude.',
+             NOT_THERE['id']: 'بيانه في القائمة غير سليم: أزله وأضفه من جديد.'}
+
+
+def gaps_state(d):
+    """What was done with the files he added for the items still missing (<dir>/gaps.json): `request` — his last send («أرسل
+    الملفات إلى Claude») answered whole — and `entries`, {his file's id: its state, its item, why, the file kept here}."""
+    g = read(Path(d) / GAPS)
+    g = g if isinstance(g, dict) else {}
+    g['entries'] = g['entries'] if isinstance(g.get('entries'), dict) else {}
+    return g
+
+
+def gap_slot(v):
+    """An item's slot as the page sends it (it may hold dots and spaces), or None."""
+    return v if isinstance(v, str) and 0 < len(v) <= 200 and not re.search(r'[\x00-\x1f\x7f]', v) else None
+
+
+def gap_entries(run):
+    """The files he added in the files tab for the items still missing (`gaps` in the run document: {the file's id: the upload and
+    the item he chose for it}), checked as his other uploads are (`source_of`): {id: the entry with `slot` — None: Claude finds
+    its item — `title` and `at`}. A file added after his last send is not in it: it goes with the next one."""
+    g = run.get('gaps') if isinstance(run, dict) and isinstance(run.get('gaps'), dict) else {}
+    sup = run.get('supply') if isinstance(run, dict) and isinstance(run.get('supply'), dict) else {}
+    rows = {str(k): {**v, 'id': str(k)} for k, v in g.items() if isinstance(v, dict)}
+    out = {}
+    for e in source_of({'source': {'uploads': list(rows.values())}})[1]:
+        r = rows[e['id']]
+        at = r['at'] if isinstance(r.get('at'), str) else ''
+        if sup.get('at') and at > str(sup['at']):
+            continue
+        out[e['id']] = {**e, 'slot': gap_slot(r.get('slot')), 'title': cut(r.get('title'), 200) if isinstance(r.get('title'), str) else None,
+                        'at': at}
+    return out
+
+
+def open_items(work):
+    """The items still missing as the eCTD stage left them (review.json, by party) — without those that took a document of his
+    since (supplied.json): {slot: {ctd, title, from, kind}}, in the list's order."""
+    rv = read(Path(work) / 'review.json') or {}
+    there = {x.get('item') for x in read(Path(work) / 'supplied.json') or [] if isinstance(x, dict) and x.get('state', 'ready') == 'ready'}
+    out = {}
+    for p in (rv.get('parties') or []) if isinstance(rv, dict) else []:
+        for i in p.get('items') or []:
+            s = i.get('slot')
+            if s and s not in out and s not in there:
+                out[s] = {'ctd': i.get('ctd') or '', 'title': cut(i.get('title') or i.get('en'), 200), 'from': cut(p.get('name'), 120),
+                          'kind': p.get('kind')}
+    return out
+
+
+def review_slots(work):
+    """Every item the eCTD stage's list names (review.json), with a document by now or not."""
+    rv = read(Path(work) / 'review.json') or {}
+    return {i.get('slot') for p in ((rv.get('parties') or []) if isinstance(rv, dict) else []) for i in p.get('items') or [] if i.get('slot')}
+
+
+def model_items(work):
+    """The dossier's list as the one model draws it (model-page.json): {slot: {ctd, title, from, open}} — `open`: the item has no
+    document yet (missing, or optional)."""
+    m = read(Path(work) / 'model-page.json') or {}
+    m = m if isinstance(m, dict) else {}
+    party = {p.get('key'): p.get('name') for p in m.get('parties') or []}
+    out = {}
+    for mod in m.get('modules') or []:
+        for i in mod.get('items') or []:
+            if i.get('slot'):
+                out[i['slot']] = {'ctd': i.get('ctd') or '', 'title': cut(i.get('title'), 200),
+                                  'from': cut(i.get('from') or party.get(i.get('party')), 120), 'open': i.get('state') in ('missing', 'optional')}
+    return out
+
+
+def busy(d, st):
+    """Why nothing is given to an item now, or None: a stage of the base program runs on this dossier, or it is being made again."""
+    for n in BY_N:
+        s = step_of(st, n)
+        if s.get('state') == 'running' and alive(s.get('pid')):
+            return f'REFUSED: step {n} is running on this dossier: the list changes under it. Again once it ends.'
+    if alive((read(Path(d) / 'restore.json') or {}).get('pid')):
+        return 'REFUSED: this dossier is being made again on this machine (`restore`).'
+    return None
+
+
+def gap_kind(path):
+    """What the base program makes of a file given for an item (combined/supplied.py, as_pdf): 'pdf', 'image' (PNG or JPEG),
+    'word' (by its name), or None — a kind that cannot become a document of the dossier."""
+    try:
+        with open(path, 'rb') as fh:
+            head = fh.read(8)
+    except OSError:
+        return None
+    if head[:5] == b'%PDF-':
+        return 'pdf'
+    if head == b'\x89PNG\r\n\x1a\n' or head[:3] == b'\xff\xd8\xff':
+        return 'image'
+    return 'word' if Path(path).suffix.lower() in ('.doc', '.docx', '.rtf', '.odt') else None
+
+
+def pdf_pages(path):
+    try:
+        import pikepdf
+        with pikepdf.open(path) as pdf:
+            return len(pdf.pages)
+    except Exception:                                   # noqa: BLE001 — a file that does not open has no pages to name
+        return None
+
+
+def gap_needs(g, e):
+    """Whether the file of this entry is still to bring here: one not answered yet, or one that goes (or went) into its item and
+    is not on this machine (a dossier made again)."""
+    x = g['entries'].get(e['id']) or {}
+    if x.get('state') and x['state'] not in GAP_FILE:
+        return False
+    return not (x.get('file') and (Path(g['_dir']) / 'gaps' / x['file']).is_file())
+
+
+def gaps_for(d, sid):
+    """(the dossier's folder, the run document, gaps.json) for a gaps command, or (None, None, why it is refused)."""
+    d, _, _ = dirs(d)
+    run, why = run_for(d, sid)
+    if why:
+        return None, None, why.replace('inputs <dir> plan|take|place', 'gaps <dir> plan|take')
+    g = gaps_state(d)
+    g['_dir'] = str(d)
+    return d, run, g
+
+
+def gaps_save(d, g):
+    write(Path(d) / GAPS, {k: v for k, v in g.items() if not k.startswith('_')})
+
+
+def gaps_plan(d, sid=None):
+    """What is still to bring of the files he added for the items still missing: `assets` (Artifact `read` each into `out_dir`),
+    then `take`. `ready`: nothing more to bring."""
+    d, run, g = gaps_for(d, sid)
+    if d is None:
+        print(g)
+        return 2 if g.startswith('REFUSED') or g == NO_DOSSIER else 1
+    fetch = d / 'gaps' / 'fetch'
+    fetch.mkdir(parents=True, exist_ok=True)
+    assets, n = [], 0
+    for e in gap_entries(run).values():
+        if e.get('refused') or not gap_needs(g, e):
+            continue
+        n += 1
+        assets += [a for a in in_fetch(fetch, e) if a not in assets]
+    print(json.dumps({'files': n, 'assets': {'out_dir': str(fetch), 'ids': assets}, 'ready': not assets}, ensure_ascii=False))
+    return 0
+
+
+def gaps_take(d, sid=None):
+    """Each file brought checked (an upload carried in parts joined, each part and the whole checked) and kept as the base program
+    takes it (<dir>/gaps/files/<id>/<its name>); a Word file also made PDF for Claude to read (`look`). Prints `took` — each file
+    to read before it is given (`look`, its `pages`, the item he chose, `asked`) — `not` (did not arrive, or a kind that is no
+    document: answered here), and `items`: the items a file may be given to now (`after9`: the eCTD stage made the list)."""
+    d, run, g = gaps_for(d, sid)
+    if d is None:
+        print(g)
+        return 2 if g.startswith('REFUSED') or g == NO_DOSSIER else 1
+    work, fetch = d / 'work', d / 'gaps' / 'fetch'
+    took, no = [], []
+    for e in gap_entries(run).values():
+        if not gap_needs(g, e):
+            y = g['entries'].get(e['id']) or {}
+            if y.get('state') == 'taken':               # taken before, not answered yet: listed again
+                took.append({'id': e['id'], 'name': e['name'], 'look': str(d / 'gaps' / y['look']), 'pages': y.get('pages'), 'kind': y.get('kind'),
+                             'asked': e['slot'], 'title': e['title']})
+            continue
+        x = g['entries'].setdefault(e['id'], {})
+        x.update({k: v for k, v in (('name', e['name']), ('asked', e['slot']), ('title', e['title']), ('at', e['at'])) if not x.get(k) or k == 'asked'})
+        if e.get('refused'):
+            x.update(state='bad', note=GAP_THERE[NOT_THERE['id']])
+            no.append({'id': e['id'], 'name': e['name'], 'why': x['note']})
+            continue
+        p, kind, why = whole_of(fetch, e)
+        if not p:
+            if x.get('state') in ('waiting', 'placed'):     # made again: what was given stays given; said to the session only
+                no.append({'id': e['id'], 'name': e['name'], 'why': GAP_THERE.get(why, why), 'kept_state': x['state']})
+                continue
+            x.update(state=kind, note=GAP_THERE.get(why, why))
+            no.append({'id': e['id'], 'name': e['name'], 'why': x['note']})
+            continue
+        name = seg(by_content(p, e['name']))
+        dst = d / 'gaps' / 'files' / seg(e['id']) / name
+        if dst.exists():
+            dst.unlink()
+        put(p, dst)
+        x.update(file=dst.relative_to(d / 'gaps').as_posix(), sha256=sha_of(dst), size=dst.stat().st_size)
+        k = gap_kind(dst)
+        if not k:
+            x.update(state='refused', note=GAP_KIND)
+            no.append({'id': e['id'], 'name': e['name'], 'why': GAP_KIND})
+            continue
+        look = dst
+        if k == 'word':
+            out = d / 'gaps' / 'look' / seg(e['id'])
+            out.mkdir(parents=True, exist_ok=True)
+            try:
+                if str(ENGINE) not in sys.path:
+                    sys.path.insert(0, str(ENGINE))
+                from dossier_engine.combined.common import soffice_pdf
+                look = soffice_pdf(dst, out)
+            except Exception:                           # noqa: BLE001 — LibreOffice could not open it: said, not guessed
+                look = None
+            if not look or not Path(look).is_file():
+                x.update(state='refused', note=GAP_WORD)
+                no.append({'id': e['id'], 'name': e['name'], 'why': GAP_WORD})
+                continue
+        x.update(kind=k, pages=1 if k == 'image' else pdf_pages(look), look=Path(look).relative_to(d / 'gaps').as_posix())
+        if x.get('state') not in ('waiting', 'placed'):
+            x.update(state='taken', note=None)
+        took.append({'id': e['id'], 'name': e['name'], 'look': str(look), 'pages': x['pages'], 'kind': k, 'asked': e['slot'],
+                     'title': e['title'], **({'state': x['state']} if x['state'] != 'taken' else {})})
+    gaps_save(d, g)
+    after9 = step_of(state_of(d), 9).get('state') == 'done'
+    items = open_items(work) if after9 else {s: i for s, i in model_items(work).items() if i['open']}
+    print(json.dumps({'took': took, 'not': no, 'after9': after9,
+                      'items': [[s, i['ctd'], i['title']] for s, i in list(items.items())[:GAP_MOST]], 'items_more': max(0, len(items) - GAP_MOST)},
+                     ensure_ascii=False))
+    return 0
+
+
+def pages_ok(spec, n):
+    """Whether `--pages` names pages of the file as the base program reads them (1-3,5), within its n pages."""
+    for part in str(spec).replace(' ', '').split(','):
+        m = re.fullmatch(r'(\d+)(?:-(\d+))?', part)
+        if not m or not 1 <= int(m.group(1)) <= int(m.group(2) or m.group(1)) <= (n or 10 ** 6):
+            return False
+    return True
+
+
+def gap_supply(d, x, slot):
+    """An entry's file given to its item by the build tool's own `supply` (kept as any call that changes the list): the entry
+    `placed`, or `refused` with the base program's own reason. (True, None) once answered; (False, the tool's words) when the
+    call itself was wrong (nothing of it is recorded)."""
+    d, work, _ = dirs(d)
+    f = d / 'gaps' / x['file']
+    before = stamp(work)
+    code, out = build_call(d, 'supply', [slot, str(f), '--seen', x['seen'], *(['--pages', x['pages_taken']] if x.get('pages_taken') else [])])
+    rec = next((r for r in read(work / 'supplied.json') or [] if isinstance(r, dict) and r.get('item') == slot), None)
+    if code == 0 and rec and rec.get('state', 'ready') == 'ready':
+        x.update(state='placed', placed_at=now(), note='؛ '.join(rec.get('done') or []) or None, warn=(rec.get('warn') or [])[:6] or None,
+                 pages=rec.get('pages') or x.get('pages'))
+    elif code and stamp(work) != before and rec and rec.get('state') == 'refused' and rec.get('name') == f.name:
+        why = [y for y in rec.get('why') or [] if 'إصلاح تلقائي' not in y] or rec.get('why') or []      # the old program's button: not
+        x.update(state='refused', note='؛ '.join(why) or GAP_NOT_PLACED)                                # in this page, the OCR ran already
+    elif code and 'a PDF, a PNG or JPEG photo, or a Word file' in out:
+        x.update(state='refused', note=GAP_KIND)
+    elif code and 'not an open item' in out:
+        x.update(state='refused', note=GAP_NOT_OPEN)
+    else:
+        return False, out
+    return True, None
+
+
+def gaps_give(d, fid, slot, seen, pages=None):
+    """A file of his given to its item, after Claude read its pages (`seen`: what it is, who issued it, its date, that it is valid):
+    once the eCTD stage made the list (step 9 done), at once — the base program prepares and places it, or says why not; before
+    it, `waiting`: it is given when step 9 runs. A file for an item that has a document already is refused (GAP_NOT_OPEN)."""
+    d, work, _ = dirs(d)
+    if not (d / 'steps.json').exists():
+        print(NO_DOSSIER)
+        return 2
+    st, g = state_of(d), gaps_state(d)
+    no = busy(d, st)
+    if no:
+        print(no)
+        return 2
+    x = g['entries'].get(fid)
+    if not x or x.get('state') not in GAP_GIVE or not x.get('file') or not (d / 'gaps' / x['file']).is_file():
+        print(f'REFUSED: {fid}: not a file brought for an item (`gaps <dir> plan`, then `take`), or one answered already '
+              f"({(x or {}).get('state')}).")
+        return 2
+    seen = (seen or '').strip()
+    if not seen:
+        print("REFUSED: read its pages first, and say what it is, who issued it, its date and that it is valid: --seen '…'.")
+        return 2
+    if pages and not pages_ok(pages, x.get('pages')):
+        print(f"REFUSED: --pages {pages}: pages are given as 1-3,5, within the file's {x.get('pages')} page(s).")
+        return 2
+    after9 = step_of(st, 9).get('state') == 'done'
+    known = model_items(work)
+    items = open_items(work) if after9 else {s: i for s, i in known.items() if i['open']}
+    if slot not in items and slot not in known and slot not in review_slots(work):
+        print(f'REFUSED: {slot}: not an item of this dossier\'s list (`gaps <dir> take` lists the items still missing).')
+        return 2
+    i = items.get(slot) or known.get(slot) or {}
+    x.update(slot=slot, ctd=i.get('ctd') or '', item=i.get('title'), seen=seen[:400], pages_taken=pages or None, warn=None, given=now())
+    if slot not in items:
+        x.update(state='refused', note=GAP_NOT_OPEN)
+    elif not after9:
+        for k, y in g['entries'].items():               # one file to an item: the one given last takes its place
+            if k != fid and y.get('state') == 'waiting' and y.get('slot') == slot:
+                y.update(state='replaced', note=GAP_REPLACED)
+        x.update(state='waiting', note=None)
+    else:
+        ok, said_ = gap_supply(d, x, slot)
+        if not ok:
+            gaps_save(d, g)
+            print(said_)
+            return 2
+    gaps_save(d, g)
+    print(json.dumps({'id': fid, 'state': x['state'], 'slot': slot, 'note': x.get('note')}, ensure_ascii=False))
+    return 0
+
+
+def gaps_refuse(d, fid, why):
+    """A file of his that is no item's (or not what its item asks), said plainly in formal Arabic: nothing of it goes in."""
+    d, _, _ = dirs(d)
+    g = gaps_state(d)
+    x = g['entries'].get(fid)
+    why = cut(no_paths((why or '').strip()), 400)
+    if not x or x.get('state') not in GAP_GIVE:
+        print(f"REFUSED: {fid}: not a file brought and not placed ({(x or {}).get('state')}).")
+        return 2
+    if not why:
+        print("REFUSED: say why, in formal Arabic: gaps <dir> refuse <id> '<why>'.")
+        return 2
+    x.update(state='refused', note=why, warn=None)
+    gaps_save(d, g)
+    print(json.dumps({'id': fid, 'state': 'refused'}, ensure_ascii=False))
+    return 0
+
+
+def gap_listed(d):
+    """The ids of the files the page lists for the items still missing (the run document `said` kept), or None while his word
+    was not read on this machine (a dossier made again): then nothing of what was given is taken away."""
+    run = read(Path(d) / 'run.json')
+    return set(gap_entries(run)) if isinstance(run, dict) else None
+
+
+def gaps_waiting(d):
+    return any(x.get('state') == 'waiting' for x in gaps_state(d)['entries'].values())
+
+
+def gaps_apply(d):
+    """`run 9`: the files given before the eCTD stage made the list, each given to its item now, in the order he was answered;
+    an item that has its document by now refuses it. → {placed, refused}."""
+    d, work, _ = dirs(d)
+    g, listed = gaps_state(d), gap_listed(d)
+    items, got = open_items(work), {'placed': 0, 'refused': 0}
+    for fid, x in sorted(g['entries'].items(), key=lambda kv: str(kv[1].get('given') or '')):
+        if x.get('state') != 'waiting':
+            continue
+        if listed is not None and fid not in listed:    # he removed it from the page since
+            x.update(state='removed', note=None)
+            continue
+        if not x.get('file') or not (d / 'gaps' / x['file']).is_file():
+            x.update(state='missing', note=GAP_THERE[NOT_THERE['asset']])
+        elif x.get('slot') not in items:
+            x.update(state='refused', note=GAP_NOT_OPEN)
+        elif not gap_supply(d, x, x['slot'])[0]:
+            x.update(state='refused', note=GAP_NOT_PLACED)
+        items = open_items(work)
+        got['placed' if x['state'] == 'placed' else 'refused'] += 1
+    g['entries'] = {k: x for k, x in g['entries'].items() if x.get('state') != 'removed'}
+    g['applied'] = {'at': now(), **got}
+    gaps_save(d, g)
+    return got
+
+
+def gaps_back(d):
+    """A dossier made again whose list was not made again with his files (step 8 on, served anew): each file the base program
+    does not hold now is given again when step 9 runs."""
+    d, work, _ = dirs(d)
+    g = gaps_state(d)
+    there = {(r.get('item'), r.get('name')) for r in read(work / 'supplied.json') or [] if isinstance(r, dict) and r.get('state', 'ready') == 'ready'}
+    back = 0
+    for x in g['entries'].values():
+        if x.get('state') == 'placed' and (x.get('slot'), Path(str(x.get('file') or '')).name) not in there:
+            x.update(state='waiting', note=None, placed_at=None, warn=None)
+            back += 1
+    if back:
+        gaps_save(d, g)
+    return back
+
+
+def gap_files(d):
+    """{SHA-256: the file} of each file of his kept here for an item: what a kept call of the build tool was given."""
+    d = Path(d)
+    return {x['sha256']: d / 'gaps' / x['file'] for x in gaps_state(d)['entries'].values()
+            if x.get('sha256') and x.get('file') and (d / 'gaps' / x['file']).is_file()}
+
+
+GAP_WORDS = {'taken': 'وصل إلى Claude', 'waiting': 'قُبل: يدخل بنده مع الخطوة ٩', 'placed': 'وُضع في بنده', 'refused': 'لم يُوضع',
+             'replaced': 'حلّ محلّه غيره', 'missing': 'لم يصل', 'bad': 'لم يصل سليمًا'}
+
+
+def gaps_view(d):
+    """Their record for the files tab (<dir>/views/gaps.json, the page's `runs/<sheet id>/steps/gaps`): each file's state and why
+    (`entries`, by the page's own id), the items still missing a file may be given to now (`open`, once step 9 made the list),
+    and `after9` — files placed since step 9 last ran, which go into the dossier's outputs when step 9 is asked again. His send is
+    answered (`request`) once every file it carried is."""
+    d, work, _ = dirs(d)
+    if not (d / 'steps.json').exists():
+        print(NO_DOSSIER)
+        return 2
+    run, st, g = read(d / 'run.json'), state_of(d), gaps_state(d)
+    listed = gap_entries(run) if isinstance(run, dict) else None      # None: his word not read on this machine yet (a dossier made again)
+    for k in [k for k, x in g['entries'].items() if listed is not None and k not in listed and x.get('state') not in ('placed',)]:
+        del g['entries'][k]                             # removed from the page: nothing of it stays here
+    sup = run.get('supply') if listed is not None and isinstance(run.get('supply'), dict) else {}
+    if sup.get('id') and all((g['entries'].get(k) or {}).get('state') not in (None, 'taken') for k in listed):
+        g['request'] = sup['id']
+    gaps_save(d, g)
+    s9 = step_of(st, 9)
+    ended = str(s9.get('ended') or '')
+    keep = ('state', 'slot', 'ctd', 'item', 'note', 'warn', 'pages')
+    v = {'key': 'gaps', 'at': now(), 'request': g.get('request'), 'step9': s9.get('state', 'waiting'),
+         'entries': {k: {**{f: x.get(f) for f in keep if x.get(f) is not None}, 'word': GAP_WORDS.get(x.get('state'), '')}
+                     for k, x in g['entries'].items()},
+         'after9': sum(1 for x in g['entries'].values() if x.get('state') == 'placed' and str(x.get('placed_at') or '') > ended)}
+    if s9.get('state') == 'done':
+        items = open_items(work)
+        v['open'] = [{'slot': s, 'ctd': i['ctd'], 'title': i['title'], 'from': i['from'], 'kind': i['kind']} for s, i in list(items.items())[:GAP_MOST]]
+        v['open_more'] = max(0, len(items) - GAP_MOST)
+    write(d / 'views' / 'gaps.json', fit(v))
+    print(str(d / 'views' / 'gaps.json'))
+    return 0
+
+
+def gaps(d, rest):
+    """`gaps <dir> plan | take [--for <sheet id>] | give <id> <item> --seen '…' [--pages 1-3] | refuse <id> '<why>' | view`."""
+    sid = None
+    if '--for' in rest:
+        at = rest.index('--for')
+        sid = rest[at + 1] if at + 1 < len(rest) else None
+        rest = rest[:at] + rest[at + 2:]
+        if not sid:
+            print('gaps <dir> plan|take --for <sheet id>')
+            return 1
+    if rest[:1] == ['plan']:
+        return gaps_plan(d, sid)
+    if rest[:1] == ['take']:
+        return gaps_take(d, sid)
+    if rest[:1] == ['give'] and len(rest) >= 3:
+        opts, more = {}, list(rest[3:])
+        while more:
+            k = more.pop(0)
+            if k not in ('--seen', '--pages') or not more:
+                print(f"gaps <dir> give <id> <item> --seen '…' [--pages 1-3] ({k}?)")
+                return 1
+            opts[k[2:]] = more.pop(0)
+        return gaps_give(d, rest[1], rest[2], opts.get('seen'), opts.get('pages'))
+    if rest[:1] == ['refuse'] and len(rest) == 3:
+        return gaps_refuse(d, rest[1], rest[2])
+    if rest[:1] == ['view']:
+        return gaps_view(d)
+    print("gaps <dir> plan | take [--for <sheet id>] | give <id> <item> --seen '…' [--pages 1-3] | refuse <id> '<why>' | view")
+    return 1
 
 
 # ---------------------------------------------------------------------------------------------- kept in his page, and made again
@@ -2204,7 +2698,7 @@ def bundle_of(d, st):
     s8, build_ = step_of(st, 8), None
     if s8.get('program') and s8.get('state') in ('running', 'needs', 'done'):
         log = read(d / CALLS)
-        ok, why = calls_ok(work, log, {f[2] for f in reading['files']})
+        ok, why = calls_ok(work, log, {f[2] for f in reading['files']} | set(gap_files(d)))
         build_ = {'ok': ok, 'why': why, 'asks': asks_of(log.get('asks')) if isinstance(log, dict) else None,
                   'events': [{k: v for k, v in e.items() if k not in ('at', 'before', 'stamp')}
                              for e in ((log or {}).get('events') or [] if isinstance(log, dict) else [])]}
@@ -2223,7 +2717,8 @@ def bundle_of(d, st):
             'inputs': read(d / 'inputs.json'), 'steps': steps, 'intake': read(work / 'intake.json'), 'decisions': dec,
             'decide_log': text_of(work / 'decide' / 'log.jsonl'), 'asks': asks_of(read(work / 'build_asks.json')), 'worker': kw,
             'assessed': read(d / 'assessed.json'), 'said': text_of(d / 'said.txt'), 'seal': seal, 'build': build_,
-            'uploaded': read(d / 'uploaded.json'), 'results': read(d / 'results.json'), 'marks': marks(work)}
+            'uploaded': read(d / 'uploaded.json'), 'results': read(d / 'results.json'), 'marks': marks(work),
+            'gaps': read(d / GAPS)}
 
 
 def keep(d):
@@ -2388,14 +2883,16 @@ def restore(d, sid, session=None, fetched=False):
       `read`     — Artifact `read` the kept file (`asset`) into `out_dir`, then again.
       `inputs`   — bring his files into `received` as STEPS.md §4 brings them, with `--for <sheet id>` on each call (`inputs
                    <dir> plan --for …`, … `place --for …`: there is no step to mark yet) (`need`: the files that were read;
-                   `missing`: the ones not there yet), and the company's stamp and signature (`seal`: the two assets, into
-                   `seal.dir`) when it names them; then again with `--fetched`.
+                   `missing`: the ones not there yet), the company's stamp and signature (`seal`: the two assets, into
+                   `seal.dir`) when it names them, and his files given to items still missing (`gaps`: `gaps <dir> plan --for …`,
+                   then `take --for …`); then again with `--fetched`.
       `wait`     — a restore of this dossier is going on this machine.
       `restored` — done: the steps as they were (`steps`), the ones made again, `records` (the steps whose record is sent to the
                    page again: `back` — steps that could not be made again by themselves and are his requests to serve anew,
                    `why_back` — and `differs` — steps whose work is not what was kept), `extra` (files in his folder that are
-                   no part of the reading, set aside), `later` (answers of his whose question is not asked now). Then the
-                   wake goes on as any wake (`page`, `said`, `next`).
+                   no part of the reading, set aside), `later` (answers of his whose question is not asked now), `gaps` (his
+                   files for items still missing are kept: their record is sent again, `gaps <dir> view`). Then the wake goes
+                   on as any wake (`page`, `said`, `next`).
       `failed`   — a step could not be made again on this machine (`step`, `why`): once the cause is removed, again — it goes on
                    after the last step made.
       `lost`     — nothing was kept, the kept file is not readable, it is of an earlier reading, or his files are not the ones
@@ -2428,6 +2925,11 @@ def restore(d, sid, session=None, fetched=False):
     if not j:
         return out(then='lost', why='what was kept is of a reading he has asked again since', tell=lost_reply('، وما حُفظ منها يخص قراءةً سابقة لملفاتك'))
     need = (b.get('reading') or {}).get('files') or []
+    if isinstance(b.get('gaps'), dict) and not (d / GAPS).exists():
+        write(d / GAPS, b['gaps'])                      # his files for items still missing: what was given stays given
+    listed = set(gap_entries(doc))                      # what the page still lists of them: a file removed since is not asked for
+    gneed = sorted(k for k, x in gaps_state(d)['entries'].items() if x.get('state') in ('waiting', 'placed') and k in listed
+                   and not (x.get('file') and (d / 'gaps' / x['file']).is_file()))
     ids = seal_of(b.get('inputs') or {}) if b.get('seal') else None
     seal = None
     if ids:
@@ -2435,9 +2937,10 @@ def restore(d, sid, session=None, fetched=False):
         if all(got.values()) and all(sha_of(got[k]) == b['seal'].get(k) for k in got):
             seal = {**b['seal'], **{k: str(v) for k, v in got.items()}}
     missing, _, _ = inputs_in(received, need)
-    if not fetched and (missing or (ids and not seal)):
+    if not fetched and (missing or (ids and not seal) or gneed):
         return out(then='inputs', received=str(received), need=[{'name': x[0], 'bytes': x[1]} for x in need], missing=missing,
-                   seal={'stamp': ids['stamp'], 'signature': ids['signature'], 'dir': str(d / 'seal')} if ids and not seal else None)
+                   seal={'stamp': ids['stamp'], 'signature': ids['signature'], 'dir': str(d / 'seal')} if ids and not seal else None,
+                   gaps=gneed or None)
     if missing:                                         # nothing is moved: the folder stays as it was brought
         return out(then='lost', why='files of the reading are not there, or are not the files that were read: ' + ', '.join(missing[:8]),
                    tell=lost_reply('، وملفاتك ليست كما قُرئت أول مرة (تغيّر أو تعذّر إحضار: ' + '، '.join(missing[:6]) + ')'))
@@ -2613,9 +3116,9 @@ def again(d, b, ptr, j, session, seal, prog, extra):
         if isinstance(ws, dict):
             ws['package'] = kw['package']
             write(work / 'desk' / 'state.json', ws)
-    if steps.get(10, {}).get('state') == 'done' and isinstance(b.get('results'), list):
+    if isinstance(b.get('results'), list):              # as kept: a step 10 taken back since leaves its results' list too
         write(d / 'results.json', b['results'])
-        if b['results']:
+        if b['results'] and steps.get(10, {}).get('state') == 'done':
             worker('results', work, d / 'results.json')
     if steps.get(7, {}).get('state') == 'done' and isinstance(b.get('assessed'), dict):
         write(d / 'assessed.json', b['assessed'])
@@ -2632,10 +3135,12 @@ def again(d, b, ptr, j, session, seal, prog, extra):
     st['said'] = {'answers': {q: v for q, v in (seen.get('answers') or {}).items() if q in given},
                   'choices': {s: v for s, v in (seen.get('choices') or {}).items() if s not in refused},
                   'remarks': seen.get('remarks') or {}}
+    if (d / GAPS).exists():                             # a file of his the base program does not hold now goes in with step 9
+        gaps_back(d)
     res = {'steps': {str(n): st['steps'][str(n)].get('state', 'waiting') for n in BY_N}, 'made_again': again_, 'back': back,
            'why_back': why_back, 'differs': differs, 'records': sorted(set(back) | set(differs)), 'extra': extra,
            'later': sorted(set(kw.get('answers') or {}) - given), 'seal': bool(seal) if b.get('seal') else None,
-           'program_changed': b.get('program') != w.program_now()}
+           'program_changed': b.get('program') != w.program_now(), 'gaps': (d / GAPS).exists()}
     prog.pop('pid', None)
     prog.update({'result': res, 'ended': now()})
     write(d / 'restore.json', prog)
@@ -2663,7 +3168,8 @@ def events_again(d, b, j, seal, give):
     if fault:
         return 'failed', (8, fault, said_)
     calls_begin(d)
-    where, ran = {f[2]: f[0] for f in (b.get('reading') or {}).get('files') or []}, [8]
+    where, ran = {f[2]: str(received / f[0]) for f in (b.get('reading') or {}).get('files') or []}, [8]
+    where.update({sha: str(p) for sha, p in gap_files(d).items()})        # his files for items still missing (`gaps`)
     events = bd.get('events') or []
     calls_end = max((i for i, e in enumerate(events) if 'cmd' in e), default=-1)
     for i, e in enumerate(events):
@@ -2687,9 +3193,9 @@ def events_again(d, b, j, seal, give):
             for i, f in (e.get('files') or {}).items():
                 if f.get('sha256') not in where:
                     return 'back', f"a file given to the build tool is not one of the files read ({f.get('name')})"
-                args[int(i)] = str(received / where[f['sha256']])
+                args[int(i)] = where[f['sha256']]
             code, said_ = build_call(d, e.get('cmd'), args[:1] if e.get('text') is not None else args, e.get('text'))
-            if code:
+            if bool(code) != bool(e.get('refused')):    # a call taken then is taken now, one refused then is refused now
                 return 'back', f"the build tool did not take a kept call again ({e.get('cmd')} {args[0] if args else ''}): {said_[-300:]}"
     give()
     return 'ok', sorted(set(ran))
@@ -2870,7 +3376,7 @@ def cancel(d, sid, gone=False):
 
 def main(argv):
     if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'inputs', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view',
-                                        'status', 'build', 'keep', 'kept', 'restore', 'cancel'):
+                                        'status', 'build', 'keep', 'kept', 'restore', 'cancel', 'gaps'):
         print(__doc__)
         return 1
     cmd, d, rest = argv[0], argv[1], argv[2:]
@@ -2879,6 +3385,8 @@ def main(argv):
         return cancel(d, words[0], gone='--gone' in rest) if words else 1
     if cmd == 'build':
         return build(d, rest)
+    if cmd == 'gaps':
+        return gaps(d, rest)
     if cmd == 'inputs':
         sid = rest[rest.index('--for') + 1] if '--for' in rest and rest.index('--for') + 1 < len(rest) else None
         if '--for' in rest:

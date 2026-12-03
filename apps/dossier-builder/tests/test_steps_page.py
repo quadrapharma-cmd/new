@@ -1408,9 +1408,127 @@ def test_a_new_company_sheet_clears_only_the_company(make):
     assert doc(pg, 'runs/' + SID)['company'] == CID and doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية'
 
 
+# ------------------------------------------------------------------ files for the items still missing («ملفات البنود الناقصة»)
+def gap_record(entries, **more):
+    """Their record as steps/driver.py `gaps <dir> view` writes it (runs/<sheet id>/steps/gaps)."""
+    return dict({'key': 'gaps', 'at': '2026-12-03T10:00:00.000Z', 'request': None, 'step9': 'waiting', 'entries': entries, 'after9': 0}, **more)
+
+
+def chooser(pg, where, *files):
+    """His files given through the picker a button opens: whether it takes several."""
+    with pg.expect_file_chooser() as fc:
+        (pg.locator(where) if isinstance(where, str) else where).click()
+    many = fc.value.is_multiple()
+    fc.value.set_files([str(f) for f in files])
+    return many
+
+
+def gaps_now(pg):
+    return {k: x for k, x in (doc(pg, 'runs/' + SID).get('gaps') or {}).items() if x}       # a key set to null is taken away by the store
+
+
+def test_an_item_he_is_to_provide_takes_his_file_and_what_claude_made_of_it_shows_beside_it(make, tmp_path):
+    """His words of 2/12: «اربط ما بين … اضافه ملفات اخري لسد اي ملفات ناقصه … و اظهار النتايج لليوزر». After the first assessment each
+    item he is to provide has its place in the files tab for its file; a file whose item he does not know goes under «ملف لبند آخر».
+    They go to Claude together, and what Claude made of each shows beside it."""
+    done = {n: record(n) for n in range(1, 7)}
+    pg = make(seed=seeded(run_of('s7', *range(1, 8)), {**done, 7: step7()}))
+    at(pg, 's7')
+    pg.click('#assess-gaps [data-goto=files]')
+    at(pg, 'files')
+    assert pg.is_visible('#fl-gaps') and pg.inner_text('#fl-gaps-h') == 'ملفات البنود الناقصة'
+    heads = pg.evaluate("[...document.querySelectorAll('#fl-gap-list li.src')].map((x) => x.querySelector('div').firstChild.textContent)")
+    assert heads == ['شركتك', 'هيئة الدواء في بلد المنشأ', 'Example API Co.', 'ملف لبند آخر']          # by who issues it, as the assessment
+    slots = pg.evaluate("[...document.querySelectorAll('#fl-gap-list [data-gap-item]')].map((x) => x.dataset.gapItem)")
+    assert slots == ['M1-02', 'M1-05', 'M3.S@Examplinol|Example API Co. (IN)']     # not what the program writes, nor what is there
+    assert pg.is_disabled('#fl-gaps [data-gap-send]')
+    cert = made_pdf(tmp_path / 'certificate.pdf')
+    assert chooser(pg, '[data-gap-add="M1-05"]', cert) is False                  # an item takes one file
+    pg.wait_for_selector('#fl-gap-list li[data-gap]')
+    run = doc(pg, 'runs/' + SID)
+    (fid, e), = run['gaps'].items()
+    assert (e['slot'], e['ctd'], e['title'], e['from']) == ('M1-05', '1.2.1', 'شهادة المستحضر الصيدلاني', 'هيئة الدواء في بلد المنشأ')
+    assert e['id'] == fid and e['name'] == 'certificate.pdf' and e['sha256'] == hashlib.sha256(cert.read_bytes()).hexdigest() and e['at']
+    assert stored(pg, fid) == cert.read_bytes() and 'supply' not in run and run['source'] == run_of('s7')['source']   # his other files as they were
+    row = '#fl-gap-list li[data-gap="%s"]' % fid
+    assert pg.get_attribute(row, 'data-state') == 'new' and 'لم يُرسل بعد' in pg.inner_text(row)
+    assert pg.evaluate("(id) => document.querySelector('[data-gap-item=\"M1-05\"]').nextElementSibling.dataset.gap === id", fid)    # under its item
+    assert 'رُفع ملف واحد' in pg.inner_text('#fl-gaps [data-msg=gaps]')
+    letter, table = tmp_path / 'letter.docx', tmp_path / 'table.xlsx'
+    letter.write_bytes(b'PK\x03\x04 a made-up letter ' + bytes(range(256)) * 4)
+    table.write_bytes(b'PK\x03\x04 a made-up table ' + bytes(range(256)) * 4)
+    assert chooser(pg, '#fl-gap-list [data-gap-other] [data-gap-add]', letter, table) is True       # several, each placed by Claude
+    until(pg, "document.querySelectorAll('#fl-gap-list li[data-gap]').length === 2")
+    msg = pg.inner_text('#fl-gaps [data-msg=gaps]')
+    assert 'رُفع ملف واحد' in msg and '«table.xlsx»: نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.' in msg
+    wid = next(k for k, x in gaps_now(pg).items() if x['name'] == 'letter.docx')
+    w = gaps_now(pg)[wid]
+    assert w['slot'] is None and 'title' not in w and [p['asset'] for p in w['parts']] == [wid]     # a Word file, carried inside a PDF
+    assert pg.evaluate("(id) => document.querySelector('[data-gap-other]').nextElementSibling.dataset.gap === id", wid)
+    assert chooser(pg, '[data-gap-add="M1-05"]', cert) is False                  # the same file for the same item is not uploaded twice
+    pg.wait_for_selector('#fl-gaps [data-msg=gaps]:has-text("«certificate.pdf» مرفوع من قبل لهذا البند")')
+    assert len(pg.evaluate('window.__uploads')) == 2
+    # sent together: Claude is told, and the run document says which files the send carries
+    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى Claude (٢)'
+    pg.click('#fl-gaps [data-gap-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).supply" % SID)
+    sup = doc(pg, 'runs/' + SID)['supply']
+    assert [x['text'] for x in sent(pg)] == [f'أضفتُ ملفات لبنود ناقصة — الملف «Examplin» ({SID}).']
+    assert re.fullmatch(r'r[0-9a-z]+', sup['id']) and sup['at'] >= max(x['at'] for x in gaps_now(pg).values())
+    pg.wait_for_selector('#fl-gaps-wait')
+    assert pg.get_attribute(row, 'data-state') == 'sent' and 'أُرسل إلى Claude' in pg.inner_text(row) and pg.is_disabled('#fl-gaps [data-gap-send]')
+    # Claude's answer: the certificate waits for step 9, the letter is not for an item of this dossier, and why
+    why = 'ليس مستندًا لبند ناقص في هذا الملف: صفحاته مذكرة داخلية.'
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
+        fid: {'state': 'waiting', 'slot': 'M1-05', 'ctd': '1.2.1', 'item': 'شهادة المستحضر الصيدلاني', 'pages': 2, 'word': 'قُبل: يدخل بنده مع الخطوة ٩'},
+        wid: {'state': 'refused', 'note': why, 'word': 'لم يُوضع'}}, request=sup['id'])])
+    until(pg, "document.querySelector('#fl-gap-list li[data-gap=\"%s\"]').dataset.state === 'waiting'" % fid)
+    assert 'قُبل: يدخل بنده مع الخطوة ٩' in pg.inner_text(row) and 'صفحتان' in pg.inner_text(row) and not pg.query_selector('#fl-gaps-wait')
+    wrow = '#fl-gap-list li[data-gap="%s"]' % wid
+    assert pg.get_attribute(wrow, 'data-state') == 'refused' and why in pg.inner_text(wrow) and 'لم يُوضع' in pg.inner_text(wrow)
+    pg.click(wrow + ' [data-ungap]')                                          # what was not placed is taken out, and out of the page's store
+    until(pg, "!document.querySelector('#fl-gap-list li[data-gap=\"%s\"]')" % wid)
+    assert list(gaps_now(pg)) == [fid] and pg.evaluate('window.__deleted') == [wid]
+    # an item named with dots and spaces takes its file as well; on a phone the section does not widen the page
+    photo = tmp_path / 'photo.png'
+    photo.write_bytes(b'\x89PNG\r\n\x1a\n a made-up picture')
+    assert chooser(pg, pg.locator('#fl-gap-list [data-gap-item] [data-gap-add]').nth(2), photo) is False
+    until(pg, "document.querySelectorAll('#fl-gap-list li[data-gap]').length === 2")
+    assert [x['slot'] for x in gaps_now(pg).values() if x['name'] == 'photo.png'] == ['M3.S@Examplinol|Example API Co. (IN)']
+    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى Claude (١)'
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def test_once_the_dossier_is_built_the_list_is_what_is_still_missing_and_step_9_takes_his_files_in(make):
+    fid = '3' * 32
+    up = {'id': fid, 'name': 'proxy.pdf', 'size': 4096, 'type': 'application/pdf', 'kind': 'pdf', 'at': '2026-12-03T09:00:00.000Z', 'sha256': '0' * 64,
+          'slot': 'M1-02', 'ctd': '1.1.2', 'title': 'توكيل ممثل الشركة', 'from': 'شركتك'}
+    G = gap_record({fid: {'state': 'placed', 'slot': 'M1-02', 'ctd': '1.1.2', 'item': 'توكيل ممثل الشركة', 'note': 'أُصلح رأس الملف.', 'pages': 1, 'word': 'وُضع في بنده'}},
+                   request='rmade1', step9='done', after9=1, open_more=0,
+                   open=[{'slot': 'M1-05', 'ctd': '1.2.1', 'title': 'شهادة المستحضر الصيدلاني', 'from': 'هيئة الدواء في بلد المنشأ', 'kind': 'authority'}])
+    run = run_of('s10', *range(1, 11), gaps={fid: up}, supply={'id': 'rmade1', 'at': '2026-12-03T09:01:00.000Z'})
+    pg = make(seed=seeded(run, {**{n: record(n) for n in range(1, 11)}, 'gaps': G}))
+    at(pg, 's10')
+    pg.click('#tab-files')
+    pg.wait_for_selector('#fl-gaps:not([hidden])')
+    assert pg.evaluate("[...document.querySelectorAll('#fl-gap-list [data-gap-item]')].map((x) => x.dataset.gapItem)") == ['M1-05']   # the record's list
+    row = '#fl-gap-list li[data-gap="%s"]' % fid
+    text = pg.inner_text(row)
+    assert pg.get_attribute(row, 'data-state') == 'placed' and 'وُضع في بنده' in text and 'بنده: 1.1.2 — توكيل ممثل الشركة' in text and 'أُصلح رأس الملف.' in text
+    assert not pg.query_selector(row + ' [data-ungap]')                     # in the dossier now: taken out only through Claude
+    assert 'وُضع ملف واحد في بنوده بعد بناء الملف' in pg.inner_text('#fl-gaps-after') and pg.is_disabled('#fl-gaps [data-gap-send]')
+    pg.click('#fl-gaps [data-gap-redo]')                                     # into the outputs: step 9 again
+    at(pg, 's9')
+    run = doc(pg, 'runs/' + SID)
+    assert run['asked']['9']['id'] != 'r-made-9' and run['asked']['10'] is None and run['reached'] == 's9'
+    assert sent(pg)[-1]['text'] == f'أعد الخطوة 9 (الملف الإلكتروني) — الملف «Examplin» ({SID}).'
+
+
 # ------------------------------------------------------------------ a dossier cancelled: everything the page holds for it, and nothing else
 SID2 = 's-20261203-made02'
 A_UP, A_RES, A_PART, A_KEPT, A_BOTH, A_STAMP, A_OTHER = (c * 32 for c in 'abcdef1')            # A_UP: the upload run_of gives a dossier
+A_GAP, A_GAP2 = '4' * 32, '5' * 32                                                        # a file he gave for an item still missing, in two parts
 
 
 def two_dossiers():
@@ -1419,7 +1537,9 @@ def two_dossiers():
     last = record(10, files=[{'title': 'التقرير', 'group': 'reports', 'asset': A_RES}, {'title': 'الملخص', 'group': 'reports', 'asset': A_BOTH}],
                   package={'verdict': 'not_ready', 'outputs': [{'key': 'ctd', 'title': 'CTD', 'filename': 'ctd.zip', 'bytes': 10,
                                                                 'parts': [{'asset': A_PART, 'offset': 0, 'length': 10}]}]})
-    seed = seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: last})
+    gap = {'id': A_GAP, 'name': 'letter.docx', 'size': 40, 'type': '', 'kind': 'word', 'at': '2026-12-03T09:00:00.000Z', 'slot': None,
+           'parts': [{'asset': A_GAP, 'offset': 900, 'length': 20, 'sha256': '0' * 64}, {'asset': A_GAP2, 'offset': 900, 'length': 20, 'sha256': '1' * 64}]}
+    seed = seeded(run_of('s10', *range(1, 11), gaps={A_GAP: gap}), {**{n: record(n) for n in range(1, 10)}, 10: last})
     seed['kept/' + SID] = {'kind': 'made-up', 'asset': A_KEPT, 'sha256': '0' * 64}
     seed['companies/' + CID] = dict(COMPANY, stamp={'id': A_STAMP, 'name': 'stamp.png', 'type': 'image/png', 'size': 10})
     seed['sheets/' + SID2] = dict(SHEET, name='Otherin', updated='2026-11-30T08:00:00.000Z')
@@ -1453,7 +1573,7 @@ def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
     done = pg.inner_text('#save-msg')
     assert 'أُلغي الملف «Examplin» وحُذف من الصفحة' in done and 'أُبلغ Claude' in done and 'بيانات الشركة باقية' in done
     assert of(pg, SID) == []                                               # its sheet, its run, each step's record, what was kept of it
-    assert sorted(pg.evaluate('window.__deleted')) == sorted([A_UP, A_RES, A_PART, A_KEPT])        # its own files; not the one the other dossier shows
+    assert sorted(pg.evaluate('window.__deleted')) == sorted([A_UP, A_RES, A_PART, A_KEPT, A_GAP, A_GAP2])    # its own files; not the one the other dossier shows
     assert of(pg, SID2) == other and doc(pg, 'companies/' + CID)['stamp']['id'] == A_STAMP          # the other dossier and the company's sheet as they were
     gone = pg.evaluate('window.__gone')
     assert gone[-1] == 'sheets/' + SID and gone[-2] == 'runs/' + SID       # the sheet last: a cancelling cut short is still listed
