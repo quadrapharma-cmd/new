@@ -1384,6 +1384,46 @@ When a part is done or an open item is closed, update «What exists» and «Open
   `officefiles.rtf_text`; a page Word saved for the web by `html_text`'s rules; a `.docx` under an old name as a `.docx`. The same text,
   character for character, as the engine's on his two Dramrin `.doc` files and on every made-up kind (test_sheet_page.py checks it).
 
+- **3/12 — the new program «ملف التسجيل خطوة بخطوة» (his words: «هنعمل برنامج جديد من الكود الصحيح … تبويبات منفصله لكل خطوة بنفس
+  اداء الكود القديم الناجح و تبويب يسلم تبويب يعني ما يظهرش التبويب التالي الا اما تضغط علي نكست … اطلب من اليوزر اي معلومات
+  تحتاجها علشان تطلع ملف بدون اخطاء»).** A layer in `apps/dossier-builder/steps/` over the base code, which it calls as it is
+  (`engine/dossier_engine/combined`, run stage by stage by `desk/worker.py`; neither is changed for it — 1/12 «متفسدش الكود»):
+  `steps/driver.py` (one step for one request of his; a record per step for its tab), `steps/index.html` (the page) and
+  **`steps/STEPS.md` — the runbook of the session that serves the page: read it before you serve a wake.** The ten steps:
+  1 القراءة، 2 المكرر، 3 الصفحات المصوّرة، 4 التقسيم، 5 التجميع، 6 الفحص، 7 القرار، 8 التصحيح وبناء الناقص، 9 الملف الإلكتروني
+  (the sequence 0000 in both systems, the CTD copy, each checked), 10 التقرير (Arabic, Word and PDF).
+  **The page** is the same private one, https://claude.ai/artifact/C6zDozkCbKsMEWDhidyEkK, published from `steps/index.html` since
+  3/12 (version 13; `sheet/index.html` was the page before it, and the sheets and companies it saved are the same collections).
+  A publish that passes `capabilities` restates the whole set: assets, comments, db (one rule: path "", read view, write owner),
+  mcp (Google Drive: get_file_metadata, search_files, download_file_content), sample with images, downloads; pdf.js stays
+  published beside it (a file left out of a publish is kept). Three input tabs — «بيانات المستحضر», «بيانات الشركة», «الملفات» —
+  then a tab for each step; a tab shows only after «التالي» in the one before it. From the files tab on, each «التالي» is a
+  comment sent to Claude: it wakes the watching session, which runs that one step, writes its record to `runs/<sheet>/steps/<n>`
+  and answers in the thread (the page shows a record only when its `request` is the request he made). Step 7 waits for his
+  answers and his approval of the first assessment; step 8 for the choices only he makes; step 10 puts every result in the page
+  (a Word file carried inside a PDF, the package zips cut into parts; the page checks each file's SHA-256 before it saves it).
+  **Tests:** `tests/test_steps_driver.py` (16, about three minutes: run it in the background) and `tests/test_steps_page.py` (33,
+  Playwright under a frame-like policy with a stand-in runtime); both after any change to `steps/`, then the whole suite.
+  **The rehearsal of 3/12** (a made-up dossier): all ten steps through the driver as a session runs them, the records and results
+  written to the page's store and read back, then the page opened on them at 1280, at 390 and in the dark theme — the five Word
+  results and the three package files the page saved were, byte for byte, what the program wrote; and the published copy itself
+  opened under the frame-like policy. What that look fixed, each with a kept test: a case's values in the base's own Arabic words
+  (never a code), the counts in the tiles in the page's digits, the product-information documents by their Arabic names, a
+  sentence that opens with a Latin term read right to left, a section's number kept on one line and readable columns on a phone,
+  and the first assessment kept as step 7 left it (`<dir>/assessed.json`, made anew only when step 7 or one before it runs again).
+  **Not rehearsed — say it (rule 13):** the comment wake itself, a Drive folder as the files' source, the «running» records between
+  step 7's tasks, and any real dossier: his first dossier in this program is its first run on real files.
+  **Limits to say, never work around:** a variation («تغيير على مستحضر مسجّل») is not built by the base — an open item; the letterhead is not put
+  on the documents this program writes; a Word file is not uploaded to the page (a Drive folder takes it); a Drive file over
+  10 MB is not fetched by the page; step 8 run again writes the company documents again (the answers are kept under
+  `<dir>/answers/` and sent again as they are); the dossier's work folder lives in this session's scratchpad — if the container
+  is reclaimed, that dossier starts again from step 1.
+  **Left from the rehearsal:** its documents were deleted from the page's store on 3/12 (his own company sheet was not touched);
+  its 34 files stay in the page's asset store until he asks for them to be deleted (an asset is deleted only when he asks, or
+  when replacing one uploaded here). Worth knowing: a browser with nothing remembered opens the dossier worked on last, at the
+  furthest tab it reached; `ArtifactData` `set` on an existing document needs `if_version`, and a `batch` takes up to 50 writes
+  with `file_path` entries; an asset is read back one per call (`Artifact` `read`, the id as `path`).
+
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his

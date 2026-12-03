@@ -1,0 +1,2184 @@
+<title>ملف التسجيل خطوة بخطوة</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a registration dossier, taken through its steps one at a time
+   IDEA a dossier's route card: each station stamps its result before the next opens
+   PICTURE the strip of tabs growing by one at each «التالي»; under it the open step's result as numbers, notes and tables
+   COLOUR the eBOX desk's ground and green; blue for what came from a paper and for work in hand, amber for what waits for him
+   TYPE IBM Plex Sans Arabic for headings and text
+   LAYOUT the two sheets as they were (sheet wide, reader and saved sheets beside); the files and each step in one full column */
+:root { --bg: #f3f6f5; --card: #ffffff; --ink: #18231f; --soft: #5b6a64; --line: #dbe3df; --chip: #e7eeeb;
+  --accent: #0f6b5c; --accent-ink: #ffffff; --accent-soft: #d8ebe6; --paper: #1f5fa8; --paper-soft: #e4eefa;
+  --warn: #8a5100; --warn-soft: #fbf0df; --bad: #b3261e; --ok: #1d7a4a;
+  --font: "IBM Plex Sans Arabic", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1513; --card: #18201d; --ink: #e5ece9; --soft: #9db0a9; --line: #2a3531; --chip: #222c29;
+  --accent: #3fb59d; --accent-ink: #0b1210; --accent-soft: #1d332d; --paper: #8bbcf3; --paper-soft: #1a2a3d;
+  --warn: #e7ad55; --warn-soft: #332818; --bad: #f2867f; --ok: #5cc98d; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1513; --card: #18201d; --ink: #e5ece9; --soft: #9db0a9; --line: #2a3531; --chip: #222c29;
+  --accent: #3fb59d; --accent-ink: #0b1210; --accent-soft: #1d332d; --paper: #8bbcf3; --paper-soft: #1a2a3d;
+  --warn: #e7ad55; --warn-soft: #332818; --bad: #f2867f; --ok: #5cc98d; color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 var(--font); overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--accent); }
+button, input, select, textarea { font: inherit; color: inherit; }
+.top { background: var(--accent); color: var(--accent-ink); padding-block: 18px 0;
+  padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
+.top-in { max-width: 1180px; margin: 0 auto; display: flex; gap: 14px; align-items: center; }
+.mark { width: 40px; height: 40px; flex: none; border-radius: 11px; background: var(--accent-ink); color: var(--accent); display: grid; place-items: center;
+  font-weight: 700; font-size: 11px; direction: ltr; }
+.top h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); line-height: 1.15; font-weight: 700; text-wrap: balance; }
+.top p { margin: 4px 0 0; font-size: 14px; opacity: .9; }
+.tabs { max-width: 1180px; margin: 16px auto 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { border: 0; border-radius: 12px 12px 0 0; padding: 10px 16px; min-height: 44px; cursor: pointer; font-weight: 700;
+  background: color-mix(in srgb, var(--accent-ink) 16%, transparent); color: var(--accent-ink); }
+.tabs button[aria-selected="true"] { background: var(--bg); color: var(--accent); }
+.tabs button span { font-weight: 500; }
+main { max-width: 1180px; margin: 0 auto; padding-block: 18px 40px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start;
+  padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px)); padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); }
+@media (min-width: 960px) {
+  main { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); grid-template-rows: min-content 1fr; grid-template-areas: "sheet reader" "sheet saved"; }
+  .sheet { grid-area: sheet; } .reader { grid-area: reader; } .saved { grid-area: saved; }
+}
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; align-content: start; }
+.panel h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.pane { display: grid; gap: 12px; }
+.hint { margin: 0; font-size: 13.5px; color: var(--soft); }
+.sheet-h { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.pill { font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
+.pill.saved { background: var(--accent-soft); color: var(--accent); }
+.pill.dirty { background: var(--warn-soft); color: var(--warn); }
+.ask { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); font-size: 14px; }
+ol.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: 32px minmax(0, 210px) minmax(0, 1fr); gap: 4px 14px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
+.no { width: 28px; height: 28px; border-radius: 50%; background: var(--chip); color: var(--soft); display: grid; place-items: center; font-weight: 700; font-size: 13px; margin-top: 4px; }
+.lab { display: grid; gap: 2px; padding-top: 4px; }
+.lab > label, .lab > span.t { font-weight: 600; }
+.lab small { font-size: 12.5px; color: var(--soft); }
+.req { font-size: 11.5px; font-weight: 500; color: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-inline-start: 6px; white-space: nowrap; }
+.ctl { display: grid; gap: 6px; }
+.row.wide { grid-template-columns: 32px minmax(0, 1fr); }
+.row.wide .ctl { grid-column: 2; }
+@media (max-width: 640px) { .row, .row.wide { grid-template-columns: 28px minmax(0, 1fr); } .ctl { grid-column: 2; } .lab { padding-top: 2px; } .no { margin-top: 0; } }
+input[type=text], select, textarea { width: 100%; font-size: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+textarea { min-height: 76px; resize: vertical; }
+/* an empty field that takes its direction from what is typed is left-to-right until then: its Arabic hint is laid out as Arabic */
+input[dir=auto]:placeholder-shown, textarea[dir=auto]:placeholder-shown { direction: rtl; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-visible, .sv:focus-visible, .tabs button:focus-visible, .choices label:focus-within,
+.drop:focus-within, .pick:focus-within, .consent:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; background: var(--card); min-height: 44px; }
+.choices label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.choices input, .consent input { accent-color: var(--accent); margin: 0; }
+.list { display: grid; gap: 8px; }
+.item { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 8px; border-radius: 10px; background: color-mix(in srgb, var(--chip) 55%, transparent); }
+.item .cell { display: grid; gap: 2px; flex: 1 1 140px; }
+.item .cell > span { font-size: 12px; color: var(--soft); }
+.item select, .item input[type=text] { background: var(--card); }
+.item-manufacturers .k-role { flex: 0 1 200px; }
+.item-manufacturers .k-name { flex: 2 1 180px; }
+.item-manufacturers .k-country { flex: 1 1 110px; }
+.item-substances .k-name, .item-substances .k-maker { flex: 2 1 55%; }
+.item-substances .k-strength, .item-substances .k-maker_country { flex: 1 1 25%; }
+.item-packs .k-v { flex: 1 1 auto; }
+.item-signer .cell, .item-agent .cell { flex: 1 1 40%; }
+.item .del { flex: 0 0 auto; }
+@media (max-width: 640px) { .item .cell { flex: 1 1 100% !important; } }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 10px;
+  padding: 9px 14px; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--ink); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.sm { min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+.btn:disabled { opacity: .55; cursor: default; }
+.add { justify-self: start; }
+.del { border: 0; background: none; color: var(--bad); cursor: pointer; padding: 8px 6px; font-weight: 600; font-size: 13.5px; min-height: 40px; }
+.from { display: inline-flex; gap: 6px; align-items: center; width: fit-content; max-width: 100%; font-size: 12.5px; color: var(--paper); background: var(--paper-soft); border-radius: 999px; padding: 2px 10px; overflow-wrap: anywhere; }
+.row.paper input[type=text], .row.paper .choices label:has(input:checked), .row.paper select { border-color: color-mix(in srgb, var(--paper) 55%, var(--line)); }
+.conf { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
+.conf b { color: var(--warn); }
+.conf .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.row.need .no { background: var(--bad); color: #fff; }
+.row.need input[type=text], .row.need .choices label, .row.need .pick { border-color: var(--bad); }
+.file { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.file img { width: 88px; height: 88px; object-fit: contain; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.file .fname { display: grid; gap: 1px; font-size: 14px; }
+.file .fname span { color: var(--soft); font-size: 12.5px; }
+.pick { display: inline-flex; align-items: center; gap: 8px; border: 1.5px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; padding: 9px 14px;
+  min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 600; background: var(--bg); }
+.pick.off { opacity: .55; cursor: default; }
+.consent { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.consent input { margin-top: 5px; }
+.consent.off { opacity: .55; cursor: default; }
+.foot { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; background: var(--card);
+  border-top: 1px solid var(--line); margin: 0 -18px -18px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)); border-radius: 0 0 14px 14px; }
+.msg { margin: 0; font-size: 14px; }
+.msg:empty { display: none; }
+.msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); } .msg.run { color: var(--paper); }
+.drop { display: grid; gap: 4px; justify-items: start; padding: 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 12px; cursor: pointer; background: var(--bg); }
+.drop b { color: var(--accent); }
+.drop span { font-size: 13px; color: var(--soft); }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.files { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; }
+.files li span { color: var(--soft); font-size: 12.5px; }
+.files li bdi { overflow-wrap: anywhere; }
+.read-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.drive { display: grid; gap: 6px; font-size: 13.5px; }
+.drive > label { color: var(--soft); }
+.drive .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.drive .line input { flex: 1 1 220px; width: auto; min-width: 0; }
+.dpick { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
+.dpick legend { padding: 0 4px; font-weight: 600; }
+.dpick li { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
+.dpick li.off { opacity: .55; cursor: default; }
+.sv { display: grid; gap: 1px; width: 100%; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; color: var(--ink); }
+.sv b { font-size: 15px; overflow-wrap: anywhere; }
+.sv span { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.sv.on { border-color: var(--accent); background: var(--accent-soft); }
+.saved-list { display: grid; gap: 8px; }
+main.full { grid-template-columns: minmax(0, 1fr); grid-template-areas: "sheet"; }
+main.full .reader, main.full .saved { display: none; }
+.lsel { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.askc { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+.lsel select { width: auto; max-width: 100%; }
+.case { margin: 0; font-size: 14px; color: var(--soft); }
+.notes, .remarks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.notes.mk { grid-column: 1 / -1; font-size: 12.5px; }
+.notes.mk li { background: var(--bg); border-color: var(--line); padding: 4px 10px; font-size: 12.5px; }
+.notes li, .remarks li { padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); font-size: 14px; overflow-wrap: anywhere; }
+.counts { display: flex; flex-wrap: wrap; gap: 8px; }
+.count { padding: 6px 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; white-space: nowrap; }
+.count b { font-size: 17px; margin-inline-end: 6px; }
+.count.make { background: var(--accent-soft); color: var(--accent); } .count.ready { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.give { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.give .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.give .line input { flex: 1 1 260px; width: auto; background: var(--card); }
+details.grp { border: 1px solid var(--line); border-radius: 12px; }
+details.grp > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; }
+details.grp h4 { margin: 8px 12px 4px; font-size: 13.5px; color: var(--soft); }
+.req-items { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 6px; }
+.req-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.req-item .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.req-item .s { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
+.req-item .s.bad-t { color: var(--bad); } .req-item .s.warn-t { color: var(--warn); }
+.req-item .acts { grid-column: 1 / -1; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.req-item .acts .pick { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+.chip { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--chip); color: var(--soft); white-space: nowrap; }
+.chip.ready { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.chip.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.chip.wait { color: var(--paper); background: var(--paper-soft); }
+.chip.make { color: var(--accent); background: var(--accent-soft); }
+.chip.mine { color: var(--warn); background: var(--warn-soft); }
+.choose { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.choose .opt { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px; min-height: 34px; font-size: 12.5px;
+  font-weight: 600; cursor: pointer; color: var(--soft); }
+.choose .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.choose .opt:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.req-item .why-in { flex: 1 1 240px; width: auto; font-size: 14px; padding: 6px 10px; background: var(--card); }
+details.fix { grid-column: 1 / -1; }
+details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; width: fit-content; }
+.fix-in { display: grid; gap: 8px; padding: 8px 0 2px; }
+.fix-in .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.fix-in input { flex: 1 1 220px; width: auto; font-size: 14px; padding: 6px 10px; background: var(--card); }
+.ilinks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.ilinks li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.muted { color: var(--soft); margin: 0; font-size: 14px; }
+/* the strip of tabs: one for each step reached */
+.tabs button .mk { font-style: normal; font-weight: 700; margin-inline-start: 6px; }
+.tabs button[data-st="needs"]:not([aria-selected="true"]), .tabs button[data-st="failed"]:not([aria-selected="true"]) { background: color-mix(in srgb, var(--accent-ink) 34%, transparent); }
+@media (max-width: 640px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } .tabs button { flex: none; } }
+/* «التالي»: what hands this tab over to the next */
+.next { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+.next > p { margin: 0; flex: 1 1 260px; font-weight: 600; }
+.next .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.next .msg, .next .wide, .next .why-in { flex: 1 1 100%; font-weight: 400; }
+.next .why-in { background: var(--card); }
+.next.stick { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -6px 14px -10px color-mix(in srgb, var(--ink) 45%, transparent);
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--accent-soft) 100%, var(--card)); }
+form > .next { margin: 4px 0 16px; }
+/* a step's result */
+.pane h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+.does { margin: 0; color: var(--soft); }
+.lead { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.5; }
+.nums { display: flex; flex-wrap: wrap; gap: 8px; }
+.num { display: grid; padding: 8px 14px; border-radius: 12px; background: var(--chip); min-width: 104px; }
+.num b { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.num span { font-size: 12.5px; color: var(--soft); }
+.num.ok b { color: var(--ok); }
+.num.warn { background: var(--warn-soft); } .num.warn b { color: var(--warn); }
+.num.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); } .num.bad b { color: var(--bad); }
+.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.alerts li { padding: 8px 12px; border-radius: 10px; font-size: 14px; border: 1px solid var(--line); background: var(--bg); overflow-wrap: anywhere; }
+.alerts li.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); }
+.alerts li.warn, .alerts li.ask { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, var(--line)); }
+.alerts li.ask { font-weight: 600; }
+.alerts li.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); }
+details.tbl { border: 1px solid var(--line); border-radius: 12px; }
+details.tbl > summary { cursor: pointer; padding: 11px 14px; font-weight: 700; }
+details.tbl > summary small { font-weight: 500; font-size: 12.5px; color: var(--soft); margin-inline-start: 8px; }
+details.tbl > summary:focus-visible, details.grp > summary:focus-visible, .tree summary:focus-visible, .tscroll:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.tnote { margin: 0; padding: 0 14px 10px; font-size: 13px; color: var(--soft); }
+.tscroll { overflow: auto; max-height: 70vh; margin: 0 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+table.t th { position: sticky; top: 0; background: var(--chip); text-align: start; padding: 7px 10px; font-weight: 600; white-space: nowrap; }
+table.t td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; min-width: 72px; }
+table.t td.nw { white-space: nowrap; }                      /* a short code (a section's number, a rule's id) stays on one line */
+table.t td.long { min-width: min(240px, 60vw); }           /* a sentence keeps a readable width: on a phone the table scrolls in its own box */
+table.t td.mid { min-width: min(150px, 40vw); }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree { padding: 0 14px 12px; }
+.tree ul { padding-inline-start: 16px; border-inline-start: 1px solid var(--line); margin-inline-start: 6px; }
+.tree summary { cursor: pointer; padding: 3px 0; font-weight: 600; overflow-wrap: anywhere; }
+.tree summary small { font-weight: 500; color: var(--soft); }
+.tree li.doc { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 3px 0; font-size: 13.5px; }
+.tree li.doc bdi { overflow-wrap: anywhere; }
+.tree li.doc span { color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+.look { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--paper) 35%, var(--line)); background: var(--paper-soft); }
+.look h3 { color: var(--paper); font-size: 15px; }
+.look p { margin: 0; }
+.look textarea { background: var(--card); }
+.work { display: grid; gap: 8px; padding: 14px; border-radius: 12px; background: var(--paper-soft); }
+.work > div { display: flex; gap: 10px; align-items: center; }
+.work ul, ul.said { margin: 0; padding-inline-start: 22px; font-size: 13.5px; color: var(--soft); }
+ul.said { padding-inline: 34px 14px; padding-bottom: 10px; }
+.spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--paper) 30%, transparent); border-top-color: var(--paper); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+section.pane { padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+dl.case { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; color: var(--ink); }
+dl.case dt { color: var(--soft); }
+dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.q { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.q.done { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.q h4 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.q .why { font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.q .opt { display: inline-grid; text-align: start; border-radius: 12px; padding: 6px 12px; color: var(--ink); overflow-wrap: anywhere; }
+.q .opt small { font-weight: 500; font-size: 11.5px; color: var(--soft); }
+.give-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.give-line input { flex: 1 1 220px; width: auto; background: var(--card); }
+.part-h { font-weight: 700; font-size: 13.5px; color: var(--soft); padding: 6px 2px 0; }
+.pad { padding: 0 12px 12px; }
+.hint.wide { flex: 1 1 100%; }
+.hint.warn-t { color: var(--warn); }
+.drop.off { opacity: .55; cursor: default; }
+.fscroll { max-height: 320px; overflow: auto; }
+.files li > div { overflow-wrap: anywhere; }
+</style>
+
+<datalist id="forms">
+  <option value="Tablet"></option><option value="Film-coated tablet"></option><option value="Effervescent tablet"></option>
+  <option value="Orodispersible tablet"></option><option value="Prolonged-release tablet"></option><option value="Capsule, hard"></option>
+  <option value="Capsule, soft"></option><option value="Oral solution"></option><option value="Oral suspension"></option><option value="Syrup"></option>
+  <option value="Powder for oral suspension"></option><option value="Oral drops, solution"></option><option value="Granules"></option>
+  <option value="Solution for injection"></option><option value="Suspension for injection"></option><option value="Powder for solution for injection"></option>
+  <option value="Concentrate for solution for infusion"></option><option value="Solution for infusion"></option><option value="Eye drops, solution"></option>
+  <option value="Eye ointment"></option><option value="Ear drops, solution"></option><option value="Nasal spray, solution"></option><option value="Cream"></option>
+  <option value="Ointment"></option><option value="Gel"></option><option value="Suppository"></option><option value="Vaginal tablet"></option>
+  <option value="Inhalation powder"></option><option value="Pressurised inhalation, suspension"></option><option value="Transdermal patch"></option>
+</datalist>
+
+<div dir="rtl" lang="ar">
+  <header class="top">
+    <div class="top-in">
+      <div class="mark" aria-hidden="true">eBOX</div>
+      <div><h1>ملف التسجيل خطوة بخطوة</h1><p>تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs"></div>
+  </header>
+  <main>
+    <section class="panel reader" id="reader" aria-labelledby="reader-h">
+      <h2 id="reader-h">ارفع ورقة يقرؤها Claude</h2>
+      <p class="hint" id="read-hint"></p>
+      <label class="drop" id="drop">
+        <b>اختر ملفًا أو اسحبه إلى هنا</b>
+        <span>PDF أو Word (.docx أو .doc) أو صورة، حتى ٤ ملفات</span>
+        <input type="file" id="paper" class="vh" multiple
+          accept=".pdf,.docx,.doc,.rtf,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/rtf,image/jpeg,image/png,image/webp">
+      </label>
+      <div class="drive" id="drive" hidden>
+        <label for="drive-link">أو ضع رابط ملف أو مجلد على Google Drive</label>
+        <div class="line"><input type="text" id="drive-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/…">
+          <button type="button" class="btn sm" id="drive-go">أحضره من Drive</button></div>
+        <fieldset class="dpick" id="drive-pick" hidden><legend>ملفات المجلد</legend><p class="hint" id="drive-pick-h"></p><ul class="files" id="drive-list"></ul>
+          <div class="read-acts"><button type="button" class="btn sm" id="drive-take">أحضر المختار</button>
+            <button type="button" class="btn sm" id="drive-close">إلغاء</button></div></fieldset>
+      </div>
+      <ul class="files" id="files"></ul>
+      <div class="read-acts"><button type="button" class="btn primary" id="read" disabled>اقرأ الورقة</button></div>
+      <p class="msg" id="read-msg" role="status" aria-live="polite"></p>
+      <ul class="remarks" id="read-notes" hidden aria-label="ملاحظات القراءة"></ul>
+      <p class="hint" id="read-off" hidden>قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.</p>
+    </section>
+
+    <section class="panel sheet" aria-label="التبويب المفتوح">
+      <div class="ask" id="ask" hidden role="alert">
+        <span>في الورقة الحالية تعديلات لم تُحفظ.</span>
+        <button type="button" class="btn sm" id="ask-go">تابِع دون حفظها</button>
+        <button type="button" class="btn sm" id="ask-no">ارجع إليها</button>
+      </div>
+      <div class="pane" data-pane="product">
+        <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
+        <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها Claude. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
+        <form id="sheet" data-t="product" novalidate>
+          <div class="next" id="next-product"></div>
+          <div class="foot">
+            <button type="submit" class="btn" id="save">حفظ الورقة</button>
+            <button type="button" class="btn" id="new" data-fresh="product">ورقة جديدة</button>
+            <p class="msg" id="save-msg" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </div>
+      <div class="pane" data-pane="company" hidden>
+        <div class="sheet-h"><h2 id="csheet-h">بيانات الشركة</h2><span class="pill" id="cstate">ورقة جديدة</span></div>
+        <p class="hint">تُكتب بها مستندات الشركة: باسم المفوَّض بالتوقيع ووظيفته، وبالختم والتوقيع إن وافقتَ على ذلك. إن كانت الشركة محفوظة فافتحها من «الشركات المحفوظة».</p>
+        <form id="company" data-t="company" novalidate>
+          <div class="next" id="next-company"></div>
+          <div class="foot">
+            <button type="submit" class="btn" id="csave">حفظ بيانات الشركة</button>
+            <button type="button" class="btn" id="cnew" data-fresh="company">شركة جديدة</button>
+            <p class="msg" id="csave-msg" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+      </div>
+      <div class="pane" data-pane="files" hidden>
+        <div class="sheet-h"><h2 id="fl-h">ملفات المستحضر</h2><span class="pill" id="fl-for"></span></div>
+        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب: يقرؤه البرنامج صفحةً صفحة في الخطوة ١. ضع رابط مجلده على Google Drive، أو ارفع ملفاته هنا.</p>
+        <div class="give">
+          <label for="fl-link"><b>مجلد على Google Drive</b></label>
+          <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/drive/folders/…">
+            <button type="button" class="btn sm" id="fl-list">اعرض ملفات المجلد</button></div>
+          <p class="hint" id="fl-drive-off" hidden>Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.</p>
+          <div id="fl-drive-h" class="pane"></div>
+          <div class="fscroll" data-scroll="fl-drive"><ul class="files" id="fl-drive-files"></ul></div>
+        </div>
+        <div class="give">
+          <b id="fl-up-h">ملفات تُرفع هنا</b>
+          <label class="drop" id="fl-drop">
+            <b>اختر ملفات أو اسحبها إلى هنا</b>
+            <span>PDF أو صور، حتى ٢٠ ميجابايت للملف. ملفات Word والملفات الأكبر ضعها في مجلد Drive.</span>
+            <input type="file" id="fl-pick" class="vh" multiple aria-labelledby="fl-up-h" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp">
+          </label>
+          <p class="hint" id="fl-up-off" hidden>رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ضع رابط مجلد Drive.</p>
+          <ul class="files" id="fl-uploads"></ul>
+        </div>
+        <div class="next" id="next-files"></div>
+      </div>
+      <div class="pane" data-pane="step" hidden>
+        <div id="step-body" class="pane"></div>
+      </div>
+    </section>
+
+    <section class="panel saved" aria-labelledby="saved-h">
+      <h2 id="saved-h">الأوراق المحفوظة</h2>
+      <div class="saved-list" id="saved-list"><p class="muted">جارٍ تحميل الأوراق…</p></div>
+    </section>
+  </main>
+</div>
+
+<script>
+{
+  // ------------------------------------------------------------------ words and shapes
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return n;
+  };
+  const AR = (n) => Number(n).toLocaleString('ar-EG');
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
+  const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
+  const clean = (v, n = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  // a counted noun in formal Arabic: واحدة، اثنتان، ٣–١٠ جمع، ١١ فأكثر مفرد
+  const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? AR(n) + ' ' + few : AR(n) + ' ' + many);
+  const size = (b) => (b >= 1048576 ? AR(+(b / 1048576).toFixed(1)) + ' ميجابايت' : AR(Math.max(1, Math.round(b / 1024))) + ' كيلوبايت');
+  const say = (sel, kind, text) => { const p = $(sel); p.className = 'msg' + (kind ? ' ' + kind : ''); p.textContent = text || ''; };
+
+  // ------------------------------------------------------------------ the two sheets, as rows
+  const COUNTRIES = [['EG', 'مصر — هيئة الدواء المصرية'], ['SA', 'المملكة العربية السعودية'], ['AE', 'الإمارات العربية المتحدة'], ['KW', 'الكويت'],
+    ['BH', 'البحرين'], ['OM', 'عُمان'], ['QA', 'قطر'], ['JO', 'الأردن'], ['IQ', 'العراق'], ['LB', 'لبنان'], ['DE', 'ألمانيا'], ['FR', 'فرنسا'],
+    ['IT', 'إيطاليا'], ['ES', 'إسبانيا'], ['NL', 'هولندا'], ['US', 'الولايات المتحدة الأمريكية'], ['XX', 'دولة أخرى']];
+  const ROLES = { finished: 'تصنيع المستحضر النهائي', packaging: 'التعبئة والتغليف', release: 'الإفراج عن التشغيلات' };
+  const CONSENT = 'أوافق على أن يضع Claude صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.';
+  const PRODUCT_PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
+Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
+Write names exactly as the documents write them; do not translate names of products, companies or substances.
+The documents may be several papers in one file (the authority's approvals and licence, a price letter, certificates of analysis): a
+later approval changes what an earlier paper said, so give the values as the latest approval leaves them, and list the approvals in "events".
+
+Answer with one JSON object of exactly this shape:
+{
+  "country": the ISO 3166-1 alpha-2 code of the country whose authority this dossier is for, only if the documents say so (for example "EG" for the Egyptian Drug Authority), else null,
+  "name": the product's trade name, without its strength or form,
+  "dosage_form": the pharmaceutical form as written (for example "Film-coated tablet", "Suspension for injection"),
+  "product_class": "human" for a non-biological medicine, "biological" for a biological medicine that is not a vaccine, "vaccine" for a vaccine, or null,
+  "submission": "new" for a new registration, "renewal" for a re-registration, "sample" for a sample file or a reply to the authority's laboratory remarks, "variation" only when the papers are an application for a change to a registered product (a past approval of a change is not), or null,
+  "registration": "local" if the applicant makes it in the country of submission, "imported" for an imported finished product, "toll" if another company makes it under contract in that country (an authority's licence may write it "Toll" or «تصنيع لدى الغير»; its "Type of Marketing: Local" is the market, not this), or null,
+  "applicant": the company that applies to the authority,
+  "holder": the marketing authorisation holder or product owner, only if different from the applicant,
+  "manufacturers": [{"role": "finished" (manufacture of the finished product) or "packaging" or "release" (batch release), "name": the site's name, "country": its country}],
+  "substances": [{"name": the active substance, "strength": its amount per unit or per dose as written, "maker": the company that manufactures it, "maker_country": that company's country}] — one entry for each substance and each of its manufacturers: where the documents approve more than one manufacturer (source) of a substance, give one entry for each, the substance and its strength repeated. The documents may name the manufacturer as «Manufacturer of active substance», «مصدر المادة الخام الفعالة», «المورد» or «الموردين», "Supplier" or "Source", or as the maker on the substance's certificate of analysis,
+  "packs": [each pack size or presentation, as written],
+  "events": [{"date": the date it bears as YYYY-MM-DD, or null, "what": in a few words, an approval or change that bears on a value above (a manufacturer added or renamed, a composition changed, a site transferred, the registration licence issued) and whether it is preliminary or final, "file": the file's name, "page": the page number}],
+  "remarks": [short sentences in formal Arabic for the person who reviews the sheet: an approval that is still preliminary, a manufacturer added by an approval but not listed in the latest licence, a value the documents give differently],
+  "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
+}`;
+  const COMPANY_PROMPT = `You are reading a company's own papers (its commercial register extract, tax card, licences, or a letter on its letterhead), to fill the company data sheet below.
+Use only what the papers state. Never guess or infer a value that is not written; give null instead.
+Write names and addresses exactly as the papers write them: Arabic stays in Arabic, English in English; do not translate one into the other.
+
+Answer with one JSON object of exactly this shape:
+{
+  "name_ar": the company's name in Arabic, "name_en": the company's name in English,
+  "address_ar": its address in Arabic, "address_en": its address in English,
+  "cr": its commercial register number, "tax": its tax card (tax registration) number,
+  "license": its licence as written: the kind, the number and the authority that issued it,
+  "phone": its telephone number(s), "email": its e-mail address,
+  "signer": {"name_ar", "name_en", "title_ar", "title_en"}: the person authorised to sign for the company and that person's job title, only if the papers name them,
+  "agent": {"name", "address", "license", "contact", "phone", "email"}: the company's agent in the country, only if the papers name one,
+  "remarks": [short sentences in formal Arabic for the person who reviews the sheet: a value the papers give differently, a paper that has expired],
+  "where": {for each key you filled: {"file": the file's name, "page": the page number, or null}}
+}`;
+  const SPECS = {
+    product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
+      savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
+      readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه Claude كله. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
+      title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
+      rows: [
+        { k: 'country', type: 'select', label: 'الدولة المقدَّم إليها الملف', hint: 'تُبنى المتطلبات على هيئة هذه الدولة.', options: COUNTRIES, dflt: 'EG' },
+        { k: 'name', type: 'text', req: true, label: 'الاسم التجاري للمستحضر', hint: 'كما سيُسجَّل، دون التركيز والشكل.' },
+        { k: 'dosage_form', type: 'text', list: 'forms', label: 'الشكل الصيدلي', hint: 'اختر من القائمة، أو اكتبه كما في النشرة.' },
+        { k: 'product_class', type: 'radio', req: true, label: 'نوع المستحضر', options: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' } },
+        { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل', variation: 'تغيير على مستحضر مسجّل' } },
+        { k: 'variations', type: 'text', label: 'بنود التغيير في أداة الهيئة', hint: 'إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها Claude من الأوراق.' },
+        { k: 'registration', type: 'radio', req: true, label: 'التصنيع', options: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } },
+        { k: 'applicant', type: 'text', req: true, label: 'مقدِّم الطلب', hint: 'الشركة التي تتقدّم بالملف إلى الهيئة.' },
+        { k: 'holder', type: 'text', label: 'صاحب الترخيص', hint: 'الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.' },
+        { k: 'manufacturers', type: 'list', req: true, label: 'مواقع التصنيع', hint: 'موقع تصنيع المستحضر النهائي أولًا، ثم مواقع التعبئة والإفراج إن اختلفت.',
+          cols: [['role', 'الدور'], ['name', 'اسم الموقع'], ['country', 'البلد']], blank: () => ({ role: 'finished', name: '', country: '' }), add: 'إضافة موقع',
+          fromPaper: (m) => (m && typeof m === 'object' && clean(m.name) ? { role: ROLES[clean(m.role, 20)] ? clean(m.role, 20) : 'finished', name: clean(m.name, 200), country: clean(m.country, 80) } : null),
+          show: (m) => (ROLES[m.role] || '') + ': ' + m.name + (m.country ? ' (' + m.country + ')' : '') },
+        { k: 'substances', type: 'list', req: true, label: 'المواد الفعالة', hint: 'كل مادة بتركيزها في الوحدة أو الجرعة، ومصنِّعها وبلده.',
+          cols: [['name', 'المادة الفعالة'], ['strength', 'التركيز'], ['maker', 'مصنِّع المادة'], ['maker_country', 'بلد المصنِّع']],
+          blank: () => ({ name: '', strength: '', maker: '', maker_country: '' }), add: 'إضافة مادة فعالة',
+          fromPaper: (s) => (s && typeof s === 'object' && clean(s.name) ? { name: clean(s.name, 200), strength: clean(s.strength, 120), maker: clean(s.maker, 200), maker_country: clean(s.maker_country, 80) } : null),
+          show: (s) => s.name + (s.strength ? ' ' + s.strength : '') + (s.maker ? ' — ' + s.maker : '') + (s.maker_country ? ' (' + s.maker_country + ')' : '') },
+        { k: 'packs', type: 'list', req: true, label: 'العبوات المقدَّمة', hint: 'كل عبوة في سطر.', cols: [['', 'العبوة']], blank: () => '', add: 'إضافة عبوة',
+          ph: 'مثال: علبة بها ٣ شرائط × ١٠ أقراص', fromPaper: (p) => clean(p, 200) || null, show: (p) => p },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن هذا الملف.' },
+      ] },
+    company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
+      savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
+      readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ Claude ما يجده، وتراجعه أنت قبل الحفظ.',
+      title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
+      rows: [
+        { k: 'name_ar', type: 'text', req: true, label: 'اسم الشركة بالعربية', hint: 'كما في السجل التجاري.' },
+        { k: 'name_en', type: 'text', req: true, label: 'اسم الشركة بالإنجليزية' },
+        { k: 'address_ar', type: 'text', req: true, label: 'العنوان بالعربية' },
+        { k: 'address_en', type: 'text', label: 'العنوان بالإنجليزية' },
+        { k: 'cr', type: 'text', label: 'رقم السجل التجاري' },
+        { k: 'tax', type: 'text', label: 'رقم البطاقة الضريبية' },
+        { k: 'license', type: 'text', label: 'الترخيص', hint: 'نوعه ورقمه والجهة التي أصدرته، مثل: ترخيص مصنع رقم ١٢٣ — هيئة الدواء المصرية.' },
+        { k: 'contact', type: 'group', label: 'الهاتف والبريد الإلكتروني', fields: [['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']], from: ['phone', 'email'] },
+        { k: 'signer', type: 'group', req: true, label: 'المفوَّض بالتوقيع', hint: 'الاسم والوظيفة كما يُكتبان تحت التوقيع؛ يكفي أحد الاسمين وإحدى الوظيفتين.',
+          fields: [['name_ar', 'الاسم بالعربية'], ['name_en', 'الاسم بالإنجليزية'], ['title_ar', 'الوظيفة بالعربية'], ['title_en', 'الوظيفة بالإنجليزية']],
+          need: (v) => !!((clean(v.name_ar) || clean(v.name_en)) && (clean(v.title_ar) || clean(v.title_en))) },
+        { k: 'letterhead', type: 'file', label: 'الورق الرسمي', hint: 'ورقة رسمية فارغة فيها الترويسة والتذييل، بصيغة PDF أو صورة.',
+          accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg', pick: 'ارفع الورق الرسمي' },
+        { k: 'stamp', type: 'file', image: true, label: 'صورة الختم', hint: 'صورة PNG أو JPEG للختم وحده، ويُفضَّل أن تكون خلفيتها شفافة.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة الختم' },
+        { k: 'signature', type: 'file', image: true, label: 'صورة التوقيع', hint: 'توقيع المفوَّض بالتوقيع، بصيغة PNG أو JPEG.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة التوقيع' },
+        { k: 'consent', type: 'consent', label: 'الموافقة على الختم والتوقيع', hint: 'بدون الموافقة تبقى مستندات الشركة مسودات تطبعها وتوقّعها بنفسك.' },
+        { k: 'agent', type: 'group', label: 'الوكيل', hint: 'إن كان للشركة وكيل في البلد يتقدّم بالملفات أو يستورد المستحضرات.',
+          fields: [['name', 'اسم الوكيل'], ['address', 'العنوان'], ['license', 'الترخيص أو السجل التجاري'], ['contact', 'المسؤول للتواصل'], ['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']] },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن الشركة.' },
+      ] },
+  };
+  const TABS = Object.keys(SPECS);
+  const rowOf = (t, k) => SPECS[t].rows.find((r) => r.k === k);
+  const blankOf = (r) => (r.type === 'select' ? r.dflt || r.options[0][0] : r.type === 'list' ? [r.blank()] : r.type === 'group' ? Object.fromEntries(r.fields.map(([f]) => [f, '']))
+    : r.type === 'file' ? null : r.type === 'consent' ? { given: false, at: null } : '');
+  const blank = (t) => Object.fromEntries(SPECS[t].rows.map((r) => [r.k, blankOf(r)]));
+  const emptyVal = (r, v) => {
+    if (r.type === 'list') return !(v || []).some((x) => (typeof x === 'string' ? clean(x) : clean(x && x.name)));
+    if (r.type === 'group') return !Object.values(v || {}).some((x) => clean(x));
+    if (r.type === 'file') return !v;
+    if (r.type === 'consent') return !(v && v.given);
+    return !clean(v);
+  };
+  const low = (x) => (typeof x === 'string' ? clean(x).toLowerCase() : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((a) => [a, low(x[a])])) : x);
+  const norm = (r, v) => JSON.stringify(Array.isArray(v) ? v.filter((x) => !emptyVal(r, [x])).map(low) : low(v));
+  const shown = (r, v) => (r.type === 'radio' ? r.options[v] || v : r.type === 'select' ? (r.options.find(([o]) => o === v) || [v, v])[1]
+    : r.type === 'list' ? v.map(r.show).join('؛ ') : r.type === 'group' ? r.fields.map(([f]) => clean(v[f])).filter(Boolean).join('؛ ') : v);
+  const tidyOf = (r, v) => {
+    if (r.type === 'list') return v.map((x) => (typeof x === 'string' ? clean(x, 200) : Object.fromEntries(Object.entries(x).map(([a, b]) => [a, clean(b, 200)])))).filter((x) => !emptyVal(r, [x]));
+    if (r.type === 'group') return Object.fromEntries(r.fields.map(([f]) => [f, clean(v[f], 200)]));
+    if (r.type === 'file') return v ? { id: v.id, name: clean(v.name, 200), type: v.type || '', size: v.size || 0 } : null;
+    if (r.type === 'consent') return { given: !!(v && v.given), at: (v && v.at) || null, words: CONSENT };
+    if (r.type === 'area') return String(v || '').trim().slice(0, 2000);
+    return clean(v, 200);
+  };
+  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], dirty: false, items: [], loading: true, stale: false });
+  const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, comments: null, mcp: null, downloads: null,
+    files: [], busy: false, pending: null };
+  const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
+
+  // ------------------------------------------------------------------ building and painting a sheet
+  function build(t) {
+    const sp = SPECS[t], P = sp.pfx, ol = el('ol', { class: 'rows' });
+    sp.rows.forEach((r, i) => {
+      const req = r.req ? el('span', { class: 'req', text: 'مطلوب' }) : null, id = ids(t, r.k);
+      const lab = el('div', { class: 'lab' }, ['text', 'select', 'area'].includes(r.type) ? el('label', { for: id }, r.label, req)
+        : el('span', { class: 't', id: P + 'lab-' + r.k }, r.label, req), r.hint ? el('small', { text: r.hint }) : null);
+      const ctl = el('div', { class: 'ctl' });
+      if (r.type === 'text') ctl.append(el('input', { type: 'text', id, 'data-k': r.k, dir: 'auto', maxlength: 200, autocomplete: 'off', list: r.list || null }));
+      else if (r.type === 'area') ctl.append(el('textarea', { id, 'data-k': r.k, dir: 'auto', maxlength: 2000 }));
+      else if (r.type === 'select') { const s = el('select', { id, 'data-k': r.k }); r.options.forEach(([v, x]) => s.append(el('option', { value: v, text: x }))); ctl.append(s); }
+      else if (r.type === 'radio') ctl.append(el('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': P + 'lab-' + r.k },
+        Object.entries(r.options).map(([v, x]) => el('label', {}, el('input', { type: 'radio', name: P + r.k, value: v, 'data-k': r.k }), x))));
+      else if (r.type === 'list') ctl.append(el('div', { class: 'list', id: P + 'list-' + r.k }), el('button', { type: 'button', class: 'btn sm add', 'data-add': r.k }, r.add));
+      else if (r.type === 'group') ctl.append(el('div', { class: 'item item-' + r.k, role: 'group', 'aria-labelledby': P + 'lab-' + r.k },
+        r.fields.map(([f, cap]) => el('label', { class: 'cell k-' + f, for: ids(t, r.k, f) }, el('span', { text: cap }),
+          el('input', { type: 'text', id: ids(t, r.k, f), dir: 'auto', maxlength: 200, autocomplete: 'off', 'data-g': r.k, 'data-f': f })))));
+      else if (r.type === 'file') ctl.append(el('div', { class: 'file', id: P + 'file-' + r.k }), el('p', { class: 'msg', id: P + 'file-' + r.k + '-msg', role: 'status' }));
+      else if (r.type === 'consent') ctl.append(el('label', { class: 'consent', id: P + 'consent-box' }, el('input', { type: 'checkbox', id, 'data-consent': r.k }), el('span', { text: CONSENT })));
+      ctl.append(el('div', { class: 'marks', id: P + 'marks-' + r.k }));
+      ol.append(el('li', { class: 'row' + (['list', 'group', 'area', 'file', 'consent'].includes(r.type) ? ' wide' : ''), id: P + 'row-' + r.k },
+        el('span', { class: 'no', text: AR(i + 1) }), lab, ctl));
+    });
+    const form = $('form[data-t="' + t + '"]');
+    form.insertBefore(ol, form.firstChild);
+  }
+  function paintValues(t) {
+    const st = S.f[t];
+    for (const r of SPECS[t].rows) {
+      const v = st.form[r.k];
+      if (['text', 'area', 'select'].includes(r.type)) { const x = $('#' + ids(t, r.k)); if (x.value !== (v || '')) x.value = v || ''; }
+      else if (r.type === 'radio') for (const x of document.querySelectorAll('input[name="' + SPECS[t].pfx + r.k + '"]')) x.checked = x.value === v;
+      else if (r.type === 'group') for (const [f] of r.fields) { const x = $('#' + ids(t, r.k, f)); if (x.value !== (v[f] || '')) x.value = v[f] || ''; }
+      else if (r.type === 'list') paintList(t, r.k);
+      else if (r.type === 'file') paintFile(t, r.k);
+    }
+    paintConsent(t);
+  }
+  function paintList(t, k) {
+    const r = rowOf(t, k), box = $('#' + SPECS[t].pfx + 'list-' + k); box.replaceChildren();
+    S.f[t].form[k].forEach((row, i) => {
+      const item = el('div', { class: 'item item-' + k });
+      for (const [f, cap] of r.cols) {
+        const id = ids(t, k, i + (f ? '-' + f : ''));
+        let input;
+        if (f === 'role') { input = el('select', { id, 'data-list': k, 'data-i': i, 'data-f': f });
+          for (const [v, x] of Object.entries(ROLES)) input.append(el('option', { value: v, text: x }));
+          input.value = row.role || 'finished'; }
+        else { input = el('input', { type: 'text', id, dir: 'auto', autocomplete: 'off', maxlength: 200, 'data-list': k, 'data-i': i, 'data-f': f, placeholder: r.ph || null });
+          input.value = (f ? row[f] : row) || ''; }
+        item.append(el('label', { class: 'cell k-' + (f || 'v'), for: id }, el('span', { text: cap }), input));
+      }
+      item.append(el('button', { type: 'button', class: 'del', 'data-del': k, 'data-i': i, 'aria-label': 'حذف هذا السطر' }, 'حذف'));
+      box.append(item);
+    });
+  }
+  function paintFile(t, k) {
+    const r = rowOf(t, k), P = SPECS[t].pfx, v = S.f[t].form[k], box = $('#' + P + 'file-' + k); box.replaceChildren();
+    const off = !S.assets;
+    const pick = el('label', { class: 'pick' + (off ? ' off' : '') }, v ? 'استبدال' : r.pick,
+      el('input', { type: 'file', class: 'vh', accept: r.accept, 'data-file': k, disabled: off || null, 'aria-label': r.pick }));
+    if (v) {
+      if (r.image) box.append(el('img', { src: v.url || '/_blob/' + v.id, alt: r.label }));
+      box.append(el('div', { class: 'fname' }, el('bdi', { text: v.name }), el('span', { text: size(v.size || 0) })), pick,
+        el('button', { type: 'button', class: 'del', 'data-unfile': k }, 'إزالة'));
+    } else box.append(pick);
+    if (off && S.ready) say('#' + P + 'file-' + k + '-msg', 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
+  }
+  function paintConsent(t) {
+    const r = SPECS[t].rows.find((x) => x.type === 'consent'); if (!r) return;
+    const st = S.f[t], x = $('#' + ids(t, r.k)), on = !!(st.form.stamp || st.form.signature);
+    x.disabled = !on; x.checked = on && !!(st.form[r.k] && st.form[r.k].given);
+    $('#' + SPECS[t].pfx + 'consent-box').classList.toggle('off', !on);
+  }
+  function paintMarks(t, k) {
+    const P = SPECS[t].pfx, st = S.f[t], r = rowOf(t, k), box = $('#' + P + 'marks-' + k); box.replaceChildren();
+    $('#' + P + 'row-' + k).classList.toggle('paper', !!st.from[k]);
+    const w = st.from[k];
+    if (w) box.append(el('span', { class: 'from' }, 'من الورقة', w.file ? [': ', el('bdi', { text: w.file }), w.page ? ' — ص ' + AR(w.page) : ''] : ''));
+    const c = st.conflicts[k];
+    if (c) box.append(el('div', { class: 'conf' },
+      el('div', {}, el('b', { text: 'في الورقة: ' }), el('bdi', { dir: 'auto', text: shown(r, c.value) }),
+        c.where && c.where.file ? [' (', el('bdi', { text: c.where.file }), c.where.page ? ' — ص ' + AR(c.where.page) : '', ')'] : ''),
+      el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-use': k }, 'استعمل ما في الورقة'),
+        el('button', { type: 'button', class: 'btn sm', 'data-keep': k }, 'أبقِ ما كتبتُه'))));
+  }
+  function paintState(t) {
+    const st = S.f[t], p = $('#' + SPECS[t].stateEl);
+    p.className = 'pill' + (st.dirty ? ' dirty' : st.id ? ' saved' : '');
+    p.textContent = st.id ? (st.dirty ? 'تعديلات لم تُحفظ' : 'محفوظة') : (st.dirty ? 'ورقة جديدة لم تُحفظ' : 'ورقة جديدة');
+    paintFlow();                                                     // the open product sheet is the dossier: its tabs follow it
+  }
+  function paintSaved() {
+    if (!SPECS[S.tab]) return;                                       // only the two sheets have a saved panel
+    const t = S.tab, sp = SPECS[t], st = S.f[t], box = $('#saved-list'); box.replaceChildren();
+    $('#saved-h').textContent = sp.savedTitle;
+    if (!S.ready) { box.append(el('p', { class: 'muted', text: 'جارٍ تحميل الأوراق…' })); return; }
+    if (!S.db) { box.append(el('p', { class: 'muted', text: 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.' })); return; }
+    if (st.loading) { box.append(el('p', { class: 'muted', text: st.stale ? 'تعذّر الوصول إلى الأوراق المحفوظة الآن.' : 'جارٍ تحميل الأوراق…' })); return; }
+    if (!st.items.length) { box.append(el('p', { class: 'muted', text: sp.none })); return; }
+    for (const s of st.items) box.append(el('button', { type: 'button', class: 'sv' + (s.id === st.id ? ' on' : ''), 'data-open': s.id, 'aria-current': s.id === st.id ? 'true' : null },
+      el('b', { dir: 'auto', text: sp.title(s) }), sp.sub(s) ? el('span', { dir: 'auto', text: sp.sub(s) }) : null, el('span', { text: 'حُفظت ' + when(s.updated) })));
+  }
+  function paintAll(t) {
+    paintValues(t);
+    for (const r of SPECS[t].rows) paintMarks(t, r.k);
+    paintState(t); if (t === S.tab) paintSaved();
+  }
+
+  // ------------------------------------------------------------------ his own hand on a sheet
+  let draftT = 0;
+  const keepDraft = (t) => { clearTimeout(draftT); draftT = setTimeout(() => { const st = S.f[t];
+    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers })); } catch (e) {} }, 400); };
+  const dropDraft = (t) => { clearTimeout(draftT); try { localStorage.removeItem(SPECS[t].draft); } catch (e) {} };
+  const changed = (t) => { S.f[t].dirty = true; paintState(t); keepDraft(t); };
+  const mine = (t, k) => { const st = S.f[t]; st.touched.add(k); delete st.from[k]; delete st.conflicts[k]; paintMarks(t, k);
+    $('#' + SPECS[t].pfx + 'row-' + k).classList.remove('need'); changed(t); };
+  async function upload(t, k, file) {
+    const r = rowOf(t, k), msg = '#' + SPECS[t].pfx + 'file-' + k + '-msg', ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!S.assets) return say(msg, 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
+    if (r.image ? !/^image\/(png|jpeg)$/.test(file.type) : !['pdf', 'png', 'jpg', 'jpeg'].includes(ext)) return say(msg, 'bad', r.image ? 'ارفع صورة بصيغة PNG أو JPEG.' : 'ارفع ملف PDF أو صورة PNG أو JPEG.');
+    if (file.size > 15 * 1048576) return say(msg, 'bad', 'الملف أكبر من ١٥ ميجابايت.');
+    say(msg, 'run', 'جارٍ رفع «' + file.name + '»…');
+    try {
+      const a = await S.assets.upload(file);
+      S.f[t].form[k] = { id: a.id, name: file.name, type: a.contentType || file.type, size: a.sizeBytes || file.size, url: a.url };
+      mine(t, k); paintFile(t, k); paintConsent(t); say(msg, 'ok', 'رُفع الملف.');
+    } catch (e) { say(msg, 'bad', e && e.code === 'unsupported_type' ? 'نوع لا يُرفع هنا: ارفع ملف PDF أو صورة PNG أو JPEG.'
+      : 'تعذّر رفع الملف (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); }
+  }
+  const clearNeeds = (t) => { for (const r of document.querySelectorAll('form[data-t="' + t + '"] .row.need')) r.classList.remove('need'); };
+  const guard = (t, go) => { if (!S.f[t].dirty) return go(); S.pending = go; $('#ask').hidden = false; $('#ask-go').focus(); };
+  function load(t, s) {
+    const st = S.f[t], f = blank(t);
+    for (const r of SPECS[t].rows) {
+      const v = s[r.k];
+      if (['text', 'area'].includes(r.type) && typeof v === 'string') f[r.k] = v;
+      else if (r.type === 'select' && r.options.some(([o]) => o === v)) f[r.k] = v;
+      else if (r.type === 'radio' && r.options[v]) f[r.k] = v;
+      else if (r.type === 'list' && Array.isArray(v) && v.length) f[r.k] = v.map((x) => (typeof x === 'string' ? clean(x) : Object.assign(r.blank(), x)));
+      else if (r.type === 'group' && v && typeof v === 'object') f[r.k] = Object.fromEntries(r.fields.map(([g]) => [g, clean(v[g])]));
+      else if (r.type === 'file' && v && v.id) f[r.k] = v;
+      else if (r.type === 'consent' && v && typeof v === 'object') f[r.k] = { given: !!v.given, at: v.at || null };
+    }
+    Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
+      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], dirty: false });
+  }
+  async function saveSheet(t) {                                        // by the sheet's own rules; true once it is saved
+    const sp = SPECS[t], s = S.f[t]; clearNeeds(t);
+    const miss = sp.rows.filter((r) => r.req && (r.need ? !r.need(s.form[r.k]) : emptyVal(r, s.form[r.k])));
+    if (miss.length) {
+      miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
+      say('#' + sp.msgEl, 'bad', 'أكمل قبل الحفظ: ' + miss.map((r) => r.label).join('، ') + '.');
+      const first = document.querySelector('#' + sp.pfx + 'row-' + miss[0].k + ' input, #' + sp.pfx + 'row-' + miss[0].k + ' select'); if (first) first.focus();
+      return false;
+    }
+    if (!S.db) { say('#' + sp.msgEl, 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return false; }
+    const btn = $('#' + sp.saveBtn); btn.disabled = true;
+    const now = new Date().toISOString(), id = s.id || uid(sp.idp);
+    const data = Object.fromEntries(sp.rows.map((r) => [r.k, tidyOf(r, s.form[r.k])]));
+    Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), reading_notes: (s.remarks || []).slice(0, 8), created: s.created || now, updated: now });
+    try {
+      await S.db.doc(sp.coll + '/' + id).set(data);
+      s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
+      say('#' + sp.msgEl, 'ok', sp.saved + '.');
+      return true;
+    } catch (err) { say('#' + sp.msgEl, 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); return false; }
+    finally { btn.disabled = false; }
+  }
+  function wire(t) {
+    const form = $('form[data-t="' + t + '"]'), st = () => S.f[t];
+    const onEdit = (e) => {
+      const x = e.target, F = st().form;
+      if (x.dataset.file) { if (e.type === 'change' && x.files && x.files[0]) upload(t, x.dataset.file, x.files[0]); return; }
+      if (x.dataset.consent) { if (e.type !== 'change') return; F[x.dataset.consent] = { given: x.checked, at: new Date().toISOString() }; return mine(t, x.dataset.consent); }
+      if (x.dataset.list) { const k = x.dataset.list, i = +x.dataset.i, L = F[k]; if (i >= L.length) return;
+        if (x.dataset.f) L[i][x.dataset.f] = x.value; else L[i] = x.value; return mine(t, k); }
+      if (x.dataset.g) { if (F[x.dataset.g][x.dataset.f] !== x.value) { F[x.dataset.g][x.dataset.f] = x.value; mine(t, x.dataset.g); } return; }
+      if (x.type === 'radio') { if (x.checked && F[x.dataset.k] !== x.value) { F[x.dataset.k] = x.value; mine(t, x.dataset.k); } return; }
+      if (x.dataset.k && F[x.dataset.k] !== x.value) { F[x.dataset.k] = x.value; mine(t, x.dataset.k); }
+    };
+    form.addEventListener('input', onEdit);
+    form.addEventListener('change', onEdit);
+    form.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || b.type === 'submit') return;
+      const d = b.dataset, s = st();
+      if (d.add) { s.form[d.add].push(rowOf(t, d.add).blank()); paintList(t, d.add); mine(t, d.add);
+        const last = document.querySelector('#' + SPECS[t].pfx + 'list-' + d.add + ' .item:last-child input'); if (last) last.focus(); }
+      else if (d.del) { const L = s.form[d.del]; if (L.length > 1) L.splice(+d.i, 1); else s.form[d.del] = [rowOf(t, d.del).blank()]; paintList(t, d.del); mine(t, d.del); }
+      else if (d.unfile) { s.form[d.unfile] = null; mine(t, d.unfile); paintFile(t, d.unfile);
+        if (!s.form.stamp && !s.form.signature && s.form.consent) s.form.consent = { given: false, at: null };
+        paintConsent(t); say('#' + SPECS[t].pfx + 'file-' + d.unfile + '-msg', '', ''); }
+      else if (d.use) { const c = s.conflicts[d.use]; if (!c) return; s.form[d.use] = c.value; delete s.conflicts[d.use]; s.from[d.use] = c.where || {};
+        s.touched.add(d.use); paintValues(t); paintMarks(t, d.use); changed(t); }
+      else if (d.keep) { delete s.conflicts[d.keep]; paintMarks(t, d.keep); }
+      else if (d.fresh) guard(t, () => { load(t, {}); s.id = null; s.created = null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); });
+    });
+    form.addEventListener('submit', (e) => { e.preventDefault(); saveSheet(t); });
+  }
+  $('#ask-go').addEventListener('click', () => { $('#ask').hidden = true; const go = S.pending; S.pending = null; if (go) go(); });
+  $('#ask-no').addEventListener('click', () => { $('#ask').hidden = true; S.pending = null; });
+  $('#saved-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-open]'); if (!b) return;
+    const t = S.tab, st = S.f[t], s = st.items.find((x) => x.id === b.dataset.open); if (!s || (s.id === st.id && !st.dirty)) return;
+    guard(t, () => { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t);
+      $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' }); });
+  });
+
+  // ------------------------------------------------------------------ a paper, read by Claude for the open sheet
+  const kindOf = (f) => { const ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (f.type === 'application/pdf' || ext === 'pdf') return 'pdf';
+    if (ext === 'docx' || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
+    if (['doc', 'rtf'].includes(ext) || ['application/msword', 'application/rtf', 'text/rtf'].includes(f.type)) return 'doc';
+    if (/^image\/(jpeg|png|webp)$/.test(f.type) || ['jpg', 'jpeg', 'png', 'webp'].includes(ext)) return 'image';
+    return null; };
+  const MAX_FILES = 4;
+  function paintFiles() {
+    const box = $('#files'); box.replaceChildren();
+    const KIND = { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' };
+    S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'),
+      el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) + (f.drive ? '، من Google Drive' : '') })),
+      el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
+    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
+    $('#read-off').hidden = !S.ready || !!S.sample;
+    $('#drive').hidden = !S.ready || !S.sample || !S.mcp;                         // a link is fetched with his own Google Drive, then read here
+    $('#drive-go').disabled = !!(S.busy || S.fetching);
+    $('#drive-go').textContent = S.fetching ? 'يُحضر من Drive…' : 'أحضره من Drive';
+    if (S.pick) limitPick();
+  }
+  // the files to read, as many as one reading takes: what could not be taken is said
+  function takeFiles(list) {
+    const notes = [], took = [];
+    for (const f of list) {
+      if (!kindOf(f)) { notes.push('«' + f.name + '»: نوع لا يُقرأ هنا؛ ارفع PDF أو Word أو صورة.'); continue; }
+      if (f.size > 50 * 1048576) { notes.push('«' + f.name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
+      if (S.files.some((x) => x.name === f.name && x.size === f.size)) continue;
+      if (S.files.length >= MAX_FILES) { notes.push('تُقرأ ٤ ملفات على الأكثر في المرة الواحدة.'); break; }
+      S.files.push(f); took.push(f);
+    }
+    paintFiles();
+    return { notes, took };
+  }
+  function addFiles(list) { const { notes } = takeFiles(list); say('#read-msg', notes.length ? 'bad' : '', notes.join(' ')); }
+  $('#paper').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+  const drop = $('#drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (!S.busy) addFiles([...e.dataTransfer.files]); });
+  $('#files').addEventListener('click', (e) => { const b = e.target.closest('[data-drop]'); if (!b || S.busy) return; S.files.splice(+b.dataset.drop, 1); paintFiles(); });
+  $('#read').addEventListener('click', () => read());
+
+  // a paper on Google Drive (his words of 2/12: «ليه التبيوبات مش فيها لينك يتم اضافته بدلا من رفع الملف بس»): the page fetches it with his
+  // own Google Drive connector — claude.ai asks him once to allow it — and it is read as an uploaded paper is. A folder's link shows its
+  // files to choose from. Google's own documents come as PDF. What the connector sends is data, set as text only.
+  const DRIVE = 'Google Drive', GAPPS = 'application/vnd.google-apps.', NATIVE = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/;
+  const TYPE_EXT = { 'application/pdf': 'pdf', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/rtf': 'rtf', 'text/rtf': 'rtf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  function driveLink(v) {
+    const u = clean(v, 600); let m;
+    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(u)) return null;
+    if ((m = u.match(/\/folders\/([A-Za-z0-9_-]{10,})/))) return { id: m[1], folder: true };
+    if ((m = u.match(/\/d\/([A-Za-z0-9_-]{10,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{10,})/))) return { id: m[1], folder: false };
+    return null;
+  }
+  const ALLOW = 'لم يُسمح لهذه الصفحة باستعمال Google Drive؛ اسمح بذلك حين تسألك claude.ai، أو من «الأذونات» في الصفحة، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
+  const NOT_HERE = 'إحضار الملفات من Google Drive غير متاح في هذا العرض؛ افتح الصفحة في claude.ai، أو نزّل الملف وارفعه هنا.';
+  const ADD_DRIVE = 'Google Drive غير موصول بحسابك في claude.ai؛ أضِفه من الإعدادات ← الموصلات (Connectors)، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
+  const BUSY_DRIVE = 'لا يستجيب Google Drive الآن؛ أعد المحاولة بعد قليل.';
+  const DRIVE_WHY = { server_not_connected: ADD_DRIVE, server_not_found: ADD_DRIVE,
+    needs_reauth: 'انقطع اتصال Google Drive بحسابك؛ أعد وصله من إعدادات claude.ai ← الموصلات (Connectors)، ثم أعد المحاولة.',
+    selection_required: 'في حسابك أكثر من موصل باسم Google Drive؛ اختر واحدًا حين تسألك claude.ai، ثم أعد المحاولة.',
+    not_in_manifest: ALLOW, approval_required: ALLOW, consent_required: ALLOW,
+    blocked_by_policy: 'تمنع سياسة مؤسستك هذه الصفحة من استعمال Google Drive؛ نزّل الملف وارفعه هنا.',
+    server_unavailable: BUSY_DRIVE, rate_limited: BUSY_DRIVE, not_granted: NOT_HERE, capability_disabled: NOT_HERE, capability_removed: NOT_HERE,
+    cancelled: 'أُلغي الإحضار.' };
+  const DRIVE_STOP = ['server_not_connected', 'server_not_found', 'needs_reauth', 'selection_required', 'not_in_manifest', 'approval_required',
+    'consent_required', 'blocked_by_policy', 'not_granted', 'capability_disabled', 'capability_removed', 'user_changed'];   // no use trying the next file
+  const driveWhy = (e) => { const c = (e && e.code) || '';
+    if (c === 'tool_error') { const m = clean(e.message, 160);
+      return 'لم يُعطِ Google Drive الملف' + (m ? ' («' + m + '»)' : '') + '؛ تأكّد أن الرابط صحيح وأنك تصل إليه بحسابك.'; }
+    return DRIVE_WHY[c] || 'تعذّر الإحضار من Google Drive' + (c ? ' (' + c + ')' : '') + '؛ أعد المحاولة، أو نزّل الملف وارفعه هنا.'; };
+  const payloadOf = (r) => {
+    let p = r && typeof r === 'object' && 'payload' in r ? r.payload : undefined;
+    if (p === undefined && r && Array.isArray(r.content)) { const t = r.content.find((c) => c && c.type === 'text'); p = t ? t.text : undefined; }
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { /* text as it came */ } }
+    return p;
+  };
+  async function drive(tool, input, whole) {            // reads only: a call the shell marks retryable is made once more, after a short wait
+    const once = async () => { const r = await S.mcp.callTool(DRIVE, tool, input, { cache: false }); return whole ? r : payloadOf(r); };
+    try { return await once(); }
+    catch (e) {
+      if (!e || e.retryable !== true) throw e;
+      await new Promise((r) => setTimeout(r, Math.min(Math.max(+e.retryAfterMs || 0, 700 + Math.random() * 900), 8000)));
+      return once();
+    }
+  }
+  const asFile = (x) => ({ name: String((x && x.title) || ''), type: String((x && x.mimeType) || '') });
+  const readable = (x) => !!x && typeof x.id === 'string' && !x.trashed && (NATIVE.test(x.mimeType || '') || (!String(x.mimeType || '').startsWith(GAPPS) && !!kindOf(asFile(x))));
+  const kindAr = (x) => (NATIVE.test(x.mimeType || '') ? 'مستند Google، يُحضَر بصيغة PDF' : { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' }[kindOf(asFile(x))] || '');
+  // Google Drive sends this page no file over 10 MB («over Google's 10 MB limit for downloads through this connector»): such a file is not
+  // asked for; a Google document's size is known only once exported, so its refusal is told by the connector's own words
+  const DRIVE_MAX = 10 * 1048576, tooBig = (x) => !NATIVE.test(x.mimeType || '') && +x.fileSize > DRIVE_MAX;
+  const overMax = (e) => !!e && e.code === 'tool_error' && /\b10 ?MB\b/i.test(String(e.message || ''));
+  const BIG = 'أكبر من ١٠ ميجابايت، ولا يرسل Google Drive إلى هذه الصفحة ما يزيد على ذلك؛ نزّله من Drive وارفعه هنا.';
+  // the file's bytes as the connector sends them: beside its JSON as a resource of their own (the JSON's «content» then says «(file sent
+  // separately)»), as a picture, or as the JSON's «content» itself
+  function b64Of(r) {
+    for (const c of (r && Array.isArray(r.content) ? r.content : [])) {
+      if (!c || typeof c !== 'object') continue;
+      if (c.type === 'resource' && c.resource && typeof c.resource.blob === 'string') return c.resource.blob;
+      if (c.type === 'image' && typeof c.data === 'string') return c.data;
+      if (typeof c.blob === 'string') return c.blob;
+    }
+    const p = payloadOf(r);
+    return p && typeof p === 'object' && typeof p.content === 'string' ? p.content : '';
+  }
+  async function fetchOne(x) {                                         // one Drive file, as a file the reader takes
+    const native = NATIVE.test(x.mimeType || '');
+    const r = await drive('download_file_content', native ? { fileId: x.id, exportMimeType: 'application/pdf' } : { fileId: x.id }, true);
+    const p = payloadOf(r) || {}, b64 = b64Of(r).replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    let bin = '';
+    try { bin = b64 ? atob(b64 + '==='.slice((b64.length + 3) % 4)) : ''; } catch (e) { bin = ''; }
+    if (!bin) throw { code: 'no_content' };
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const type = native ? 'application/pdf' : String(x.mimeType || p.mimeType || ''), ext = TYPE_EXT[type];
+    let name = clean(x.title || p.title, 150) || 'Google Drive';
+    if (ext && !name.toLowerCase().endsWith('.' + ext) && !(ext === 'jpg' && /\.jpeg$/i.test(name))) name += '.' + ext;
+    const f = new File([bytes], name, { type });
+    f.drive = 'https://drive.google.com/open?id=' + x.id;
+    return f;
+  }
+  async function take(list) {                                          // fetch these, then they wait in the list like uploaded files
+    const got = [], notes = [];
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i], name = clean(x.title, 150);
+      if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
+      if (tooBig(x)) { notes.push('«' + name + '» ' + BIG); continue; }
+      say('#read-msg', 'run', 'يُحضر «' + name + '» من Google Drive' + (list.length > 1 ? ' (' + AR(i + 1) + ' من ' + AR(list.length) + ')' : '') + '…');
+      try { got.push(await fetchOne(x)); }
+      catch (e) {
+        if (DRIVE_STOP.includes(e && e.code)) throw e;
+        notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : overMax(e) ? '«' + name + '» ' + BIG : '«' + name + '»: ' + driveWhy(e));
+      }
+    }
+    const r = takeFiles(got), took = r.took.map((f) => '«' + f.name + '»');
+    if (took.length) $('#drive-link').value = '';
+    say('#read-msg', took.length ? 'ok' : 'bad', [took.length ? 'أُحضر من Google Drive: ' + took.join('، ') + '. اضغط «اقرأ الورقة».' : '', ...notes, ...r.notes].filter(Boolean).join(' '));
+  }
+  function closePick() { S.pick = null; $('#drive-pick').hidden = true; $('#drive-list').replaceChildren(); }
+  function limitPick() {                                               // as many as the reading still takes
+    const room = MAX_FILES - S.files.length, boxes = [...document.querySelectorAll('#drive-list input[data-pick]')], on = boxes.filter((b) => b.checked).length;
+    for (const b of boxes) { b.disabled = b.hasAttribute('data-big') || (!b.checked && on >= room); b.closest('li').classList.toggle('off', b.disabled); }
+    const t = $('#drive-take'); t.disabled = !on || on > room || !!S.fetching || !!S.busy;
+    t.textContent = on ? 'أحضر المختار (' + AR(on) + ')' : 'أحضر المختار';
+  }
+  function showPick(list, others) {
+    S.pick = list;
+    const room = Math.max(0, MAX_FILES - S.files.length), big = list.filter(tooBig).length;
+    $('#drive-pick-h').textContent = 'في المجلد ' + counted(list.length, 'ملف واحد يُقرأ', 'ملفان يُقرآن', 'ملفات تُقرأ', 'ملفًا يُقرأ')
+      + (big ? ' (' + counted(big, 'واحد منها', 'اثنان منها', 'منها', 'منها') + ' أكبر من ١٠ ميجابايت، لا يرسله Google Drive إلى هذه الصفحة: نزّله وارفعه هنا)' : '')
+      + (others ? '، وما سواها (' + AR(others) + ') لا يُقرأ هنا: مجلدات فرعية أو أنواع أخرى' : '')
+      + '. اختر منها ما يصل إلى ' + AR(room) + '.';
+    let n = 0;                                                         // the first that can be fetched, as many as there is room for, come chosen
+    $('#drive-list').replaceChildren(...list.map((x, i) => { const off = tooBig(x), on = !off && n++ < room;
+      return el('li', {}, el('input', { type: 'checkbox', id: 'dp-' + i, 'data-pick': i, 'data-big': off, disabled: off, checked: on }),
+        el('label', { for: 'dp-' + i }, el('bdi', { text: clean(x.title, 150) }), el('br'),
+          el('span', { text: kindAr(x) + (+x.fileSize ? '، ' + size(+x.fileSize) : '') + (off ? '؛ أكبر من ١٠ ميجابايت: نزّله من Drive وارفعه هنا' : '') }))); }));
+    $('#drive-pick').hidden = false; limitPick();
+  }
+  async function fromDrive() {
+    if (S.busy || S.fetching) return;
+    const link = driveLink($('#drive-link').value);
+    if (!link) return say('#read-msg', 'bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!S.mcp) return say('#read-msg', 'bad', NOT_HERE);
+    if (S.files.length >= MAX_FILES) return say('#read-msg', 'bad', 'تُقرأ ٤ ملفات على الأكثر في المرة الواحدة؛ أزل ملفًا، أو اقرأ ما اخترته أولًا.');
+    closePick(); S.fetching = true; paintFiles(); say('#read-msg', 'run', 'يفتح Google Drive الرابط…');
+    try {
+      const item = link.folder ? null : await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true });
+      if (!link.folder && !(item && typeof item === 'object')) throw { code: 'tool_error', message: '' };
+      if (link.folder || item.mimeType === GAPPS + 'folder') {
+        const res = await drive('search_files', { query: "parentId = '" + link.id + "'", pageSize: 100, excludeContentSnippets: true });
+        const all = (res && Array.isArray(res.files) ? res.files : []).filter((x) => x && typeof x.id === 'string' && !x.trashed);
+        const ok = all.filter(readable).sort((a, b) => String(a.title).localeCompare(String(b.title), 'ar', { numeric: true }));
+        if (!ok.length) return say('#read-msg', 'bad', all.length ? 'لا ملف في هذا المجلد يُقرأ هنا (PDF أو Word أو صورة أو مستند Google)؛ ضع رابط الملف نفسه.'
+          : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+        if (ok.length === 1) return await take(ok);
+        showPick(ok, all.length - ok.length);
+        return say('#read-msg', '', 'اختر من ملفات المجلد ما يُقرأ، ثم اضغط «أحضر المختار».');
+      }
+      if (!readable(item)) return say('#read-msg', 'bad', '«' + clean(item.title, 150) + '»: نوع لا يُقرأ هنا؛ ضع رابط ملف PDF أو Word أو صورة أو مستند Google.');
+      await take([item]);
+    } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    finally { S.fetching = false; paintFiles(); }
+  }
+  $('#drive-go').addEventListener('click', () => fromDrive());
+  $('#drive-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fromDrive(); } });
+  $('#drive-list').addEventListener('change', limitPick);
+  $('#drive-close').addEventListener('click', () => { closePick(); say('#read-msg', '', ''); });
+  $('#drive-take').addEventListener('click', async () => {
+    if (!S.pick || S.fetching || S.busy) return;
+    const list = [...document.querySelectorAll('#drive-list input[data-pick]:checked')].map((b) => S.pick[+b.dataset.pick]).filter(Boolean);
+    if (!list.length) return;
+    closePick(); S.fetching = true; paintFiles();
+    try { await take(list); } catch (e) { say('#read-msg', 'bad', driveWhy(e)); }
+    finally { S.fetching = false; paintFiles(); }
+  });
+
+  // pdf.js, published beside this page (same origin: its worker may run)
+  const abs = (rel) => new URL(rel, document.baseURI).href;
+  let pdfP = null;
+  const pdfjs = () => pdfP || (pdfP = import(abs('pdfjs/pdf.min.mjs')).then((m) => { m.GlobalWorkerOptions.workerSrc = abs('pdfjs/pdf.worker.min.mjs'); return m; },
+    (e) => { pdfP = null; throw e; }));
+  const jpeg = (c) => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/jpeg', 0.85));
+  const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return [c, x]; };
+  // A paper is read whole: every page of a PDF (up to MAX_PAGES), its text as text and a scanned page as its picture, in parts of
+  // as many pictures as one call may carry; when there is more than one part, Claude puts the parts together in a last call (a later
+  // approval changes what an earlier paper said: his combined files hold the licence, its variations and the certificates in one PDF).
+  const MAX_PAGES = 80, MAX_PARTS = 10, PART_BYTES = 120000, AT_ONCE = 2, enc = new TextEncoder();
+  const stopped = () => { if (S.abort && S.abort.signal.aborted) throw { code: 'cancelled' }; };
+  async function pdfUnits(f, units, can) {
+    let doc;
+    try { const lib = await pdfjs(); doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise; }
+    catch (e) { throw { code: 'pdf_failed', file: f.name }; }
+    const n = doc.numPages, upto = Math.min(n, MAX_PAGES);
+    try {
+      for (let p = 1; p <= upto; p++) {
+        stopped();
+        say('#read-msg', 'run', 'تجهيز «' + f.name + '»: الصفحة ' + AR(p) + ' من ' + AR(n) + '…');
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent();
+        const text = tc.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim();
+        if (text.replace(/\s/g, '').length >= 60) { units.push({ file: f.name, pages: n, page: p, text: text.slice(0, 6000) }); continue; }
+        if (!can) { units.push({ file: f.name, pages: n, page: p, scan: true }); continue; }      // this view sends no pictures to Claude
+        const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2.5, 1600 / Math.max(1, v1.width)) });
+        const [c, x] = canvasOf(vp.width, vp.height);
+        await page.render({ canvasContext: x, viewport: vp }).promise;
+        units.push({ file: f.name, pages: n, page: p, image: await jpeg(c) });
+        c.width = c.height = 0;
+      }
+    } finally { try { await doc.destroy(); } catch (e) { /* the reading is done */ } }
+    if (n > upto) units.push({ file: f.name, pages: n, beyond: [upto + 1, n] });
+  }
+  async function imageUnit(f, units, can) {
+    if (!can) { units.push({ file: f.name, scan: true }); return; }
+    let bmp;
+    try { bmp = await createImageBitmap(f); } catch (e) { throw { code: 'image_failed', file: f.name }; }
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)), [c, x] = canvasOf(bmp.width * k, bmp.height * k);
+    x.drawImage(bmp, 0, 0, c.width, c.height); if (bmp.close) bmp.close();
+    units.push({ file: f.name, photo: true, image: await jpeg(c) });
+  }
+  const span = (ps, ar) => {                         // 1, 2, 3, 5 → «1–3, 5»
+    const out = [], d = ar ? AR : String;
+    for (let i = 0; i < ps.length; i++) { let j = i; while (j + 1 < ps.length && ps[j + 1] === ps[j] + 1) j++; out.push(j > i ? d(ps[i]) + '–' + d(ps[j]) : d(ps[i])); i = j; }
+    return out.join(ar ? '، ' : ', ');
+  };
+  function partsOf(units, per) {
+    const parts = []; let cur = null;
+    for (const u of units) {
+      if (u.text == null && !u.image) continue;
+      const b = u.text ? enc.encode(u.text).length : 0;
+      if (!cur || (u.image && cur.images >= per) || (b && cur.bytes + b > PART_BYTES)) { cur = { units: [], images: 0, bytes: 0 }; parts.push(cur); }
+      cur.units.push(u); cur.images += u.image ? 1 : 0; cur.bytes += b;
+    }
+    return parts;
+  }
+  function partPrompt(t, part, i, k) {
+    const groups = [], imgs = [];
+    for (const u of part.units) { let g = groups[groups.length - 1]; if (!g || g.file !== u.file) groups.push(g = { file: u.file, pages: u.pages, units: [] }); g.units.push(u); }
+    const body = groups.map((g) => '=== FILE "' + g.file + '" (' + (g.pages ? 'PDF of ' + g.pages + ' pages' + (k > 1 || g.units.length < g.pages
+      ? '; in this part: page' + (g.units.length > 1 ? 's ' : ' ') + span(g.units.map((u) => u.page)) : '') : g.units[0].photo ? 'a picture' : 'Word document') + ') ==='
+      + g.units.map((u) => {
+        if (!u.image) return (u.page ? '\n--- page ' + u.page + ' ---\n' : '\n') + u.text;
+        imgs.push(u); return u.page ? '\n--- page ' + u.page + ': a scanned page, see image ' + imgs.length + ' ---' : '\n(no text: see image ' + imgs.length + ')';
+      }).join('')).join('\n\n');
+    let prompt = SPECS[t].prompt + (k > 1 ? '\n\nThe documents are read in ' + k + ' parts; this is part ' + i + '. Give what these pages state, '
+      + 'with the dates of the approvals in "events"; the other parts are read apart and put together afterwards.' : '') + '\n\nTHE DOCUMENTS\n' + body;
+    if (imgs.length) prompt += '\n\nPAGE PICTURES (attached images, in this order):\n' + imgs.map((u, j) => 'Image ' + (j + 1) + ': file "' + u.file + '"'
+      + (u.page ? ', page ' + u.page + ' (a scanned page)' : ' (a photo or scan of a paper)')).join('\n');
+    return { prompt, images: imgs.map((u) => u.image) };
+  }
+  const MERGE = (k) => `The documents of one case were read in ${k} parts, in page order; what each part gave is under THE PARTS, as JSON.
+Write the one sheet they give together, as the documents stand at the latest date their approvals bear (each part's "events" give the dates):
+- a later approval replaces what it changes: a manufacturer's new name replaces its old one, a changed composition gives the new strengths;
+- a manufacturer added by an approval is a further entry; if a later document (such as a registration licence that lists the manufacturers allowed) leaves it out, keep the licence's list and say so in "remarks";
+- a value that no later part changes stays as it was read; never give a value that no part gave;
+- "where" points to the page that gave each value; "events" lists every part's approvals, by date; "remarks" keeps what the reviewer should know.
+
+`;
+  // a .docx is a zip: its text is word/document.xml (paragraphs, table rows «cell | cell», tabs)
+  async function docxText(f) {
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer()), dv = new DataView(buf.buffer);
+      let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+      if (e < 0) throw new Error('zip');
+      const count = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+      for (let i = 0; i < count; i++) {
+        const method = dv.getUint16(p + 10, true), sz = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true),
+              xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+        const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
+        if (name === 'word/document.xml') {
+          const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = buf.subarray(start, start + sz);
+          const xml = method === 0 ? new TextDecoder().decode(raw)
+            : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+          return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>\s*<\/w:tc>/g, ' | ').replace(/<\/w:tc>/g, ' | ')
+            .replace(/<\/w:tr>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replace(/ \| *\n/g, '\n')
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+        }
+        p += 46 + nlen + xlen + clen;
+      }
+      throw new Error('document.xml');
+    } catch (e) { throw { code: 'docx_failed', file: f.name }; }
+  }
+  // an old Word file (.doc: Word 97–2003, and Word 6/95 when it was not fast-saved), read as the program's engine reads it
+  // (engine/dossier_engine/msdoc.py, from [MS-CFB] and [MS-DOC] «Retrieving Text»): a paragraph a line, a table row one line «cell | cell»
+  // with a cell's own paragraphs joined, a field as what it shows (never its code), the text boxes after the body; and the header's lines
+  // first, each once (a company writes its name there)
+  const LAST = 0xfffffffa, W1252 = new TextDecoder('windows-1252'), U16LE = new TextDecoder('utf-16le');
+  const u16 = (x, o) => x[o] | (x[o + 1] << 8), u32 = (x, o) => (x[o] | (x[o + 1] << 8) | (x[o + 2] << 16) | (x[o + 3] << 24)) >>> 0;
+  const cat = (parts) => { const o = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let k = 0; for (const x of parts) { o.set(x, k); k += x.length; } return o; };
+  function cfbOf(d) {                                                  // the compound file's top-level streams, by name
+    if (d.length < 1024 || u32(d, 0) !== 0xe011cfd0 || u32(d, 4) !== 0xe11ab1a1) throw new Error('cfb');
+    const ss = 1 << u16(d, 0x1e), mss = 1 << u16(d, 0x20);
+    if ((ss !== 512 && ss !== 4096) || mss !== 64) throw new Error('sector size');
+    const dirStart = u32(d, 0x30), cutoff = u32(d, 0x38), miniStart = u32(d, 0x3c), limit = Math.floor(d.length / ss) + 2;
+    const sector = (n) => d.subarray((n + 1) * ss, (n + 2) * ss);
+    const ints = (b) => { const out = []; for (let o = 0; o + 4 <= b.length; o += 4) out.push(u32(b, o)); return out; };
+    const difat = Array.from({ length: 109 }, (_, i) => u32(d, 0x4c + i * 4));
+    for (let sec = u32(d, 0x44), seen = new Set(); sec < LAST && !seen.has(sec) && seen.size < limit;) {
+      seen.add(sec); const vals = ints(sector(sec));
+      if (!vals.length) break;
+      difat.push(...vals.slice(0, -1)); sec = vals[vals.length - 1];
+    }
+    const fat = [];
+    for (const x of difat) if (x < LAST) fat.push(...ints(sector(x)));
+    const chain = (start) => { const parts = []; for (let sec = start, n = 0; sec < LAST && sec < fat.length && n < limit; n++) { parts.push(sector(sec)); sec = fat[sec]; } return cat(parts); };
+    const dir = chain(dirStart);
+    const entry = (i) => { const b = dir.subarray(i * 128, (i + 1) * 128);
+      if (b.length < 128) return null;
+      return { name: U16LE.decode(b.subarray(0, Math.max(0, Math.min(u16(b, 0x40), 64) - 2))), type: b[0x42], left: u32(b, 0x44), right: u32(b, 0x48),
+        child: u32(b, 0x4c), start: u32(b, 0x74), size: u32(b, 0x78) }; };
+    const root = entry(0);
+    const mini = root && root.start < LAST ? chain(root.start).subarray(0, root.size) : new Uint8Array(0);
+    const minifat = miniStart < LAST ? ints(chain(miniStart)) : [];
+    const streams = new Map();
+    for (const todo = root ? [root.child] : [], seen = new Set(); todo.length;) {   // the root storage's own children (a tree of siblings)
+      const i = todo.pop();
+      if (i >= LAST || seen.has(i) || seen.size > 4096) continue;
+      seen.add(i); const e = entry(i);
+      if (!e) continue;
+      todo.push(e.left, e.right);
+      if (e.type === 2 && !streams.has(e.name)) streams.set(e.name, e);
+    }
+    return (name) => {
+      const e = streams.get(name);
+      if (!e) return null;
+      if (e.size >= cutoff) return chain(e.start).subarray(0, e.size);
+      const parts = [];                                                // a small stream lives in the mini stream, in 64-byte sectors
+      for (let sec = e.start, n = 0; sec < LAST && sec < minifat.length && n < minifat.length + 1; n++) { parts.push(mini.subarray(sec * mss, (sec + 1) * mss)); sec = minifat[sec]; }
+      return cat(parts).subarray(0, e.size);
+    };
+  }
+  function wordPieces(table, fc, lcb) {                                // where each run of the text is stored, 8-bit or 16-bit
+    for (let p = fc, end = Math.min(fc + lcb, table.length); p + 5 <= end;) {
+      if (table[p] === 1) { p += 3 + u16(table, p + 1); continue; }    // property changes of a fast save: skipped
+      if (table[p] !== 2) break;
+      const n = Math.floor((u32(table, p + 1) - 4) / 12), q = p + 5;
+      if (n <= 0 || q + 4 * (n + 1) + 8 * n > table.length) return [];
+      return Array.from({ length: n }, (_, i) => { const v = u32(table, q + 4 * (n + 1) + 8 * i + 2);
+        return { c0: u32(table, q + 4 * i), c1: u32(table, q + 4 * (i + 1)), fc: v & 0x3fffffff, small: !!(v & 0x40000000) }; });
+    }
+    return [];
+  }
+  function wordRange(wd, pieces, a, b) {
+    let out = '';
+    for (const x of pieces) {
+      const s = Math.max(a, x.c0), e = Math.min(b, x.c1);
+      if (s >= e) continue;
+      if (x.small) { const o = Math.floor(x.fc / 2) + (s - x.c0); out += W1252.decode(wd.subarray(o, o + (e - s))); }   // Windows-1252, at fc / 2
+      else { const o = x.fc + 2 * (s - x.c0); out += U16LE.decode(wd.subarray(o, o + 2 * (e - s))); }
+    }
+    return out;
+  }
+  function wordRows(text) {        // a cell ends with \x07, a row with one more; before the first cell's last paragraph, in a table's first row, is text
+    const chunks = text.split('\x07\x07');
+    if (chunks.length < 2) return text;
+    let out = '', prev = null;
+    chunks.slice(0, -1).forEach((chunk, i) => {
+      const cells = chunk.split('\x07');
+      let head = '';
+      if (cells[0].includes('\r') && !(i > 0 && prev === cells.length && !cells[0].startsWith('\r'))) {
+        const k = cells[0].lastIndexOf('\r'); head = cells[0].slice(0, k) + '\r'; cells[0] = cells[0].slice(k + 1);
+      }
+      out += head + cells.map((c) => c.replace(/\s*[\r\x0b]+\s*/g, ' ').trim()).join(' | ') + '\r';
+      prev = cells.length;
+    });
+    return out + chunks[chunks.length - 1];
+  }
+  function wordClean(raw) {
+    let out = ''; const state = [];                                    // each open field: false while in its code, true in its result
+    for (const ch of raw) {
+      if (ch === '\x13') state.push(false);
+      else if (ch === '\x14') { if (state.length) state[state.length - 1] = true; }
+      else if (ch === '\x15') { if (state.length) state.pop(); }
+      else if (state.every(Boolean)) out += ch;
+    }
+    const text = wordRows(out).replace(/\x07\x07/g, '\n').replace(/\x07/g, ' | ').replace(/[\r\x0b\x0c]/g, '\n').replace(/\x1e/g, '-').replace(/\u00a0/g, ' ')
+      .replace(/[\x00-\x08\x0e-\x1d\x1f\x7f\x81\x8d\x8f\x90\x9d\ufffd\ufeff]/g, '');
+    return text.split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).map((l) => (l.includes('|') ? l.replace(/^(?:\| )+|(?: \|)+$/g, '').trim() : l))
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  const LID_CP = { 0x01: 'windows-1256', 0x20: 'windows-1256', 0x29: 'windows-1256', 0x0d: 'windows-1255', 0x19: 'windows-1251', 0x22: 'windows-1251',
+    0x08: 'windows-1253', 0x1f: 'windows-1254', 0x1e: 'windows-874', 0x05: 'windows-1250', 0x0e: 'windows-1250', 0x15: 'windows-1250' };
+  function word6(wd, flags) {                                          // Word 6/95: one byte a character, in the code page of its language
+    if (flags & 0x0004) return '';                                     // fast-saved: its text is in pieces not followed here
+    const lid = u16(wd, 0x06), fcMin = u32(wd, 0x18), fcMac = u32(wd, 0x1c);
+    if (!(fcMin > 0 && fcMin < fcMac && fcMac <= wd.length)) return '';
+    return wordClean(new TextDecoder(LID_CP[lid & 0x3ff] || 'windows-1252').decode(wd.subarray(fcMin, fcMac)));
+  }
+  function word97Text(d) {                                             // the text, or a throw with its reason
+    const stream = cfbOf(d), wd = stream('WordDocument');
+    if (!wd || wd.length < 0x60) throw { why: 'damaged' };            // (an Excel or PowerPoint file under a .doc name)
+    const ident = u16(wd, 0), flags = u16(wd, 0x0a);
+    if (flags & 0x0100) throw { why: 'password' };
+    if (ident === 0xa5dc) { const t = word6(wd, flags); if (!t) throw { why: 'old' }; return t; }
+    if (ident !== 0xa5ec) throw { why: 'damaged' };
+    const table = stream(flags & 0x0200 ? '1Table' : '0Table') || stream('0Table') || stream('1Table');
+    if (!table) throw { why: 'damaged' };
+    let p = 0x22 + 2 * u16(wd, 0x20);
+    const lw = p + 2; p = lw + 4 * u16(wd, p);
+    const fc0 = p + 2, ccp = Array.from({ length: 8 }, (_, i) => u32(wd, lw + 12 + 4 * i) | 0);   // text, footnotes, headers, macros,
+    const pieces = wordPieces(table, u32(wd, fc0 + 33 * 8), u32(wd, fc0 + 33 * 8 + 4));           // comments, endnotes, text boxes, header boxes
+    if (!pieces.length) throw { why: 'damaged' };
+    const pos = (n) => Math.max(0, n), body = wordClean(wordRange(wd, pieces, 0, pos(ccp[0])));
+    const boxAt = ccp.slice(0, 6).reduce((a, n) => a + pos(n), 0);
+    const boxes = ccp[6] > 0 ? wordClean(wordRange(wd, pieces, boxAt, boxAt + ccp[6])) : '';
+    const hAt = pos(ccp[0]) + pos(ccp[1]), head = ccp[2] > 0 ? wordClean(wordRange(wd, pieces, hAt, hAt + ccp[2])) : '';
+    return [...new Set(head.split('\n').filter(Boolean)), (body + (boxes ? '\n' + boxes : '')).trim()].join('\n');
+  }
+  // RTF — Word's «Rich Text», often saved under a .doc name (his Module 1 files were, 2/12) — read as the engine reads it
+  // (engine/dossier_engine/officefiles.py rtf_text): a paragraph or a row a line, a table's cells joined with « | », each run in its
+  // font's code page (Arabic too), and the font table, styles, pictures, headers, footnotes and field codes left out
+  const RTF_SKIP = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'objdata', 'header', 'headerl', 'headerr', 'headerf', 'footer',
+    'footerl', 'footerr', 'footerf', 'footnote', 'generator', 'xmlnstbl', 'listtable', 'listoverridetable', 'rsidtbl', 'themedata', 'colorschememapping',
+    'datastore', 'latentstyles', 'pgdsctbl', 'fldinst', 'template', 'operator', 'author', 'title', 'bkmkstart', 'bkmkend', 'datafield', 'panose', 'falt',
+    'revtbl', 'mmathPr', 'defchp', 'defpap', 'wgrffmtfilter', 'filetbl', 'nonshppict', 'shpinst', 'nonesttables', 'userprops', 'xe', 'tc']);
+  const RTF_CHARS = { par: '\n', sect: '\n', page: '\n', line: '\n', row: '\n', cell: ' | ', nestcell: ' | ', nestrow: '\n', tab: '\t', emdash: '—', endash: '–',
+    lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”', bullet: '•', emspace: ' ', enspace: ' ', qmspace: ' ' };
+  const RTF_CHARSETS = { 0: null, 1: null, 2: 'windows-1252', 77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 134: 'gbk', 136: 'big5', 161: 'windows-1253',
+    162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255', 178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874',
+    238: 'windows-1250' };
+  const CODEPAGES = { 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 866: 'ibm866', 10000: 'macintosh', 65001: 'utf-8' };
+  const DECODERS = new Map();
+  const decoderOf = (label) => { if (!DECODERS.has(label)) { let x = null; try { x = new TextDecoder(label); } catch (e) { x = null; } DECODERS.set(label, x); }
+    return DECODERS.get(label); };
+  const latin1 = (b) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return s; };
+  function rtfText(d) {
+    const s = latin1(d), TOKEN = /\\([a-zA-Z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-fA-F]{2})|\\([^a-zA-Z])|([{}])|([\r\n]+)|([^\\{}\r\n]+)/y;
+    let def = 'windows-1252', state = { skip: false, cp: null, uc: 1, fonttbl: false }, star = false, font = null, eat = 0, pos = 0;
+    const fonts = {}, stack = [], out = [], raw = [];
+    const flush = () => { if (raw.length) { out.push((decoderOf(state.cp || def) || decoderOf('windows-1252')).decode(new Uint8Array(raw))); raw.length = 0; } };
+    while (pos < s.length) {
+      TOKEN.lastIndex = pos;
+      const m = TOKEN.exec(s);
+      if (!m) { pos++; continue; }
+      pos = TOKEN.lastIndex;
+      const [, word, num, hx, sym, brace, , plain] = m;
+      if (brace === '{') { flush(); stack.push(Object.assign({}, state)); star = false; }
+      else if (brace === '}') { flush(); if (stack.length) state = stack.pop(); }
+      else if (word) {
+        const n = num ? parseInt(num, 10) : null;
+        if (word === 'bin' && n) pos += n;                             // binary data: passed over
+        else if (word === 'fonttbl') Object.assign(state, { skip: true, fonttbl: true });
+        else if (RTF_SKIP.has(word) || star) state.skip = true;
+        else if (word === 'ansicpg' && n) { const label = CODEPAGES[n] || 'windows-' + n; if (decoderOf(label)) def = label; }
+        else if (word === 'f' && n !== null) { if (state.fonttbl) font = n; else { flush(); state.cp = fonts[n] || null; } }
+        else if (word === 'fcharset' && state.fonttbl && font !== null && n in RTF_CHARSETS) fonts[font] = RTF_CHARSETS[n];
+        else if (word === 'uc' && n !== null) state.uc = n;
+        else if (word === 'u' && n !== null && !state.skip) { flush(); out.push(String.fromCharCode(n < 0 ? n + 65536 : n)); eat = state.uc; }
+        else if (word in RTF_CHARS && !state.skip) { flush(); out.push(RTF_CHARS[word]); }
+        star = false;
+      } else if (hx) { if (eat) eat--; else if (!state.skip) raw.push(parseInt(hx, 16)); }
+      else if (sym) {
+        if (sym === '*') star = true;
+        else if (!state.skip) { flush(); out.push({ '~': ' ', _: '-', '-': '', '\n': '\n', '\r': '\n' }[sym] ?? ('\\{}'.includes(sym) ? sym : '')); }
+      } else if (plain && !state.skip) {
+        let t = plain;
+        if (eat) { t = plain.slice(eat); eat = Math.max(0, eat - plain.length); }   // the stand-in characters after a \u
+        if (t) { flush(); out.push(t); }
+      }
+    }
+    flush();
+    return out.join('').split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).map((l) => l.replace(/(?:\s*\|)+\s*$/, '').trim()).join('\n');
+  }
+  // a web page saved by Word under a .doc name, read by the engine's rules (officefiles.py html_text): a block a line, a row's cells joined
+  function textOf(d) {
+    if (d[0] === 0xef && d[1] === 0xbb && d[2] === 0xbf) return decoderOf('utf-8').decode(d.subarray(3));
+    if ((d[0] === 0xff && d[1] === 0xfe) || (d[0] === 0xfe && d[1] === 0xff)) return decoderOf(d[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(d.subarray(2));
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(d); } catch (e) { /* not UTF-8: Arabic Windows-1256 or 1252, by its letters */ }
+    let high = 0, arabic = 0;
+    for (const b of d.subarray(0, 20000)) if (b >= 0x80) { high++; if ((b >= 0xc1 && b <= 0xdb) || (b >= 0xdd && b <= 0xdf) || [0xe1, 0xe3, 0xe4, 0xe5, 0xe6, 0xec, 0xed].includes(b)) arabic++; }
+    return decoderOf(high && arabic > high / 2 ? 'windows-1256' : 'windows-1252').decode(d);
+  }
+  function htmlText(d) {
+    const m = /charset\s*=\s*["']?\s*([A-Za-z0-9_-]+)/i.exec(latin1(d.subarray(0, 4000)));
+    const dec = m && !(d[0] === 0xff && d[1] === 0xfe) && !(d[0] === 0xfe && d[1] === 0xff) ? decoderOf(m[1].toLowerCase()) : null;
+    const doc = new DOMParser().parseFromString(dec ? dec.decode(d) : textOf(d), 'text/html');
+    const BLOCK = new Set(['p', 'div', 'br', 'tr', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'ul', 'ol', 'section', 'article', 'title', 'blockquote', 'pre',
+      'hr', 'dt', 'dd', 'caption']), SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'head']), out = [];
+    let cell = 0;
+    const walk = (node) => {
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3) { out.push(c.data.replace(/\s+/g, ' ')); continue; }
+        if (c.nodeType !== 1 || SKIP.has(c.localName)) continue;
+        const tag = c.localName, isCell = tag === 'td' || tag === 'th', isBlock = BLOCK.has(tag);
+        if (isCell) { cell++; out.push('\x00'); } else if (isBlock) out.push(cell && tag !== 'tr' ? ' ' : '\n');   // a paragraph in a cell stays in its row
+        walk(c);
+        if (isCell) cell = Math.max(0, cell - 1); else if (isBlock) out.push(cell && tag !== 'tr' ? ' ' : '\n');
+      }
+    };
+    walk(doc.documentElement);
+    return out.join('').split('\n').map((ln) => { const cells = ln.split('\x00').map((c) => c.trim());
+      return (cells.length > 1 ? (cells[0] ? cells : cells.slice(1)).join(' | ') : cells[0]).replace(/(?:\s*\|)+\s*$/, '').trim(); })
+      .filter((ln) => ln.replace(/[ |]/g, '')).join('\n');
+  }
+  async function docText(f) {                                          // a «.doc» by what it is inside, not by its name
+    const d = new Uint8Array(await f.arrayBuffer());
+    if (d[0] === 0x50 && d[1] === 0x4b) return docxText(f);              // a .docx under an old name
+    let i = 0;
+    while (i < Math.min(d.length, 3000) && [0xef, 0xbb, 0xbf, 0x20, 0x09, 0x0d, 0x0a].includes(d[i])) i++;
+    const head = latin1(d.subarray(i, i + 3000)), cfb = u32(d, 0) === 0xe011cfd0 && u32(d, 4) === 0xe11ab1a1;
+    try {
+      const text = (head.startsWith('{\\rtf') ? rtfText(d) : cfb ? word97Text(d)
+        : /<(!doctype\s+html|html[\s>]|body[\s>]|table[\s>])/i.test(head) && !head.startsWith('<?mso-application') ? htmlText(d) : (() => { throw { why: 'damaged' }; })()).trim();
+      if (!text) throw { why: 'empty' };
+      return text;
+    } catch (e) { throw { code: 'doc_failed', why: (e && e.why) || 'damaged', file: f.name }; }
+  }
+  const FINAL = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled'];
+  const WHY = { not_granted: 'لم يُؤذَن لهذه الصفحة باستعمال Claude. اسمح بذلك من «الأذونات» في الصفحة، أو املأ الخانات بنفسك.',
+                sampling_disabled: 'قراءة الأوراق غير متاحة في هذا الحساب الآن؛ املأ الخانات بنفسك.',
+                not_declared: 'قراءة الأوراق غير مفعّلة في هذه الصفحة؛ املأ الخانات بنفسك.',
+                capability_disabled: 'قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.',
+                rate_limited: 'بلغتَ حدّ الاستخدام الآن؛ أعد المحاولة بعد قليل.',
+                session_expired: 'انتهت جلستك في claude.ai؛ حدّث الصفحة ثم أعد المحاولة.',
+                cancelled: 'أُلغيت القراءة.',
+                no_images: 'في الورقة صفحات ممسوحة، وهذا العرض لا يرسل الصور إلى Claude. ارفع نسخة فيها نص، أو املأ الخانات بنفسك.',
+                empty: 'لم يُقرأ من الورقة نص ولا صورة.',
+                bad_answer: 'جاء رد Claude بصيغة غير متوقعة؛ أعد المحاولة.' };
+  const whyAr = (e) => { const c = (e && e.code) || '';
+    if (c === 'pdf_failed') return 'تعذّر فتح ملف PDF «' + e.file + '». تأكّد من أنه غير محمي بكلمة مرور، أو املأ الخانات بنفسك.';
+    if (c === 'docx_failed') return 'تعذّرت قراءة ملف Word «' + e.file + '». احفظه بصيغة PDF وارفعه مرة أخرى.';
+    if (c === 'doc_failed') return { password: 'ملف Word «' + e.file + '» محميّ بكلمة مرور؛ احفظه دون كلمة المرور، أو بصيغة PDF، وارفعه مرة أخرى.',
+      old: 'ملف Word «' + e.file + '» من إصدار قديم جدًّا (Word 6 أو Word 95)؛ افتحه في Word واحفظه بصيغة .docx أو PDF، ثم ارفعه.',
+      empty: 'لا نصّ في ملف Word «' + e.file + '»؛ إن كان صورًا ممسوحة فاحفظه بصيغة PDF وارفعه.' }[e.why]
+      || 'تعذّرت قراءة ملف Word «' + e.file + '»؛ قد يكون تالفًا أو ليس ملف Word. احفظه بصيغة .docx أو PDF وارفعه مرة أخرى.';
+    if (c === 'image_failed') return 'تعذّر فتح الصورة «' + e.file + '». ارفعها بصيغة JPG أو PNG.';
+    return WHY[c] || 'تعذّرت القراءة' + (c ? ' (' + c + ')' : '') + '. أعد المحاولة، أو املأ الخانات بنفسك.'; };
+  function apply(t, r) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) throw { code: 'bad_answer' };
+    const st = S.f[t];
+    const where = (k) => { const w = (r.where && typeof r.where === 'object' && r.where[k]) || {};
+      const page = parseInt(w.page, 10); return { file: clean(w.file, 120), page: page > 0 ? page : null }; };
+    let filled = 0, differs = 0;
+    const put = (row, v) => {
+      const k = row.k;
+      if (row.type === 'select' ? !st.touched.has(k) : emptyVal(row, st.form[k])) { st.form[k] = v; st.from[k] = where(row.from ? row.from[0] : k); delete st.conflicts[k]; filled++; }
+      else if (norm(row, st.form[k]) !== norm(row, v)) { st.conflicts[k] = { value: v, where: where(row.from ? row.from[0] : k) }; differs++; }
+    };
+    for (const row of SPECS[t].rows) {
+      const x = row.from ? Object.fromEntries(row.from.map((f) => [f, r[f]])) : r[row.k];
+      if (row.type === 'text') { const v = clean(x, 200); if (v) put(row, v); }
+      else if (row.type === 'select') { const v = clean(x, 10).toUpperCase(); if (v !== 'XX' && row.options.some(([o]) => o === v)) put(row, v); }
+      else if (row.type === 'radio') { const v = clean(x, 20).toLowerCase(); if (row.options[v]) put(row, v); }
+      else if (row.type === 'list') { const v = (Array.isArray(x) ? x : []).map(row.fromPaper).filter(Boolean).slice(0, 12); if (v.length) put(row, v); }
+      else if (row.type === 'group' && x && typeof x === 'object') { const v = Object.fromEntries(row.fields.map(([f]) => [f, clean(x[f], 200)])); if (Object.values(v).some(Boolean)) put(row, v); }
+    }
+    st.remarks = (Array.isArray(r.remarks) ? r.remarks : []).map((x) => clean(x, 300)).filter(Boolean).slice(0, 8);
+    return { filled, differs };
+  }
+  async function read() {
+    if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while Claude reads
+    if (!S.files.length || !S.sample || S.fetching) return;
+    const t = S.tab, files = S.files.slice(), units = [];
+    S.busy = true; S.abort = new AbortController(); paintFiles(); S.f[t].remarks = []; paintRemarks(t);
+    try {
+      const lim = await Promise.resolve(typeof S.sample.limits === 'function' ? S.sample.limits() : null).catch(() => null);
+      const im = lim && lim.images;                              // pictures allowed here, and how many one call may carry (10 at most from this page)
+      const per = !im ? 0 : Math.max(1, Math.min(typeof im.maxCount === 'number' ? im.maxCount : 5, 10));
+      for (const f of files) {
+        const k = kindOf(f);
+        if (k === 'pdf') await pdfUnits(f, units, per > 0);
+        else if (k === 'docx' || k === 'doc') { say('#read-msg', 'run', 'تجهيز «' + f.name + '»…');
+          units.push({ file: f.name, text: '\n' + (await (k === 'doc' ? docText(f) : docxText(f))).slice(0, 30000) }); }
+        else await imageUnit(f, units, per > 0);
+      }
+      stopped();
+      const scans = units.filter((u) => u.scan).length, all = partsOf(units, per || 1);
+      if (!all.length) throw { code: scans ? 'no_images' : 'empty' };
+      const parts = all.slice(0, MAX_PARTS), k = parts.length, got = [], unread = all.slice(MAX_PARTS).flatMap((p) => p.units);
+      const opts = { modelTier: 'default', cache: false, signal: S.abort.signal };
+      let done = 0, next = 0, last = null;
+      const progress = () => say('#read-msg', 'run', k === 1 ? 'يقرأ Claude ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…'
+        : 'يقرأ Claude الأوراق في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + (done ? '، وانتهى من ' + AR(done) + ' منها' : '') + '…');
+      const one = async (i) => {
+        const { prompt, images } = partPrompt(t, parts[i], i + 1, k);
+        try { got[i] = await S.sample.json(prompt, images.length ? Object.assign({ images }, opts) : opts); }
+        catch (e) {
+          if (FINAL.includes(e && e.code)) { if (S.abort) S.abort.abort(); throw e; }
+          last = e;
+          if (images.length && parts[i].units.some((u) => u.text)) {      // the pictures may be what failed: once more with the text alone
+            try { got[i] = await S.sample.json(prompt.replace(/\n\nPAGE PICTURES[\s\S]*$/, ''), opts); }
+            catch (e2) { if (FINAL.includes(e2 && e2.code)) { if (S.abort) S.abort.abort(); throw e2; } last = e2; }
+          }
+          if (!got[i]) unread.push(...parts[i].units);
+        }
+        done++; progress();
+      };
+      progress();
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, k) }, async () => { while (next < k) await one(next++); }));
+      stopped();
+      const answers = got.filter((a) => a && typeof a === 'object' && !Array.isArray(a));
+      if (!answers.length) throw last || { code: 'bad_answer' };
+      let answer = answers[0];
+      if (answers.length > 1) {
+        say('#read-msg', 'run', 'يجمع Claude ما وجده في الأجزاء، على تاريخ كل موافقة…');
+        answer = await S.sample.json(MERGE(answers.length) + SPECS[t].prompt + '\n\nTHE PARTS\n'
+          + answers.map((a, j) => '=== PART ' + (j + 1) + ' ===\n' + JSON.stringify(a)).join('\n\n'), opts);
+      }
+      const res = apply(t, answer), st = S.f[t];
+      st.papers = st.papers.concat(files.map((f) => Object.assign({ name: f.name, at: new Date().toISOString() }, f.drive ? { drive: f.drive } : {})));
+      S.files = [];
+      paintAll(t); paintRemarks(t); if (res.filled) changed(t);
+      const said = [];
+      if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
+      if (res.differs) said.push('وتختلف الورقة عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
+      let text = said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الورقة بيانات لهذه الخانات.';
+      const pages = units.filter((u) => u.page && (u.text != null || u.image)).length - unread.filter((u) => u.page).length;
+      if (pages > 0 && k > 1) text += ' قرأ ' + counted(pages, 'صفحة واحدة', 'صفحتين', 'صفحات', 'صفحة') + ' في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + '.';
+      const miss = {};                                           // what was not read, said by file and page
+      for (const u of unread.concat(units.filter((x) => x.scan))) (miss[u.file] = miss[u.file] || []).push(u.page);
+      for (const u of units.filter((x) => x.beyond)) (miss[u.file] = miss[u.file] || []).push(...Array.from({ length: u.beyond[1] - u.beyond[0] + 1 }, (_, j) => u.beyond[0] + j));
+      const lost = Object.entries(miss).map(([f, ps]) => { const q = ps.filter(Boolean).sort((a, b) => a - b); return '«' + f + '»' + (q.length ? ' (ص ' + span(q, true) + ')' : ''); });
+      if (lost.length) text += ' ولم تُقرأ: ' + lost.join('، ') + (scans ? '؛ لأن هذا العرض لا يرسل صور الصفحات الممسوحة إلى Claude' : '؛ ارفع الأوراق التي فيها البيانات وحدها') + '.';
+      say('#read-msg', said.length ? 'ok' : 'bad', text);
+    } catch (e) { say('#read-msg', 'bad', whyAr(e)); }
+    finally { S.busy = false; S.abort = null; paintFiles(); }
+  }
+  function paintRemarks(t) {                                     // what the reader should know about this reading (a preliminary approval…)
+    const box = $('#read-notes'), rs = (t && S.f[t] && S.f[t].remarks) || [];
+    box.replaceChildren(...rs.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x }))));
+    box.hidden = !rs.length;
+  }
+
+  // ------------------------------------------------------------------ the dossier's steps: a tab each, handed over by «التالي»
+  // His words of 3/12: a tab for each step with the base program's results; the next tab does not show until he presses «التالي»;
+  // the program asks him for what it needs so that the dossier comes out without errors. The page keeps what he asked in
+  // runs/<sheet id> (sheet, company, source, reached, asked.<n>.id, remarks, choices, answers, approved, resumed). The session that
+  // watches this page runs the base program one step at a time (steps/driver.py, by steps/STEPS.md) and writes each step's record
+  // to runs/<sheet id>/steps/<n>. A request is known by its id — never by comparing his clock with the session's — and a record
+  // counts only when it answers the request he made last. Everything the records and the store give is set as text.
+  const STEP = [null,
+    ['القراءة', 'يقرأ البرنامج كل ما استلمه، صفحةً صفحة.'],
+    ['المكرر', 'يجد الصفحات التي وردت مرتين ويستبعدها.'],
+    ['الصفحات المصوّرة', 'يحوّل الصفحات المصوّرة إلى صفحات يُقرأ نصها ويُبحث فيه.'],
+    ['التقسيم', 'يقسم الورق إلى مستندات، ويقترح لكل مستند اسمه ومكانه.'],
+    ['التجميع', 'يبني مجلدات الملف بترتيب CTD، ويطابق كل صفحة بأصلها.'],
+    ['الفحص', 'يُخرج الملاحظات على الملف.'],
+    ['القرار', 'يقرر Claude ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.'],
+    ['التصحيح وبناء الناقص', 'يصحّح ما يمكن تصحيحه داخل المستندات والنشرات، ويكتب مستندات الشركة الناقصة.'],
+    ['الملف الإلكتروني', 'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'],
+    ['التقرير', 'تقرير بالعربية، Word و PDF.']];
+  const STEPS_N = 10, ORDER = ['product', 'company', 'files', ...Array.from({ length: STEPS_N }, (_, i) => 's' + (i + 1))];
+  const TAB_NAME = { product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات' };
+  const stepOf = (tab) => (/^s\d+$/.test(tab || '') ? +tab.slice(1) : 0);
+  const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
+  S.R = { runs: {}, loaded: false, stale: false, steps: {}, stepsFor: undefined, stepsLoaded: false, stepsStale: false, unsub: null, timer: 0,
+          folds: {}, drafts: {}, msg: {}, busy: false, confirm: null, want: null, lastSid: undefined, companyFor: undefined, sig: '', rev: 0 };
+  const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
+  const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
+  const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
+  const reachedIdx = (run) => Math.max(0, ORDER.indexOf((run && run.reached) || 'product'));
+  const askedOf = (run, n) => (run && isMap(run.asked) && isMap(run.asked[n]) && run.asked[n].id ? run.asked[n] : null);
+  const recOf = (n) => { const r = S.R.steps[n], a = askedOf(runNow(), n); return isMap(r) && a && r.request === a.id ? r : null; };   // of his last request
+  // his go-ahead for a step that waits for him, given for the very record he saw (7: the first assessment; 8: the choices asked of him)
+  const went = (n, run, rec) => { const g = n === 7 ? run.approved : isMap(run.resumed) ? run.resumed[n] : null; return isMap(g) && !!rec.held && g.held === rec.held; };
+  // none: not asked · sent: asked, no record of it yet · then the record's own state (a step he answered goes on working)
+  function stateOf(n) {
+    const run = runNow() || {}, a = askedOf(run, n), r = recOf(n);
+    if (!a) return 'none';
+    if (!r || !['running', 'needs', 'done', 'failed'].includes(r.state)) return 'sent';
+    return r.state === 'needs' && went(n, run, r) ? 'running' : r.state;
+  }
+  const flow = (key, kind, text) => { S.R.msg[key] = text ? [kind, text] : null; paintFlow(); };     // a pane's message, kept across its redraws
+  const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
+  const NO_STORE = 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.';
+  const errOf = (e) => (e && (e.code || e.message)) || 'خطأ';
+  // a sentence with Arabic in it reads right to left even when it opens with a Latin term («Module 1 …», «eCTD …»); a value without Arabic keeps its own direction
+  const dirOf = (s) => (/[\u0600-\u06FF]/.test(s) ? 'rtl' : 'auto');
+  const val = (v) => { const s = v == null ? '' : String(v); return el('bdi', { dir: dirOf(s), text: s }); };
+  const put = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter((c) => c != null && c !== false));   // as el() takes its children: nothing for a part that is absent
+
+  // sending a request to Claude from the page (his words of 2/12: «مينفعش اشتغل هناك و اجي اقولك هنا»): a comment sent to Claude at his
+  // click wakes the session that watches this page. Where it cannot be sent, the request is kept in the page and he says «كمل» in the chat.
+  S.ask = null;                                               // 'available' | 'writers_only' | 'no_session' | 'off'; null: not known yet
+  const canAsk = () => S.ask === 'available';
+  const CHAT = 'قل لـ Claude في المحادثة: «كمل».';
+  let asking = false;
+  async function refreshAsk() {                               // a cheap snapshot, taken again whenever a control that sends is shown
+    if (!S.comments || asking) return;
+    asking = true;
+    let st = 'off';
+    try { st = await S.comments.canSendToClaude(); } catch (e) { st = 'off'; }
+    asking = false;
+    if (st !== S.ask) { S.ask = st; paintFlow(); }
+  }
+  // 'sent'; 'chat': not sent from here, to be said in the chat; 'stop': nothing was sent and the message says why — he presses again
+  async function wake(btn, text, key) {
+    if (!S.comments || (S.ask && !canAsk())) return 'chat';      // not known yet: tried, and the answer says
+    try { const anchor = await S.comments.anchorFor(btn); await S.comments.sendToClaude({ anchor, text }); return 'sent'; }
+    catch (e) {
+      const code = e && e.code;
+      if (code === 'consent_required') { flow(key, 'bad', 'لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.'); return 'stop'; }
+      if (code === 'rate_limited') { flow(key, 'bad', 'أُرسل طلب قبل قليل؛ انتظر قليلًا ثم اضغط مرة أخرى.'); return 'stop'; }
+      if (['forbidden', 'not_granted', 'capability_disabled', 'capability_removed', 'unavailable'].includes(code)) S.ask = 'off';
+      return 'chat';
+    }
+  }
+  const sentWord = (how) => (how === 'sent' ? ['ok', 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'] : ['bad', 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. ' + CHAT]);
+
+  // the run document: one write at a time, each a merge of what the press changed (a key set to null is taken away)
+  let runQueue = Promise.resolve();
+  function saveRun(sid, patch) {
+    if (!S.db || !sid || !S.R.loaded || S.R.stale) return Promise.resolve(false);       // never written before the store has shown what it holds
+    const go = runQueue.then(async () => {
+      const now = new Date().toISOString(), ref = S.db.doc('runs/' + sid), diff = Object.assign({}, patch, { updated: now });
+      let have = S.R.runs[sid];
+      if (!have) { const snap = await ref.get(); have = snap && snap.exists ? snap.data() : null; }     // a first write asks the store itself: a run is never replaced
+      if (have) await ref.update(diff); else await ref.set(merged({ sheet: sid, created: now }, diff));
+      S.R.runs[sid] = merged(have || { sheet: sid, created: now }, diff);
+      return true;
+    }).catch(() => false);
+    runQueue = go;
+    return go;
+  }
+
+  // ---- the strip of tabs: only up to the one this dossier reached
+  const MARK = { done: ['✓', 'تمّت'], running: ['…', 'يعمل الآن'], sent: ['…', 'أُرسل الطلب'], needs: ['؟', 'تنتظرك'], failed: ['!', 'تعذّرت'] };
+  function paintTabs() {
+    const box = $('#tabs'), shown = ORDER.slice(0, reachedIdx(runNow()) + 1);
+    for (const b of [...box.children]) if (!shown.includes(b.dataset.tab)) b.remove();
+    shown.forEach((t, i) => {
+      let b = box.children[i];
+      if (!b || b.dataset.tab !== t) { b = el('button', { type: 'button', role: 'tab', id: 'tab-' + t, 'data-tab': t }); box.insertBefore(b, box.children[i] || null); }
+      const n = stepOf(t), st = n ? stateOf(n) : '', m = MARK[st], sig = t + '|' + st;
+      b.setAttribute('aria-selected', String(t === S.tab));
+      if (b.dataset.sig === sig) return;
+      b.dataset.sig = sig; if (st) b.dataset.st = st; else delete b.dataset.st;
+      b.replaceChildren(...(n ? [AR(n) + ' ', el('span', { text: STEP[n][0] })] : [el('span', { text: TAB_NAME[t] })]),
+        ...(m ? [el('i', { class: 'mk', title: m[1], 'aria-label': m[1], text: m[0] })] : []));
+    });
+  }
+  function setTab(t) {
+    const upto = reachedIdx(runNow());
+    if (ORDER.indexOf(t) < 0 || ORDER.indexOf(t) > upto) t = ORDER[upto];        // a tab this dossier has not reached is not shown
+    S.tab = t;
+    const pane = stepOf(t) ? 'step' : t;
+    for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== pane;
+    $('main').classList.toggle('full', !SPECS[t]);
+    if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) { say('#read-msg', '', ''); paintRemarks(null); } paintSaved(); }
+    paintFlow();
+    try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch (e) { /* the address is a convenience */ }
+    const b = $('#tab-' + t);
+    if (b && b.scrollIntoView) { try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* an old browser */ } }
+  }
+  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; S.R.want = null; setTab(b.dataset.tab); });
+
+  // the step records of the open dossier; subscribed again when another sheet is opened
+  function watchSteps() {
+    const sid = sidNow();
+    if (!S.db || S.R.stepsFor === sid) return;
+    if (S.R.unsub) { try { S.R.unsub(); } catch (e) { /* already gone */ } S.R.unsub = null; }
+    clearTimeout(S.R.timer);
+    Object.assign(S.R, { stepsFor: sid, steps: {}, stepsLoaded: !sid, stepsStale: false });
+    if (!sid) return;
+    S.R.timer = setTimeout(() => { if (S.R.stepsFor === sid && !S.R.stepsLoaded) { S.R.stepsLoaded = true; S.R.stepsStale = true; paintFlow(); } }, 10000);
+    S.R.unsub = S.db.collection('runs/' + sid + '/steps').onSnapshot((snap) => {
+      if (S.R.stepsFor !== sid) return;
+      clearTimeout(S.R.timer); S.R.stepsLoaded = true; S.R.stepsStale = false;
+      S.R.steps = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));
+      paintFlow();
+    }, () => { if (S.R.stepsFor !== sid) return; clearTimeout(S.R.timer); S.R.stepsLoaded = true; S.R.stepsStale = true; paintFlow(); });
+  }
+  // the company of the open dossier, opened in its tab once (he may then open another and press «التالي» there)
+  function syncCompany() {
+    const sid = sidNow(), run = runNow(), c = S.f.company;
+    if (!sid || !S.R.loaded || c.loading || S.R.companyFor === sid) return;
+    S.R.companyFor = sid;
+    const want = run && run.company, s = want && c.items.find((x) => x.id === want);
+    if (!s || c.id === want || c.dirty) return;
+    load('company', s); c.id = s.id; c.created = s.created || null; dropDraft('company'); paintAll('company');
+  }
+  // once, when the saved sheets first arrive: the dossier he had open, at the tab he was on
+  let reopened = false;
+  function reopen() {
+    const st = S.f.product;
+    if (reopened || st.loading || !S.R.loaded) return;
+    reopened = true;
+    if (st.id || st.dirty) return;                             // a draft restored
+    let id = null;
+    try { id = localStorage.getItem('ebox-steps-open'); } catch (e) { /* no memory in this view */ }
+    let s = id ? st.items.find((x) => x.id === id) : null;
+    if (!s && id === null) {                                   // nothing remembered in this browser: the dossier worked on last
+      const last = Object.entries(S.R.runs).sort((a, b) => String((b[1] || {}).updated || '').localeCompare(String((a[1] || {}).updated || '')))
+        .find(([k]) => st.items.some((x) => x.id === k));
+      s = last ? st.items.find((x) => x.id === last[0]) : null;
+    }
+    if (!s) return;
+    load('product', s); st.id = s.id; st.created = s.created || null; paintAll('product');
+  }
+  function settle() {                                          // once the dossier and where it stands are known: the tab the address asked for,
+    reopen();                                                  // or the furthest one this dossier reached
+    if (!S.R.want || !S.R.loaded || S.f.product.loading) return;
+    const want = S.R.want, upto = reachedIdx(runNow()); S.R.want = null;
+    const far = want === 'last' || ORDER.indexOf(want) > upto;       // a tab this dossier has not reached: the furthest one it did reach
+    const t = far ? (S.f.product.dirty ? null : ORDER[upto]) : want;
+    if (t && sidNow() && t !== S.tab) setTab(t);
+  }
+  function paintFlow() {                                       // everything that depends on where the open dossier stands
+    const sid = sidNow();
+    if (S.R.lastSid !== sid) {
+      if (S.R.lastSid !== undefined || sid) { try { localStorage.setItem('ebox-steps-open', sid || ''); } catch (e) { /* a convenience */ } }
+      S.R.lastSid = sid; S.R.confirm = null;
+    }
+    watchSteps(); syncCompany();
+    const upto = reachedIdx(runNow());
+    if (ORDER.indexOf(S.tab) > upto) return setTab(S.R.loaded || !S.db ? ORDER[upto] : 'product');
+    paintTabs();
+    if (SPECS[S.tab]) sheetNext(S.tab);
+    else if (S.tab === 'files') paintSource();
+    else paintStep(stepOf(S.tab));
+  }
+  const nextBtn = (attrs, label) => el('button', Object.assign({ type: 'button', class: 'btn primary', disabled: S.R.busy || null }, attrs), label);
+
+  // ---- «التالي» in the two sheets: the sheet is saved by its own rules, then the tab after it shows
+  function sheetNext(t) {
+    const box = $('#next-' + t), st = S.f[t], run = runNow(), at = reachedIdx(run), saved = !!st.id && !st.dirty;
+    const mine = t === 'company' && !!run && !!run.company && run.company === st.id;
+    const late = !!askedOf(run, 7), wait = !!S.db && !S.R.loaded, dead = !!S.db && S.R.stale;
+    const text = dead ? 'تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.' : wait ? 'جارٍ تحميل بيانات الملف…'
+      : t === 'product' ? (at >= 1 ? (saved ? 'التالي: بيانات الشركة.' : 'يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».')
+        : saved ? 'اضغط «التالي» ليظهر تبويب «بيانات الشركة».' : 'يحفظ «التالي» الورقة، ثم يظهر تبويب «بيانات الشركة».')
+        : !sidNow() ? 'احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».'
+          : at >= 2 ? (mine && saved ? 'التالي: الملفات.' : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».')
+            : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».';
+    const off = S.R.busy || wait || dead || (t === 'company' && !sidNow());
+    const sig = JSON.stringify([text, off, late, S.R.msg[t] || null]);
+    if (box.dataset.sig === sig) return;                       // drawn again only when it says something else (he may be typing in the sheet)
+    box.dataset.sig = sig;
+    put(box, el('p', {}, text), el('div', { class: 'acts' }, nextBtn({ 'data-next': t, disabled: off || null }, 'التالي ←')),
+      late ? el('p', { class: 'hint wide', text: 'بدأ Claude قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
+      msgOf(t));
+  }
+  async function nextFromSheet(t) {
+    const st = S.f[t];
+    if (S.R.busy) return;
+    if (!S.db) return flow(t, 'bad', NO_STORE);
+    if (!S.R.loaded || S.R.stale) return;
+    S.R.busy = true; flow(t, '', '');
+    try {
+      if ((!st.id || st.dirty) && !(await saveSheet(t))) return;           // by the same rules as «حفظ»: what is missing is shown in the sheet
+      const sid = sidNow(), run = S.R.runs[sid], at = reachedIdx(run);
+      if (!sid) return;
+      const patch = t === 'product' ? { name: nameNow() } : { company: st.id };
+      if (at < (t === 'product' ? 1 : 2)) patch.reached = t === 'product' ? 'company' : 'files';
+      const same = run && !patch.reached && (t === 'product' ? run.name === patch.name : run.company === patch.company);
+      if (!same && !(await saveRun(sid, patch))) return flow(t, 'bad', 'تعذّر الحفظ الآن. اضغط «التالي» مرة أخرى.');
+      S.R.busy = false; S.R.want = null;
+      setTab(t === 'product' ? 'company' : 'files');
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+
+  // ---- the dossier's files: a folder on his Google Drive (listed here with his own connector; the session fetches each file by its id),
+  // and files uploaded to the page's store (PDF and pictures, up to 20 MiB each — what the store takes)
+  const srcOf = (run) => { const s = run && isMap(run.source) ? run.source : {}; return { s, files: Array.isArray(s.files) ? s.files : [], native: Array.isArray(s.native) ? s.native : [], ups: Array.isArray(s.uploads) ? s.uploads : [] }; };
+  const srcSig = (run) => { const { s, ups } = srcOf(run); return (s.drive_id || '') + '|' + (s.listed || '') + '|' + ups.map((u) => u.id).join(','); };
+  const FILES_MOST = 600, FILES_BYTES = 120 * 1024;            // a document of the store holds 256 KiB: the list is kept well inside it
+  const files_ = (n) => counted(n, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا');
+  async function listDrive(folder) {                           // every file under the folder, its subfolders kept as paths; Google's own documents apart
+    const files = [], native = [], queue = [[folder, '']];
+    let calls = 0;
+    while (queue.length && files.length <= FILES_MOST && calls < 80) {
+      const [id, path] = queue.shift(), seen = new Set();
+      let token = null;
+      do {
+        if (token) seen.add(token);
+        calls++;
+        const pl = await drive('search_files', Object.assign({ query: "parentId = '" + id + "'", excludeContentSnippets: true, pageSize: 100 }, token ? { pageToken: token } : {}));
+        for (const f of (pl && Array.isArray(pl.files)) ? pl.files : []) {
+          if (!f || f.trashed || !/^[A-Za-z0-9_-]+$/.test(f.id || '')) continue;
+          const name = clean(f.title || f.name || f.id, 150);
+          if (f.mimeType === GAPPS + 'folder') queue.push([f.id, clean(path ? path + '/' + name : name, 200)]);
+          else if (String(f.mimeType || '').startsWith(GAPPS)) native.push(name);
+          else files.push({ id: f.id, name: clean(name, 120), size: Number(f.fileSize || f.size) || null, path: clean(path, 120) || null });
+        }
+        token = pl && typeof pl.nextPageToken === 'string' ? pl.nextPageToken : null;
+      } while (token && !seen.has(token) && calls < 80);       // a token seen again: that folder is done
+    }
+    return { files, native };
+  }
+  function paintSource() {
+    const run = runNow(), { s, files, native, ups } = srcOf(run), n = files.length + ups.length, on = !!sidNow() && !!S.db;
+    $('#fl-for').replaceChildren('الملف: «', val(nameNow()), '»');
+    $('#fl-drive-off').hidden = !S.ready || !!S.mcp;
+    for (const x of ['#fl-link', '#fl-list']) $(x).disabled = !on || !S.mcp || S.R.busy;
+    $('#fl-pick').disabled = !on || !S.assets || S.R.busy; $('#fl-drop').classList.toggle('off', !on || !S.assets);
+    $('#fl-up-off').hidden = !S.ready || !!S.assets;
+    const big = files.filter((f) => +f.size > DRIVE_MAX).length, total = files.reduce((a, f) => a + (+f.size || 0), 0);
+    const dbox = $('#fl-drive-files'), head = $('#fl-drive-h');
+    head.replaceChildren();
+    if (s.drive_id) {
+      head.append(el('p', { class: 'msg' }, 'في المجلد ' + files_(+s.total || files.length) + (total && !s.more ? ' (' + size(total) + ')' : '') + '، قُرئت قائمته ' + when(s.listed) + '. ',
+        el('button', { type: 'button', class: 'del', 'data-undrive': '1', disabled: S.R.busy || null }, 'أزل المجلد')));
+      if (+s.more) head.append(el('p', { class: 'hint', text: 'يُعرض هنا ' + files_(files.length) + ' منها؛ ويقرأ Claude المجلد كله.' }));
+      if (native.length) head.append(el('p', { class: 'hint', text: 'مستندات Google (' + AR(native.length) + ') لا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد، ثم اعرض ملفاته من جديد.' }));
+      if (big) head.append(el('p', { class: 'hint warn-t', 'data-big': big, text: 'في المجلد ' + files_(big) + ' أكبر من ١٠ ميجابايت، ولا يرسل موصل Google Drive ما يزيد على ذلك: '
+        + 'اجعل مشاركة المجلد «أي شخص لديه الرابط» (مُشاهد) ليحضرها Claude بالرابط، ولك أن تُلغي المشاركة بعد اكتمال القراءة.' }));
+    }
+    dbox.replaceChildren(...files.slice(0, 200).map((f) => el('li', {}, el('div', {}, val((f.path ? f.path + '/' : '') + f.name), el('br'),
+      el('span', { text: (f.size ? size(+f.size) : 'الحجم غير معروف') + (+f.size > DRIVE_MAX ? '، أكبر من ١٠ ميجابايت' : '') })))),
+      ...(files.length > 200 ? [el('li', {}, el('span', { text: 'وملفات أخرى: ' + AR(files.length - 200) }))] : []));
+    $('#fl-uploads').replaceChildren(...ups.map((u, i) => el('li', {}, el('div', {}, val(u.name), el('br'), el('span', { text: size(+u.size || 0) })),
+      el('button', { type: 'button', class: 'del', 'data-unup': i, disabled: S.R.busy || null, 'aria-label': 'إزالة ' + u.name }, 'إزالة'))));
+    const a1 = askedOf(run, 1), newer = !!a1 && typeof a1.src === 'string' && a1.src !== srcSig(run);
+    put($('#next-files'),
+      el('p', {}, !n ? 'أضف ملفات المستحضر: رابط مجلد على Google Drive، أو ارفعها هنا.'
+        : a1 ? (newer ? 'تغيّرت الملفات بعد القراءة: اضغط «أعد القراءة» في تبويب «١ القراءة» لتدخل في الملف.' : 'سُلّمت الملفات إلى الخطوة ١ («القراءة»).')
+          : 'لديك ' + files_(n) + '. «التالي» يسلّمها إلى Claude ليبدأ الخطوة ١ («القراءة»).'),
+      el('div', { class: 'acts' }, nextBtn({ 'data-next': 'files', disabled: S.R.busy || !n || !on || null }, a1 ? 'إلى الخطوة ١ ←' : 'التالي ←')),
+      // what «التالي» means for his files and for what comes of them: said before he presses it
+      !a1 && n ? el('p', { class: 'hint wide', id: 'fl-keep', text: 'بعد «التالي» يقرأ Claude هذه الملفات في جلسة عمله، وتُحفظ نتيجة كل خطوة، وفي آخرها التقارير وحزمة التقديم، في هذه الصفحة الخاصة بك؛ ولا يُنشر منها شيء في مكان آخر.' }) : null,
+      !a1 && n && S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «التالي» ' + CHAT }) : null,
+      msgOf('files'));
+    if (S.comments) refreshAsk();
+  }
+  async function listFolder() {
+    const sid = sidNow();
+    if (!sid || S.R.busy) return;
+    const link = driveLink($('#fl-link').value);
+    if (!link || !link.folder) return flow('files', 'bad', 'ضع رابط مجلد على Google Drive، مثل https://drive.google.com/drive/folders/…');
+    if (!S.mcp) return flow('files', 'bad', NOT_HERE);
+    S.R.busy = true; flow('files', 'run', 'يقرأ Google Drive قائمة ملفات المجلد…');
+    try {
+      const { files, native } = await listDrive(link.id);
+      if (!files.length) return flow('files', 'bad', native.length ? 'كل ما في المجلد مستندات Google، ولا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد.'
+        : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+      const { s } = srcOf(runNow()), enc = new TextEncoder(), kept = [];
+      let room = FILES_BYTES;
+      for (const f of files) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0 || kept.length >= FILES_MOST) break; kept.push(f); }
+      const source = Object.assign({}, s, { drive: 'https://drive.google.com/drive/folders/' + link.id, drive_id: link.id, files: kept,
+        more: files.length - kept.length, total: files.length, native: native.slice(0, 40), listed: new Date().toISOString() });
+      if (!(await saveRun(sid, { source }))) return flow('files', 'bad', 'تعذّر حفظ قائمة المجلد. أعد المحاولة.');
+      $('#fl-link').value = '';
+      flow('files', 'ok', 'قُرئت قائمة المجلد: ' + files_(files.length) + '.');
+    } catch (e) { flow('files', 'bad', driveWhy(e)); }
+    finally { S.R.busy = false; paintFlow(); }
+  }
+  const UP_WHY = { unsupported_type: 'نوع لا يُرفع هنا (يُرفع PDF والصور): ضعه في مجلد Drive.', too_large: 'أكبر من حد الرفع: ضعه في مجلد Drive.',
+    quota_or_state: 'امتلأت مساحة الصفحة: ضع الملفات في مجلد Drive.' };
+  async function addUploads(list) {
+    const sid = sidNow();
+    if (!sid || S.R.busy || !list.length) return;
+    if (!S.assets || !S.db) return flow('files', 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ضع رابط مجلد Drive.');
+    S.R.busy = true;
+    const notes = []; let done = 0;
+    try {
+      for (const f of list) {
+        const { ups } = srcOf(runNow());
+        if (ups.some((u) => u.name === f.name && +u.size === f.size)) continue;
+        if (f.size > 20 * 1048576) { notes.push('«' + f.name + '» أكبر من ٢٠ ميجابايت: ضعه في مجلد Drive.'); continue; }
+        flow('files', 'run', 'جارٍ رفع «' + f.name + '»…');
+        try {
+          const a = await S.assets.upload(f);
+          const up = { id: a.id, name: clean(f.name, 200), size: a.sizeBytes || f.size, type: a.contentType || f.type || '' };
+          if (await saveRun(sid, { source: { uploads: [...srcOf(runNow()).ups, up] } })) done++; else notes.push('«' + f.name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.');
+        } catch (e) { notes.push('«' + f.name + '»: ' + (UP_WHY[e && e.code] || 'تعذّر رفعه (' + errOf(e) + ').')); }
+      }
+      flow('files', notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + '.' : '', ...notes].filter(Boolean).join(' '));
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+  $('#fl-list').addEventListener('click', () => listFolder());
+  $('#fl-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); listFolder(); } });
+  $('#fl-pick').addEventListener('change', (e) => { const list = [...e.target.files]; e.target.value = ''; addUploads(list); });
+  { const d = $('#fl-drop');
+    d.addEventListener('dragover', (e) => { e.preventDefault(); d.classList.add('over'); });
+    d.addEventListener('dragleave', () => d.classList.remove('over'));
+    d.addEventListener('drop', (e) => { e.preventDefault(); d.classList.remove('over'); addUploads([...e.dataTransfer.files]); }); }
+  $('[data-pane="files"]').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || S.R.busy) return;
+    const sid = sidNow(), run = runNow();
+    if (b.dataset.unup != null) {
+      const { ups } = srcOf(run), u = ups[+b.dataset.unup]; if (!u) return;
+      S.R.busy = true;
+      try {
+        if (await saveRun(sid, { source: { uploads: ups.filter((x) => x !== u) } })) {
+          if (S.assets) { try { await S.assets.delete(u.id); } catch (err) { /* the list no longer points at it */ } }
+          flow('files', '', '');
+        } else flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+      } finally { S.R.busy = false; paintFlow(); }
+    } else if (b.dataset.undrive) {
+      S.R.busy = true;
+      try { if (!(await saveRun(sid, { source: { drive: null, drive_id: null, files: [], native: [], more: 0, total: 0, listed: null } }))) flow('files', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.'); else flow('files', '', ''); }
+      finally { S.R.busy = false; paintFlow(); }
+    } else if (b.dataset.next === 'files') {
+      if (askedOf(run, 1)) { S.R.want = null; return setTab('s1'); }      // handed over already: the reading is asked again from its own tab
+      handOver(1, b, 'files', false);
+    }
+  });
+
+  // ---- handing a step over: his request for step n, by its id; the steps after it are his to hand over again
+  const rid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  async function handOver(n, btn, key, again) {
+    const sid = sidNow(), run = runNow() || {};
+    if (!sid || S.R.busy) return;
+    if (!S.db) return flow(key, 'bad', NO_STORE);
+    S.R.busy = true; btn.disabled = true;
+    try {
+      const how = await wake(btn, (again ? 'أعد الخطوة ' : 'نفّذ الخطوة ') + n + ' (' + STEP[n][0] + ') — الملف «' + nameNow() + '» (' + sid + ').', key);
+      if (how === 'stop') return;
+      const asked = { [n]: Object.assign({ id: rid(), at: new Date().toISOString() }, n === 1 ? { src: srcSig(run) } : {}) };
+      for (let k = n + 1; k <= STEPS_N; k++) asked[k] = null;
+      const patch = { asked, reached: 's' + n };
+      const from = stepOf(key), dk = sid + ':r:' + from;               // a remark he typed and did not save goes with the handover
+      if (from && from <= 6 && !askedOf(run, 7) && typeof S.R.drafts[dk] === 'string') { patch.remarks = { [from]: S.R.drafts[dk].trim().slice(0, 2000) }; }
+      if (!(await saveRun(sid, patch))) return flow(key, 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');
+      delete S.R.drafts[dk]; S.R.confirm = null; S.R.want = null;
+      S.R.msg['s' + n] = sentWord(how); S.R.msg[key] = key === 's' + n ? S.R.msg[key] : null;
+      S.R.busy = false;
+      setTab('s' + n);
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+
+  // ---- a step's tab, drawn from its record
+  const STATE_AR = { none: 'لم تُطلب بعد', sent: 'أُرسل الطلب إلى Claude', running: 'يعمل الآن', needs: 'تنتظر مراجعتك', done: 'تمّت', failed: 'تعذّرت' };
+  const STATE_PILL = { done: 'saved', needs: 'dirty', failed: 'dirty' };
+  const muted = (t) => el('p', { class: 'muted', text: t });
+  function keeping(box) {                                      // his typing place and the lists' scroll, kept across a redraw of the pane
+    const a = document.activeElement, k = a && box.contains(a) ? a.getAttribute('data-keep') : null;
+    const sel = k && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null, pos = {};
+    for (const s of box.querySelectorAll('[data-scroll]')) pos[s.dataset.scroll] = [s.scrollTop, s.scrollLeft];
+    return () => {
+      for (const s of box.querySelectorAll('[data-scroll]')) { const p = pos[s.dataset.scroll]; if (p) { s.scrollTop = p[0]; s.scrollLeft = p[1]; } }
+      const b = k ? [...box.querySelectorAll('[data-keep]')].find((x) => x.getAttribute('data-keep') === k) : null;
+      if (!b) return;
+      try { b.focus({ preventScroll: true }); if (sel && b.setSelectionRange) b.setSelectionRange(sel[0], sel[1]); } catch (e) { /* not a text field */ }
+    };
+  }
+  const fold = (d, key, open) => { d.open = key in S.R.folds ? S.R.folds[key] : !!open; d.addEventListener('toggle', () => { S.R.folds[key] = d.open; }); return d; };
+  const typed = (tag, key, attrs, start) => {                  // a field of his that keeps what he typed while the pane is drawn again
+    const x = el(tag, Object.assign({ 'data-keep': key, dir: 'auto' }, attrs));
+    x.value = key in S.R.drafts ? S.R.drafts[key] : start || '';
+    x.addEventListener('input', () => { S.R.drafts[key] = x.value; });
+    return x;
+  };
+  function paintStep(n) {
+    const box = $('#step-body'), sid = sidNow(), run = runNow() || {}, a = askedOf(run, n), rec = recOf(n), st = stateOf(n), key = 's' + n;
+    const loading = !!S.db && !S.R.stepsLoaded;
+    const sig = JSON.stringify([n, sid, st, rec, run, S.ask, S.R.msg[key] || null, S.R.busy, loading, S.R.stepsStale, S.R.confirm, S.R.rev, !!S.db, !!S.downloads]);
+    if (sig === S.R.sig && box.firstChild) return;
+    S.R.sig = sig;
+    const back = keeping(box), kids = [
+      el('div', { class: 'sheet-h' }, el('h2', { id: 'step-h', text: 'الخطوة ' + AR(n) + ' — ' + STEP[n][0] }),
+        el('span', { class: 'pill ' + (STATE_PILL[st] || ''), id: 'step-state', 'data-state': st, text: STATE_AR[st] })),
+      el('p', { class: 'does', text: STEP[n][1] })];
+    if (!S.db && S.ready) kids.push(muted('لا تُقرأ نتائج الخطوات في هذا العرض؛ افتح الصفحة من claude.ai.'));
+    else if (loading) kids.push(muted('جارٍ تحميل نتيجة الخطوة…'));
+    else if (S.R.stepsStale && !rec) kids.push(muted('تعذّر الوصول إلى نتيجة الخطوة الآن.'));
+    else if (st === 'sent' || st === 'running') kids.push(workBox(n, a, rec, run));
+    else if (st === 'failed') kids.push(failBox(rec));
+    if (!loading && rec && (st === 'done' || st === 'needs' || (st === 'running' && n >= 7 && n <= 8))) kids.push(...resultOf(n, rec, run, st));
+    kids.push(stepNext(n, st, rec, run));
+    box.replaceChildren(...kids.flat().filter(Boolean));
+    back();
+    if (S.comments) refreshAsk();
+  }
+  function workBox(n, a, rec, run) {
+    const waited = rec && rec.state === 'needs';                // he gave his go-ahead; Claude has not taken it up yet
+    return el('div', { class: 'work', 'data-working': n },
+      el('div', {}, el('span', { class: 'spin', 'aria-hidden': 'true' }),
+        el('b', { text: waited ? (n === 7 ? 'اعتمدتَ التقييم، ويكمل Claude الآن' : 'وصلت إجاباتك، ويكمل Claude الآن') : rec ? 'يعمل Claude الآن على هذه الخطوة' : 'أُرسل الطلب ' + when(a.at) + '، وينتظر أن يبدأ Claude' })),
+      rec && !waited && rec.headline ? el('p', { class: 'msg', text: rec.headline }) : null,
+      rec && !waited && Array.isArray(rec.said) && rec.said.length ? el('ul', {}, rec.said.slice(-6).map((x) => el('li', {}, val(String(x))))) : null,
+      el('p', { class: 'hint', text: (S.ask === 'no_session' ? 'لا تتصل الآن جلسة Claude بهذه الصفحة. ' : 'يحدّث Claude هذا التبويب بنفسه حين ينتهي. إن طال الانتظار ف') + CHAT }));
+  }
+  const failBox = (rec) => el('div', { class: 'pane', 'data-failed': '1' },
+    el('ul', { class: 'alerts' }, el('li', { class: 'bad', text: (rec && rec.fault) || 'تعذّرت هذه الخطوة.' })),
+    rec && Array.isArray(rec.said) && rec.said.length ? el('details', { class: 'tbl' }, el('summary', {}, 'آخر ما قاله البرنامج'),
+      el('ul', { class: 'said' }, rec.said.slice(-8).map((x) => el('li', {}, val(String(x)))))) : null);
+  function tableBox(n, t, i) {
+    if (!isMap(t)) return null;
+    const rows = Array.isArray(t.rows) ? t.rows : [], cols = Array.isArray(t.cols) ? t.cols : [], more = +t.more || 0, key = sidNow() + ':' + n + ':t' + i;
+    const d = el('details', { class: 'tbl', 'data-table': i },
+      el('summary', {}, el('span', { text: t.title || '' }), el('small', { text: rows.length ? counted(rows.length + more, 'سطر واحد', 'سطران', 'سطور', 'سطرًا') : 'لا شيء' })),
+      t.note ? el('p', { class: 'tnote', text: t.note }) : null,
+      rows.length ? el('div', { class: 'tscroll', 'data-scroll': key, tabindex: '0', role: 'region', 'aria-label': t.title || 'جدول' }, el('table', { class: 't' },
+        el('thead', {}, el('tr', {}, cols.map((c) => el('th', { scope: 'col', text: c })))),
+        el('tbody', {}, rows.map((r) => el('tr', {}, (Array.isArray(r) ? r : [r]).map((c) => { const s = c == null ? '' : String(c); return el('td', { class: /^[\x21-\x7E–—]{1,24}$/.test(s) ? 'nw' : s.length > 40 ? 'long' : s.length > 16 ? 'mid' : null }, val(s)); }))))))
+        : el('p', { class: 'tnote', text: t.empty || 'لا شيء.' }),
+      more ? el('p', { class: 'tnote', text: 'وسطور أخرى لم تُعرض هنا: ' + AR(more) + '؛ وهي كلها في التقرير.' }) : null);
+    return fold(d, key, rows.length <= 40);
+  }
+  function treeBox(n, tree) {
+    const total = (x) => (Array.isArray(x.docs) ? x.docs.length : 0) + (Array.isArray(x.folders) ? x.folders : []).reduce((a, f) => a + total(f), 0);
+    const node = (x, path, depth) => { const key = sidNow() + ':' + n + ':f:' + path;
+      return el('li', {}, fold(el('details', {}, el('summary', {}, val(x.name || 'في أعلى الملف'), ' ', el('small', { text: '(' + AR(total(x)) + ')' })),
+        el('ul', {}, (Array.isArray(x.folders) ? x.folders : []).map((f, i) => node(f, path + '/' + i, depth + 1)),
+          (Array.isArray(x.docs) ? x.docs : []).map((d) => el('li', { class: 'doc' }, val(d.name),
+            el('span', { text: counted(+d.pages || 0, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة') }))))), key, depth < 1)); };
+    return fold(el('details', { class: 'tbl', id: 'tree' }, el('summary', {}, el('span', { text: 'شجرة الملف' }), el('small', { text: counted(tree.reduce((a, x) => a + total(x), 0), 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
+      el('ul', { class: 'tree' }, tree.map((x, i) => node(x, String(i), 0)))), sidNow() + ':' + n + ':tree', true);
+  }
+  function lookBox(n, rec, run) {                              // what he is asked to look at, and his remark for Claude's decisions (steps 1–6)
+    if (!rec.look && n > 6) return null;
+    const sid = sidNow(), saved = isMap(run.remarks) && typeof run.remarks[n] === 'string' ? run.remarks[n] : '', dk = sid + ':r:' + n;
+    const box = el('div', { class: 'look', id: 'look' }, el('h3', { text: 'المطلوب منك في هذه الخطوة' }), rec.look ? el('p', { text: rec.look }) : null);
+    if (n > 6) return box;
+    if (askedOf(run, 7)) {
+      box.append(...[saved ? el('p', { id: 'remark-said' }, el('b', { text: 'ملاحظتك: ' }), val(saved)) : null,
+        el('p', { class: 'hint', text: 'بدأ Claude قراراته بما كتبتَه؛ ما تريد تغييره بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' })].filter(Boolean));
+      return box;
+    }
+    const ta = typed('textarea', dk, { id: 'remark', maxlength: 2000, 'aria-label': 'ملاحظتك على هذه الخطوة', placeholder: 'ملاحظتك لـ Claude على هذه الخطوة (اختياري)' }, saved);
+    const sv = el('button', { type: 'button', class: 'btn sm', 'data-remark': n, disabled: ta.value.trim() === saved || !S.db || null }, 'حفظ الملاحظة');
+    ta.addEventListener('input', () => { sv.disabled = ta.value.trim() === saved || !S.db; });
+    box.append(ta, el('div', { class: 'read-acts' }, sv, el('span', { class: 'hint', text: saved ? 'محفوظة: تصل إلى Claude مع قراراته في الخطوة ٧.' : 'تصل ملاحظتك إلى Claude مع قراراته في الخطوة ٧.' })));
+    return box;
+  }
+  function resultOf(n, rec, run, st) {
+    const out = [];
+    if (st !== 'running' && rec.headline) out.push(el('p', { class: 'lead', id: 'headline', text: rec.headline }));
+    const nums = Array.isArray(rec.numbers) ? rec.numbers.filter(isMap) : [];
+    if (nums.length) out.push(el('div', { class: 'nums', id: 'numbers' }, nums.map((x) => el('div', { class: 'num' + (x.tone ? ' ' + clean(x.tone, 10) : '') },
+      el('b', {}, val(typeof x.value === 'number' ? AR(x.value) : String(x.value == null ? '—' : x.value))), el('span', { text: x.label || '' })))));
+    const alerts = Array.isArray(rec.alerts) ? rec.alerts.filter(isMap) : [];
+    if (alerts.length) out.push(el('ul', { class: 'alerts', id: 'alerts' }, alerts.map((x) => el('li', { class: ['ok', 'note', 'warn', 'bad', 'ask'].includes(x.tone) ? x.tone : 'note', text: x.text || '' }))));
+    if (rec.error) out.push(muted('تعذّر عرض بعض تفاصيل هذه الخطوة؛ نتائجها محفوظة لدى Claude.'));
+    if (n === 7 && isMap(rec.assessment)) out.push(assessBox(rec, run, st));
+    if ((n === 7 || n === 8) && Array.isArray(rec.questions) && rec.questions.length) out.push(questionsBox(n, rec, run, st));
+    if (n === 7 && st === 'needs' && isMap(rec.assessment)) out.push(goBox(7, rec, run));
+    if (n === 8 && st === 'needs') out.push(goBox(8, rec, run));
+    if (n === STEPS_N) out.push(packageBox(rec), resultsBox(rec));
+    if (st === 'done' || st === 'needs') out.push(lookBox(n, rec, run));
+    if (n === 5 && Array.isArray(rec.tree) && rec.tree.length) out.push(treeBox(n, rec.tree.filter(isMap)));
+    (Array.isArray(rec.tables) ? rec.tables : []).forEach((t, i) => out.push(tableBox(n, t, i)));
+    return out;
+  }
+
+  // ---- step 7: the first assessment (each item in the file, prepared by the program, to be provided — and by whom — or exempt and
+  // why), his word on an item, the questions, and his approval; the work goes on only after it
+  const TRI_AR = { have: 'موجود في الملف', make: 'يُعِدّه البرنامج', provide: 'يلزم أن توفّره', exempt: 'مُعفى منه', optional: 'اختياري' };
+  const TRI_CHIP = { have: 'ready', make: 'make', provide: 'mine', exempt: '', optional: '' };
+  const CHOICE_AR = { write: 'نكتبه', request: 'نطلبه', na: 'غير منطبق', have: 'موجود في الملف' };
+  const PICK_AR = { have: 'هو موجود في الملف', write: 'تستطيع إعداده', request: 'سأوفّره', na: 'غير منطبق' };
+  const slotKey = (slot) => String(slot).replace(/[^A-Za-z0-9_-]/g, (c) => '~' + c.charCodeAt(0).toString(16) + '~');   // a slot may hold dots and spaces: a plain key for it
+  const choiceOf = (run, it) => { const c = isMap(run.choices) ? run.choices[slotKey(it.slot)] : null;
+    return isMap(c) && c.choice ? c : it.choice ? { choice: it.choice, reason: it.reason } : null; };
+  function assessRow(it, run, open) {
+    const sid = sidNow(), mine = choiceOf(run, it), dk = sid + ':c:' + it.slot, d = isMap(S.R.drafts[dk + ':ask']) ? S.R.drafts[dk + ':ask'] : null;
+    const can = open && !!S.db && it.open && (it.tri === 'provide' || it.tri === 'make');
+    const keys = it.tri === 'provide' ? (it.kind === 'authority' || it.kind === 'api' ? ['have', 'na'] : ['have', 'write', 'na']) : ['have', 'request', 'na'];
+    let acts = null;
+    if (can) {
+      const line = d ? typed('input', dk, { type: 'text', class: 'why-in', maxlength: 300, placeholder: d.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو؟ اسم الملف أو صفحاته (اختياري)',
+        'aria-label': (d.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو') + ' — ' + it.title }) : null;
+      acts = el('div', { class: 'acts' }, el('div', { class: 'choose' }, keys.map((k) => el('button', { type: 'button', class: 'opt', 'data-keep': dk + ':' + k, 'data-choice': k, 'data-slot': it.slot,
+        'aria-pressed': String(!!mine && mine.choice === k && !d || (!!d && d.c === k)), disabled: S.R.busy || null }, PICK_AR[k]))),
+        line, d ? el('button', { type: 'button', class: 'btn sm', 'data-keep': dk + ':ok', 'data-choice-ok': it.slot }, 'حفظ الاختيار') : null,
+        d && d.bad ? el('span', { class: 'msg bad', text: 'اكتب السبب أولًا.' }) : null);
+    }
+    return el('li', { class: 'req-item', 'data-assess': it.slot },
+      el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: it.ctd || '' }), ' — ', val((it.title || '') + (it.sub ? ' — ' + it.sub : ''))),
+      el('span', { class: 'chip ' + (TRI_CHIP[it.tri] || ''), text: TRI_AR[it.tri] || '' }),
+      it.tri === 'provide' && it.from ? el('div', { class: 's' }, 'يُصدره: ', val(it.from)) : null,
+      it.note ? el('div', { class: 's', text: it.note }) : null,
+      it.act ? el('div', { class: 's', text: 'يُستكمل: ' + it.act }) : null,
+      it.issue ? el('div', { class: 's bad-t', text: it.issue }) : null,
+      mine ? el('div', { class: 's', 'data-mine': it.slot }, 'اخترتَ: ' + (CHOICE_AR[mine.choice] || mine.choice), mine.reason ? [' — ', val(mine.reason)] : null) : null,
+      acts);
+  }
+  function assessBox(rec, run, st) {
+    const A = rec.assessment, sid = sidNow(), open = st === 'needs', k = isMap(A.counts) ? A.counts : {};
+    const items = (Array.isArray(A.groups) ? A.groups : []).flatMap((g) => (isMap(g) && Array.isArray(g.items) ? g.items.filter(isMap) : []));
+    const group = (word, title, isOpen, rows, count) => (rows.length ? fold(el('details', { class: 'grp', 'data-tri': word },
+      el('summary', {}, title + ' ', el('span', { class: 'chip ' + (TRI_CHIP[word] || ''), text: AR(count) })), el('ul', { class: 'req-items' }, rows)), sid + ':7:g:' + word, isOpen) : null);
+    const give = items.filter((x) => x.tri === 'provide'), names = (Array.isArray(A.provide_by) ? A.provide_by : []).map((g) => g && g.name).filter(Boolean);
+    const byParty = names.concat([...new Set(give.map((x) => x.from || ''))].filter((x) => !names.includes(x))).flatMap((name) => {
+      const rows = give.filter((x) => (x.from || '') === name);
+      return rows.length ? [el('li', { class: 'part-h' }, name ? val(name) : 'جهة لم تُسمَّ', ' (' + AR(rows.length) + ')'), ...rows.map((x) => assessRow(x, run, open))] : [];
+    });
+    const exempt = (Array.isArray(A.exempt) ? A.exempt.filter(isMap) : []).map((x) => el('li', { class: 'req-item', 'data-exempt': x.slot },
+      el('div', { class: 't' }, el('bdi', { dir: 'ltr', text: x.ctd || '' }), ' — ', val(x.title || '')), el('span', { class: 'chip', text: TRI_AR.exempt }),
+      x.why ? el('div', { class: 's' }, 'السبب: ', val(x.why)) : null));
+    if (+A.exempt_more) exempt.push(el('li', { class: 'part-h', text: 'وبنود أخرى: ' + AR(+A.exempt_more) }));
+    const of = (w) => items.filter((x) => x.tri === w).map((x) => assessRow(x, run, open));
+    const groups = [group('provide', 'يلزم أن توفّره، ومن يُصدره', open, byParty, k.provide || give.length), group('make', 'يُعِدّه البرنامج', false, of('make'), k.make || 0),
+      group('have', 'موجود في الملف', false, of('have'), k.have || 0), group('exempt', 'مُعفى منه في هذه الحالة، وسببه', false, exempt, k.exempt || exempt.length),
+      group('optional', 'اختياري', false, of('optional'), k.optional || 0)].filter(Boolean);
+    const ok = isMap(run.approved) && run.approved.held === rec.held ? run.approved : null;
+    return el('section', { class: 'pane', id: 'assess', 'data-open': String(open) },
+      el('div', { class: 'sheet-h' }, el('h3', { text: 'التقييم الأولي' }), el('span', { class: 'chip ' + (open ? 'mine' : 'ready'), text: open ? 'ينتظر مراجعتك' : 'اعتمدتَه' })),
+      open ? el('p', { class: 'hint', text: 'قبل أن يكتب البرنامج شيئًا أو يُطلب شيء من أحد: هذا نوع الملف، وما هو موجود فيه، وما يُعِدّه البرنامج، وما يلزم أن توفّره ومن يُصدره، وما أنت مُعفى منه وسببه. صحّح ما تراه في أي بند.' })
+        : ok ? el('p', { class: 'hint' }, 'اعتمدتَ التقييم ' + when(ok.at) + (ok.note ? ': ' : '.'), ok.note ? val(ok.note) : null) : null,
+      (Array.isArray(A.type) ? A.type : []).length ? el('dl', { class: 'case' }, A.type.filter(isMap).flatMap((v) => [el('dt', { text: v.label || '' }), el('dd', {}, val(v.value || ''))])) : null,
+      open ? el('p', { class: 'hint', text: 'إن كان في نوع الملف خطأ فاذكره في ملاحظتك مع الاعتماد؛ فالقائمة كلها تُبنى عليه.' }) : null,
+      el('div', { class: 'counts' }, ['have', 'make', 'provide', 'exempt', 'optional'].filter((w) => k[w]).map((w) => el('span', { class: 'count ' + (w === 'make' ? 'make' : w === 'have' ? 'ready' : ''), 'data-count': w }, el('b', { text: AR(k[w]) }), TRI_AR[w]))),
+      +A.claimed ? el('p', { class: 'hint', text: 'قلتَ إن ' + AR(+A.claimed) + ' منها موجود في الملف: يبحث عنه Claude فيما ورد ويضعه في مكانه.' }) : null,
+      open ? groups : fold(el('details', { class: 'tbl' }, el('summary', {}, 'تفاصيل التقييم'), el('div', { class: 'pane pad' }, groups)), sid + ':7:details', false));
+  }
+  const answerOf = (q, run) => (q.state === 'applied' ? q.answer : isMap(run.answers) && typeof run.answers[q.id] === 'string' && run.answers[q.id] ? run.answers[q.id] : q.answer || null);
+  const unsent = (q, run) => q.state !== 'applied' && isMap(run.answers) && typeof run.answers[q.id] === 'string' && !!run.answers[q.id] && run.answers[q.id] !== q.answer;
+  function questionsBox(n, rec, run, st) {
+    const sid = sidNow(), qs = rec.questions.filter(isMap), left = qs.filter((q) => answerOf(q, run) == null).length, wait = qs.some((q) => unsent(q, run));
+    return el('section', { class: 'pane', id: 'questions', 'data-left': left },
+      el('h3', { text: left ? 'أسئلة تحتاج قرارك (' + AR(left) + ')' : 'أسئلتك وقراراتك' }),
+      el('p', { class: 'hint', text: n === 7 ? 'قيم لم يحسمها الملف ولا أوراق البيانات: اختر الصحيح في كلٍّ منها بضغطة، أو اكتب قيمة أخرى.' : 'اختيارات لا يقررها غيرك، تُكتب بها مستندات الشركة: اختر في كلٍّ منها بضغطة.' }),
+      qs.map((q) => {
+        const applied = q.state === 'applied', chosen = answerOf(q, run), can = !applied && !!S.db, dk = sid + ':q:' + q.id;
+        const opts = Array.isArray(q.options) && q.options.length ? q.options.filter(isMap) : q.value ? [{ value: q.value }] : [];
+        const other = can ? typed('input', dk, { type: 'text', class: 'why-in', maxlength: 300, placeholder: 'قيمة أخرى…', 'aria-label': 'قيمة أخرى لـ ' + q.item }) : null;
+        return el('div', { class: 'q' + (chosen != null ? ' done' : ''), 'data-q': q.id }, el('h4', {}, val(q.item || '')),
+          q.why ? el('div', { class: 'why' }, val(q.why)) : null,
+          el('div', { class: 'choose' }, opts.map((o, i) => el('button', { type: 'button', class: 'opt', 'data-keep': dk + ':' + i, 'data-answer': q.id, 'data-value': String(o.value), 'aria-pressed': String(chosen === String(o.value)), disabled: !can || S.R.busy || null },
+            val(String(o.value)), o.where ? el('small', { text: o.where }) : null, q.value && String(o.value) === q.value ? el('small', { text: 'ما أخذه البرنامج' }) : null))),
+          can ? el('div', { class: 'give-line' }, other, el('button', { type: 'button', class: 'btn sm', 'data-keep': dk + ':send', 'data-answer-other': q.id }, 'احفظ')) : null,
+          applied ? el('div', { class: 'why' }, 'طُبِّق: «', val(q.answer), '»', q.note ? [' — ', val(q.note)] : null)
+            : chosen != null ? el('div', { class: 'why', 'data-chosen': q.id }, 'اخترتَ: «', val(chosen), '»') : null);
+      }),
+      st !== 'needs' && wait ? el('div', { class: 'next' }, el('p', {}, 'لديك إجابات لم تصل إلى Claude بعد.'), el('div', { class: 'acts' }, nextBtn({ 'data-send-answers': n }, 'أرسل إجاباتي إلى Claude'))) : null);
+  }
+  function goBox(n, rec, run) {                                // his go-ahead for the record he sees; every question answered first
+    const sid = sidNow(), qs = Array.isArray(rec.questions) ? rec.questions.filter(isMap) : [], left = qs.filter((q) => answerOf(q, run) == null).length;
+    const note = n === 7 ? typed('input', sid + ':ok-note', { type: 'text', class: 'why-in', maxlength: 400, placeholder: 'ملاحظة لـ Claude مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم' }) : null;
+    return el('div', { class: 'next', id: 'go' },
+      el('p', {}, left ? 'أجب عن الأسئلة كلها أولًا (الباقي: ' + AR(left) + ').' : n === 7 ? 'راجعتَ التقييم وأجبتَ عن الأسئلة؟ اعتمده ليكمل Claude قراراته.' : 'أجبتَ عن الأسئلة: أرسلها ليكتب Claude مستنداتها.'),
+      note, el('div', { class: 'acts' }, nextBtn({ 'data-go': n, 'data-held': rec.held || '', disabled: S.R.busy || !!left || !rec.held || !S.db || null }, n === 7 ? 'اعتمدتُ التقييم — أكمل' : 'أرسلتُ إجاباتي — أكمل')));
+  }
+
+  // ---- step 10: the submission package (each zip in parts, each part inside a PDF in the store: fetched, checked by its SHA-256, put
+  // together and saved with the downloads capability) and every result in its section
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const VERDICT_AR = { ready: 'جاهز', ready_with_risks: 'جاهز مع مخاطر (جولة استيفاء متوقعة)', not_ready: 'غير جاهز' };
+  const SAVE_WHY = { declined: 'لم يُحفظ.', rate_limited: 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.', missing_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.',
+    bad_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.', rejected_extension: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.',
+    extension_not_enabled: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.', too_large: 'الملف أكبر مما يُحفظ من الصفحة: اطلبه من Claude في المحادثة.',
+    host_unavailable: 'لا يحفظ هذا التطبيق الملفات: افتح الصفحة في المتصفح أو على الحاسوب.' };
+  async function saveParts(filename, parts, type, btn, msg) {
+    if (!S.downloads) return;
+    btn.disabled = true; msg.className = 'msg run';
+    try {
+      const bytes = [];
+      for (let i = 0; i < parts.length; i++) {
+        msg.textContent = parts.length > 1 ? 'يُجمع الملف: الجزء ' + AR(i + 1) + ' من ' + AR(parts.length) + '…' : 'يُحضَر الملف…';
+        const p = parts[i];
+        if (!isMap(p) || !/^[0-9a-f]{32}$/.test(p.asset || '')) throw { code: 'missing_part' };
+        const res = await fetch('/_blob/' + p.asset);
+        if (!res.ok) throw { code: 'missing_part' };
+        const buf = await res.arrayBuffer();
+        if (!(p.offset >= 0) || !(p.length > 0) || p.offset + p.length > buf.byteLength) throw { code: 'bad_part' };
+        const part = new Uint8Array(buf, p.offset, p.length);
+        if (p.sha256 && hex(await crypto.subtle.digest('SHA-256', part)) !== p.sha256) throw { code: 'bad_part' };
+        bytes.push(part);
+      }
+      msg.textContent = 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.';
+      await S.downloads.save({ filename, data: new Blob(bytes, { type }) });
+      msg.className = 'msg ok'; msg.textContent = 'حُفظ «' + filename + '».';
+    } catch (err) {
+      const code = err && err.code;
+      msg.className = 'msg' + (code === 'declined' ? '' : ' bad'); msg.textContent = SAVE_WHY[code] || 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
+    } finally { btn.disabled = false; }
+  }
+  const safeName = (v, dflt) => clean(v, 120).replace(/[\\/:*?"<>|]+/g, '-') || dflt;
+  function packageBox(rec) {
+    const pk = rec.package;
+    if (!isMap(pk) || !Array.isArray(pk.outputs) || !pk.outputs.length) return null;
+    return el('section', { class: 'pane', id: 'package' },
+      el('div', { class: 'sheet-h' }, el('h3', { text: 'حزمة التقديم' }), pk.verdict ? el('span', { class: 'chip ' + (pk.verdict === 'ready' ? 'ready' : pk.verdict === 'not_ready' ? 'bad' : 'mine'), text: VERDICT_AR[pk.verdict] || '' }) : null),
+      el('p', { class: 'hint', text: pk.verdict === 'ready' ? 'الملف جاهز للتقديم. نزّل ما تقدّمه منها.' : 'نسخة عمل من هذا التشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }),
+      el('ul', { class: 'files' }, pk.outputs.filter(isMap).map((o) => { const msg = el('p', { class: 'msg', role: 'status' }), name = safeName(o.filename, (o.key || 'output') + '.zip');
+        const b = el('button', { type: 'button', class: 'btn sm', 'data-output': o.key || '' }, 'تنزيل');
+        b.addEventListener('click', () => saveParts(name, Array.isArray(o.parts) ? o.parts : [], 'application/zip', b, msg));
+        return el('li', {}, el('div', {}, el('b', { text: o.title || name }), el('br'), el('span', { text: (o.note ? o.note + ' — ' : '') + size(+o.bytes || 0) }), msg), S.downloads ? b : null); })),
+      S.downloads ? null : el('p', { class: 'hint', text: 'التنزيل غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }),
+      Array.isArray(pk.out_of_room) && pk.out_of_room.length ? el('p', { class: 'hint', text: 'لم تتسع مساحة الصفحة لـ: ' + pk.out_of_room.join('، ') + '؛ اطلبها من Claude في المحادثة.' }) : null);
+  }
+  const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
+    ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];
+  function resultsBox(rec) {
+    const all = (Array.isArray(rec.files) ? rec.files.filter(isMap) : []), known = new Set(RESULT_GROUPS.map(([g]) => g)), sid = sidNow();
+    const packed = isMap(rec.package) && Array.isArray(rec.package.outputs) && rec.package.outputs.length;
+    const shown = all.filter((r) => !(r.group === 'outputs' && packed));
+    if (!shown.length) return null;
+    const row = (r) => { const msg = el('p', { class: 'msg', role: 'status' }), ok = /^[0-9a-f]{32}$/.test(r.asset || '');
+      let act = null;
+      if (ok && isMap(r.carry)) {                              // a Word file, carried inside a PDF: taken out, checked and saved
+        act = S.downloads ? el('button', { type: 'button', class: 'btn sm', 'data-carried': r.asset }, 'تنزيل') : null;
+        if (act) act.addEventListener('click', () => saveParts(safeName(r.carry.filename, 'file.docx'), [{ asset: r.asset, offset: r.carry.offset, length: r.carry.length, sha256: r.carry.sha256 }],
+          'application/octet-stream', act, msg));
+      } else if (ok) act = el('a', { class: 'btn sm', href: '/_blob/' + r.asset, target: '_blank', rel: 'noopener' }, 'فتح');
+      else if (typeof r.url === 'string' && /^https:\/\//.test(r.url)) act = el('a', { class: 'btn sm', href: r.url, target: '_blank', rel: 'noopener' }, 'فتح');
+      return el('li', { 'data-result': r.title || '' }, el('div', {}, el('b', {}, val(r.title || '')), r.note ? [el('br'), el('span', { text: r.note })] : null, msg), act); };
+    return el('section', { class: 'pane', id: 'results' }, el('h3', { text: 'النتائج' }),
+      RESULT_GROUPS.map(([g, title]) => { const rows = shown.filter((r) => (known.has(r.group || '') ? (r.group || '') : '') === g);
+        return rows.length ? fold(el('details', { class: 'tbl', 'data-group': g || 'other' }, el('summary', {}, el('span', { text: title }), el('small', { text: files_(rows.length) })),
+          el('ul', { class: 'files pad' }, rows.map(row))), sid + ':10:' + g, g === 'reports') : null; }),
+      S.downloads || !shown.some((r) => isMap(r.carry)) ? null : el('p', { class: 'hint', text: 'تنزيل ملفات Word غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }));
+  }
+
+  // ---- «التالي» in a step's tab, and what he presses in it
+  function stepNext(n, st, rec, run) {
+    const key = 's' + n, acts = [], on = !!S.db && !!sidNow();
+    let text = '';
+    if (S.R.confirm === key) {
+      text = 'تُعاد القراءة من أولها' + (reachedIdx(run) > ORDER.indexOf(key) ? '، وتُسلَّم الخطوات التي بعدها من جديد واحدةً واحدة' : '') + '. أتريد ذلك؟';
+      acts.push(nextBtn({ 'data-again': n, 'data-sure': '1' }, 'نعم، أعد القراءة'), el('button', { type: 'button', class: 'btn', 'data-cancel': '1' }, 'إلغاء'));
+    } else if (st === 'done') {
+      const handed = n < STEPS_N && !!askedOf(run, n + 1);
+      if (n === 1) acts.push(el('button', { type: 'button', class: 'btn', 'data-again': 1, disabled: S.R.busy || !on || null }, 'أعد القراءة'));
+      if (n === STEPS_N) text = 'اكتملت الخطوات العشر: النتائج وحزمة التقديم في هذا التبويب.';
+      else if (handed) { text = 'سُلّمت هذه الخطوة إلى الخطوة ' + AR(n + 1) + ' («' + STEP[n + 1][0] + '»).'; acts.push(nextBtn({ 'data-goto': 's' + (n + 1), disabled: null }, 'إلى الخطوة ' + AR(n + 1) + ' ←')); }
+      else { text = 'راجع النتيجة، ثم سلّمها إلى الخطوة ' + AR(n + 1) + ' («' + STEP[n + 1][0] + '»).'; acts.push(nextBtn({ 'data-hand': n + 1, disabled: S.R.busy || !on || null }, 'التالي ←')); }
+    } else if (st === 'failed') { text = 'لم تكتمل هذه الخطوة. بعد معالجة السبب اضغط «أعد المحاولة».'; acts.push(nextBtn({ 'data-again': n, 'data-sure': '1', disabled: S.R.busy || !on || null }, 'أعد المحاولة')); }
+    else if (st === 'needs') text = n === 7 ? 'تنتظر هذه الخطوة اعتمادك للتقييم الأولي.' : 'تنتظر هذه الخطوة إجاباتك.';
+    else if (st === 'none') { text = 'لم يُحفظ طلب هذه الخطوة.'; acts.push(nextBtn({ 'data-again': n, 'data-sure': '1', disabled: S.R.busy || !on || null }, 'اطلبها الآن')); }
+    else text = 'يظهر «التالي» حين تنتهي هذه الخطوة.';
+    return el('div', { class: 'next' + (acts.length || S.R.msg[key] ? ' stick' : ''), id: 'next-step' }, el('p', {}, text), acts.length ? el('div', { class: 'acts' }, acts) : null,
+      st === 'done' && n < STEPS_N && !askedOf(run, n + 1) && S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «التالي» ' + CHAT }) : null,
+      msgOf(key));
+  }
+  async function saveChoice(slot, choice, reason) {
+    const sid = sidNow();
+    if (!(await saveRun(sid, { choices: { [slotKey(slot)]: { slot, choice, reason: reason || null, at: new Date().toISOString() } } }))) return flow('s7', 'bad', 'تعذّر حفظ اختيارك الآن. أعد المحاولة.');
+    delete S.R.drafts[sid + ':c:' + slot]; delete S.R.drafts[sid + ':c:' + slot + ':ask'];
+    flow('s7', '', '');
+  }
+  async function saveAnswer(n, q, value) {
+    const sid = sidNow(), v = clean(value, 300);
+    if (!v) return;
+    if (!(await saveRun(sid, { answers: { [q]: v } }))) return flow('s' + n, 'bad', 'تعذّر حفظ إجابتك الآن. أعد المحاولة.');
+    delete S.R.drafts[sid + ':q:' + q];
+    flow('s' + n, '', '');
+  }
+  $('[data-pane="step"]').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const d = b.dataset, n = stepOf(S.tab), key = 's' + n, sid = sidNow(), run = runNow() || {};
+    if (!n || !sid) return;
+    if (d.cancel) { S.R.confirm = null; return paintFlow(); }
+    if (d.goto) { S.R.want = null; return setTab(d.goto); }
+    if (d.hand) return handOver(+d.hand, b, key, false);
+    if (d.again) {
+      if (!d.sure) { S.R.confirm = key; return paintFlow(); }           // the reading made again takes the later steps back: asked once more
+      return handOver(+d.again, b, key, true);
+    }
+    if (d.remark) {
+      const dk = sid + ':r:' + n, text = (S.R.drafts[dk] || '').trim().slice(0, 2000);
+      if (!(await saveRun(sid, { remarks: { [n]: text } }))) return flow(key, 'bad', 'تعذّر حفظ الملاحظة الآن. أعد المحاولة.');
+      delete S.R.drafts[dk];
+      return flow(key, 'ok', text ? 'حُفظت ملاحظتك.' : 'أُزيلت الملاحظة.');
+    }
+    if (d.choice) {
+      const slot = d.slot, dk = sid + ':c:' + slot;
+      if (d.choice === 'na' || d.choice === 'have') { S.R.drafts[dk + ':ask'] = { c: d.choice }; S.R.rev++; paintFlow();       // its line first: the reason, or where it is
+        const line = [...document.querySelectorAll('#step-body [data-keep]')].find((x) => x.getAttribute('data-keep') === dk); if (line) line.focus(); return; }
+      return saveChoice(slot, d.choice, '');
+    }
+    if (d.choiceOk) {
+      const slot = d.choiceOk, dk = sid + ':c:' + slot, ask = S.R.drafts[dk + ':ask'], reason = clean(S.R.drafts[dk] || '', 300);
+      if (!isMap(ask)) return;
+      if (ask.c === 'na' && !reason) { ask.bad = true; S.R.rev++; return paintFlow(); }
+      return saveChoice(slot, ask.c, reason);
+    }
+    if (d.answer) return saveAnswer(n, d.answer, d.value);
+    if (d.answerOther) return saveAnswer(n, d.answerOther, S.R.drafts[sid + ':q:' + d.answerOther] || '');
+    if (d.sendAnswers) {
+      S.R.busy = true; b.disabled = true;
+      try { const how = await wake(b, 'إجاباتي عن أسئلة الخطوة ' + n + ' (' + STEP[n][0] + ') محفوظة في الصفحة — الملف «' + nameNow() + '» (' + sid + ').', key);
+        if (how !== 'stop') { const w = sentWord(how); flow(key, w[0], how === 'sent' ? 'أُرسلت إجاباتك إلى Claude: يطبّقها ويحدّث هذا التبويب.' : w[1]); } }
+      finally { S.R.busy = false; paintFlow(); }
+      return;
+    }
+    if (d.go) {                                                // his go-ahead, for the record he sees
+      const rec = recOf(n); if (!rec || !rec.held || rec.held !== d.held) return;
+      S.R.busy = true; b.disabled = true;
+      try {
+        const how = await wake(b, (n === 7 ? 'اعتمدتُ التقييم الأولي — أكمل الخطوة 7' : 'أرسلتُ إجاباتي — أكمل الخطوة 8') + ' — الملف «' + nameNow() + '» (' + sid + ').', key);
+        if (how === 'stop') return;
+        const at = new Date().toISOString(), note = clean(S.R.drafts[sid + ':ok-note'] || '', 400);
+        const patch = n === 7 ? { approved: { held: rec.held, at, note: note || null } } : { resumed: { [n]: { held: rec.held, at } } };
+        if (!(await saveRun(sid, patch))) return flow(key, 'bad', 'تعذّر الحفظ الآن. اضغط مرة أخرى.');
+        delete S.R.drafts[sid + ':ok-note'];
+        const w = sentWord(how); flow(key, w[0], w[1]);
+      } finally { S.R.busy = false; paintFlow(); }
+    }
+  });
+  for (const t of TABS) $('#next-' + t).addEventListener('click', (e) => { const b = e.target.closest('button[data-next]'); if (b && !b.disabled) nextFromSheet(t); });
+
+  // ------------------------------------------------------------------ start: the sheets at once; the store, Claude and the dossier's steps when they answer
+  for (const t of TABS) { build(t); wire(t); }
+  const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers }));
+    Object.assign(S.f[t], { id: d.id || null, created: d.created || null, dirty: true }); return true; };
+  const draft = (t) => { try { return JSON.parse(localStorage.getItem(SPECS[t].draft) || 'null'); } catch (e) { return null; } };
+  const start = (data) => {
+    for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
+  };
+  for (const t of TABS) paintAll(t);
+  { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) ? h : 'last'; }      // the tab the address names; else the furthest one reached
+  setTab('product');
+  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (ORDER.includes(t) && t !== S.tab) { S.R.want = null; setTab(t); } });
+  try {
+    const hot = window.claude && window.claude.hot;
+    if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];
+      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers }]; })));
+    if (hot && typeof hot.ready === 'function') hot.ready(start); else start(hot && hot.data);
+  } catch (e) { start(null); }
+  (async () => {
+    const use = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n) : Promise.resolve(null)).catch(() => null);
+    const [db, sample, assets, comments, mcp, downloads] = await Promise.all(['db', 'sample', 'assets', 'comments', 'mcp', 'downloads'].map(use));
+    Object.assign(S, { db, sample, assets, comments, mcp, downloads, ready: true });
+    refreshAsk();
+    paintFiles(); for (const t of TABS) for (const r of SPECS[t].rows) if (r.type === 'file') paintFile(t, r.k);
+    paintSaved();
+    if (!db) { S.R.loaded = true; return paintFlow(); }
+    paintFlow();
+    for (const t of TABS) {
+      const st = S.f[t];
+      const timer = setTimeout(() => { if (st.loading) { st.stale = true; if (t === S.tab) paintSaved(); } }, 10000);
+      db.collection(SPECS[t].coll).onSnapshot((snap) => {
+        clearTimeout(timer); st.loading = false;
+        st.items = snap.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+        if (t === S.tab) paintSaved();
+        settle(); paintFlow();
+      }, () => { clearTimeout(timer); st.loading = false; if (t === S.tab) paintSaved(); settle(); paintFlow(); });
+    }
+    const timer = setTimeout(() => { if (!S.R.loaded) { S.R.stale = true; paintFlow(); } }, 10000);
+    db.collection('runs').onSnapshot((snap) => {                 // where each dossier stands: what he asked, and what he said
+      clearTimeout(timer); S.R.loaded = true; S.R.stale = false;
+      S.R.runs = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));
+      settle(); paintFlow();
+    }, () => { clearTimeout(timer); S.R.loaded = true; S.R.stale = true; settle(); paintFlow(); });
+  })();
+}
+</script>

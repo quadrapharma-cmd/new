@@ -1,0 +1,1255 @@
+#!/usr/bin/env python3
+"""eBOX step by step: the base program one step at a time, each step with a record that its own tab of the page shows
+(apps/dossier-builder/steps/index.html; apps/dossier-builder/steps/STEPS.md says when a session runs what).
+
+His words of 3/12: a new program on the right code, a tab for each step with the old program's results, a tab that hands over
+to the next one only when he presses «التالي», and the program asking him for whatever it needs so that the dossier comes out
+without errors. The right code is engine/dossier_engine/combined, as desk/worker.py runs it: nothing of either is changed
+here. This driver calls them as they are, keeps which step is reached, and writes each step's record.
+
+  python3 steps/driver.py page   <dir> <sheet id>                      the page's documents as the store saved them (<dir>/store): what they ask for
+  python3 steps/driver.py new    <dir> <inputs.json> [<session id>]   a dossier's folder (received/, work/), his two sheets kept as his word
+  python3 steps/driver.py sheets <dir> <inputs.json>                  his two sheets again, changed before Claude's decisions began
+  python3 steps/driver.py run    <dir> <step>                         the program's part of a step (1–6, 8, 9, 10); 7 is Claude's
+  python3 steps/driver.py hold   <dir> <7|8>                          the step waits for him: 7 his review of the first assessment, 8 a choice of his
+  python3 steps/driver.py said   <dir> <run.json>                     his word from the page: answers, choices, remarks, his approval, his go-ahead
+  python3 steps/driver.py next   <dir>                                what the page asked that is not done yet (after `said`)
+  python3 steps/driver.py close  <dir> <step> ['<note>']              Claude's own part of a step (7, 8) is finished
+  python3 steps/driver.py fail   <dir> <step> '<what failed>'         a step that could not be done, said plainly (formal Arabic)
+  python3 steps/driver.py results <dir>                               step 10's results as files to upload to the page's store (a Word file inside a PDF)
+  python3 steps/driver.py uploaded <dir> <the upload calls' lines>    each uploaded file's asset kept with its result; the results given to the page
+  python3 steps/driver.py view   <dir> <step>                         the step's record for its tab: <dir>/views/<step>.json
+  python3 steps/driver.py status <dir>                                each step's state, one a line
+
+A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
+gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
+reading itself is made again (steps 1–3) the pages may be numbered otherwise, so Claude's earlier decisions are set aside too.
+A request of his is known by its id (runs/<sheet id>.asked.<step>.id), never by comparing his clock with this machine's.
+The records' texts are the program's own, in formal Arabic. Nothing here reaches the network or the page: the session sends
+each record with ArtifactData (collection runs/<sheet id>/steps, document <step>).
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+APP = HERE.parent
+WORKER = APP / 'desk' / 'worker.py'
+ENGINE = APP / 'engine'
+
+# (number, key, the tab's name, the base program's stages, what the step does) — his list of 3/12, in his order
+STEPS = (
+    (1, 'read', 'القراءة', ('read',), 'يقرأ البرنامج كل ما استلمه، صفحةً صفحة.'),
+    (2, 'repeats', 'المكرر', ('repeats',), 'يجد الصفحات التي وردت مرتين ويستبعدها.'),
+    (3, 'ocr', 'الصفحات المصوّرة', ('ocr',), 'يحوّل الصفحات المصوّرة إلى صفحات يُقرأ نصها ويُبحث فيه.'),
+    (4, 'split', 'التقسيم', ('split',), 'يقسم الورق إلى مستندات، ويقترح لكل مستند اسمه ومكانه.'),
+    (5, 'assemble', 'التجميع', ('assemble',), 'يبني مجلدات الملف بترتيب CTD، ويطابق كل صفحة بأصلها.'),
+    (6, 'checks', 'الفحص', ('checks',), 'يُخرج الملاحظات على الملف.'),
+    (7, 'decide', 'القرار', ('decide',), 'يقرر Claude ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.'),
+    (8, 'fix', 'التصحيح وبناء الناقص', ('fix', 'build'),
+     'يصحّح ما يمكن تصحيحه داخل المستندات والنشرات، ويكتب مستندات الشركة الناقصة.'),
+    (9, 'ectd', 'الملف الإلكتروني', ('ectd',),
+     'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'),
+    (10, 'report', 'التقرير', ('report',), 'تقرير بالعربية، Word و PDF.'),
+)
+BY_N = {s[0]: s for s in STEPS}
+CLAUDE_PART = (7, 8)                       # steps with work of Claude's own after (8) or instead of (7) the program's
+STATES = ('waiting', 'running', 'needs', 'done', 'failed')
+# What he is asked to look at before he hands over (the program asks him for what it needs, step by step)
+LOOK = {
+    1: 'راجع قائمة الملفات: إن نقص ملف فأضفه إلى المجلد ثم اضغط «أعد القراءة»، وإن دخل ملف ليس من هذا المستحضر فاذكره في الملاحظة.',
+    2: 'راجع ما استُبعد: إن كان فيه ما ليس تكرارًا فاذكر صفحاته في الملاحظة.',
+    3: 'إن بقيت صفحات مهمة بلا نص فقدّم نسخة أوضح منها، أو اذكرها في الملاحظة.',
+    4: 'راجع أسماء المستندات وأماكنها: ما تراه في غير مكانه اذكره في الملاحظة (صفحاته ومكانه الصحيح)، ويصحّحه Claude في خطوة القرار.',
+    5: 'راجع شجرة الملف: ما تراه ناقصًا أو في غير مجلده اذكره في الملاحظة.',
+    6: 'هذه ملاحظات القواعد: ما تعرف أنه مقصود أو لا ينطبق على مستحضرك اذكره في الملاحظة.',
+    8: 'راجع ما كُتب وما لم يُكتب: ما لم يُكتب يبقى في قائمة النواقص باسم الجهة التي تُصدره.',
+    9: 'راجع نتائج الفحص: القواعد الراسبة مذكورة بأسبابها.',
+}
+MOST_ROWS = 400                            # a table's rows in a record; the rest is counted
+MOST_BYTES = 150 * 1024                    # a record stays well under the page store's limit for a document
+CELL = 260
+INTAKE = {'submission': ('new', 'renewal', 'sample', 'variation'), 'product_class': ('human', 'biological', 'vaccine'),
+          'registration': ('local', 'imported', 'toll')}
+SHEET_KEYS = ('country', 'name', 'dosage_form', 'product_class', 'submission', 'variations', 'registration', 'applicant', 'holder',
+              'manufacturers', 'substances', 'packs', 'notes')
+COMPANY_KEYS = ('name_ar', 'name_en', 'address_ar', 'address_en', 'cr', 'tax', 'license', 'contact', 'signer', 'agent', 'notes')
+SEV = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
+TASKS = (('documents', 'المستندات وأماكنها'), ('product', 'بيانات المستحضر و Module 1 المصرية'), ('pi', 'معلومات المستحضر وترجمتها'),
+         ('review', 'ملاحظات المراجع'), ('sequence', 'أوراق تسلسل eCTD'))
+TRI = {'have': 'موجود في الملف', 'make': 'يُعِدّه البرنامج', 'provide': 'يلزم توفيره', 'exempt': 'معفى منه', 'optional': 'اختياري'}
+BUILD_STATE = {'built': 'كُتب', 'to do': 'لم يُكتب بعد', 'cannot': 'لا يُكتب', 'later': 'يُكتب في مرحلة أخرى', 'ask': 'ينتظر اختيارك'}
+KIND = {'pdf': 'PDF', 'doc': 'Word', 'docx': 'Word', 'rtf': 'Word', 'image': 'صورة', 'other': 'نوع آخر'}
+PI_AR = {'spc': 'ملخص خصائص المستحضر (SmPC)', 'pl': 'النشرة الداخلية'}      # the language has its own column
+AR_DIGITS = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
+# The base program's own words for a page left out (split.py) and a document left out of the sequence (ectd.py), in the page's language
+WHY = (
+    (r'^cover page of the annexures to Module (\d)$', r'غلاف ملاحق Module \1'),
+    (r'^cover page of Module (\d)$', r'غلاف Module \1'),
+    (r'^page after the cover\b.*$', 'صفحة بعد الغلاف'),
+    (r'^table of contents of this substance\b.*$', 'جدول محتويات المادة الفعالة (سطوره نفسها في جدول محتويات Module 3)'),
+    (r'^table of contents of (\S+) \(.*$', r'جدول محتويات \1 (سطوره نفسها في جدول محتويات Module 3)'),
+    (r'^table of contents: the eCTD XML replaces it$', 'جدول محتويات: يحل محله ملف XML في التسلسل'),
+    (r'^separator page \(the section title only\)$', 'صفحة فاصلة (عنوان القسم وحده)'),
+    (r'^separator page \((.+)\)$', r'صفحة فاصلة (\1)'),
+    (r'^page without a heading at the start of its (block|module)$', 'صفحة بلا عنوان في أول جزئها'),
+    (r'^page before the first annexure \(a list of the annexures\)$', 'صفحة قبل أول ملحق (قائمة الملاحق)'),
+    (r'^page of the group (\S+), which has no document of its own$', r'صفحة من المجموعة \1 التي لا مستند لها'),
+    (r'^a heading only$', 'عنوان فقط بلا محتوى'),
+    (r'^«Not applicable» only$', 'لا تحمل إلا «Not applicable»'),
+    (r'^written again by the program: the received one is not valid as it is$', 'كتبه البرنامج من جديد: الوارد لا يصلح كما هو'),
+)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def read(path, default=None):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return default
+
+
+def write(path, obj):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def cut(v, most=CELL):
+    s = re.sub(r'\s+', ' ', str(v if v is not None else '')).strip()
+    return s if len(s) <= most else s[:most - 1] + '…'
+
+
+def cnt(n, noun):
+    """A number with its noun in formal Arabic, by the base program's own rule and nouns (common.count): «ملفان»، «6 صفحات»."""
+    if str(ENGINE) not in sys.path:
+        sys.path.insert(0, str(ENGINE))
+    from dossier_engine.combined.common import count
+    return count(n or 0, noun)
+
+
+def ranges(pages):
+    """Pages as he reads them: 1–3، 7."""
+    out, run = [], []
+    for p in sorted({int(x) for x in pages or []}):
+        if run and p == run[-1] + 1:
+            run.append(p)
+        else:
+            if run:
+                out.append(run)
+            run = [p]
+    if run:
+        out.append(run)
+    return '، '.join(str(r[0]) if len(r) == 1 else f'{r[0]}–{r[-1]}' for r in out)
+
+
+def size(n):
+    n = int(n or 0)
+    return f'{n / 1048576:.1f} ميجابايت' if n >= 1048576 else f'{max(1, round(n / 1024))} كيلوبايت'
+
+
+def no_paths(line):
+    """A line the program said, without this machine's folders."""
+    return re.sub(r'(?<![\w.…])/(?:[^\s/«»]+/)+', '…/', str(line))
+
+
+def why_ar(text):
+    t = str(text or '').strip()
+    for pat, rep in WHY:
+        if re.match(pat, t):
+            return re.sub(pat, rep, t)
+    return t
+
+
+def dirs(d):
+    d = Path(d).resolve()
+    return d, d / 'work', d / 'received'
+
+
+def state_of(d):
+    return read(Path(d) / 'steps.json') or {'steps': {}}
+
+
+def step_of(st, n):
+    return st['steps'].setdefault(str(n), {'state': 'waiting'})
+
+
+def worker(*args):
+    p = subprocess.run([sys.executable, str(WORKER), *[str(a) for a in args]], capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def wstate(work):
+    return read(Path(work) / 'desk' / 'state.json') or {}
+
+
+def wmod():
+    """The worker itself, for what it already knows how to read of a work folder (the questions, the open items, the contents)."""
+    if str(WORKER.parent) not in sys.path:
+        sys.path.insert(0, str(WORKER.parent))
+    import worker as w
+    return w
+
+
+# ---------------------------------------------------------------------------------------------- a dossier's folder
+def intake_of(inputs):
+    """His two sheets as his word for Claude's decisions (the product task reads intake.json whole: «WHAT THE OWNER SAID»)."""
+    sheet, comp = inputs.get('sheet') or {}, inputs.get('company') or {}
+    out = {}
+    for k, allowed in INTAKE.items():
+        v = str(sheet.get(k) or '').strip()
+        if v in allowed:
+            out[k] = v
+    made = [m for m in sheet.get('manufacturers') or [] if isinstance(m, dict) and str(m.get('name') or '').strip()]
+    first = next((m for m in made if m.get('role') == 'finished'), made[0] if made else None)
+    if first:
+        out['manufacturer'] = cut(first['name'], 160)
+    product = {k: sheet[k] for k in SHEET_KEYS if sheet.get(k) not in (None, '', [], {})}
+    if product:
+        out['product'] = product
+    company = {k: comp[k] for k in COMPANY_KEYS if comp.get(k) not in (None, '', [], {})}
+    if company:
+        out['company'] = company
+    return out
+
+
+def seal_of(inputs):
+    """The company's stamp and its signatory's signature, only with his consent in the company sheet and both images there."""
+    c = inputs.get('company') or {}
+    consent, stamp, sig, s = c.get('consent') or {}, c.get('stamp') or {}, c.get('signature') or {}, c.get('signer') or {}
+    if not (consent.get('given') and stamp.get('id') and sig.get('id')):
+        return None
+    return {'stamp': stamp['id'], 'signature': sig['id'], 'name': s.get('name_ar') or s.get('name_en') or '',
+            'title': s.get('title_ar') or s.get('title_en') or '', 'said': 'موافقة في ورقة بيانات الشركة بتاريخ ' + str(consent.get('at') or '')[:10]}
+
+
+def page(d, sid):
+    """The page's documents as ArtifactData saved them (`get` with out_dir <dir>/store: store/runs/<sheet id>.json,
+    store/sheets/<id>.json, store/companies/<id>.json), put together as `new` and `sheets` take them. Prints what this wake
+    does with them: `then` is `new` for a dossier's first request, `sheets` when he changed one of his two sheets before
+    Claude's decisions began, null otherwise; `get` names the documents still to be read from the store first. His sheets are
+    read from the store at every wake until the decisions begin — the copies here are used once — and nothing of them
+    passes through the conversation."""
+    d = Path(d).resolve()
+    store = d / 'store'
+    run_file = store / 'runs' / f'{sid}.json'
+    run = read(run_file)
+    if not isinstance(run, dict):
+        print(f'No run document at {run_file}: ArtifactData get, collection runs, doc_id {sid}, out_dir {store}.')
+        return 1
+    first = not (d / 'steps.json').exists()
+    out = {'run': str(run_file), 'then': None, 'inputs': None, 'get': []}
+    if not first and step_of(state_of(d), 7).get('state') != 'waiting':     # the decisions stand on the sheets as they were
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
+    ids = {'sheets': str(run.get('sheet') or sid), 'companies': str(run.get('company') or '')}
+    files = {k: store / k / f'{v}.json' for k, v in ids.items() if v}
+    docs = {k: read(f) for k, f in files.items()}
+    out['get'] = [f'{k}/{ids[k]}' for k, v in docs.items() if not isinstance(v, dict)]
+    if out['get']:
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
+    inputs = {'sheet': dict(docs['sheets'], id=ids['sheets']),
+              'company': dict(docs['companies'], id=ids['companies']) if 'companies' in docs else None, 'run': run}
+    old = read(d / 'inputs.json') or {}
+    if first or any(inputs[k] != old.get(k) for k in ('sheet', 'company')):
+        write(d / 'page-inputs.json', inputs)
+        out.update({'then': 'new' if first else 'sheets', 'inputs': str(d / 'page-inputs.json')})
+    for f in files.values():                             # read from the store again at the next wake
+        f.unlink()
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+def new(d, inputs_file, session='session'):
+    d, work, received = dirs(d)
+    inputs = read(inputs_file)
+    if not isinstance(inputs, dict) or not isinstance(inputs.get('sheet'), dict):
+        print('inputs.json: {"sheet": the product sheet, "company": the company sheet or null, "run": the run document}')
+        return 1
+    received.mkdir(parents=True, exist_ok=True)
+    write(d / 'inputs.json', inputs)
+    sheet = inputs['sheet']
+    code, out = worker('start', work, session)
+    if code:
+        print(out)
+        return code
+    country = str(sheet.get('country') or 'EG').strip().upper()
+    code, out = worker('country', work, country if re.fullmatch(r'[A-Z]{2}', country) and country != 'XX' else 'EG')
+    if code:
+        print(out)
+        return code
+    write(work / 'intake.json', intake_of(inputs))
+    st = state_of(d)
+    st.update({'sheet': sheet.get('id'), 'name': sheet.get('name'), 'made': st.get('made') or now()})
+    write(d / 'steps.json', st)
+    src = (inputs.get('run') or {}).get('source') or {}
+    print(json.dumps({'dir': str(d), 'received': str(received), 'work': str(work), 'seal': seal_of(inputs),
+                      'drive': src.get('drive'), 'drive_files': len(src.get('files') or []), 'uploads': len(src.get('uploads') or [])},
+                     ensure_ascii=False, indent=1))
+    return 0
+
+
+def sheets(d, inputs_file):
+    """His two sheets again, when he changed one before Claude's decisions began (step 7): his word as he left it. After that
+    the decisions stand on the sheets as they were, and a change is his to say to Claude."""
+    d, work, _ = dirs(d)
+    inputs = read(inputs_file)
+    if not isinstance(inputs, dict) or not isinstance(inputs.get('sheet'), dict):
+        print('inputs.json: {"sheet": the product sheet, "company": the company sheet or null, "run": the run document}')
+        return 1
+    st = state_of(d)
+    if step_of(st, 7).get('state') != 'waiting':
+        print('REFUSED: Claude\'s decisions began on the sheets as they were (step 7): a change now is his to say to Claude.')
+        return 2
+    write(d / 'inputs.json', inputs)
+    sheet = inputs['sheet']
+    country = str(sheet.get('country') or 'EG').strip().upper()
+    code, out = worker('country', work, country if re.fullmatch(r'[A-Z]{2}', country) and country != 'XX' else 'EG')
+    if code:
+        print(out)
+        return code
+    intake, old = intake_of(inputs), read(work / 'intake.json') or {}
+    if old.get('remarks'):
+        intake['remarks'] = old['remarks']
+    write(work / 'intake.json', intake)
+    st.update({'sheet': sheet.get('id'), 'name': sheet.get('name')})
+    write(d / 'steps.json', st)
+    print(json.dumps({'sheet': sheet.get('id'), 'seal': seal_of(inputs)}, ensure_ascii=False))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------- the steps, one at a time
+def gate(st, n):
+    """Why step n may not run now, or None: the step before it is done."""
+    if n not in BY_N:
+        return f'A step: 1–{len(STEPS)}.'
+    if n > 1 and step_of(st, n - 1).get('state') != 'done':
+        return f'الخطوة {n - 1} («{BY_N[n - 1][2]}») لم تكتمل بعد: لا تبدأ الخطوة {n} قبلها.'
+    return None
+
+
+def take_back(d, st, n):
+    """A step run again: the steps after it are his to hand over again. The reading made again (1–3) may number the pages
+    otherwise: Claude's decisions on the earlier pages are set aside, not applied to other pages."""
+    gone = []
+    work = Path(d) / 'work'
+    if n <= 3 and (work / 'decide.json').exists():
+        aside = work / ('before-' + now().replace(':', ''))
+        aside.mkdir(parents=True, exist_ok=True)
+        for name in ('dossier.json', 'decide.json', 'decide', 'decisions', 'build_asks.json'):
+            if (work / name).exists():
+                os.replace(work / name, aside / name)
+    if n <= 7:
+        (Path(d) / 'assessed.json').unlink(missing_ok=True)       # the first assessment is made again with step 7
+    for k in range(n + 1, len(STEPS) + 1):
+        if step_of(st, k).get('state') != 'waiting':
+            st['steps'][str(k)] = {'state': 'waiting'}
+            gone.append(k)
+        v = Path(d) / 'views' / f'{k}.json'
+        if v.exists():
+            v.unlink()
+    return gone
+
+
+def run(d, n):
+    d, work, received = dirs(d)
+    st = state_of(d)
+    no = gate(st, n)
+    if no:
+        print(f'REFUSED: {no}')
+        return 2
+    gone = take_back(d, st, n)
+    asked = ((read(d / 'run.json') or {}).get('asked') or {}).get(str(n)) or {}
+    step = st['steps'][str(n)] = {'state': 'running', 'started': now(), 'request': asked.get('id')}
+    write(d / 'steps.json', st)
+    if n == 7:                                          # Claude's own: the decide tool, task by task (STEPS.md)
+        worker('mark', work, 'decide', 'running', 'المستندات وأماكنها')
+        print(json.dumps({'step': 7, 'state': 'running', 'withdrawn': gone, 'tasks': [t for t, _ in TASKS]}, ensure_ascii=False))
+        return 0
+    for stage in BY_N[n][3]:
+        code, out = worker('stage', work, stage, *([received] if stage == 'read' else []))
+        if code:
+            note = (wstate(work).get('notes') or {}).get(stage) or 'تعذّرت هذه الخطوة.'
+            step.update({'state': 'failed', 'ended': now(), 'fault': note, 'detail': out[-1500:]})
+            write(d / 'steps.json', st)
+            print(out)
+            return 2
+    if n == 10:
+        code, out = worker('summary', work)             # the numbers, and the files to hand over (for the session: summary.json)
+        write(d / 'summary.json', read_json_text(out) or {})
+        if code:
+            step.update({'state': 'failed', 'ended': now(), 'fault': 'تعذّر جمع أرقام الملف ونتائجه.', 'detail': out[-1500:]})
+            write(d / 'steps.json', st)
+            print(out)
+            return 2
+    if n in CLAUDE_PART:
+        step['program'] = now()                         # the program's part is done; Claude's follows, then `close`
+    else:
+        step.update({'state': 'done', 'ended': now()})
+    write(d / 'steps.json', st)
+    print(json.dumps({'step': n, 'state': step['state'], 'withdrawn': gone,
+                      'note': (wstate(work).get('notes') or {}).get(BY_N[n][3][-1])}, ensure_ascii=False))
+    return 0
+
+
+def read_json_text(text):
+    """The JSON object a worker command printed, when it printed one."""
+    i = text.find('{')
+    try:
+        return json.loads(text[i:]) if i >= 0 else None
+    except ValueError:
+        return None
+
+
+def hold(d, n):
+    """The step waits for him. Step 7: the first assessment is ready for his review (after Claude's first two tasks). Step 8:
+    the writing of a company document waits on a choice only he makes (the build tool's `ask`)."""
+    d, work, _ = dirs(d)
+    st = state_of(d)
+    if n not in CLAUDE_PART or step_of(st, n).get('state') not in ('running', 'needs'):
+        print('REFUSED: only step 7 or 8, while it runs, waits for him.')
+        return 2
+    if n == 7:
+        dec = (read(work / 'decide.json') or {}).get('tasks') or {}
+        if not all((dec.get(t) or {}).get('finished') for t in ('documents', 'product')):
+            print('REFUSED: the first assessment follows Claude\'s first two tasks (documents, product).')
+            return 2
+        code, out = worker('assess', work)
+        if code:
+            print(out)
+            return code
+    else:
+        if not st['steps']['8'].get('program'):
+            print('REFUSED: run the program\'s part of step 8 first (run <dir> 8).')
+            return 2
+        if not any(q['state'] == 'open' for q in questions_of(work, 'build')):
+            print('REFUSED: no choice of his is open in step 8 (python3 -m dossier_engine.combined.build <work> ask …).')
+            return 2
+    st['steps'][str(n)].update({'state': 'needs', 'held': now()})
+    write(d / 'steps.json', st)
+    print(f'step {n} waits for him.')
+    return 0
+
+
+def said(d, run_file):
+    """His word from the page (the run document): what he chose for a question, for an item, his remarks, his approval of the
+    first assessment (step 7) and his go-ahead after the choices step 8 asked of him. Each is given to the worker once; what he
+    changed since is given again."""
+    d, work, _ = dirs(d)
+    doc = read(run_file)
+    if not isinstance(doc, dict):
+        print('run.json: the run document as the page keeps it (runs/<sheet id>).')
+        return 1
+    write(d / 'run.json', doc)
+    st = state_of(d)
+    seen = st.setdefault('said', {'answers': {}, 'choices': {}, 'remarks': {}})
+    did = {'answers': 0, 'choices': 0, 'remarks': 0, 'approved': False, 'resumed': False, 'refused': []}
+    for q, v in (doc.get('answers') or {}).items():
+        v = cut(v, 300)
+        if v and seen['answers'].get(q) != v:
+            code, out = worker('answer', work, q, v)
+            if code:
+                did['refused'].append(out)
+                continue
+            seen['answers'][q] = v
+            did['answers'] += 1
+    for name, c in (doc.get('choices') or {}).items():
+        if not isinstance(c, dict) or not c.get('choice'):
+            continue
+        slot = str(c.get('slot') or name)               # the page keeps his choice under a plain form of the item's name; the name itself is in it
+        key = [c['choice'], cut(c.get('reason'), 300)]
+        if seen['choices'].get(slot) != key:
+            code, out = worker('choice', work, slot, c['choice'], *([key[1]] if key[1] else []))
+            if code:
+                did['refused'].append(out)
+                continue
+            seen['choices'][slot] = key
+            did['choices'] += 1
+    remarks = doc.get('remarks') if isinstance(doc.get('remarks'), dict) else {}
+    for n in BY_N:                                      # a remark he emptied in the page is no longer his word
+        text = cut(remarks.get(str(n)), 2000)
+        if text != seen['remarks'].get(str(n), ''):
+            seen['remarks'][str(n)] = text
+            did['remarks'] += 1
+    seen['remarks'] = {n: t for n, t in seen['remarks'].items() if t and n.isdigit() and int(n) in BY_N}
+    if did['remarks']:                                  # his remarks are his word for Claude's decisions too
+        intake = read(work / 'intake.json') or {}
+        intake['remarks'] = {f'الخطوة {n} ({BY_N[int(n)][2]})': t for n, t in sorted(seen['remarks'].items(), key=lambda x: int(x[0]))}
+        if not intake['remarks']:
+            del intake['remarks']
+        write(work / 'intake.json', intake)
+    if did['choices']:
+        worker('model', work)                           # the list again, with his choices in it
+    s7 = step_of(st, 7)
+    ok = doc.get('approved') or {}
+    if s7.get('state') == 'needs' and ok.get('held') and ok.get('held') == s7.get('held'):      # the assessment he saw, not an older one
+        code, out = worker('assessed', work, cut(ok.get('note'), 400))
+        if code:
+            did['refused'].append(out)
+        else:
+            s7.update({'state': 'running', 'approved': ok.get('at') or now()})
+            did['approved'] = True
+    s8, go = step_of(st, 8), (doc.get('resumed') or {}).get('8') or {}
+    if s8.get('state') == 'needs' and go.get('held') and go.get('held') == s8.get('held'):      # the questions he saw, answered
+        s8.update({'state': 'running', 'resumed': go.get('at') or now()})
+        did['resumed'] = True
+    write(d / 'steps.json', st)
+    print(json.dumps(did, ensure_ascii=False))
+    return 0
+
+
+def close(d, n, note=None):
+    d, work, _ = dirs(d)
+    st = state_of(d)
+    step = step_of(st, n)
+    if n not in CLAUDE_PART or step.get('state') != 'running':
+        print('REFUSED: close ends Claude\'s own part of step 7 or 8, while it runs.')
+        return 2
+    if n == 7:
+        if not (read(work / 'decide.json') or {}).get('finished'):
+            print('REFUSED: the five tasks are not all finished (python3 -m dossier_engine.combined.decide.tool <work> status).')
+            return 2
+        code, out = worker('mark', work, 'decide', 'done', note or 'اتُّخذت القرارات الخمس.')
+    else:
+        if not step.get('program'):
+            print('REFUSED: run the program\'s part of step 8 first (run <dir> 8).')
+            return 2
+        bd = read(work / 'build.json') or {}
+        items = bd.get('items') or []
+        left = chosen(work, items)
+        if left:                                        # his choice is his word: never closed over
+            print('REFUSED: he chose, and the item is not written yet: ' + '، '.join(left) + ' — write each with his choice, or say why it cannot be '
+                  '(python3 -m dossier_engine.combined.build <work> write | generate | cannot …).')
+            return 2
+        made = {x['item']: x.get('pdf') for x in items if x.get('state') == 'built'}
+        taken = {b.get('item'): b.get('pdf') for b in read(work / 'built.json') or []}
+        if made and (not bd.get('finished') or made != taken):      # the eCTD step takes what `finish` handed over, nothing else
+            print('REFUSED: documents were written and the build is not finished with them: the eCTD step would leave them out '
+                  '(python3 -m dossier_engine.combined.build <work> finish — after each item «to do» is written, or left with its reason).')
+            return 2
+        code, out = worker('mark', work, 'build', 'done', note or 'كُتبت مستندات الشركة التي تكفي لها صفحات الملف.')
+    if code:
+        print(out)
+        return code
+    step.update({'state': 'done', 'ended': now()})
+    write(d / 'steps.json', st)
+    if n == 7:                                          # the first assessment as this step leaves it: its tab keeps it, whatever the
+        write(d / 'assessed.json', assessment_of(work))  # later steps add to the model (a document written, an item left to him)
+    again = [4, 5, 6] if n == 7 else []                 # Claude's decisions changed the cut, the folder and the findings
+    for k in again:
+        view(d, k, quiet=True)
+    print(json.dumps({'step': n, 'state': 'done', 'records_again': again}, ensure_ascii=False))
+    return 0
+
+
+def nxt(d):
+    """What the page asked that is not done: the first step whose request (its id) no run has served; or Claude's own part of
+    a step going on (7 after his approval of the first assessment, 8 after the choices it asked of him). Reads the run document
+    `said` kept."""
+    d, work, _ = dirs(d)
+    st, doc = state_of(d), read(d / 'run.json') or {}
+    asked = doc.get('asked') or {}
+    for n, _, title, _, _ in STEPS:
+        a, s = asked.get(str(n)) or {}, step_of(st, n)
+        if a.get('id') and a['id'] != s.get('request'):
+            print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n)}, ensure_ascii=False))
+            return 0
+        if s.get('state') == 'running' and n in CLAUDE_PART:
+            more = {'approved': bool(s.get('approved'))} if n == 7 else {'resumed': bool(s.get('resumed'))}     # his word reached it
+            if n == 8 and s.get('resumed'):             # each asked item with his choice: written with it where it stands
+                more['chosen'] = chosen(work, (read(work / 'build.json') or {}).get('items') or [])
+            print(json.dumps({'do': 'continue', 'step': n, 'title': title, **more}, ensure_ascii=False))
+            return 0
+    print(json.dumps({'do': None}))
+    return 0
+
+
+def fail(d, n, text):
+    d, _, _ = dirs(d)
+    st = state_of(d)
+    step_of(st, n).update({'state': 'failed', 'ended': now(), 'fault': cut(text, 600)})
+    write(d / 'steps.json', st)
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------- step 10's results, into the page's store
+BATCH = 25                                 # files in one upload call of the session
+TOO_BIG = 'أكبر مما تحمله الصفحة: اطلبه من Claude في المحادثة.'
+
+
+def sha_of(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for block in iter(lambda: fh.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def to_send(d, make=False):
+    """Each result of step 10 (summary.json, under `upload`) with the file that goes to the page's store for it. A PDF goes as
+    it is. Any other file (a Word file: the store takes PDF, pictures and text) goes inside a valid PDF, as the submission
+    package's parts do (the worker's `pdf_part`): the page takes it out again, checks it and hands him the file itself. A
+    result larger than a file of the store has none (`send` None). A result is known by its own bytes (`sha256`): one that
+    did not change since it was uploaded is not uploaded again, and one that changed never keeps its old file."""
+    d, _, _ = dirs(d)
+    w, box, out = wmod(), d / 'carry', []
+    index, known = read(box / 'index.json') or {}, read(d / 'uploaded.json') or {}
+    for x in (read(d / 'summary.json') or {}).get('upload') or []:
+        f = Path(x['file'])
+        r = {**{k: x.get(k) for k in ('group', 'title', 'note')}, 'sha256': sha_of(f), 'send': None, 'carry': None}
+        n = f.stat().st_size
+        if f.suffix.lower() == '.pdf':
+            r['send'] = str(f) if n <= w.ASSET_MOST else None
+        elif n + 2048 <= w.ASSET_MOST:                      # the carrying PDF's own lines are a few hundred bytes
+            name = f"c-{r['sha256'][:16]}.pdf"
+            if make and r['sha256'] not in known and not (name in index and (box / name).exists()):
+                pdf, at = w.pdf_part(f.read_bytes(), f.name, 'eBOX - ' + f.name)
+                box.mkdir(parents=True, exist_ok=True)
+                (box / name).write_bytes(pdf)
+                index[name] = {'filename': f.name, 'offset': at, 'length': n, 'sha256': r['sha256']}
+                write(box / 'index.json', index)
+            r['send'], r['carry'] = str(box / name), index.get(name)
+        out.append(r)
+    return out
+
+
+def results(d):
+    """What the session uploads to the page's store for step 10's results: the files, in calls of BATCH at most, without those
+    whose bytes the store already has. Then `uploaded`."""
+    d, _, _ = dirs(d)
+    try:
+        rs = to_send(d, make=True)
+    except OSError as e:
+        print(f'A result\'s file is not there ({e}): step 10 again.')
+        return 1
+    if not rs:
+        print('No results here: step 10 first (`run <dir> 10`).')
+        return 1
+    known = read(d / 'uploaded.json') or {}
+    todo = list(dict.fromkeys(r['send'] for r in rs if r['send'] and r['sha256'] not in known))
+    print(json.dumps({'upload': [todo[i:i + BATCH] for i in range(0, len(todo), BATCH)],
+                      'in_the_store': sum(1 for r in rs if r['sha256'] in known),
+                      'too_big': [r['title'] for r in rs if not r['send']]}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def uploaded(d, said_file):
+    """The files are in the store. `said_file`: the upload calls' own result lines, as they are (each: "<the file>" (N bytes, …)
+    → … (id <asset id>)), or a JSON object {<the file>: <asset id>}. Each asset is kept with its result by the file itself,
+    never by its place in a list, and the results are given to the base program (the worker's `results`) whole: every result
+    with its file's asset, a Word file with where it is inside its PDF, one too large for the store said so in its note. A
+    file that is not a result's, a name two results share, a size that is not the file's: refused, and nothing is kept.
+    Prints what is still to upload, and the assets no result points at any more (to delete from the store)."""
+    d, work, _ = dirs(d)
+    try:
+        rs, text = to_send(d), Path(said_file).read_text(encoding='utf-8')
+    except OSError as e:
+        print(f'Not there: {e}')
+        return 1
+    given = read(said_file)
+    if isinstance(given, dict):
+        pairs = [(str(k), str(v or ''), None) for k, v in given.items()]
+    else:
+        pairs = [(m[1], m[3], int(m[2]) if m[2] else None)
+                 for m in re.finditer(r'"([^"\n]+)"(?: \((\d+) bytes[^)\n]*\))?[^\n]*?\(id ([0-9a-f]{32})\)', text)]
+    if not pairs:
+        print('uploaded takes the upload calls\' result lines, or a JSON object {<the file>: <asset id>}.')
+        return 1
+    by_path, by_name = {}, {}
+    for r in rs:
+        if r['send']:
+            by_path[r['send']] = r
+            by_name.setdefault(Path(r['send']).name, {})[r['sha256']] = r
+    known, bad = dict(read(d / 'uploaded.json') or {}), []
+    for name, asset, n in pairs:
+        same = by_name.get(name) or {}                     # a bare name: the one result's file of that name
+        r = by_path.get(str(Path(name).resolve())) if '/' in name else next(iter(same.values())) if len(same) == 1 else None
+        if not r:
+            bad.append(f'{name}: not the file of one result (a name two results share is given with its folder).')
+        elif not re.fullmatch(r'[0-9a-f]{32}', asset):
+            bad.append(f'{name}: no asset id.')
+        elif n is not None and Path(r['send']).exists() and n != Path(r['send']).stat().st_size:
+            bad.append(f'{name}: {n} bytes in the store, {Path(r["send"]).stat().st_size} here: upload it again.')
+        else:
+            inside = r['carry'] or (known.get(r['sha256']) or {}).get('carry')
+            if Path(r['send']).parent == d / 'carry' and not inside:
+                bad.append(f'{name}: not made here (`results` first).')
+            else:
+                known[r['sha256']] = {'asset': asset, **({'carry': inside} if inside else {})}
+    if bad:
+        print('REFUSED, nothing kept:\n' + '\n'.join(bad))
+        return 1
+    here = {r['sha256'] for r in rs}
+    gone = sorted({v['asset'] for k, v in known.items() if k not in here} - {v['asset'] for k, v in known.items() if k in here})
+    known = {k: v for k, v in known.items() if k in here}
+    out, left = [], []
+    for r in rs:
+        e = {k: r[k] for k in ('title', 'note', 'group') if r.get(k)}
+        if r['sha256'] in known:
+            e['asset'] = known[r['sha256']]['asset']
+        elif not r['send']:
+            e['note'] = ' — '.join(filter(None, (r.get('note'), TOO_BIG)))
+        else:
+            left.append(r['send'])
+            continue
+        out.append(e)
+    write(d / 'results.json', out)
+    code, said = worker('results', work, d / 'results.json')
+    if code:
+        print(said)
+        return 1
+    write(d / 'uploaded.json', known)
+    st = state_of(d)
+    step_of(st, 10)['placed'] = now()                       # this run's results are the page's: the record shows them
+    write(d / 'steps.json', st)
+    for r in rs:                                            # a carrying PDF the store has is not kept here too
+        if r['carry'] and r['sha256'] in known:
+            Path(r['send']).unlink(missing_ok=True)
+    print(json.dumps({'placed': len(out), 'left': list(dict.fromkeys(left)), 'delete': gone}, ensure_ascii=False, indent=1))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------- a step's record for its tab
+def table(title, cols, rows, note=None, empty=None):
+    rows = [[cut(c) for c in r] for r in rows]
+    t = {'title': title, 'cols': cols, 'rows': rows[:MOST_ROWS], 'more': max(0, len(rows) - MOST_ROWS)}
+    if note:
+        t['note'] = note
+    if empty and not rows:
+        t['empty'] = empty
+    return t
+
+
+def num(label, value, tone=None):
+    if isinstance(value, str) and not re.search('[A-Za-z]', value):       # counts in Arabic words: the digits the page writes its numbers in
+        value = value.translate(AR_DIGITS)
+    return {'label': label, 'value': value, **({'tone': tone} if tone else {})}
+
+
+def live_lines(work, stages):
+    """What the program said in these stages, as the worker reads it (no time, no folder of this machine)."""
+    w, out = wmod(), []
+    for s in stages:
+        for ext in ('.log', '.live'):
+            p = Path(work) / 'desk' / (s + ext)
+            if p.exists():
+                text = p.read_text(encoding='utf-8', errors='replace').split('\n--- stderr ---')[0]
+                out += [t for _, t in w.lines_of(text, Path(work))]
+                break
+    return [cut(no_paths(x), 300) for x in out if not x.startswith('— ')][-14:]
+
+
+def v_read(work):
+    files, pages, outline = read(work / 'read/files.json', []), read(work / 'read/pages.json', []), read(work / 'read/outline.json', [])
+    try:
+        if str(ENGINE) not in sys.path:
+            sys.path.insert(0, str(ENGINE))
+        from dossier_engine.combined.common import NO_TEXT
+    except Exception:                                    # noqa: BLE001 — the number is the program's own; a guess is not shown
+        NO_TEXT = None
+    no_text = sum(1 for p in pages if p.get('chars', 0) < NO_TEXT) if NO_TEXT is not None else None
+    rows, unread = [], []
+    for f in files:
+        k, note = f.get('kind'), ''
+        if f.get('received_as') == 'word':
+            note = 'ورد بصيغة Word: حُوِّل إلى PDF وقُرئ صفحاتٍ من الملف'
+        elif f.get('received_as') == 'image':
+            note = 'صورة: صارت صفحات PDF معدولة'
+        elif f.get('convert_error'):
+            note = 'تعذّر تحويله إلى PDF: ' + f['convert_error']
+            unread.append(f['name'])
+        elif k in ('doc', 'docx', 'rtf'):
+            m = f.get('matches') or {}
+            note = ('نسخة Word من جزء في ملف PDF' + (f" («{m['block']}»، ص {m['from']}–{m['to']})" if m.get('block') else '') + ': وُضعت جانبًا'
+                    if f.get('aside') else 'ملف Word')
+        elif k == 'other':
+            note = 'نوع لا يقرؤه البرنامج: لم يدخل الملف'
+            unread.append(f['name'])
+        where = f"{f['from']}–{f['to']}" if f.get('pages') else ''
+        rows.append([f.get('name'), KIND.get(k, k or ''), f.get('pages') or '', where, size(f.get('size')), note])
+    alerts = []
+    if unread:
+        alerts.append({'tone': 'warn', 'text': 'ملفات لم تُقرأ: ' + '، '.join(unread[:12]) + ('…' if len(unread) > 12 else '')
+                       + ' — إن كانت من الملف فقدّمها بصيغة PDF.'})
+    if no_text:
+        alerts.append({'tone': 'note', 'text': f'صفحات مصوّرة بلا نص: {no_text} — تُحوَّل في الخطوة ٣ إلى صفحات يُقرأ نصها ويُبحث فيه.'})
+    return {'headline': f"قُرئ ما استُلم: {cnt(len(files), 'ملف')}، {cnt(len(pages), 'صفحة')}"
+                        + (f"، منها {cnt(no_text, 'صفحة')} بلا نص" if no_text else '') + '.',
+            'numbers': [num('الملفات المستلمة', len(files)), num('الصفحات', len(pages)),
+                        num('صفحات بلا نص', no_text if no_text is not None else '—'), num('الإشارات المرجعية', len(outline))],
+            'tables': [table('الملفات المستلمة', ['الملف', 'النوع', 'الصفحات', 'موضعها في الملف', 'الحجم', 'ملاحظة'], rows)],
+            'alerts': alerts}
+
+
+def v_repeats(work):
+    r, pages = read(work / 'repeats.json', {}), read(work / 'read/pages.json', [])
+    dropped, kept, same = r.get('dropped') or [], r.get('kept') or [], r.get('identical_groups') or []
+    out = sum(int(x.get('pages') or 0) for x in dropped)
+    rows = [[f"{x.get('from')}–{x.get('to')}", x.get('title') or '', x.get('pages') or '',
+             (f"{x['same_as'][0]}–{x['same_as'][1]}" if isinstance(x.get('same_as'), list) and len(x['same_as']) == 2 else '')
+             + (f" («{x['same_as_title']}»)" if x.get('same_as_title') else ''),
+             f"المطابقة بايتًا ببايت: {x.get('same_bytes', 0)} · المطابقة في الشكل: {x.get('same_24dpi', 0)}"] for x in dropped]
+    tables = [table('ما استُبعد لأنه ورد مرتين', ['الصفحات', 'العنوان', 'عددها', 'مطابقة للصفحات', 'كيف عُرف'], rows,
+                    empty='لم يجد البرنامج كتلة وردت مرتين.')]
+    if same:
+        tables.append(table('صفحات متطابقة بقيت في الملف', ['الصفحات'], [[ranges(g)] for g in same],
+                            note='صفحات متطابقة في مواضع مختلفة ليست كتلة مكررة: تبقى كل واحدة في مكانها.'))
+    left = max(0, len(pages) - out)
+    return {'headline': (f"استُبعد ما ورد مرتين: {cnt(len(dropped), 'كتلة')} ({cnt(out, 'صفحة')})، وبقيت {cnt(left, 'صفحة')}." if dropped
+                         else f"لم يجد البرنامج كتلة وردت مرتين: بقيت الصفحات كلها ({len(pages)})."),
+            'numbers': [num('أجزاء الملف', len(r.get('blocks') or [])), num('كتل مكررة استُبعدت', len(dropped)),
+                        num('صفحاتها', out), num('الصفحات الباقية', left)],
+            'tables': tables,
+            'alerts': [{'tone': 'note', 'text': 'الأجزاء الباقية: ' + '، '.join(f'{a}–{b}' for a, b in kept)}] if kept else []}
+
+
+def v_ocr(work):
+    parts, pages = read(work / 'parts.json', []), read(work / 'read/pages.json', [])
+    left = sorted({p for x in parts for p in x.get('still_without_text') or []})
+    rows = [[x.get('name'), f"{x.get('from')}–{x.get('to')}", int(x.get('to', 0)) - int(x.get('from', 0)) + 1, x.get('lang') or '',
+             ranges(x.get('still_without_text')) or 'لا شيء'] for x in parts]
+    alerts = [{'tone': 'warn', 'text': 'صفحات بقيت بلا نص بعد التعرف الضوئي: ' + ranges(left)
+               + ' — إن كانت مهمة فقدّم نسخة أوضح منها.'}] if left else \
+        [{'tone': 'ok', 'text': 'كل صفحات الملف الباقية يُقرأ نصها ويُبحث فيه.'}]
+    done = sum(r[2] for r in rows)
+    return {'headline': (f"بقيت {cnt(len(left), 'صفحة')} بلا نص بعد التعرف الضوئي." if left
+                         else f"صار نص الصفحات الباقية كلها ({done}) يُقرأ ويُبحث فيه."),
+            'numbers': [num('الأجزاء', len(parts)), num('الصفحات التي عولجت', done),
+                        num('بقيت بلا نص', len(left), 'warn' if left else None), num('صفحات الملف كلها', len(pages))],
+            'tables': [table('الأجزاء التي عولجت', ['الجزء', 'الصفحات', 'عددها', 'لغة التعرف', 'بقي بلا نص'], rows)],
+            'alerts': alerts}
+
+
+def place_of(path):
+    """A document's folder in the CTD tree, as he reads it: the path without the file's own name."""
+    parts = str(path or '').split('/')
+    return ' › '.join(parts[:-1]) if len(parts) > 1 else ''
+
+
+def removed_runs(removed):
+    out = []
+    for r in sorted(removed or [], key=lambda x: x.get('page', 0)):
+        if out and r.get('page') == out[-1][0][-1] + 1 and r.get('why') == out[-1][1]:
+            out[-1][0].append(r['page'])
+        else:
+            out.append(([r.get('page')], r.get('why')))
+    return out
+
+
+def v_split(work):
+    plan = read(work / 'plan.json', {})
+    docs, removed, missing, found = plan.get('docs') or [], plan.get('removed') or [], plan.get('missing') or [], plan.get('findings') or []
+    rows = [[d.get('title') or Path(str(d.get('path'))).stem, d.get('ctd') or '', place_of(d.get('path')), ranges(d.get('pages')),
+             len(d.get('pages') or []), 'قرار' if d.get('by') == 'decision' else 'البرنامج'] for d in docs]
+    tables = [table('المستندات: اسم كل مستند ومكانه', ['المستند', 'البند', 'مكانه في الملف', 'الصفحات', 'عددها', 'من قرّره'], rows),
+              table('صفحات تُركت خارج المستندات', ['الصفحات', 'السبب'], [[ranges(p), why_ar(w)] for p, w in removed_runs(removed)],
+                    empty='لم تُترك صفحة.')]
+    alerts, notes = [], []
+    for f in found:
+        if f.get('kind') == 'heading_number':
+            notes.append([f"ص {f.get('page')}", f"الرقم المطبوع في العنوان «{f.get('printed')}» والصحيح «{f.get('is')}»"])
+        elif f.get('kind') == 'too_large':
+            notes.append([Path(str(f.get('doc'))).stem, f"مستند كبير ({size(f.get('bytes'))}): قُسم إلى {f.get('parts')} أجزاء"])
+        else:
+            notes.append([f"ص {f.get('page', '')}", cut(json.dumps(f, ensure_ascii=False))])
+    if notes:
+        tables.append(table('ما لاحظه البرنامج وهو يقسم', ['الموضع', 'الملاحظة'], notes))
+    if missing:
+        alerts.append({'tone': 'warn', 'text': 'صفحات لم يجد لها البرنامج مكانًا: ' + ranges(missing)
+                       + ' — إن عرفت ما هي فاذكره في الملاحظة.'})
+    by = sum(1 for d in docs if d.get('by') == 'decision')
+    inside = sum(len(d.get('pages') or []) for d in docs)
+    return {'headline': f"{cnt(len(docs), 'مستند')} في {cnt(inside, 'صفحة')}"
+                        + (f"، وتُركت {cnt(len(removed), 'صفحة')} خارجها" if removed else '')
+                        + (f" · منها {cnt(by, 'مستند')} بقرار من Claude" if by else '')
+                        + (f" · {cnt(len(missing), 'صفحة')} بلا مكان" if missing else '') + '.',
+            'numbers': [num('المستندات', len(docs)), num('الصفحات فيها', inside),
+                        num('صفحات تُركت', len(removed)), num('صفحات بلا مكان', len(missing), 'warn' if missing else None)],
+            'tables': tables, 'alerts': alerts}
+
+
+def tree_of(docs):
+    """The CTD folder as nested lists: [{name, docs: [{name, pages}], folders: [...]}]."""
+    root = {'name': '', 'docs': [], 'folders': {}}
+    for d in docs:
+        parts = str(d.get('path') or '').split('/')
+        node = root
+        for p in parts[:-1]:
+            node = node['folders'].setdefault(p, {'name': p, 'docs': [], 'folders': {}})
+        node['docs'].append({'name': cut(re.sub(r'\.pdf$', '', parts[-1], flags=re.I), 200), 'pages': len(d.get('pages') or [])})
+
+    def out(n):
+        return {'name': cut(n['name'], 200), 'docs': n['docs'], 'folders': [out(x) for x in n['folders'].values()]}
+    return [out(x) for x in root['folders'].values()] + ([{'name': '', 'docs': root['docs'], 'folders': []}] if root['docs'] else [])
+
+
+def v_assemble(work):
+    a, plan = read(work / 'assembled.json', {}), read(work / 'plan.json', {})
+    wrong = a.get('wrong') or []
+    alerts = [{'tone': 'bad', 'text': f'صفحات تخالف أصلها بعد التجميع: {len(wrong)} — يراجعها Claude قبل أن يكمل.'}] if wrong else \
+        [{'tone': 'ok', 'text': 'كل صفحة في مجلدات الملف مطابقة لأصلها في الورق الوارد.'}]
+    tables = [table('صفحات تخالف أصلها', ['الصفحة'], [[cut(json.dumps(x, ensure_ascii=False))] for x in wrong])] if wrong else []
+    return {'headline': f"بُنيت مجلدات الملف: {cnt(a.get('docs', 0), 'مستند')}، "
+                        + (f"و{cnt(len(wrong), 'صفحة')} تخالف أصلها." if wrong
+                           else f"وكل صفحة مطابقة لأصلها ({a.get('pages_checked', 0)} من {a.get('pages_checked', 0)})."),
+            'numbers': [num('المستندات', a.get('docs', 0)), num('الصفحات المطابقة لأصلها', f"{a.get('pages_checked', 0) - len(wrong)} من {a.get('pages_checked', 0)}"),
+                        num('الصفحات التي يُبحث فيها', f"{a.get('searchable', 0)} من {a.get('pages_in_docs', 0)}"),
+                        num('حجم الملف', size(a.get('bytes')))],
+            'tables': tables, 'alerts': alerts, 'tree': tree_of(plan.get('docs') or [])}
+
+
+def v_checks(work):
+    found = read(work / 'findings.json', [])
+    count = {s: sum(1 for f in found if f.get('severity') == s) for s in SEV}
+    rows = [[SEV.get(f.get('severity'), f.get('severity') or ''), f.get('text') or '', f.get('where') or '', f.get('action') or '',
+             'البرنامج' if f.get('by') == 'program' else 'Claude'] for f in found]
+    mine = sum(1 for f in found if f.get('by') != 'program')
+    return {'headline': (f"{cnt(len(found), 'ملاحظة')}: الحرجة {count['critical']}، المهمة {count['major']}، الشكلية {count['minor']}"
+                         + (f" · منها {cnt(mine, 'ملاحظة')} أضافها Claude في مراجعته" if mine else '') + '.') if found
+                        else 'لم تجد القواعد ملاحظة على الملف.',
+            'numbers': [num('الملاحظات', len(found)), num('حرجة', count['critical'], 'bad' if count['critical'] else None),
+                        num('مهمة', count['major'], 'warn' if count['major'] else None), num('شكلية', count['minor'])],
+            'tables': [table('الملاحظات على الملف', ['الدرجة', 'الملاحظة', 'أين', 'الإجراء', 'من وجدها'], rows,
+                             empty='لم تجد القواعد ملاحظة على الملف.')],
+            'alerts': []}
+
+
+def case_words():
+    """The base program's own Arabic words for a case's values (desk/model.py): a code is never shown to him."""
+    wmod()
+    import model as m
+    return {'submission_type': m.SUBMISSION_AR, 'registration': m.REG_AR, 'marketing': m.MARKETING_AR}
+
+
+def decisions_of(work):
+    """Claude's decisions as the dossier keeps them (dossier.json), each with the reason recorded with it."""
+    dec, rows = read(work / 'dossier.json', {}) or {}, []
+    words = case_words()
+    names = dec.get('names') or {}
+    if names.get('product'):
+        rows.append(['المستندات', f"اسم المستحضر في مجلدات الملف: «{names['product']}»", ''])
+    for old, new_ in (names.get('substances') or {}).items():
+        rows.append(['المستندات', f'المادة الفعالة «{old}» تُسمّى في المجلدات «{new_}»', ''])
+    notes = dec.get('notes') or {}
+    for e in dec.get('plan') or []:
+        if e.get('drop'):
+            rows.append(['المستندات', f"الصفحات {e.get('pages')} تُترك خارج المستندات", why_ar(e.get('drop'))])
+        else:
+            rows.append(['المستندات', f"الصفحات {e.get('pages')} ← {e.get('title') or e.get('path')}" + (f" ({e['ctd']})" if e.get('ctd') else ''),
+                         e.get('note') or notes.get(e.get('path')) or ''])
+    env = (dec.get('ectd') or {}).get('envelope') or {}
+    for k, label in (('applicant', 'المتقدم'), ('invented_name', 'الاسم التجاري'), ('submission_type', 'نوع الطلب'),
+                     ('registration', 'نوع التسجيل'), ('marketing', 'التسويق')):
+        if env.get(k):
+            rows.append(['بيانات المستحضر', f'{label}: {(words.get(k) or {}).get(env[k], env[k])}', ''])
+    if env.get('inn'):
+        rows.append(['بيانات المستحضر', 'المادة الفعالة: ' + '، '.join(str(x) for x in env['inn']), ''])
+    rep = dec.get('report') or {}
+    for x in rep.get('company_gaps') or []:
+        x = list(x) + ['', '', '']
+        rows.append(['بيانات المستحضر', f'ينقص من الشركة: {x[0]}', ' — '.join(str(c) for c in x[1:3] if c)])
+    for f in dec.get('fixes') or []:
+        ed = '؛ '.join(f'«{a}» ← «{b}»' for a, b in (e for e in f.get('edits') or [] if isinstance(e, (list, tuple)) and len(e) == 2))
+        rows.append(['معلومات المستحضر', f"تصحيح في {Path(str(f.get('doc'))).stem}، ص {f.get('page')}: {ed}", f.get('note') or ''])
+    for x in rep.get('pi_changes') or []:
+        x = list(x) + ['', '', '', '']
+        rows.append(['معلومات المستحضر', f'تغيير في معلومات المستحضر: {x[0]}', ' — '.join(str(c) for c in x[1:4] if c)])
+    for t in rep.get('translation_notes') or []:
+        rows.append(['معلومات المستحضر', 'ملاحظة على الترجمة', str(t)])
+    for f in dec.get('findings') or []:
+        rows.append(['ملاحظات المراجع', f"{SEV.get(f.get('severity'), '')}: {f.get('text')}".strip(': '),
+                     ' — '.join(str(c) for c in (f.get('where'), f.get('action')) if c)])
+    return rows
+
+
+def assessment_of(work):
+    """The first assessment as the one model made it: the case, the counts, and every item with what the program proposes
+    for it and his own choice."""
+    m = read(work / 'model-page.json') or {}
+    a = m.get('assessment') or {}
+    party = {p.get('key'): p.get('name') for p in m.get('parties') or []}
+    groups = []
+    for mod in m.get('modules') or []:
+        items = [{'slot': i.get('slot'), 'ctd': i.get('ctd') or '', 'title': cut(i.get('title'), 200), 'sub': cut(i.get('sub'), 120) or None,
+                  'tri': i.get('tri'), 'from': cut(i.get('from') or (party.get(i.get('party')) if i.get('tri') == 'provide' else ''), 120) or None,
+                  'note': cut(i.get('tnote'), 240) or None, 'choice': (i.get('choice') or {}).get('choice') if isinstance(i.get('choice'), dict)
+                  else i.get('choice'), 'reason': (i.get('choice') or {}).get('reason') if isinstance(i.get('choice'), dict) else None,
+                  'open': i.get('state') in ('missing', 'optional'), 'kind': i.get('party_kind') or None,
+                  'issue': cut(i.get('issue'), 240) or None if i.get('state') == 'issue' else None,
+                  'act': cut(i.get('act'), 240) or None if i.get('tri') == 'provide' and i.get('party_kind') != 'company' else None}
+                 for i in mod.get('items') or [] if i.get('slot')]
+        if items:
+            groups.append({'module': str(mod.get('module')), 'items': [{k: x for k, x in i.items() if x is not None} for i in items]})
+    return {'type': [{'label': cut(x.get('label'), 80), 'value': cut(x.get('value'), 200)} for x in a.get('type') or []],
+            'counts': {k: int((a.get('counts') or {}).get(k) or 0) for k in TRI}, 'groups': groups,
+            'provide_by': [{'name': cut(x.get('name'), 120), 'n': int(x.get('n') or 0)} for x in a.get('provide_by') or []],
+            'exempt': [{'slot': x.get('slot'), 'ctd': x.get('ctd') or '', 'title': cut(x.get('title'), 200), 'why': cut(x.get('why'), 240) or None}
+                       for x in a.get('exempt') or []],
+            'exempt_more': int(a.get('exempt_more') or 0), 'claimed': int(a.get('claimed') or 0), 'state': a.get('state'),
+            'note': a.get('note')}
+
+
+def questions_of(work, kind='confirm'):
+    """What he is asked, as the worker reads it: the values Claude recorded for him to confirm (step 7: 'confirm'), or the
+    choices the writing of a company document waits on (step 8: 'build'). One tap each: the options are the dossier's own."""
+    w = wmod()
+    asks = {w.qid('build:' + slot) for slot in (read(Path(work) / 'build_asks.json') or {})}
+    return [{'id': q['id'], 'item': cut(q['item'], 200), 'value': cut(q.get('value'), 300), 'why': cut(q.get('why'), 300),
+             'options': q.get('options') or [], 'answer': q.get('answer'), 'state': q.get('state'),
+             **({'note': cut(q['note'], 300)} if q.get('note') else {})}
+            for q in w.questions(work, w.load(work)) if (q['id'] in asks) == (kind == 'build')]
+
+
+def chosen(work, items, asks=None):
+    """The items of the build list that wait on a choice of his («ask») and have his answer: {item: his choice}. The base
+    program's build stage, run again, would mark each «to do» with it — and start its list anew, clearing every document already
+    written; here the item is written with his choice where it stands (the build tool's `write`, `generate`)."""
+    w = wmod()
+    by = {q['id']: q.get('answer') for q in (asks if asks is not None else questions_of(work, 'build')) if q.get('state') != 'open'}
+    return {i['item']: by[w.qid('build:' + i['item'])] for i in items
+            if i.get('state') == 'ask' and by.get(w.qid('build:' + i['item']))}
+
+
+def v_decide(work, step):
+    dec = (read(work / 'decide.json') or {}).get('tasks') or {}
+    rows = [[name, 'اكتمل' if (dec.get(t) or {}).get('finished') else 'لم يبدأ بعد', (dec.get(t) or {}).get('summary') or '']
+            for t, name in TASKS]
+    done = sum(1 for t, _ in TASKS if (dec.get(t) or {}).get('finished'))
+    out = {'numbers': [num('المهام المنجزة', f'{done} من {len(TASKS)}')],
+           'tables': [table('مهام Claude الخمس', ['المهمة', 'حالتها', 'خلاصة ما قرّره'], rows)], 'alerts': []}
+    if all((dec.get(t) or {}).get('finished') for t in ('documents', 'product')):
+        a = (read(Path(work).parent / 'assessed.json') if step.get('state') == 'done' else None) or assessment_of(work)
+        out['assessment'], out['questions'] = a, questions_of(work, 'confirm')
+        out['numbers'] += [num(TRI[k], a['counts'][k], 'warn' if k == 'provide' and a['counts'][k] else None) for k in ('have', 'make', 'provide', 'exempt')]
+    d = decisions_of(work)
+    if d:
+        out['tables'].append(table('القرارات وأسبابها', ['المهمة', 'القرار', 'السبب'], d))
+    if step.get('state') == 'needs':
+        out['alerts'].append({'tone': 'ask', 'text': 'التقييم الأولي جاهز: راجع نوع الملف، وما هو موجود، وما يُعِدّه البرنامج، وما يلزم أن توفّره، '
+                                                    'وما أنت مُعفى منه. غيّر ما تراه في أي بند، وأجب عن الأسئلة، ثم اضغط «اعتمدتُ التقييم — أكمل».'})
+    return out
+
+
+def v_fix(work, step):
+    fx, bd = read(work / 'fixed.json', {}) or {}, read(work / 'build.json', {}) or {}
+    docs, pi, items = fx.get('docs') or {}, fx.get('pi') or [], bd.get('items') or []
+    c_rows = [[Path(p).stem, x.get('page') or '', '؛ '.join(f'«{a}» ← «{b}»' for a, b in (e for e in x.get('edits') or [] if len(e) == 2)),
+               x.get('note') or ''] for p, x in docs.items()]
+    pi_rows = [[PI_AR.get(x.get('type')) or x.get('title') or x.get('type'), {'en': 'الإنجليزية', 'ar': 'العربية'}.get(x.get('lang'), x.get('lang') or ''),
+                ' و '.join(n for n, k in (('Word', 'docx'), ('PDF', 'pdf')) if x.get(k))] for x in pi]
+    count = {s: sum(1 for i in items if i.get('state') == s) for s in BUILD_STATE}
+    title = lambda t: (t.get('ar') or t.get('en')) if isinstance(t, dict) else t          # noqa: E731
+    gaps = lambda i: '؛ '.join(filter(None, (cut((g.get('ar') or g.get('what')) if isinstance(g, dict) else g, 80)   # noqa: E731
+                                              for g in (i.get('gaps') or [])[:4])))    # a gap as the build tool keeps it: {what, why, ar}
+    asks = questions_of(work, 'build')
+    chose = chosen(work, items, asks)                   # an asked item he answered: no longer waiting for him, written with his choice
+    b_rows = [[i.get('ctd') or '', title(i.get('title')) or i.get('req'),
+               BUILD_STATE.get('to do' if i['item'] in chose else i.get('state'), i.get('state') or '')
+               + ('، ينتظر توقيعك وختمك' if i.get('state') == 'built' and i.get('sign') else ''),
+               (f"اخترت: «{chose[i['item']]}» — يكتبه Claude." if i['item'] in chose else '')      # the base program's own words (worker.todo_of)
+               or i.get('note') or (gaps(i) and 'فراغات تكملها: ' + gaps(i))
+               or (i.get('how_ar') if i.get('state') == 'to do' else '') or ''] for i in items]
+    count['to do'], count['ask'] = count['to do'] + len(chose), count['ask'] - len(chose)
+    alerts = []
+    if step.get('state') == 'needs':
+        alerts.append({'tone': 'ask', 'text': 'تتوقف كتابة بعض مستندات الشركة على اختيار لا يقرره غيرك: أجب عن الأسئلة، ثم اضغط «أرسلتُ إجاباتي — أكمل».'})
+    if step.get('state') == 'running' and step.get('program'):
+        alerts.append({'tone': 'note', 'text': 'انتهى البرنامج من التصحيحات، ويكتب Claude الآن مستندات الشركة الناقصة من صفحات الملف.'})
+    if bd.get('others'):
+        alerts.append({'tone': 'note', 'text': f"بنود تُصدرها جهات أخرى (الهيئة، مصنّع المادة الفعالة، غيرهما): {bd['others']} — لا يكتبها البرنامج، وتُطلب بخطاب لكل جهة."})
+    return {'numbers': [num('تصحيحات داخل المستندات', len(docs)), num('وثائق معلومات المستحضر', len(pi)),
+                        num('مستندات كُتبت', count['built']), num('لم تُكتب بعد', count['to do'], 'warn' if count['to do'] else None),
+                        num('لا تُكتب', count['cannot'])],
+            'tables': [table('التصحيحات داخل المستندات', ['المستند', 'الصفحة', 'التصحيح', 'السبب'], c_rows, empty='لا تصحيح داخل المستندات.'),
+                       table('معلومات المستحضر', ['الوثيقة', 'اللغة', 'الصيغ'], pi_rows, empty='لم تُكتب وثيقة لمعلومات المستحضر.'),
+                       table('مستندات الشركة الناقصة', ['البند', 'المستند', 'حالته', 'ملاحظة'], b_rows,
+                             empty='لا مستند ناقص تُصدره الشركة.')],
+            'alerts': alerts, **({'questions': asks} if asks else {})}
+
+
+def v_ectd(work):
+    e, v, e4, cz, g, rv = (read(work / n, d) or d for n, d in (('ectd.json', {}), ('validation.json', []), ('ectd40.json', {}),
+                                                              ('ctdzip.json', {}), ('global.json', {}), ('review.json', {})))
+    val, v4 = e.get('validation') or {}, e4.get('validation') or {}
+    failed = [[r.get('rule'), {'P/F': 'نجاح/رسوب', 'BP': 'أفضل الممارسات'}.get(r.get('kind'), r.get('kind') or ''), r.get('detail') or '']
+              for r in v if not r.get('ok')]
+    failed4 = [[r.get('rule'), r.get('text') or '', '؛ '.join(cut(x, 120) for x in (r.get('failures') or [])[:3])]
+               for r in e4.get('results') or [] if r.get('status') in ('fail', 'warning')]
+    left = [[Path(p).stem, why_ar(w)] for p, w in (e.get('left_out') or {}).items()]
+    missing = [[m.get('ctd') or '', m.get('ar') or m.get('en') or m.get('id')] for m in cz.get('required_missing') or []]
+    layer = lambda k: re.sub(r' — its own criteria$', ' — معاييرها الخاصة', re.sub(r' — every country$', ' — لكل الدول', re.sub(r'^\d+\s*·\s*', '', k)))  # noqa: E731
+    layers = [[layer(k), 'مطابق' if x.get('ok') else 'غير مطابق', x.get('coverage') or ''] for k, x in (g.get('layers') or {}).items()]
+    tables = [table('eCTD 3.2.2: القواعد التي لم تتحقق', ['القاعدة', 'نوعها', 'التفصيل'], failed, empty='تحققت كل القواعد.'),
+              table('eCTD 4.0: القواعد الراسبة والتنبيهات', ['القاعدة', 'نصها', 'التفصيل'], failed4, empty='لا قاعدة راسبة ولا تنبيه.'),
+              table('الفحص العالمي للتسلسل', ['الطبقة', 'النتيجة', 'ما فُحص'], layers),
+              table('مستندات تُركت خارج التسلسل', ['المستند', 'السبب'], left, empty='لم يُترك مستند.'),
+              table('بنود مطلوبة ما زالت ناقصة', ['البند', 'المستند المطلوب'], missing, empty='لا بند مطلوب ناقص.')]
+    alerts = []
+    why = (rv.get('why') or {}).get('ar')
+    if rv.get('verdict'):
+        verdict = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر (جولة استيفاء متوقعة)', 'not_ready': 'غير جاهز'}.get(rv['verdict'], rv['verdict'])
+        alerts.append({'tone': 'ok' if rv['verdict'] == 'ready' else 'warn', 'text': f'مراجعة المقيّم: {verdict}.' + (f' {why}' if why else '')})
+    return {'headline': f"التسلسل 0000: {cnt(e.get('files', 0), 'ملف')} · eCTD 3.2.2: القواعد الراسبة {val.get('pf_fail', 0)}"
+                        f" · eCTD 4.0: القواعد الراسبة {v4.get('fail', 0)} · نسخة CTD: {cnt(cz.get('documents', 0), 'مستند')}.",
+            'numbers': [num('ملفات التسلسل', e.get('files', 0)),
+                        num('eCTD 3.2.2: قواعد النجاح/الرسوب', f"{val.get('pf_pass', 0)} ناجحة، {val.get('pf_fail', 0)} راسبة", 'warn' if val.get('pf_fail') else None),
+                        num('eCTD 4.0', f"{v4.get('pass', 0)} ناجحة، {v4.get('fail', 0)} راسبة، {v4.get('warning', 0)} تنبيه", 'warn' if v4.get('fail') else None),
+                        num('ctd.zip: المستندات في بنودها', cz.get('documents', 0)),
+                        num('بنود مطلوبة ناقصة', len(cz.get('required_missing') or []), 'warn' if cz.get('required_missing') else None)],
+            'tables': tables, 'alerts': alerts}
+
+
+def v_report(work, step):
+    w = wmod()
+    ws = w.load(work)
+    d = Path(work).parent
+    inside = {v['asset']: v['carry'] for v in (read(d / 'uploaded.json') or {}).values() if v.get('carry')}   # a Word result inside a PDF
+    # The results and the package are this run's only: after step 10 is run again, those of the run before it are not shown as
+    # its own (`uploaded` marks the results placed; the package says when it was recorded).
+    mine = {x.get('title') for x in read(d / 'results.json') or []} if step.get('placed') else set()
+    pk = ws.get('package') if isinstance(ws.get('package'), dict) else None
+    if pk and str(pk.get('at') or '') < str(step.get('started') or ''):
+        pk = None
+    s = ws.get('summary') or {}
+    todo = w.todo_of(work, ws) or {}
+    rows = []
+    for p in todo.get('parties') or []:
+        for i in p.get('items') or []:
+            if i.get('state') in ('missing', 'asked', 'decide', 'draft', 'refused'):
+                rows.append([p.get('name') or '', i.get('ctd') or '', i.get('title') or '',
+                             {'missing': 'ناقص', 'asked': 'طُلب', 'decide': 'قرار منك', 'draft': 'مسودة تنتظر توقيعك', 'refused': 'لم يُقبل'}.get(i['state'], ''),
+                             i.get('note') or ''])
+    verdict = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر', 'not_ready': 'غير جاهز'}.get(s.get('review_verdict'), '—')
+    alerts = [{'tone': 'warn', 'text': n} for n in (ws.get('needs') or [])[:12]]
+    if not step.get('placed') or not pk:
+        alerts.insert(0, {'tone': 'note', 'text': 'تُرفع ' + ('نتائج هذا التشغيل' if not step.get('placed') else 'حزمة التقديم') + ' إلى الصفحة الآن، وتظهر هنا بعد قليل.'})
+    if s.get('review_why'):
+        alerts.insert(0, {'tone': 'ok' if s.get('review_verdict') == 'ready' else 'warn', 'text': f"مراجعة المقيّم: {verdict}. {s['review_why']}"})
+    pts = todo.get('points') or {}
+    return {'headline': 'اكتمل التقرير بالعربية، Word و PDF، ومعه حزمة التسليم.',
+            'numbers': [num('الصفحات', s.get('pages', '—')), num('المستندات', s.get('documents', '—')), num('ملاحظات الفحص', s.get('findings', '—')),
+                        num('أوراق التسلسل', s.get('leaves', '—')), num('البنود المطلوبة', f"{pts.get('closed', 0)} مستوفاة من {pts.get('required', 0)}" if pts else '—'),
+                        num('مراجعة المقيّم', verdict, None if s.get('review_verdict') == 'ready' else 'warn')],
+            'tables': [table('ما بقي ناقصًا، حسب الجهة التي تُصدره', ['الجهة', 'البند', 'المستند', 'حالته', 'ملاحظة'], rows,
+                             empty='لا بند ناقص: الملف مستوفى.')],
+            'alerts': alerts,
+            'files': [{**{k: r.get(k) for k in ('title', 'note', 'asset', 'url', 'group') if r.get(k)},
+                       **({'carry': inside[r['asset']]} if r.get('asset') in inside else {})}
+                      for r in ws.get('results') or [] if not r.get('group') or r.get('title') in mine],
+            'package': pk}
+
+
+VIEW = {1: lambda w, s: v_read(w), 2: lambda w, s: v_repeats(w), 3: lambda w, s: v_ocr(w), 4: lambda w, s: v_split(w),
+        5: lambda w, s: v_assemble(w), 6: lambda w, s: v_checks(w), 7: v_decide, 8: v_fix, 9: lambda w, s: v_ectd(w), 10: v_report}
+
+
+def fit(v):
+    """A record the page's store takes: its longest table shortened until it fits, the rows left out counted."""
+    while len(json.dumps(v, ensure_ascii=False).encode('utf-8')) > MOST_BYTES:
+        big = max(v.get('tables') or [], key=lambda t: len(t['rows']), default=None)
+        if not big or len(big['rows']) < 8:
+            v.pop('tree', None)
+            if not big or len(big['rows']) < 2:
+                break
+        keep = len(big['rows']) // 2
+        big['more'] += len(big['rows']) - keep
+        big['rows'] = big['rows'][:keep]
+    return v
+
+
+def view(d, n, quiet=False):
+    d, work, _ = dirs(d)
+    if n not in BY_N:
+        print(f'A step: 1–{len(STEPS)}.')
+        return 1
+    st = state_of(d)
+    step = step_of(st, n)
+    _, key, title, stages, does = BY_N[n]
+    ws = wstate(work)
+    v = {'step': n, 'key': key, 'title': title, 'does': does, 'state': step.get('state', 'waiting'), 'at': now(),
+         'started': step.get('started'), 'ended': step.get('ended'), 'look': LOOK.get(n),
+         'headline': (ws.get('notes') or {}).get(stages[-1]) or '', 'numbers': [], 'tables': [], 'alerts': []}
+    if v['state'] in ('running', 'failed') and n != 7:
+        v['said'] = live_lines(work, stages)
+    if v['state'] == 'failed':
+        v['fault'] = step.get('fault') or 'تعذّرت هذه الخطوة.'
+        v['headline'] = v['fault']
+    elif v['state'] in ('done', 'needs') or (v['state'] == 'running' and n in CLAUDE_PART):
+        try:
+            v.update({k: x for k, x in VIEW[n](work, step).items() if k != 'headline' or x})
+        except Exception as e:                           # noqa: BLE001 — a record that could not be drawn is said, not hidden
+            v['alerts'] = [{'tone': 'bad', 'text': 'تعذّر عرض تفاصيل هذه الخطوة؛ نتائجها محفوظة في جلسة العمل.'}]
+            v['error'] = f'{type(e).__name__}: {e}'[:300]
+    if v['state'] == 'running':
+        v['headline'] = 'يعمل الآن' + (f': {v["said"][-1]}' if v.get('said') else '…')
+    if v['state'] == 'needs':
+        v['headline'] = 'ينتظر مراجعتك.'
+    v['headline'] = cut(no_paths(v['headline']), 400)
+    v['request'] = step.get('request')
+    if n in CLAUDE_PART:
+        v['held'] = step.get('held')
+    v = fit({k: x for k, x in v.items() if x is not None})
+    write(d / 'views' / f'{n}.json', v)
+    if not quiet:
+        print(str(d / 'views' / f'{n}.json'))
+    return 0
+
+
+def status(d):
+    d, _, _ = dirs(d)
+    st = state_of(d)
+    for n, _, title, _, _ in STEPS:
+        s = step_of(st, n)
+        print(f"{n:2} {s.get('state', 'waiting'):8} {title}" + (f" — {s['fault']}" if s.get('fault') else ''))
+    return 0
+
+
+def main(argv):
+    if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view', 'status'):
+        print(__doc__)
+        return 1
+    cmd, d, rest = argv[0], argv[1], argv[2:]
+    if cmd == 'page':
+        return page(d, rest[0]) if rest else 1
+    if cmd == 'new':
+        return new(d, rest[0], *rest[1:2]) if rest else 1
+    if cmd == 'sheets':
+        return sheets(d, rest[0]) if rest else 1
+    if cmd == 'results':
+        return results(d)
+    if cmd == 'uploaded':
+        return uploaded(d, rest[0]) if rest else 1
+    if cmd == 'status':
+        return status(d)
+    if cmd == 'next':
+        return nxt(d)
+    if cmd == 'said':
+        return said(d, rest[0]) if rest else 1
+    if not rest or not rest[0].isdigit():
+        print('A step number is needed.')
+        return 1
+    n = int(rest[0])
+    if cmd == 'run':
+        return run(d, n)
+    if cmd == 'hold':
+        return hold(d, n)
+    if cmd == 'close':
+        return close(d, n, *rest[1:2])
+    if cmd == 'fail':
+        return fail(d, n, rest[1] if len(rest) > 1 else 'تعذّرت هذه الخطوة.')
+    return view(d, n)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
