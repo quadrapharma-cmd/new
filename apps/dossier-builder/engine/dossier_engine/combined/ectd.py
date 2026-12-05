@@ -662,7 +662,7 @@ class Builder:
         from reportlab.platypus import Paragraph, Spacer
         S = self.S
         rows = [['Sequence', 'Related sequence', 'Submission type', 'Submission unit', 'Description', 'Date', 'EDA tracking number'],
-                [env['sequence'], env['related'], {'maa': 'maa - Marketing Authorisation Application'}.get(env.get('submission_type'), env.get('submission_type', '')),
+                [env['sequence'], env['related'], {'maa': 'maa - Marketing Authorisation Application', 'renewal': 'renewal - Renewal'}.get(env.get('submission_type'), env.get('submission_type', '')),
                  env.get('unit', ''), env.get('description', ''), self.today.strftime('%d/%m/%Y') + ' (prepared)', env.get('tracking') or 'to be given by EDA']]
         make_pdf(self.gen / 'tracking.pdf', [Paragraph('Tracking table', S['h']),
                                              Paragraph(escape(env.get('invented_name', '')) + ' - ' + escape(env.get('applicant', '')), S['n']), Spacer(1, 6),

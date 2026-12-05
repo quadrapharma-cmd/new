@@ -289,6 +289,10 @@ the page to fire: firing it starts a new session, not this one (29/11).
      biological dossier is then built on EDA's biological products pack (Module 1 of EDREX.GL.Bioinn.004 v5) instead of
      NP.CAPP.065's — ctd.zip, eBOX's copy and what is missing (the review's questions are still those of human
      pharmaceuticals) — and its eCTD submission type is EDA's for biologicals (maa-nt, maa-ft, maa-rl1, maa-rl2, maa-bios).
+   - In the product task, `set_envelope` records the request: the owner's word first (his sheet's «submission», in WHAT THE
+     OWNER SAID; another value is refused), else what the dossier shows, else a new registration. The renewal of a
+     registration is EDA's submission type «renewal» (TG v1/2026 §4.3, Annex 6 — human and biological alike), and the
+     first assessment then takes the packs' re-registration items (NP.CAPP.065 1.1.7, 1.1.17.10, the inspection report).
    - In the product task, `set_materials` classifies the product's materials from 3.2.P.1, 3.2.P.4 and the S-parts: each
      drug substance atypical («eda» with EDA's letter, «candidate» when its main use is not as an active substance, else «»;
      one on EDA's list the program finds itself) and each excipient with its standard, and its origin and novelty where the

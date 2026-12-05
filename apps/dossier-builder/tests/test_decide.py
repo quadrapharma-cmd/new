@@ -197,6 +197,75 @@ def test_a_substance_without_its_own_maker_is_refused(tmp_path):
     assert st.d['ectd']['substances']['Zentorine (EX)']['manufacturer'] == 'Example Actives Ltd., Example Town'
 
 
+def test_the_request_is_the_owners_word_a_renewal_stays_one(tmp_path):
+    """His run of 3/12: his product sheet said the renewal of a registration, and the envelope said «maa» (a new registration)
+    whatever was said, so the first assessment called the file a new application and left out the re-registration items
+    (NP.CAPP.065 1.1.7 the variation approvals, 1.1.17.10 the drug substance makers' declaration). The request is now the owner's
+    word (intake.json «submission»), else what the dossier shows (set_envelope «submission»), else a new registration; a renewal is
+    EDA's submission type «renewal» (TG v1/2026 §4.3, Annex 6) and stays one when the product's class is recorded after it."""
+    from dossier_engine import packs
+    from dossier_engine.combined.ctdzip import PACK, profile_of
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.store import Store
+    from dossier_engine.resolver import resolve
+    a = {'applicant': 'Example Pharma Ltd.', 'invented_name': 'Zentorix', 'inn': ['zentorine'], 'registration': 'toll',
+         'marketing': 'local', 'description': 'Example submission.'}
+
+    def store(name, intake=None):
+        w = Work(tmp_path / name)
+        (w.root / 'dossier.json').write_text('{}', encoding='utf-8')
+        if intake is not None:
+            (w.root / 'intake.json').write_text(json.dumps(intake), encoding='utf-8')
+        return Store(w, None)
+
+    st = store('none')                                      # nothing said, nothing given: a new registration, as before
+    assert st.envelope(a) == 'Recorded.'
+    assert st.d['ectd']['envelope']['submission_type'] == 'maa'
+    st = store('said', {'submission': 'renewal'})           # his word in his sheet, without Claude repeating it
+    assert 'renewal' in st.envelope(a)
+    env = st.d['ectd']['envelope']
+    assert env['submission_type'] == 'renewal'
+    with pytest.raises(ToolError, match='his word'):        # Claude cannot say otherwise than he said
+        st.envelope({**a, 'submission': 'new'})
+    assert st.product_class({'class': 'human'}) == 'Recorded.'
+    assert st.d['ectd']['envelope']['submission_type'] == 'renewal'       # the class recorded after it keeps the renewal
+    st = store('shown', {'submission': 'sample'})           # a word the envelope has no type for: what the dossier shows
+    st.envelope({**a, 'submission': 'renewal'})
+    assert st.d['ectd']['envelope']['submission_type'] == 'renewal'
+    with pytest.raises(ToolError, match='one of'):
+        st.envelope({**a, 'submission': 'variation'})
+    bio = {'class': 'biological', 'bio_type': 'recombinant', 'pathway': 'normal', 'evidence': 'Example evidence, p. 1.'}
+    st = store('bio-new')
+    st.product_class(bio)
+    st.envelope(a)
+    assert st.d['ectd']['envelope']['submission_type'] == 'maa-nt'       # a biological's new application: its pathway's type
+    st = store('bio-renewal', {'submission': 'renewal'})
+    st.product_class(bio)
+    st.envelope(a)
+    assert st.d['ectd']['envelope']['submission_type'] == 'renewal'      # a biological's renewal is EDA's «renewal» too (TG p.64)
+    st.product_class({**bio, 'pathway': 'fast_track'})
+    assert st.d['ectd']['envelope']['submission_type'] == 'renewal'
+
+    pk = packs.load(PACK)                                   # the list follows: the re-registration items are asked for
+
+    def levels(stype):
+        E = {'envelope': {'submission_type': stype, 'registration': 'toll'}, 'substances': {}}
+        prof = profile_of(E['envelope'], E)
+        return prof.activity, {s.slot_id: s.level for s in resolve(prof, pk, validate=False)}
+    act, new = levels('maa')
+    assert act == 'new' and new['M1-07'] in ('NA', 'NR') and new['M1-27'] in ('NA', 'NR')
+    act, ren = levels('renewal')
+    assert act == 're_registration' and ren['M1-07'] == 'R' and ren['M1-27'] == 'O'
+
+
+def test_the_request_reads_in_formal_arabic():
+    """«نوع الطلب» on his page says the renewal in words, not EDA's token."""
+    sys.path.insert(0, str(HERE.parent / 'desk'))
+    import model
+    assert model.SUBMISSION_AR['renewal'] == 'طلب إعادة تسجيل (تجديد التسجيل)'
+    assert model.SUBMISSION_AR['maa'] == 'طلب تسجيل جديد'
+
+
 def test_a_module_1_in_egypts_own_layout_goes_in_whole(done, tmp_path):
     """His dossier of 29/11 brought Egypt's own Module 1 (the form, the licence, the receipt, the pricing…), filed «for reference»
     only: the eCTD took none of it, so ctd.zip lacked it too. Now each document is at its EDA item's EG element, in the eCTD and

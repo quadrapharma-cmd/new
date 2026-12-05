@@ -49,6 +49,8 @@ def bio_extra(pc):
 
 def profile_of(env, E):
     over = dict(E.get('ctd_profile') or {})                     # the dossier may say the case itself (dossier.json → ectd.ctd_profile)
+    if env.get('submission_type') == 'renewal':                 # the renewal of a registration: the packs' re-registration items
+        over.setdefault('activity', 're_registration')          # (NP.CAPP.065 1.1.7, 1.1.17.10, the inspection report; Bioinn.004's)
     if biological(E):                                           # a biological: its class's facts; an original or a biosimilar's column
         pc = E['product_class']
         over = {'biological': True, 'dossier_kind': 'generic' if pc.get('bio_type') == 'biosimilar' else 'innovator',

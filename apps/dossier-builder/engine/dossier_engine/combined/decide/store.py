@@ -86,6 +86,15 @@ def bio_submission(pc):
     return {'fast_track': 'maa-ft', 'reliance_1': 'maa-rl1', 'reliance_2': 'maa-rl2'}.get(pc.get('pathway'), 'maa-nt')
 
 
+REQUESTS = ('new', 'renewal')
+
+
+def submission_of(request, pc):
+    """EDA's eCTD submission type (TG v1/2026 Annex 6, pp.59–65): «renewal» for the renewal of a registration (§4.3, p.37;
+    pharmaceuticals p.61 and biologicals p.64 alike), else a marketing authorisation application, a biological's by its pathway."""
+    return 'renewal' if request == 'renewal' else (bio_submission(pc) or 'maa')
+
+
 class Store:
     def __init__(self, w, case):
         self.w = w
@@ -182,14 +191,27 @@ class Store:
         inn = a.get('inn')
         if not isinstance(inn, list) or not inn or not all(isinstance(x, str) and x.strip() for x in inn):
             raise ToolError('«inn» is the list of the active substances.')
+        req = self.request(a)
         e = self.d['ectd'].setdefault('envelope', {})
         e.setdefault('identifier', str(uuid.uuid4()))
-        e.update({'submission_type': bio_submission(self.d['ectd'].get('product_class')) or 'maa', 'tracking': e.get('tracking', ''),
+        e.update({'submission_type': submission_of(req, self.d['ectd'].get('product_class')), 'tracking': e.get('tracking', ''),
                   'unit': 'initial', 'sequence': '0000', 'related': '0000',
                   'applicant': text(a, 'applicant', 200), 'invented_name': text(a, 'invented_name', 200), 'registration': reg,
                   'marketing': mkt, 'inn': [x.strip() for x in inn], 'description': text(a, 'description', 400)})
         self.save()
-        return 'Recorded.'
+        return 'Recorded.' + (' The submission is a renewal of the registration (submission type «renewal»).' if req == 'renewal' else '')
+
+    def request(self, a):
+        """The request: «new» (a registration) or «renewal» (the renewal of a registration). The owner's word when he said it
+        (intake.json «submission», from his product sheet) and nothing said against it; else what the dossier shows; else new."""
+        said = str((self.w.load('intake.json', {}) or {}).get('submission') or '').strip()
+        said = said if said in REQUESTS else ''
+        got = str(a.get('submission') or '').strip()
+        if got and got not in REQUESTS:
+            raise ToolError(f'«submission» is one of {REQUESTS}: «new» for a registration, «renewal» for the renewal of one.')
+        if said and got and got != said:
+            raise ToolError(f'The owner said the request is «{said}» (WHAT THE OWNER SAID): «submission» is his word, not «{got}».')
+        return said or got or 'new'
 
     def product_class(self, a):
         """A human pharmaceutical, or a biological product with its kind, pathway and the facts its Module 1 turns on (EDREX.GL.Bioinn.004
@@ -215,8 +237,8 @@ class Store:
             E['product_class'] = {'class': 'biological', 'bio_type': kind, 'pathway': path,
                                   'evidence': text(a, 'evidence', 400), **{k: v for k, v in facts.items() if v is not None}}
         env = E.get('envelope')
-        if env:
-            env['submission_type'] = bio_submission(E['product_class']) or 'maa'
+        if env:                                                 # the request stays as it was recorded: a renewal remains one
+            env['submission_type'] = submission_of('renewal' if env.get('submission_type') == 'renewal' else 'new', E['product_class'])
         self.save()
         return 'Recorded.'
 

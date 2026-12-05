@@ -81,7 +81,9 @@ contrast agent other than iodinated; a vaccine is exempt by itself).
 the manufacturer — when the Egyptian agent may be the applicant, add it to the values to confirm), the invented name (as the \
 SmPC names the product), the active substances (lower case), the registration type (imported-finished for a finished product \
 made abroad; local for one made in Egypt; toll, f-toll, under-license or imported-bulk as the case is), the marketing type \
-(local unless the dossier says tender, export or hospital) and a one-sentence English description of the submission.
+(local unless the dossier says tender, export or hospital), the request (submission: «renewal» for the renewal of a \
+registration, «new» for a registration — the owner's word in WHAT THE OWNER SAID when he said it, else as the dossier shows it) \
+and a one-sentence English description of the submission.
 2. set_product: the product name, the dosage form (the EDQM standard term), the manufacturer (name, city, country), the \
 indication (short), each drug substance {name as given in set_names, folder «<substance>-<maker>» in lower case with hyphens, \
 substance: its name, manufacturer: the drug substance's OWN manufacturer (name, city, country) as its certificate of analysis, \
@@ -199,7 +201,8 @@ TOOLS = {
            'ar_insert_exempt': {'type': 'boolean'}}, ['class', 'evidence']),
         T('set_envelope', 'The eCTD envelope.', {'applicant': S, 'invented_name': S, 'inn': {'type': 'array', 'items': S},
           'registration': {'type': 'string', 'enum': ['local', 'toll', 'f-toll', 'under-license', 'imported-finished', 'imported-bulk']},
-          'marketing': {'type': 'string', 'enum': ['local', 'tender', 'export', 'hospital']}, 'description': S},
+          'marketing': {'type': 'string', 'enum': ['local', 'tender', 'export', 'hospital']},
+          'submission': {'type': 'string', 'enum': ['new', 'renewal']}, 'description': S},
           ['applicant', 'invented_name', 'inn', 'registration', 'marketing', 'description']),
         T('set_product', 'The product\'s data for the sequence.',
           {'product_name': S, 'dosage_form': S, 'manufacturer': S, 'indication': S,

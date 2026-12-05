@@ -66,7 +66,7 @@ ORIGIN_AR = {'received': 'وارد', 'corrected': 'وارد، وصُحِّحت �
 OWNER_AR = {'program': 'البرنامج بقواعده', 'claude': 'Claude', 'you': 'أنت'}
 REG_AR = {'local': 'تصنيع محلي', 'toll': 'تصنيع لدى الغير', 'f-toll': 'تصنيع لدى الغير (f-toll)', 'under-license': 'تصنيع بترخيص',
           'imported-finished': 'مستورد تام الصنع', 'imported-bulk': 'مستورد سائب'}
-SUBMISSION_AR = {'maa': 'طلب تسجيل جديد'}
+SUBMISSION_AR = {'maa': 'طلب تسجيل جديد', 'renewal': 'طلب إعادة تسجيل (تجديد التسجيل)'}
 MARKETING_AR = {'local': 'السوق المحلية', 'export': 'التصدير'}
 TASK_AR = {'documents': 'المستندات والتقسيم', 'product': 'بيانات المنتج والطلب', 'pi': 'معلومات المستحضر', 'review': 'المراجعة',
            'sequence': 'تسلسل eCTD'}
