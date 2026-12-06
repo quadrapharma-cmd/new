@@ -1520,6 +1520,153 @@ def test_a_file_he_adds_for_a_missing_item_goes_into_its_item_and_comes_back(who
     assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
 
 
+def pages_pdf(*pages):
+    """A made-up PDF of several pages, each with its own lines: one file holding several documents."""
+    import io
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    for lines in pages:
+        combined_fixture.text_page(c, list(lines))                     # each page ended there
+    c.save()
+    return buf.getvalue()
+
+
+def test_one_file_of_several_documents_goes_into_each_of_its_items_and_a_file_he_gives_to_write_one_from_reaches_the_build(whole, tmp_path):
+    """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب او
+    انت تستفاد منه في إنشاء مستند ناقص». A file whose items he leaves to Claude, holding two documents, goes into both items, each
+    with its pages (a part of the file, given as a file is: at once once step 9 made the list, else when step 9 runs); a file he
+    gives for an item the program writes is what it is written from — the build's brief names it — and one for an item another
+    party issues is not. Then the machine is replaced: the parts come back in their items, and their record is the one the page
+    holds."""
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    opens = list(driver.open_items(work))
+    wr = next(s for s in opens if driver.item_issuer(work, s) == 'company')       # an item still missing that the program writes
+    theirs = next(s for s in opens if driver.item_issuer(work, s) == 'authority')  # one the authority issues
+    a, b = [s for s in opens if s not in (wr, theirs)][:2]
+    done = next(x['item'] for x in json.loads((work / 'build.json').read_text(encoding='utf-8'))['items'] if x['state'] == 'built')
+    A = {k: f'{n:032x}' for n, k in enumerate(('two', 'src', 'more'), 0xf0)}
+    raw = {'two': pages_pdf(['Certificate of suitability', 'A made-up certificate, page one.'], ['Certificate, page two.'],
+                            ['Letter of access', 'A made-up letter of access, dated 1 December 2026.']),
+           'src': pdf_bytes('Manufacturing licence', 'A made-up licence: number 123, issued 1 March 2026.'),
+           'more': pages_pdf(['A made-up declaration.'], ['A made-up statement, page one.'], ['A made-up statement, page two.'])}
+    ups, store = {}, {}
+    for k, slot in (('two', None), ('src', wr), ('more', None)):
+        ups[A[k]], held_ = gap_upload(A[k], f'{k}.pdf', raw[k], slot, GAP_AT)
+        store.update(held_)
+    doc = held(c)
+    doc.update(gaps={A['two']: ups[A['two']], A['src']: ups[A['src']]}, supply={'id': 'g-2', 'at': SENT_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    _, took = bring(c, store)
+    by = {x['id']: x for x in took['took']}
+    assert (by[A['two']]['asked'], by[A['two']]['pages'], by[A['src']]['asked']) == (None, 3, wr)
+    # one file, two documents: each into its item with its pages
+    seen = 'A made-up certificate of suitability, two pages, valid until 2029.'
+    code, out = gaps_of(c, 'give', A['two'], a, '--seen', seen, '--pages', '1-2')
+    assert code == 0 and out['state'] == 'placed', out
+    assert gaps_of(c, 'give', A['two'], b, '--also', '--seen', 'x', '--pages', '4')[0] == 2         # no page 4
+    assert gaps_of(c, 'give', A['two'], a, '--also', '--seen', 'x', '--pages', '3')[0] == 2         # its item already
+    assert gaps_of(c, 'give', A['src'], b, '--also', '--seen', 'x')[0] == 2                         # not given yet: no part of it
+    code, out = gaps_of(c, 'give', A['two'], b, '--also', '--seen', 'A made-up letter of access, dated 1 December 2026.', '--pages', '3')
+    assert code == 0 and (out['state'], out['slot'], out['parts']) == ('placed', b, 1), out
+    assert gaps_of(c, 'give', A['two'], b, '--also', '--seen', 'x', '--pages', '3')[0] == 2         # one part an item
+    sup = {x['item']: x for x in json.loads((work / 'supplied.json').read_text(encoding='utf-8'))}
+    assert (sup[a]['name'], sup[a]['pages_taken'], sup[b]['name'], sup[b]['pages_taken']) == ('two.pdf', '1-2', 'two.pdf', '3')
+    assert sup[a]['state'] == sup[b]['state'] == 'ready' and not {a, b} & set(driver.open_items(work))
+    # a file to write an item from: the program's own item takes it, another party's does not
+    code, out = gaps_of(c, 'use', A['src'], theirs, '--seen', 'A made-up manufacturing licence, number 123.')
+    assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_WRITTEN), out
+    code, out = gaps_of(c, 'use', A['src'], done, '--seen', 'A made-up manufacturing licence, number 123.')
+    assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_OPEN), out          # written already: not missing
+    code, out = gaps_of(c, 'use', A['src'], wr, '--seen', 'A made-up manufacturing licence, number 123, issued 1 March 2026.')
+    assert code == 0 and (out['state'], out['note']) == ('source', driver.GAP_SOURCE), out
+    look = str(c / 'gaps' / driver.gaps_state(c)['entries'][A['src']]['look'])                    # what `build brief` lists for it
+    assert driver.gap_sources(c, wr) == [{'look': look, 'pages': None, 'seen': 'A made-up manufacturing licence, number 123, issued 1 March 2026.'}]
+    assert driver.gap_sources(c, a) == []
+    v = gap_record(c)
+    two, src = v['entries'][A['two']], v['entries'][A['src']]
+    assert (two['state'], two['slot'], two['taken'], two['word'], two['pages']) == ('placed', a, '1-2', 'وُضع في بنده', 3)   # the file's own count
+    assert [(p['slot'], p['state'], p['taken'], p['word'], p['pages']) for p in two['parts']] == [(b, 'placed', '3', 'وُضع في بنده', 1)]
+    assert (src['state'], src['slot'], src['word'], src['note']) == ('source', wr, 'يُكتب منه مستند بنده', driver.GAP_SOURCE)
+    assert v['request'] == 'g-2' and v['after9'] == 2
+    # before step 9 made the list: the file and its part wait, and go in when step 9 runs
+    st = driver.state_of(c)
+    assert driver.take_back(c, st, 8) == [9, 10]
+    driver.write(c / 'steps.json', st)
+    p, q = [s for s, i in driver.model_items(work).items() if i['open'] and s not in (a, b, wr, theirs)][:2]
+    doc = held(c)
+    doc.update(gaps={**doc['gaps'], A['more']: ups[A['more']]}, supply={'id': 'g-3', 'at': LATE_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    _, took = bring(c, store)
+    assert [x['id'] for x in took['took'] if 'state' not in x] == [A['more']]
+    assert gaps_of(c, 'give', A['more'], p, '--seen', 'A made-up declaration.', '--pages', '1')[1]['state'] == 'waiting'
+    code, out = gaps_of(c, 'give', A['more'], q, '--also', '--seen', 'A made-up statement, two pages.', '--pages', '2-3')
+    assert code == 0 and out['state'] == 'waiting', out
+    ask(c, doc, 9)
+    code, out = drv('run', c, 9)
+    assert code == 0 and json.loads(out)['gaps'] == {'placed': 2, 'refused': 0}, out
+    sup = {x['item']: x for x in json.loads((work / 'supplied.json').read_text(encoding='utf-8'))}
+    assert {s: (sup[s]['name'], sup[s]['pages_taken']) for s in (a, b, p, q)} == {a: ('two.pdf', '1-2'), b: ('two.pdf', '3'), p: ('more.pdf', '1'),
+                                                                                q: ('more.pdf', '2-3')}
+    more = gap_record(c)['entries'][A['more']]
+    assert (more['state'], [(x['slot'], x['state']) for x in more['parts']]) == ('placed', [(q, 'placed')])
+    # the machine is replaced: the parts come back in their items, the file to write from with them
+    k, pdf, _, ptr = keep_of(c, 'e' * 32)
+    m = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(m)[1]['then'] == 'read'
+    fetch(m, ptr, pdf)
+    code, r = restore(m)
+    assert r['then'] == 'inputs' and r['gaps'] == sorted(A.values()), r
+    _, took = bring(m, store, '--for', 's-test-1')
+    assert {x['id']: x.get('state') for x in took['took']} == {A['two']: 'placed', A['src']: 'source', A['more']: 'placed'}
+    (m / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (m / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(m)
+    assert code == 0 and (r['then'], r['back'], r['differs'], r['gaps']) == ('restored', [], [], True), r
+    sup_m = {x['item']: x for x in json.loads((m / 'work' / 'supplied.json').read_text(encoding='utf-8'))}
+    assert {s: (x['name'], x['pages_taken'], x['state']) for s, x in sup_m.items()} == {s: (x['name'], x['pages_taken'], x['state']) for s, x in sup.items()}
+    assert bare_of(gap_record(m)) == bare_of(gap_record(c))
+    assert [x['seen'] for x in driver.gap_sources(m, wr)] == ['A made-up manufacturing licence, number 123, issued 1 March 2026.']
+
+
+def test_a_file_he_gives_to_write_an_item_from_is_in_its_brief_while_it_is_written(ran, tmp_path):
+    """In step 8, while the company's documents are written: the brief of an item he gave a file for to write it from
+    («أضف ملفًا يُكتب منه», `gaps use`) ends with that file — its pages to read and what Claude saw in it — and no other item's
+    does; once he takes the file out of the page, the brief no longer names it."""
+    c = copy_of(ran[2]['at8b'], tmp_path / 'here' / 's-test-1')
+    items = json.loads((c / 'work' / 'build.json').read_text(encoding='utf-8'))['items']
+    wr, other = items[0]['item'], items[1]['item']
+    fid = 'f9' * 16
+    up, store = gap_upload(fid, 'licence.pdf', pdf_bytes('Manufacturing licence', 'A made-up licence: number 123, issued 1 March 2026.'), wr, GAP_AT)
+    doc = held(c)
+    doc.update(gaps={fid: up}, supply={'id': 'g-1', 'at': SENT_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    _, took = bring(c, store)
+    assert [x['id'] for x in took['took']] == [fid]
+    seen = 'A made-up manufacturing licence, number 123, issued 1 March 2026.'
+    code, out = gaps_of(c, 'use', fid, wr, '--seen', seen, '--pages', '1')
+    assert code == 0 and (out['state'], out['note']) == ('source', driver.GAP_SOURCE), out
+    code, brief = drv('build', c, 'brief', wr)
+    assert code == 0 and 'HIS FILES TO WRITE IT FROM' in brief, brief
+    look = c / 'gaps' / driver.gaps_state(c)['entries'][fid]['look']
+    assert look.is_file() and brief.rstrip().endswith(f'- {look} (pages 1): {seen}')                  # after the brief's own words
+    code, brief = drv('build', c, 'brief', other)
+    assert code == 0 and 'HIS FILES' not in brief, brief
+    doc = held(c)                                                            # he takes it out of the page
+    doc['gaps'] = {}
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    code, brief = drv('build', c, 'brief', wr)
+    assert code == 0 and 'HIS FILES' not in brief and driver.gap_sources(c, wr) == [], brief
+
+
 def test_a_dossier_that_was_only_read_comes_back_and_goes_on(ran, tmp_path):
     """The machine was replaced early — three steps done, nothing of Claude's yet — and his «التالي» for the fourth arrives on
     one that has nothing of the dossier. The kept record holds no decision: the reading is made again and compared with the

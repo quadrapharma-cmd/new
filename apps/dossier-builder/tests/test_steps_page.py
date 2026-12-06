@@ -1813,6 +1813,75 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     assert pg.evaluate("getComputedStyle(document.querySelector('#room-send')).position") == 'sticky'
 
 
+def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_items_or_write_one(make, tmp_path):
+    """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب او انت
+    تستفاد منه في إنشاء مستند ناقص». Files whose items he does not know go into one box in the review, several at once; Claude reads
+    each whole and gives each document in it to its item — one file of several documents by its pages — or writes a missing item's
+    document from it; an item he chose to have written takes a file to write it from. What became of each shows under each item it
+    went to, and in the files tab."""
+    out, files, _ = ctd_copy()
+    pg = room_page(make, room_record(out, files), out, hash='#room')
+    at(pg, 'room')
+    assert pg.inner_text('#room-free-h') == 'ملفات لا تعرف بنودها' and 'أخذ لكل بند صفحاته' in pg.inner_text('#room-free')
+    assert not pg.query_selector('#room-free-list')
+    ap, coa = made_pdf(tmp_path / 'approvals.pdf', ('Made-up approvals, three documents',)), made_pdf(tmp_path / 'coa.pdf')
+    assert chooser(pg, '#room-free [data-room-add]', ap, coa) is True          # several at once
+    until(pg, "document.querySelectorAll('#room-free-list li[data-gap]').length === 2")
+    ups = gaps_now(pg)
+    assert sorted(x['name'] for x in ups.values()) == ['approvals.pdf', 'coa.pdf'] and all(x['slot'] is None for x in ups.values())
+    a = next(k for k, x in ups.items() if x['name'] == 'approvals.pdf')
+    c = next(k for k, x in ups.items() if x['name'] == 'coa.pdf')
+    assert stored(pg, a) == ap.read_bytes() and stored(pg, c) == coa.read_bytes()
+    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملفان. اضغط «أرسل إلى Claude» حين تنتهي.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملفان.'
+    assert 'لم يُرسل بعد' in pg.inner_text('#room-free-list li[data-gap="%s"]' % a)
+    # «نكتبه»: the file he gives for the item is what its document is written from
+    pg.click('.room-mod[data-module="1"] > summary')
+    assert pg.inner_text(room_item('M1-01') + ' [data-room-add]') == 'أضف ملفه'
+    pg.click(room_item('M1-01') + ' [data-room-pick="write"]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).choices || {})['M1-01']" % SID)
+    pg.wait_for_selector(room_item('M1-01') + ' [data-room-add]:has-text("أضف ملفًا يُكتب منه")')
+    assert pg.get_attribute(room_item('M1-01') + ' [data-room-add]', 'aria-label') == 'أضف ملفًا يُكتب منه نموذج الطلب + التعهد'
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    assert run['supply'] == run['review'] and pg.get_attribute('#room-free-list li[data-gap="%s"]' % a, 'data-state') == 'sent'
+    # Claude's answer: the approvals held two documents — pages 1–2 are 3.2.P.5's, page 3 the assessment report's; the certificate
+    # is what the application form is written from
+    source = 'يكتب منه Claude مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
+        a: {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 3, 'taken': '1-2', 'word': 'وُضع في بنده',
+            'parts': [{'state': 'placed', 'slot': 'M1-17', 'ctd': '1.1.16', 'item': 'تقرير التقييم غير المحجوب', 'pages': 1, 'taken': '3', 'word': 'وُضع في بنده'}]},
+        c: {'state': 'source', 'slot': 'M1-01', 'ctd': '1.1.1', 'item': 'نموذج الطلب + التعهد', 'pages': 1, 'note': source, 'word': 'يُكتب منه مستند بنده'}},
+        request=run['review']['id'], step9='done', after9=2)])
+    pg.wait_for_selector(room_item('M1-01') + ' li[data-gap="%s"][data-state="source"]' % c)
+    assert not pg.query_selector('#room-free-list')                       # each is under its items now
+    m101 = pg.inner_text(room_item('M1-01') + ' li[data-gap]')
+    assert 'coa.pdf' in m101 and 'يُكتب منه مستند بنده' in m101 and source in m101
+    pg.click('.room-mod[data-module="3"] > summary')
+    p05 = room_item('P-05') + ' li[data-gap="%s"]' % a
+    assert pg.get_attribute(p05, 'data-state') == 'placed' and not pg.query_selector(p05 + ' [data-ungap]')   # in the dossier: taken out only through Claude
+    t = pg.inner_text(p05)
+    assert 'وُضع في بنده' in t and 'أُخذت منه لهذا البند الصفحات ١–٢.' in t and 'وفي هذا الملف مستندات لبنود أخرى: بند واحد.' in t
+    m117 = room_item('M1-17') + ' li[data-gap="%s"]' % a
+    t = pg.inner_text(m117)
+    assert pg.get_attribute(m117, 'data-state') == 'placed' and 'أُخذت منه لهذا البند الصفحات ٣.' in t and 'وفي هذا الملف مستندات لبنود أخرى: بند واحد.' in t
+    assert pg.evaluate("[...document.querySelectorAll('.room-it li[data-gap]')].map((x) => x.closest('.room-it').dataset.slot).sort()") == ['M1-01', 'M1-17', 'P-05']
+    # the files tab: each file once, where it went, and the items of its parts
+    pg.click('#tab-files')
+    pg.wait_for_selector('#fl-gaps:not([hidden])')
+    row = '#fl-gap-list li[data-gap="%s"]' % a
+    t = pg.inner_text(row)
+    assert 'بنده: 3.2.P.5 — ضبط المستحضر النهائي (ص ١–٢)' in t and 'أُخذت منه' not in t
+    assert pg.evaluate("(r) => [...document.querySelectorAll(r + ' .gap-parts li')].map((x) => x.dataset.part + ':' + x.dataset.state)", row) == ['M1-17:placed']
+    assert 'وُضع في بنده 1.1.16 — تقرير التقييم غير المحجوب (ص ٣)' in pg.inner_text(row + ' .gap-parts li')
+    assert 'يُكتب منه: 1.1.1 — نموذج الطلب + التعهد' in pg.inner_text('#fl-gap-list li[data-gap="%s"]' % c)
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    pg.click('#tab-room')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
 # ------------------------------------------------------------------ the page itself
 @pytest.mark.parametrize('width', [390, 1280])
 def test_no_sideways_scroll_and_the_strip_scrolls_on_a_phone(make, width):
