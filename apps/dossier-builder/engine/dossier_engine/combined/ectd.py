@@ -175,14 +175,20 @@ def app4():
 
 
 # ------------------------------------------------------------------ PDFs written here (reportlab, fonts embedded)
+def fonts():
+    """Liberation Sans registered for reportlab, once: the program's own copies (vendor/fonts: the same files as Debian's
+    fonts-liberation), so that a Mac writes the same PDFs."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    if 'LS' not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont('LS', str(FONTS / 'LiberationSans-Regular.ttf')))
+        pdfmetrics.registerFont(TTFont('LSB', str(FONTS / 'LiberationSans-Bold.ttf')))
+
+
 def styles():
     from reportlab.lib import colors
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-    # the program's own copies (vendor/fonts: the same files as Debian's fonts-liberation), so that a Mac writes the same PDFs
-    pdfmetrics.registerFont(TTFont('LS', str(FONTS / 'LiberationSans-Regular.ttf')))
-    pdfmetrics.registerFont(TTFont('LSB', str(FONTS / 'LiberationSans-Bold.ttf')))
+    fonts()
     return {
         'n': ParagraphStyle('n', fontName='LS', fontSize=10.5, leading=14.5, spaceAfter=6),
         's': ParagraphStyle('s', fontName='LS', fontSize=8.5, leading=11, textColor=colors.HexColor('#555555'), spaceAfter=4),
@@ -197,8 +203,11 @@ def make_pdf(path, story, title, author, creator):
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate
     path.parent.mkdir(parents=True, exist_ok=True)
+    fonts()
+    # every page starts in the program's own font: reportlab's default first font (Helvetica) is never embedded, and the
+    # authority's check of the sequence (EG-BP-E23) asks every font of every PDF embedded
     doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=22 * mm, rightMargin=22 * mm, topMargin=20 * mm, bottomMargin=20 * mm,
-                            title=title, author=author, creator=creator)
+                            title=title, author=author, creator=creator, initialFontName='LS', initialFontSize=10.5, initialLeading=14.5)
     doc.build(story)
 
 
@@ -207,6 +216,8 @@ def table(rows, widths, S, head=True):
     from reportlab.platypus import Paragraph, Table, TableStyle
     t = Table([[Paragraph(escape(str(c)), S['tb'] if (head and i == 0) else S['t']) for c in r] for i, r in enumerate(rows)], colWidths=widths)
     t.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#9aa5b1')), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                           ('FONTNAME', (0, 0), (-1, -1), 'LS'),      # a cell's own font (Helvetica by default) is set though its
+                                                                       # paragraph has its own: never embedded (EG-BP-E23)
                            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e3e8ef') if head else colors.white),
                            ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4)]))
     return t

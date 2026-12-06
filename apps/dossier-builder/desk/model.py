@@ -50,6 +50,7 @@ from dossier_engine.combined.checks import MASS, QTY, STOP, Checker  # noqa: E40
 from dossier_engine.combined.build import LATER, NOT_WRITTEN, _gen_kind  # noqa: E402
 from dossier_engine.combined.common import Work, parse_ranges, pdftext, ranges  # noqa: E402
 from dossier_engine.generate import draft  # noqa: E402
+from dossier_engine.resolver import OWNER  # noqa: E402
 
 import changes as CH  # noqa: E402   desk/changes.py: what changed since the last whole model
 
@@ -735,8 +736,10 @@ def apply_choices(reqs, st_desk):
         if not c or c.get('choice') not in CHOICE_AR:
             continue
         r['choice'] = {'choice': c['choice'], 'reason': c.get('reason') or None, 'at': c.get('at')}
-        if c['choice'] == 'na' and r['state'] in ('missing', 'optional'):
+        # eBOX's copy already leaves it out (ebox.make: its board says it with his reason, last): said here first, in his words
+        if c['choice'] == 'na' and (r['state'] in ('missing', 'optional') or OWNER in (r.get('flags') or [])):
             r['state'] = 'not_applicable'
+            r['why'] = [x for x in r['why'] if x.get('source') != 'owner']
             r['why'].insert(0, {'ar': 'غير منطبق بقرارك' + (f": {c['reason']}" if c.get('reason') else '.'), 'source': 'owner'})
 
 

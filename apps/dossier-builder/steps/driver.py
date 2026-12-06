@@ -1842,6 +1842,10 @@ def v_fix(work, step):
         alerts.append({'tone': 'note', 'text': 'انتهى البرنامج من التصحيحات، ويكتب Claude الآن مستندات الشركة الناقصة من صفحات الملف.'})
     if bd.get('others'):
         alerts.append({'tone': 'note', 'text': f"بنود تُصدرها جهات أخرى (الهيئة، مصنّع المادة الفعالة، غيرهما): {bd['others']} — لا يكتبها البرنامج، وتُطلب بخطاب لكل جهة."})
+    if isinstance(bd.get('waived'), dict) and bd['waived']:          # his «غير منطبق»: neither written nor asked for, nor counted missing
+        codes = list(dict.fromkeys(cut(k.split('@')[0], 40) for k in sorted(bd['waived'])))      # an item per substance: its code once
+        alerts.append({'tone': 'note', 'text': f"بنود غير منطبقة بقرارك: {len(bd['waived'])} (" + '، '.join(codes[:12])
+                                                + ('…' if len(codes) > 12 else '') + ') — لا تُكتب، ولا تُطلب، ولا تُعدّ ناقصة.'})
     return {'numbers': [num('تصحيحات داخل المستندات', len(docs)), num('وثائق معلومات المستحضر', len(pi)),
                         num('مستندات كُتبت', count['built']), num('لم تُكتب بعد', count['to do'], 'warn' if count['to do'] else None),
                         num('لا تُكتب', count['cannot'])],
@@ -1880,7 +1884,8 @@ def v_ectd(work):
                         num('eCTD 3.2.2: قواعد النجاح/الرسوب', f"{val.get('pf_pass', 0)} ناجحة، {val.get('pf_fail', 0)} راسبة", 'warn' if val.get('pf_fail') else None),
                         num('eCTD 4.0', f"{v4.get('pass', 0)} ناجحة، {v4.get('fail', 0)} راسبة، {v4.get('warning', 0)} تنبيه", 'warn' if v4.get('fail') else None),
                         num('ctd.zip: المستندات في بنودها', cz.get('documents', 0)),
-                        num('بنود مطلوبة ناقصة', len(cz.get('required_missing') or []), 'warn' if cz.get('required_missing') else None)],
+                        num('بنود مطلوبة ناقصة', len(cz.get('required_missing') or []), 'warn' if cz.get('required_missing') else None)]
+                       + ([num('غير منطبقة بقرارك', len(cz['waived']))] if cz.get('waived') else []),
             'tables': tables, 'alerts': alerts}
 
 

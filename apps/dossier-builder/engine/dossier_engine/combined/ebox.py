@@ -131,10 +131,15 @@ def make(w, country=None, root=None, built=True):
             placed.append({'node': doc['node'], 'item': s.slot_id})
         except StoreError as ex:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path'], 'refused': ex.args[0] if ex.args else str(ex)})
+    # his «غير منطبق» (the desk's list): the copy no longer asks for those items — the board, what is missing by party and the
+    # review leave them out, said with his reason. An item that holds a document of the dossier is not waived: it is there.
+    held = {p['item'] for p in placed}
+    waived = st.set_waived(did, {s: r for s, r in w.waived().items() if s not in held}) if w.waived() else {}
     say(f'المستندات في بنود الجهة: {len(placed)} · بلا بند: {len(unplaced)} · لا يطلبها جدول الجهة لهذه الحالة: {len(not_asked)}'
-        + (f' · حلّ محلها ما كُتب من جديد: {len(replaced)}' if replaced else ''))
+        + (f' · حلّ محلها ما كُتب من جديد: {len(replaced)}' if replaced else '')
+        + (f' · غير منطبقة بقرار صاحب الملف: {len(waived)}' if waived else ''))
     return {'st': st, 'did': did, 'pk': pk, 'meta': meta, 'country': country, 'root': root, 'placed': placed, 'unplaced': unplaced,
-            'not_asked': not_asked, 'replaced': replaced}
+            'not_asked': not_asked, 'replaced': replaced, 'waived': waived}
 
 
 def run(work, country=None):

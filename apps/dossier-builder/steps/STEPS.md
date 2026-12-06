@@ -360,8 +360,9 @@ they were made again and why.
 **Step 8 — التصحيح وبناء الناقص.** `$DRV run $D 8` (the corrections and the list of what the company must write); record. Then
 your part, as `desk/WORKER.md` §4 step 5 describes it: his word on the items first (`have`: look for it and `$B supply`;
 `request` on a company item: `$B cannot <item> 'يوفّره المالك بنفسه.'`; `write`: write it even where the program said it
-cannot; `na`: not written), then each item «to do» — `$B brief`, read the pages, `$B write` / `$B generate`, or `$B cannot
-<item> '<what is missing>'`. Only what the pages say; a fact they lack is `[…]` in the document and in its gaps.
+cannot; `na`: not on the list — nothing to do: no step counts it missing or asks for it), then each item «to do» — `$B brief`,
+read the pages, `$B write` / `$B generate`, or `$B cannot <item> '<what is missing>'`. Only what the pages say; a fact they
+lack is `[…]` in the document and in its gaps.
 - **What you send is kept by the driver**: each answers object (`$B write <item> @<file>`, `$B generate …`) as a file
   under `$D/answers/`, and every call that changes the list, in its order, in `$D/build-calls.json`. The base program's
   build stage starts its list anew whenever it runs (`$DRV run $D 8` — «أعد الخطوة 8», or step 8 made again after a late

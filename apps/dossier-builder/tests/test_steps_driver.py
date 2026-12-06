@@ -319,6 +319,28 @@ def test_a_gap_left_in_a_written_document_is_said_in_words(ran, tmp_path):
     assert row[2] == 'كُتب، ينتظر توقيعك وختمك' and row[3] == 'فراغات تكملها: ' + COUNTRIES['gaps'][0]['ar']
 
 
+def test_an_item_he_says_does_not_apply_is_named_in_the_tabs(ran, tmp_path):
+    """Items he answered «غير منطبق» (the build stage's `waived`, ctd.zip's `waived`): step 8's tab names them once each — an
+    item of each substance by its code once — as neither written nor asked for nor missing, and step 9's tab counts them
+    beside the required items still missing. Neither tab speaks of them when there are none."""
+    _, _, seen = ran
+    c = tmp_path / 's-test-1-waived'
+    copy_of(seen['at8'], c)
+    work = c / 'work'
+    said = lambda v: [a['text'] for a in v['alerts'] if 'غير منطبقة بقرارك' in a['text']]      # noqa: E731
+    assert not said(driver.v_fix(work, {'state': 'done'}))
+    rec = json.loads((work / 'build.json').read_text(encoding='utf-8'))
+    rec['waived'] = {'M5-04': 'لا دراسة سريرية لمستحضر مثيل', 'M3-S-07@zentorine': '', 'M3-S-07@other': ''}
+    (work / 'build.json').write_text(json.dumps(rec, ensure_ascii=False), encoding='utf-8')
+    assert said(driver.v_fix(work, {'state': 'done'})) == ['بنود غير منطبقة بقرارك: 3 (M3-S-07، M5-04) — لا تُكتب، ولا تُطلب، ولا تُعدّ ناقصة.']
+    nine = lambda: {x['label']: x['value'] for x in driver.v_ectd(work)['numbers']}      # noqa: E731
+    (work / 'ctdzip.json').write_text(json.dumps({'documents': 4, 'required_missing': []}), encoding='utf-8')
+    assert 'غير منطبقة بقرارك' not in nine()
+    (work / 'ctdzip.json').write_text(json.dumps({'documents': 4, 'required_missing': [], 'waived': [
+        {'id': 'M5-04', 'ctd': '5.3.5', 'en': 'Clinical study reports', 'ar': 'تقارير الدراسات السريرية'}]}), encoding='utf-8')
+    assert nine()['غير منطبقة بقرارك'] == 1 and nine()['بنود مطلوبة ناقصة'] == 0
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with

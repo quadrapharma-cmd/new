@@ -408,6 +408,16 @@ def ctd_report(w):
                         'مُعدّ' if p.get('letter') else ((f"كتب البرنامج {p['built']} للتوقيع؛ والباقي على الشركة" if p.get('built') else 'تكتبه الشركة')
                                                         if p['kind'] == 'company' else (p.get('letter_refused') or '—'))]
                        for p in rv['parties']])
+    # his «غير منطبق»: not missing, and said why (resolver.waive) — those the stages took off; one that holds a document is there
+    titles = {x['id']: x for x in (w.load('ctdzip.json', {}) or {}).get('waived') or []}
+    took = set((w.load('build.json', {}) or {}).get('waived') or {}) | set(titles)
+    waived = {s: r for s, r in w.waived().items() if s in took}
+    if waived:
+        doc.h2('بنود غير منطبقة بقرار صاحب الملف')
+        doc.ul(['لا تُعدّ هذه البنود ناقصة، ولا تُطلب في خطابات الطلب؛ وقد تطلب الجهة الرقابية بيانًا مكتوبًا بمبرر عدم انطباقها.'])
+        doc.table(['البند', 'المستند', 'سبب عدم الانطباق'],
+                  [[(titles.get(s) or {}).get('ctd') or s.split('@')[0], (titles.get(s) or {}).get('ar') or (titles.get(s) or {}).get('en') or s,
+                    r or '—'] for s, r in sorted(waived.items())])
     bio_section(doc, dec.get('ectd') or {})
     materials_section(doc, dec.get('ectd') or {})
     doc.h1('الملحق: فهرس الوثائق')
@@ -486,7 +496,8 @@ def ectd_report(w):
                          f"الناجحة {v4['pass']} والراسبة {v4['fail']} والتنبيهات {v4['warning']}"])
         if cz:
             rows.append(['CTD One Submission ‏(ctd.zip)', f"{cz['documents']} مستندًا في بنود NP.CAPP.065",
-                         f"بنود مطلوبة ناقصة {len(cz['required_missing'])}؛ مستندات بلا بند {len(cz['unplaced'])}"])
+                         f"بنود مطلوبة ناقصة {len(cz['required_missing'])}؛ مستندات بلا بند {len(cz['unplaced'])}"
+                         + (f"؛ غير منطبقة بقرار صاحب الملف {len(cz['waived'])}" if cz.get('waived') else '')])
         doc.table(['الصيغة', 'المحتوى', 'النتيجة'], rows)
         doc.ul(['المستندات في الصيغ الثلاث هي ملفات تسلسل eCTD 3.2.2 نفسها، بايتًا ببايت'
                 + ('، إلا ما لا يقبله eCTD 4.0 في موضعه (الجدول أدناه).' if e4 and e4.get('left_out') else '.'),

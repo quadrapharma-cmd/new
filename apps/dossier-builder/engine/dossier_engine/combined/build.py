@@ -151,12 +151,14 @@ def run(work):
         else:
             it.update(state='ask', note='سؤال للمالك: ' + q['question'])
     rec = {'at': datetime.datetime.now().isoformat(timespec='seconds'), 'country': m['country'], 'pack': m['meta']['id'],
-           'dossier': did, 'store': str(m['root']), 'items': items, 'others': others, 'finished': False}
+           'dossier': did, 'store': str(m['root']), 'items': items, 'others': others, 'finished': False,
+           'waived': m.get('waived') or {}}                # his «غير منطبق»: eBOX's copy does not ask for them (ebox.make)
     w.save('build.json', rec)
     todo = sum(1 for x in items if x['state'] == 'to do')
     say(f'البنود الناقصة التي تُصدرها الشركة: {len(items)} · تُكتب من صفحات الملف: {todo} · '
         f'تقرير أو سجل يقدّمه صاحبه: {sum(1 for x in items if x["state"] == "cannot")} · '
-        f'تُكتب في مرحلة أخرى: {sum(1 for x in items if x["state"] == "later")} · بنود جهات أخرى (خطابات الطلب): {others}')
+        f'تُكتب في مرحلة أخرى: {sum(1 for x in items if x["state"] == "later")} · بنود جهات أخرى (خطابات الطلب): {others}'
+        + (f' · غير منطبقة بقرار صاحب الملف: {len(rec["waived"])}' if rec['waived'] else ''))
     return rec
 
 
@@ -253,8 +255,20 @@ def cmd_brief(w, item):
     it = _item(rec, item)
     head = (f"ITEM {it['item']} — {it['req']} {it['title'].get('en', '')} / {it['title'].get('ar', '')} (CTD {it['ctd']}, eCTD node "
             f"{it['node']}); why it is open: {'; '.join(map(str, it['why_open'])) or '-'}; how the authority wants it: {it.get('how_ar') or '-'}\n")
-    if it['state'] != 'to do':
+    if it['state'] == 'later' or it.get('template') in (None, 'none') or (it['state'] == 'cannot' and it.get('by') == 'program'):
+        # not written by this stage: elsewhere, or no template or generator for it here
         return head + f"\nState: {it['state']} — {it['note']}\n(write, generate or cannot it again to change it.)"
+    # an item that waits on a choice of his (ask) is written where it stands once he answers (steps/STEPS.md, step 8): the
+    # template with his choice; until he answers, nothing to write
+    choice = answer_of(w, it['item']) if it['state'] == 'ask' else it.get('choice')
+    if it['state'] == 'ask' and not choice:
+        return head + (f"\nState: ask — {it['note']}\nHis answer has not come yet (question {ask_id(it['item'])} in the page): "
+                       f"write it once he answers, with his choice.")
+    if it['state'] not in ('to do', 'ask'):
+        head += f"State: {it['state']} — {it['note'] or '-'}; writing it again replaces what is there.\n"
+    if choice:
+        head += (f"HIS CHOICE (asked in the page): «{choice}» — write the document with it: it is his decision, not a fact to look "
+                 f"for in the pages.\n")
     st, slots = _open(rec)
     slot = slots.get(it['item'])
     if not slot:

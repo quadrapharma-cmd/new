@@ -448,6 +448,105 @@ def test_a_choice_of_his_is_asked_with_one_tap_and_written_with_his_answer(built
     assert again['state'] == 'to do' and again['choice'] == 'CEP' and 'اختيار المالك: CEP' in again['note']
 
 
+def test_every_font_of_the_pdfs_the_program_writes_is_embedded(built):
+    """His dossier of 6/12: the sequence's check (best practice EG-BP-E23) named the program's own cover letter and tracking
+    table among the PDFs with a font not embedded — reportlab starts every page in Helvetica, which it never embeds, though no
+    word was written in it. The pages start in the program's own font now. The PDFs the program writes for the sequence: the
+    cover letter, the tracking table and what the build stage wrote. Made-up dossier."""
+    w, _ = built
+    files = [w.root / 'ectd' / 'generated' / n for n in ('cover.pdf', 'tracking.pdf')]
+    files += [Path(x['pdf']) for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8'))]
+    for f in files:
+        rows = subprocess.run(['pdffonts', str(f)], capture_output=True, text=True).stdout.splitlines()[2:]
+        assert rows and all(r.split()[-5] == 'yes' for r in rows), (f.name, rows)
+
+
+def test_an_item_that_waits_on_his_choice_is_briefed_and_written_with_it(built, tmp_path):
+    """His dossier of 6/12: once he answered the step-8 questions, `brief` on each asked item gave only «State: ask» and no
+    template, though the runbook says brief then write, where it stands. Until he answers, brief says the item waits for him;
+    after, it gives the item's template with his choice at its head, and the item is written with it. Made-up dossier and
+    question, on a copy of the test dossier."""
+    import hashlib
+    import shutil
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    q = 'بأيّ قائمة من قوائم الدول يُكتب هذا البيان؟'
+    code, out = bt(w.root, 'ask', 'M1-15', q, 'دول التسجيل والتسويق', 'دول التسجيل وحدها')
+    assert code == 0, out
+    code, out = bt(w.root, 'brief', 'M1-15')
+    assert code == 0 and 'His answer has not come yet' in out and 'HOW TO ANSWER' not in out, out
+    qid = 'q' + hashlib.sha1('build:M1-15'.encode('utf-8')).hexdigest()[:8]
+    assert wk('status', w.root, 'needs')[0] == 0
+    assert wk('answer', w.root, qid, 'دول التسجيل وحدها')[0] == 0
+    code, out = bt(w.root, 'brief', 'M1-15')
+    assert code == 0, out
+    assert 'HIS CHOICE (asked in the page): «دول التسجيل وحدها»' in out and 'HOW TO ANSWER' in out and 'countries [table]' in out
+    (tmp_path / 'countries.json').write_text(json.dumps(COUNTRIES, ensure_ascii=False), encoding='utf-8')
+    code, out = bt(w.root, 'write', 'M1-15', '@' + str(tmp_path / 'countries.json'))
+    assert code == 0 and 'written:' in out, out
+    it = next(x for x in json.loads((w.root / 'build.json').read_text(encoding='utf-8'))['items'] if x['item'] == 'M1-15')
+    assert it['state'] == 'built' and Path(it['pdf']).is_file()
+    code, out = bt(w.root, 'brief', 'M1-15')                         # written: the template again, to write it anew if need be
+    assert code == 0 and 'State: built' in out and 'HOW TO ANSWER' in out
+
+
+def test_an_item_he_says_does_not_apply_is_not_missing_anywhere(built, tmp_path):
+    """His dossier of 6/12: three items he said do not apply on the first assessment («غير منطبق», with his reason) were still
+    on the build's list as the company's to give, counted missing in ctd.zip (92 instead of 89) and marked deficient by the
+    review — only the desk's own list said them exempt. His word now reaches eBOX's copy of the dossier (ebox.make → the store's
+    `waived`) and ctd.zip: the build does not list them, nothing counts them missing or asks for them, the review does not mark
+    them, the report and the list say them with his reason. An item that holds a document of the dossier (S-01) is there: his
+    word does not take it off anywhere. Made-up dossier and reasons, on a copy of the test dossier."""
+    import shutil
+    from docx import Document
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    before = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    other = next(i['slot'] for g in before['parties'] if g['kind'] != 'company' for i in g['items'] if '@' not in i['slot'])
+    assert 'M5-04' in {i['slot'] for g in before['parties'] for i in g['items']}           # a study report: open before his word
+    why = 'سبب مصطنع للاختبار: لا ينطبق على هذا المستحضر.'
+    for slot in ('M5-04', other):
+        code, out = wk('choice', w.root, slot, 'na', why)
+        assert code == 0, out
+    held = 'سبب آخر مصطنع: بند عليه مستنده.'
+    code, out = wk('choice', w.root, 'S-01', 'na', held)                                    # an item that holds its document
+    assert code == 0, out
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    assert 'غير منطبقة بقرار صاحب الملف: 2' in out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    assert 'M5-04' not in {x['item'] for x in rec['items']} and rec['waived'] == {'M5-04': why, other: why}
+    for n, x in enumerate(rec['items'], 1):
+        if x['state'] == 'to do':
+            assert bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')[0] == 0
+    code, out = bt(w.root, 'finish')
+    assert code == 0, out
+    for s in ('ectd', 'report'):
+        code, out = wk('stage', w.root, s)
+        assert code == 0, out
+    cz = json.loads((w.root / 'ctdzip.json').read_text(encoding='utf-8'))
+    assert not {'M5-04', other} & {x['id'] for x in cz['required_missing']}
+    assert {x['id'] for x in cz['waived']} == {'M5-04', other}                                  # S-01 holds its document: there
+    review = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    assert not {'M5-04', other} & {i['slot'] for g in review['parties'] for i in g['items']}          # nobody is asked for them
+    assert not {'MISSING-M5-04', 'MISSING-' + other} & {f['question'] for f in review['findings']}    # the review does not mark them
+    assert {'MISSING-M5-04', 'MISSING-' + other} & {f['question'] for f in before['findings']}
+    assert review['points']['open'] == sum(len(g['items']) for g in review['parties'])
+    rep = json.loads((w.root / 'report.json').read_text(encoding='utf-8'))
+    d = Document(rep['ctd']['docx'])
+    text = '\n'.join([q.text for q in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells])
+    assert 'بنود غير منطبقة بقرار صاحب الملف' in text and why in text and held not in text
+    assert wk('model', w.root)[0] == 0
+    m = json.loads((w.root / 'model-page.json').read_text(encoding='utf-8'))
+    item = next(i for mod in m['modules'] for i in mod['items'] if i.get('slot') == 'M5-04')
+    assert item['tri'] == 'exempt' and item['tnote'] == 'غير منطبق بقرارك: ' + why                    # his words first, as before
+    assert not [x for x in m['assessment']['exempt'] if x['slot'] == 'M5-04' and not x['why'].startswith('غير منطبق بقرارك')]
+
+
 def test_a_response_to_the_authority_is_the_next_sequence(built, tmp_path):
     # after submission: the authority's letter answered in sequence 0001 — the response (EG «Responses to Questions»), a document
     # that replaces the one the authority has (operation replace, modified-file to its leaf), one new document; made-up letter

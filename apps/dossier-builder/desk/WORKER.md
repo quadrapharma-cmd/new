@@ -180,7 +180,9 @@ the page to fire: firing it starts a new session, not this one (29/11).
   - «نطلبه», another party's item: it goes in its party's request letter (the review's list already holds it; run `ectd` and
     `report` again when the letters must change). «نطلبه» on an item his own company issues («سأوفّره» in the assessment): he
     gives it, and the program does not write it — `$B cannot <item> 'يوفّره المالك بنفسه.'` when the build stage lists it.
-  - «غير منطبق»: the model takes it off what is missing, with his reason; if the authority's rules require it for this case, say
+  - «غير منطبق»: every stage takes it off what is missing, with his reason (eBOX's copy of the dossier and ctd.zip do not ask
+    for it: not on the build list, not in a request letter, not a finding of the review; the report names it with his reason);
+    an item that holds a document of the dossier keeps it, and stays. If the authority's rules require it for this case, say
     so in the chat, once, and leave his choice.
   - «موجود في الملف»: look for it in what was received — where he said it is first: `$B docs`, `call documents search_text`,
     `$B pages`, `$B view`. Found: `$B supply <item> <the received file> --pages <its pages> --seen '<what it is, who issued it,
@@ -321,7 +323,7 @@ the page to fire: firing it starts a new session, not this one (29/11).
    `$APP/engine`: `B="python3 -m dossier_engine.combined.build $D/work"`.
    - **His word on the items first** (§3 «بند», `$W` state `choices`): «موجود في الملف» — look for it and supply it before you
      write; «نطلبه» on an item his company issues — `$B cannot <item> 'يوفّره المالك بنفسه.'`; «نكتبه» — write it even where the
-     program set «cannot»; «غير منطبق» — not written.
+     program set «cannot»; «غير منطبق» — not on the list (the build stage leaves it out; `build.json → waived` names it).
    - `$B list`: the open items the company itself issues (eBOX's own copy of the dossier says which are missing). The other
      parties' items are not here: they stay in the request letters. «cannot» already set: a study report or a batch record
      (never written); «later»: written elsewhere (the cover letter, the product information).

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from .. import packs
 from ..profile import Profile
-from ..resolver import resolve, diff
+from ..resolver import resolve, diff, waive
 from .. import materials
 from ..checks.pdf import check as pdf_check, Finding, Report, status_of
 from .. import crosschecks
@@ -356,7 +356,26 @@ class Store:
 
     def slots(self, did):
         d = self.dossier(did)
-        return resolve(self._with_materials(Profile.from_dict(d['profile']), d), self.pack(d['pack']))
+        return waive(resolve(self._with_materials(Profile.from_dict(d['profile']), d), self.pack(d['pack'])), self.waived_of(d))
+
+    @staticmethod
+    def waived_of(d):
+        """The items the dossier's owner said do not apply to it, each with his reason (its data, `waived`: {slot_id: reason})."""
+        w = (d.get('data') or {}).get('waived')
+        return {str(k): str(v or '') for k, v in w.items()} if isinstance(w, dict) else {}
+
+    def set_waived(self, did, waived):
+        """The owner's word that these items do not apply to this dossier ({slot_id: his reason}, the desk's «غير منطبق»): each is
+        NA from then on (resolver.waive) — the board, what is missing and the review no longer ask for it. Replaces the earlier word."""
+        d = self.dossier(did)
+        data = dict(d.get('data') or {})
+        data['waived'] = {str(k): str(v or '').strip()[:300] for k, v in (waived or {}).items() if str(k).strip()}
+        if not data['waived']:
+            data.pop('waived')
+        self.db.execute('update dossier set data=? where id=?', (json.dumps(data, ensure_ascii=False), did))
+        self.db.commit()
+        self.audit(did, 'items.waived', slots=sorted(data.get('waived') or {}))
+        return data.get('waived') or {}
 
     @staticmethod
     def _with_materials(prof, d):
@@ -371,7 +390,7 @@ class Store:
         old = self.slots(did)
         prof = Profile.from_dict(profile)
         prof.validate(pack=self.pack(d['pack']))
-        new = resolve(self._with_materials(prof, d), self.pack(d['pack']))
+        new = waive(resolve(self._with_materials(prof, d), self.pack(d['pack'])), self.waived_of(d))
         change = diff(old, new)
         self.db.execute('update dossier set profile=? where id=?', (json.dumps(profile, ensure_ascii=False), did))
         moved = []
@@ -487,7 +506,8 @@ class Store:
             if g:
                 names.setdefault(doc['meta'].get('generated') or 'letter', g)
         data['applicant_names'] = names
-        out = [f.to_dict() for f in crosschecks.run(data, Profile.from_dict(d['profile']))] if (d['data'] or len(set(
+        facts = any(k != 'waived' for k in d['data'])     # the owner's «does not apply» is a word on items, not the product's data
+        out = [f.to_dict() for f in crosschecks.run(data, Profile.from_dict(d['profile']))] if (facts or len(set(
             v for v in names.values() if v)) > 1) else []
         if not self.pack(d['pack']).egypt:               # Egypt's own deficiency list (NP.CAPP.040) is Egypt's; consistency across the dossier is everyone's
             out = [dict(f, source='Consistency across the dossier (general practice)') for f in out if not f['id'].startswith('NP040')]

@@ -111,6 +111,24 @@ def _api_env(a, pack=None):
     return out
 
 
+OWNER = 'OWNER_DECISION'                   # the flag of an item the dossier's owner said does not apply (waive)
+
+
+def waive(slots, waived):
+    """The items the dossier's owner said do not apply to it ({slot_id: his reason} — the desk's «غير منطبق», given with his
+    reason): each is NA from then on, his reason said last (the latest word on the item: the checklist shows it), flagged
+    OWNER_DECISION. Only an item the matrix asks for (R or O); one it does not ask for stays as the matrix has it."""
+    for s in slots:
+        if s.slot_id not in (waived or {}) or not s.active:
+            continue
+        why = str(waived[s.slot_id] or '').strip()
+        s.level = 'NA'
+        s.reasons.append({'en': 'Not applicable by the decision of the dossier\'s owner' + (f': {why}' if why else '.'),
+                          'ar': 'غير منطبق بقرار صاحب الملف' + (f': {why}' if why else '.'), 'source': 'owner'})
+        s.flags.append(OWNER)
+    return slots
+
+
 def summary(slots):
     out = {'R': 0, 'O': 0, 'NR': 0, 'NA': 0}
     for s in slots:

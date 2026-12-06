@@ -58,6 +58,13 @@ class Work:
         """The dossier's decisions file (dossier.json): what a person (or Claude) decided where the rules cannot. Optional."""
         return self.load('dossier.json', {}) or {}
 
+    def waived(self):
+        """The items the dossier's owner said do not apply to it — his «غير منطبق» on the list, given with his reason, as the desk
+        keeps it (desk/state.json → choices): {slot: his reason}. Every stage reads them from here (resolver.waive)."""
+        st = self.load('desk/state.json', {}) or {}
+        ch = st.get('choices') if isinstance(st, dict) else None
+        return {str(k): str(c.get('reason') or '') for k, c in (ch or {}).items() if isinstance(c, dict) and c.get('choice') == 'na'}
+
     def pages_text(self, which='read/text.txt'):
         p = self.root / which
         if not p.exists():

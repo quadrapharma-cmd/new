@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .. import packs
 from ..profile import Api, Profile
-from ..resolver import resolve
+from ..resolver import OWNER, resolve, waive
 from ..writers import ctd as wctd
 from ..writers import ectd32
 from ..writers.ectd40 import Profile40
@@ -105,6 +105,8 @@ def run(work, rec=None):
     slots = resolve(profile_of(env, E), pk, validate=False)
     docs = docs_of(rec, rec['sequence'], Profile40().v32)
     files, unplaced = place(slots, docs, E)
+    waive(slots, {s: r for s, r in w.waived().items() if s not in files})      # his «غير منطبق»: not asked for, said why (one with
+                                                                                # a document of the dossier is there, and stays)
     out_dir = w.root / 'ctdzip'
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -121,8 +123,9 @@ def run(work, rec=None):
     out = {'zip': str(zpath), 'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
            'required': len(req), 'required_missing': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']}
                                                       for s in req if s.slot_id in r['missing']],
+           'waived': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']} for s in slots if OWNER in s.flags],
            'files': len(r['files'])}
     w.save('ctdzip.json', out)
     say(f"ctd.zip: {out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
-        f"مستندات بلا بند: {len(unplaced)}")
+        f"مستندات بلا بند: {len(unplaced)}" + (f" · غير منطبقة بقرار صاحب الملف: {len(out['waived'])}" if out['waived'] else ''))
     return out
