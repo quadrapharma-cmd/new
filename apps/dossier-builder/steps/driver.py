@@ -519,6 +519,8 @@ def stages_of(d, n):
     """The base program's stages of step n, one after the other: (None, None) when they ended, else (the fault as the page
     says it, what the program said)."""
     d, work, received = dirs(d)
+    if 'ectd' in BY_N[n][3] and (isinstance(room_state(d).get('edits'), dict) or (work / 'page_edits.json').exists()):
+        edits_save(d, room_state(d))                    # his edits of documents in the review, as he left them (also after a restore)
     for stage in BY_N[n][3]:
         code, out = worker('stage', work, stage, *([received] if stage == 'read' else []))
         if code:
@@ -621,6 +623,11 @@ def said(d, run_file):
     noted = room_take(d, doc)                           # his notes on items of the review: kept for Claude's answer
     if noted:
         did['notes'] = noted
+    took, no = room_edits(d, doc)                       # his edits of documents in the review: kept in his own terms, or refused
+    if took or no:
+        did['edits'] = took
+        if no:
+            did['edits_refused'] = no
     remarks = doc.get('remarks') if isinstance(doc.get('remarks'), dict) else {}
     for n in BY_N:                                      # a remark he emptied in the page is no longer his word
         text = cut(remarks.get(str(n)), 2000)
@@ -2254,7 +2261,9 @@ def gap_entries(run):
         if sup.get('at') and at > str(sup['at']):
             continue
         out[e['id']] = {**e, 'slot': gap_slot(r.get('slot')), 'title': cut(r.get('title'), 200) if isinstance(r.get('title'), str) else None,
-                        'at': at, 'swap': r.get('replace') is True and bool(gap_slot(r.get('slot')))}
+                        'at': at, 'swap': r.get('replace') is True and bool(gap_slot(r.get('slot'))),
+                        # «أضف مستندًا بجانب مستنداته»: a document of its own, beside its item's (never in their place)
+                        'beside': r.get('beside') is True and r.get('replace') is not True and bool(gap_slot(r.get('slot')))}
     return out
 
 
@@ -2388,7 +2397,8 @@ def gaps_take(d, sid=None):
             y = g['entries'].get(e['id']) or {}
             if y.get('state') == 'taken':               # taken before, not answered yet: listed again
                 took.append({'id': e['id'], 'name': e['name'], 'look': str(d / 'gaps' / y['look']), 'pages': y.get('pages'), 'kind': y.get('kind'),
-                             'asked': e['slot'], 'title': e['title'], **({'swap': True} if e['swap'] else {})})
+                             'asked': e['slot'], 'title': e['title'], **({'swap': True} if e['swap'] else {}),
+                             **({'beside': True} if e.get('beside') else {})})
             continue
         x = g['entries'].setdefault(e['id'], {})
         x.update({k: v for k, v in (('name', e['name']), ('asked', e['slot']), ('title', e['title']), ('at', e['at'])) if not x.get(k) or k == 'asked'})
@@ -2396,6 +2406,10 @@ def gaps_take(d, sid=None):
             x['swap'] = True
         else:
             x.pop('swap', None)
+        if e.get('beside'):                             # «أضف مستندًا بجانب مستنداته»: beside them
+            x['beside'] = True
+        else:
+            x.pop('beside', None)
         if e.get('refused'):
             x.update(state='bad', note=GAP_THERE[NOT_THERE['id']])
             no.append({'id': e['id'], 'name': e['name'], 'why': x['note']})
@@ -2438,7 +2452,8 @@ def gaps_take(d, sid=None):
         if not gap_held(x) and not gap_called(x):
             x.update(state='taken', note=None)
         took.append({'id': e['id'], 'name': e['name'], 'look': str(look), 'pages': x['pages'], 'kind': k, 'asked': e['slot'],
-                     'title': e['title'], **({'swap': True} if e['swap'] else {}), **({'state': x['state']} if x['state'] != 'taken' else {})})
+                     'title': e['title'], **({'swap': True} if e['swap'] else {}), **({'beside': True} if e.get('beside') else {}),
+                     **({'state': x['state']} if x['state'] != 'taken' else {})})
     gaps_save(d, g)
     after9 = step_of(state_of(d), 9).get('state') == 'done'
     items = open_items(work) if after9 else {s: i for s, i in model_items(work).items() if i['open']}
@@ -2530,13 +2545,16 @@ def gaps_give(d, fid, slot, seen, pages=None, also=False, use=False):
     after9 = step_of(st, 9).get('state') == 'done'
     known = model_items(work)
     items = open_items(work) if after9 else {s: i for s, i in known.items() if i['open']}
-    if slot not in items and slot not in known and slot not in review_slots(work):
+    beside = x.get('beside') and slot == x.get('asked') and not also and not use and after9 and slot not in items
+    if not beside and slot not in items and slot not in known and slot not in review_slots(work):
         print(f'REFUSED: {slot}: not an item of this dossier\'s list (`gaps <dir> take` lists the items still missing).')
         return 2
     if also and (slot == x.get('slot') or any(p.get('slot') == slot and p.get('state') in GAP_PART for p in x.get('parts') or [])):
         print(f'REFUSED: {fid} is given to {slot} already: one part of a file an item.')
         return 2
     i = items.get(slot) or known.get(slot) or {}
+    if beside:                                          # any item of the review that holds documents (gaps_beside checks it)
+        return gaps_beside(d, g, x, fid, slot, i, seen, pages)
     t = {} if also else x                               # what is given: the file, or a part of it
     t.update(slot=slot, ctd=i.get('ctd') or '', item=i.get('title'), seen=seen[:400], pages_taken=pages or None, warn=None, given=now())
     swap = gap_swaps(x, slot, items, after9) and not use
@@ -2564,6 +2582,41 @@ def gaps_give(d, fid, slot, seen, pages=None, also=False, use=False):
     gaps_save(d, g)
     print(json.dumps({'id': fid, 'state': t['state'], 'slot': slot, 'note': t.get('note'), **({'parts': len(x['parts'])} if also else {})},
                      ensure_ascii=False))
+    return 0
+
+
+def gaps_beside(d, g, x, fid, slot, i, seen, pages):
+    """«أضف مستندًا بجانب مستنداته»: his file, as he gave it (a PDF, or a Word file as made PDF to read it), a document of its own
+    at its item, beside the item's own — one of his edits in the review (`add`), placed when the file is built again."""
+    d, work, _ = dirs(d)
+    if pages:
+        print('REFUSED: a file he adds beside an item\'s documents goes whole: no --pages.')
+        return 2
+    m = read(work / 'model.json') or {}
+    r = next((y for y in m.get('requirements') or [] if isinstance(y, dict) and y.get('slot') == slot), None) if isinstance(m, dict) else None
+    if not r:
+        print(f'REFUSED: {slot}: not an item of the model (work/model.json).')
+        return 2
+    src = d / 'gaps' / (x['file'] if x.get('kind') == 'pdf' else (x.get('look') or ''))
+    t = r.get('title') if isinstance(r.get('title'), dict) else {}
+    x.update(slot=slot, ctd=i.get('ctd') or cut(r.get('ctd'), 40) or '', item=i.get('title') or cut(t.get('ar') or t.get('en'), 200),
+             seen=seen[:400], pages_taken=None, warn=None, given=now())
+    if x.get('kind') not in ('pdf', 'word') or not src.is_file():
+        x.update(state='refused', note=GAP_BESIDE_KIND)
+    else:
+        eid = 'g-' + re.sub(r'[^A-Za-z0-9_-]', '', fid)[:50]
+        put(src, work / 'edits' / f'{eid}.pdf')
+        rs = room_state(d)
+        eds = rs['edits'] = rs['edits'] if isinstance(rs.get('edits'), dict) else {}
+        name = cut(re.sub(r'\.(pdf|docx?)$', '', str(x.get('name') or ''), flags=re.I), 120) or 'مستند'
+        eds[eid] = {'op': 'add', **edit_place(r), 's': slot, 'name': name, 'pdf': f'edits/{eid}.pdf', 'sha': sha_of(work / 'edits' / f'{eid}.pdf'),
+                    'pfp': pages_print(work / 'edits' / f'{eid}.pdf'),          # a Word file of his made PDF again (a restore): the same pages
+                    'gap': (x['file'] if x.get('kind') == 'pdf' else x['look']), 'gid': fid, 'state': 'taken', 'at': x.get('at') or now(), 'taken': now()}
+        eds[eid]['title'] = cut(re.sub(r'[^\x20-\x7e]+', ' ', name).strip(), 160) or eds[eid]['title']   # its title in the sequence: his file's name
+        edits_save(d, rs)
+        x.update(state='placed', placed_at=now(), note=GAP_BESIDE)
+    gaps_save(d, g)
+    print(json.dumps({'id': fid, 'state': x['state'], 'slot': slot, 'note': x.get('note')}, ensure_ascii=False))
     return 0
 
 
@@ -2909,6 +2962,10 @@ def room_fit(v):
             i['fm'] = i.get('fm', 0) + len(i['f']) - 3
             i['f'] = i['f'][:3]
     for i in items if big() else []:
+        if len(i.get('ed') or []) > 3:
+            i['em'] = i.get('em', 0) + len(i['ed']) - 3
+            i['ed'] = [[x[0], cut(x[1], 160), x[2]] for x in i['ed'][-3:]]
+    for i in items if big() else []:
         i.pop('ii', None)
     if big():
         v.pop('loose', None)
@@ -2945,12 +3002,20 @@ def room_view(d):
     for k, at in written_from(d).items():               # a file he gave to write an item from: the item changed too
         given[k] = max(str(given.get(k) or ''), at)
     rs = room_state(d)
+    ed = edits_by_item(d, work)                         # his edits of its documents: waiting for the file to be built again, or in it
     mods, counts, na, n, since = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0
     for r in m['requirements']:
         it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
         x = rs['notes'].get(r.get('slot')) if it else None
         if x:                                           # his note on it, and Claude's answer once given
             it['nt'] = [cut(x.get('text'), NOTE_MOST), cut(x.get('answer'), ANSWER_MOST) if x.get('answer') else None]
+        mine = ed.get(r.get('slot')) if it else None
+        if mine:
+            it['ed'] = mine[-ROOM_EDITS_MOST:]
+            if len(mine) > ROOM_EDITS_MOST:
+                it['em'] = len(mine) - ROOM_EDITS_MOST
+            if any(y[2] == 'wait' for y in mine):       # what he did that is not in the package yet
+                it['w'] = 1
         since += 1 if it and it.get('w') else 0
         if not it:
             na += 1
@@ -2972,7 +3037,7 @@ def room_view(d):
         rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
         room_save(d, rs)
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
-         'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None,
+         'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
                      for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}
@@ -3059,15 +3124,330 @@ def room_answer(d, slot, text):
     return 0
 
 
+# ------------------------------------------------------------------------------------- his edits of documents in the review
+# His words of 6/12 on the review: «عايزها تعرض المستند و تديني كنترول ازيد جدا عليها تعديل استبدال رفع». In the document in front of
+# him he chooses pages and takes them out («احذفها»), turns them («دوّرها»), moves them to another item («انقلها إلى بند»), or takes the
+# whole document out of its item («أخرج المستند من البند»); each is kept in the page as he makes it (`edits` in the run document) and
+# read here in his own terms: the places among the pages the eCTD sequence places of that document, its file as it was (room-notes.json
+# `edits`, which the kept copy carries). work/page_edits.json is made from them all, in the order he made them; the eCTD stage applies
+# it when the file is built again (step 9, «حدّث الملف بما أضفت») — to the sequence, so to ctd.zip, eCTD 4.0 and eBOX alike.
+EDITS_MOST = 400                                   # his edits kept (taken back ones included)
+ROOM_EDITS_MOST = 12                               # one item's edits said in the record
+EDIT_OPS = ('drop', 'turn', 'move', 'remove', 'undo')
+TURN_W = {90: 'ربع دورة باتجاه عقارب الساعة', 180: 'نصف دورة', 270: 'ربع دورة عكس اتجاه عقارب الساعة'}
+EDIT_WHY = {'bad': 'لم يصل هذا التعديل كاملًا من الصفحة: أعده.',
+            'gone': 'لم يعد هذا المستند في هذا البند من الملف: افتح البند من جديد، ثم أعد تعديلك.',
+            'changed': 'تغيّر هذا المستند في الملف منذ عرضتَه: افتحه من جديد، ثم أعد تعديلك.',
+            'pages': 'الصفحات التي اخترتَها ليست من صفحات هذا المستند.',
+            'to': 'البند الذي اخترتَه لنقل الصفحات إليه ليس من بنود الملف، أو هو البند نفسه.',
+            'undo': 'لا تعديل لك بهذا الرقم للتراجع عنه.',
+            'full': 'امتلأت قائمة تعديلاتك على هذا الملف: حدِّث الملف بما أضفتَ، ثم تابع.'}
+ENGINE_WHY = (('its file is not there', 'لم يكن الملف الذي أضفتَه على جهاز Claude حين بُني الملف، فلم يوضع فيه.'),
+              ('its file is not the one he chose', 'لم يعد الملف الذي أضفتَه كما كان حين أضفتَه، فلم يوضع في الملف: أضفه من جديد.'),
+              ('its file is not', 'تغيّر ملف هذا المستند منذ عدّلتَه، فلم يُطبَّق تعديلك.'),
+              ('its pages are not', 'تغيّرت صفحات هذا المستند منذ عدّلتَه، فلم يُطبَّق تعديلك.'),
+              ('the pages he', 'لم تعد الصفحات التي اخترتَها من صفحات هذا المستند، فلم يُطبَّق تعديلك.'),
+              ('a page he turned', 'لم تعد الصفحة التي أدرتَها من صفحات هذا المستند، فلم يُطبَّق تعديلك.'),
+              ('the document he moved', 'لم يعد المستند الذي نقلتَ منه الصفحات في الملف، فلم تُنقل.'),
+              ('no eCTD folder', 'لا مكان لهذا البند في الملف الإلكتروني، فلم يوضع فيه.'),
+              ('no EG Module 1', 'لا مكان لهذا البند في Module 1 المصرية، فلم يوضع فيها.'))
+GAP_BESIDE = 'يوضع بجانب مستندات البند حين يُحدَّث الملف بما أضفت.'
+GAP_BESIDE_KIND = 'يوضع بجانب مستندات البند ملف PDF أو Word فقط.'
+
+
+def edit_id(v):
+    v = str(v if v is not None else '')
+    return v if re.fullmatch(r'[A-Za-z0-9_-]{1,60}', v) else None
+
+
+def page_list(spec, n):
+    """His pages as the page sends them ('1-3,5', from 1), each a page of the n shown — or None."""
+    out = set()
+    for part in str(spec if spec is not None else '').replace(' ', '').split(','):
+        m = re.fullmatch(r'(\d{1,5})(?:-(\d{1,5}))?', part)
+        if not m or not 1 <= int(m[1]) <= int(m[2] or m[1]) <= n:
+            return None
+        out.update(range(int(m[1]), int(m[2] or m[1]) + 1))
+    return sorted(out) or None
+
+
+def edit_place(r):
+    """Where a document goes at an item of the model: its heading in the sequence, its English title, its substance."""
+    title = r.get('title') or {}
+    nodes = [x for x in r.get('nodes') or [] if isinstance(x, str) and x]
+    return {'to': r['slot'], 'node': (nodes or [str(r.get('ctd') or '').split(' (')[0]])[0],
+            'title': cut(title.get('en') or r['slot'], 160), 'substance': r.get('substance') or None,
+            'to_c': cut(r.get('ctd'), 40), 'to_t': cut(title.get('ar') or title.get('en') or r['slot'], 160)}
+
+
+def edits_ctx(work):
+    """What his edits are read against: the eCTD stage's record (each document's key and pages, and his edits it applied), the CTD
+    copy (each document's name in it, the sequence's file it is) and its zip as it is now, the model's items."""
+    work = Path(work)
+    z = work / 'ctdzip' / 'ctd.zip'
+    m = read(work / 'model.json') or {}
+    return {'work': work, 'e': read(work / 'ectd.json') or {}, 'cz': read(work / 'ctdzip.json') or {},
+            'places': zip_places(z) if z.is_file() else {}, 'shas': {}, 'pfps': {},
+            'items': {r['slot']: r for r in (m.get('requirements') or []) if isinstance(r, dict) and r.get('slot')} if isinstance(m, dict) else {}}
+
+
+def edit_read(c, x):
+    """One edit of his as the page keeps it ({s, k, crc, size, op, p, a, to, u}: the item he opened, the document's place in it and
+    its CRC-32 and size in the package he saw) in his own terms: (the edit, None), or (None, why) in formal Arabic. The pages he
+    chose are of the document as the package shows it; they are kept as the places among the pages the sequence places of it,
+    before any edit of his (the one it shows applied, `page_edits_in`)."""
+    op = x.get('op')
+    if op not in EDIT_OPS:
+        return None, EDIT_WHY['bad']
+    if op == 'undo':
+        u = edit_id(x.get('u'))
+        return ({'op': 'undo', 'u': u}, None) if u else (None, EDIT_WHY['bad'])
+    slot = gap_slot(x.get('s'))
+    try:
+        k, crc = int(x.get('k')), int(x.get('crc'))
+    except (TypeError, ValueError):
+        return None, EDIT_WHY['bad']
+    names = ((c['cz'].get('placed') or {}).get(slot) or []) if slot else []
+    if not 0 <= k < len(names):
+        return None, EDIT_WHY['gone']
+    name = names[k]
+    at = c['places'].get(name)
+    if not at or at[3] != crc or (isinstance(x.get('size'), int) and at[4] != x['size']):
+        return None, EDIT_WHY['changed']
+    href = (c['cz'].get('from') or {}).get(name)
+    doc = (c['e'].get('docs') or {}).get(href) if href else None
+    if not isinstance(doc, dict) or not doc.get('key') or not isinstance(doc.get('n'), int):
+        return None, EDIT_WHY['changed']                # a copy made before the program kept each document's place: made again first
+    src = Path(doc['src']) if Path(str(doc.get('src'))).is_absolute() else c['work'] / str(doc.get('src'))
+    if not src.is_file():
+        return None, EDIT_WHY['changed']
+    if str(src) not in c['shas']:
+        c['shas'][str(src)] = sha_of(src)
+        c['pfps'][str(src)] = pages_print(src)
+    key, n = doc['key'], doc['n']
+    applied = ((c['e'].get('page_edits') or {}).get(key) or {}).get('state') == 'applied'
+    s_in = ((c['e'].get('page_edits_in') or {}).get('specs') or {}).get(key) if applied else None
+    shown = list(s_in['keep']) if isinstance(s_in, dict) and isinstance(s_in.get('keep'), list) else list(range(n))
+    r = c['items'].get(slot) or {}
+    y = {'op': op, 'key': key, 'sha': c['shas'][str(src)], 'pfp': c['pfps'][str(src)], 'n': n, 's': slot, 's_c': cut(r.get('ctd'), 40),
+         'doc': cut(re.sub(r'\.pdf$', '', name.rsplit('/', 1)[-1], flags=re.I), 120)}
+    if op != 'remove':
+        p = page_list(x.get('p'), len(shown))
+        if not p:
+            return None, EDIT_WHY['pages']
+        y['pages'], y['shown'], y['many'] = sorted(shown[i - 1] for i in p), ranges(p), len(p) > 1
+    if op == 'turn':
+        if x.get('a') not in TURN_W:
+            return None, EDIT_WHY['bad']
+        y['a'] = x['a']
+    if op == 'move':
+        to = gap_slot(x.get('to'))
+        if not to or to == slot or to not in c['items']:
+            return None, EDIT_WHY['to']
+        y.update(edit_place(c['items'][to]))
+    return y, None
+
+
+def edits_order(eds):
+    return sorted(((i, e) for i, e in eds.items() if isinstance(e, dict)), key=lambda x: (str(x[1].get('at') or ''), x[0]))
+
+
+def version(e):
+    """The version of a document an edit of his was made on: what its pages show (common.pages_print: the same when it is written
+    again, on another machine or after a restore), or for an edit kept before that was known, its file."""
+    return (e.get('pfp') or e.get('sha'), e.get('n'))
+
+
+def pages_print(src):
+    if str(ENGINE) not in sys.path:
+        sys.path.insert(0, str(ENGINE))
+    from dossier_engine.combined.common import pages_print as pp
+    return pp(src)
+
+
+def edits_fold(eds):
+    """His edits taken, in the order he made them, as the eCTD stage applies them (work/page_edits.json): `specs` — each document's
+    places that stay, and those turned — `extra`, the pages he moved to another item and the files he added beside an item's own,
+    and `from`, the edits in it. An edit he took back is not in it, nor one made on another version of its document than his last."""
+    rows = [(i, e) for i, e in edits_order(eds) if e.get('state') == 'taken']
+    undone = {e.get('u') for _, e in rows if e.get('op') == 'undo'}
+    specs, extra, frm = {}, [], []
+    for i, e in rows:
+        if e['op'] == 'undo' or i in undone:
+            continue
+        if e['op'] == 'add':
+            extra.append({'id': i, 'item': e['to'], 'node': e['node'], 'title': e['title'], 'substance': e.get('substance'),
+                          'pdf': e['pdf'], 'sha': e['sha'], **({'pfp': e['pfp']} if e.get('pfp') else {}), 'why': 'added'})
+            frm.append(i)
+            continue
+        s = specs.get(e['key'])
+        if not s or version(s) != version(e):                       # an edit of another version of the document: his last one's
+            s = specs[e['key']] = dict({'sha': e['sha'], 'n': e['n'], 'keep': list(range(e['n'])), 'rot': {}}, **({'pfp': e['pfp']} if e.get('pfp') else {}))
+        p = set(e.get('pages') or [])
+        if e['op'] == 'move':
+            extra.append({'id': i, 'item': e['to'], 'node': e['node'], 'title': e['title'], 'substance': e.get('substance'),
+                          'from': e['key'], 'sha': e['sha'], **({'pfp': e['pfp']} if e.get('pfp') else {}), 'n': e['n'], 'keep': sorted(p),
+                          'rot': {str(b): s['rot'][str(b)] for b in sorted(p) if str(b) in s['rot']}, 'why': 'moved'})
+        if e['op'] in ('drop', 'move'):
+            s['keep'] = [b for b in s['keep'] if b not in p]
+        elif e['op'] == 'remove':
+            s['keep'] = []
+        elif e['op'] == 'turn':
+            for b in sorted(p):
+                a = (s['rot'].get(str(b), 0) + e['a']) % 360
+                if a:
+                    s['rot'][str(b)] = a
+                else:
+                    s['rot'].pop(str(b), None)
+        frm.append(i)
+    ids = {x['id'] for x in extra}
+    specs = {k: v for k, v in specs.items() if (v['keep'] != list(range(v['n'])) or v['rot'])
+             and not (k.startswith('edits/') and k[len('edits/'):-len('.pdf')] not in ids)}
+    return {'specs': specs, 'extra': extra, 'from': frm}
+
+
+def edits_save(d, rs):
+    """His edits kept (room-notes.json), and work/page_edits.json made from them: none, none. A file he added beside an item's
+    own is in the work folder for the eCTD stage (work/edits/<id>.pdf; made again from his file after a restore)."""
+    d, work, _ = dirs(d)
+    room_save(d, rs)
+    pe = edits_fold(rs.get('edits') or {})
+    for i, e in (rs.get('edits') or {}).items():
+        if e.get('op') == 'add' and e.get('gap') and i in pe['from'] and not (work / e['pdf']).is_file() and (d / 'gaps' / e['gap']).is_file():
+            put(d / 'gaps' / e['gap'], work / e['pdf'])
+    if pe['specs'] or pe['extra']:
+        write(work / 'page_edits.json', pe)
+    else:
+        (work / 'page_edits.json').unlink(missing_ok=True)
+    return pe
+
+
+def room_edits(d, doc):
+    """`said`: his edits of documents in the review (`edits` in the run document), each new one read in his own terms and kept, or
+    kept refused with why (the page says it beside it); one he took back before it was read never reaches here. → (taken, refused)."""
+    d, work, _ = dirs(d)
+    run_e = doc.get('edits') if isinstance(doc.get('edits'), dict) else {}
+    rs = room_state(d)
+    eds = rs['edits'] = rs['edits'] if isinstance(rs.get('edits'), dict) else {}
+    c, took, no = None, 0, 0
+    for eid, x in sorted(run_e.items(), key=lambda kv: (str((kv[1] or {}).get('at') or '') if isinstance(kv[1], dict) else '', str(kv[0]))):
+        eid = edit_id(eid)
+        if not eid or eid in eds or not isinstance(x, dict):
+            continue
+        at = second_of(x.get('at')) or now()
+        if len(eds) >= EDITS_MOST:
+            eds[eid] = {'op': x.get('op') if x.get('op') in EDIT_OPS else None, 'state': 'refused', 'why': EDIT_WHY['full'], 'at': at}
+            no += 1
+            continue
+        c = c or edits_ctx(work)
+        y, why = edit_read(c, x)
+        if not why and y['op'] == 'undo' and (y['u'] not in eds or eds[y['u']].get('state') != 'taken' or eds[y['u']].get('op') == 'undo'):
+            why = EDIT_WHY['undo']
+        if why:
+            eds[eid] = {'op': x.get('op') if x.get('op') in EDIT_OPS else None, 's': gap_slot(x.get('s')), 'state': 'refused', 'why': why, 'at': at}
+            no += 1
+            continue
+        eds[eid] = {**y, 'state': 'taken', 'at': at, 'taken': now()}
+        if y['op'] == 'undo' and eds[y['u']].get('op') == 'add' and eds[y['u']].get('gid'):   # a file he added, taken back: said in the files' list too
+            gaps_undone(d, eds[y['u']]['gid'])
+        took += 1
+    if took or no:
+        edits_save(d, rs)
+    return took, no
+
+
+def gaps_undone(d, fid):
+    g = gaps_state(d)
+    x = g['entries'].get(fid)
+    if x and x.get('state') == 'placed' and x.get('beside'):
+        x.update(state='refused', note='تراجعتَ عنه في المراجعة: لا يوضع في الملف.')
+        gaps_save(d, g)
+
+
+def edit_text(e, here):
+    """His edit as the item `here` says it (formal Arabic)."""
+    doc, pw = f"«{e.get('doc') or ''}»", 'الصفحات' if e.get('many') else 'الصفحة'
+    op = e.get('op')
+    if op == 'drop':
+        return f"حذفتَ من {doc} {pw} {e.get('shown')}"
+    if op == 'turn':
+        return f"أدرتَ {pw} {e.get('shown')} من {doc} {TURN_W.get(e.get('a'), '')}"
+    if op == 'remove':
+        return f"أخرجتَ {doc} من هذا البند"
+    if op == 'move':
+        if here == e.get('s'):
+            return f"نقلتَ {pw} {e.get('shown')} من {doc} إلى البند {e.get('to_c')} «{e.get('to_t')}»"
+        return f"نقلتَ إليه {pw} {e.get('shown')} من {doc}" + (f" (البند {e['s_c']})" if e.get('s_c') else '')
+    if op == 'add':
+        return f"أضفتَ «{e.get('name') or ''}» بجانب مستنداته"
+    return ''
+
+
+def engine_why(why):
+    return next((ar for en, ar in ENGINE_WHY if str(why or '').startswith(en)), 'لم يُطبَّق تعديلك.')
+
+
+def edits_by_item(d, work):
+    """Each item's edits of his (taken, not taken back): [[id, what he did, wait | done | out]] — `wait`: not in the file yet
+    (it enters it when the file is built again), `done`: in it, `out`: the eCTD stage could not apply it (why said)."""
+    rs = room_state(d)
+    eds = rs.get('edits') if isinstance(rs.get('edits'), dict) else {}
+    e = read(Path(work) / 'ectd.json') or {}
+    built = set(((e.get('page_edits_in') or {}).get('from')) or [])
+    spec_out = {k: v.get('why') for k, v in (e.get('page_edits') or {}).items() if isinstance(v, dict) and v.get('state') == 'refused'}
+    extra_out = {x.get('id'): x.get('why') for x in e.get('extra_out') or [] if isinstance(x, dict) and x.get('id')}
+    rows = [(i, x) for i, x in edits_order(eds) if x.get('state') == 'taken']
+    undone = {x.get('u') for _, x in rows if x.get('op') == 'undo'}
+    out = {}
+    for i, x in rows:
+        if x['op'] == 'undo' or i in undone:
+            continue
+        st, why = 'wait', None
+        if i in built:
+            why = extra_out.get(i) if x['op'] in ('move', 'add') and i in extra_out else spec_out.get(x.get('key')) if x['op'] != 'add' else None
+            st = 'out' if why else 'done'
+        for slot in dict.fromkeys(y for y in (x.get('s'), x.get('to')) if y):
+            text = edit_text(x, slot) + (': ' + engine_why(why) if why else '')
+            out.setdefault(slot, []).append([i, cut(text, 300), st])
+    return out
+
+
+def edits_of_run(d, run):
+    """What became of each edit the page still keeps (`edits` in the run document): {id: [taken | refused, why]}."""
+    rs = room_state(d)
+    eds = rs.get('edits') if isinstance(rs.get('edits'), dict) else {}
+    mine = run.get('edits') if isinstance(run.get('edits'), dict) else {}
+    return {i: [eds[i].get('state'), eds[i].get('why')] if eds[i].get('why') else [eds[i].get('state')] for i in mine if i in eds}
+
+
+def room_edits_list(d):
+    """`room <dir> edits`: his edits of documents, as they stand — each with its item, what he did, and its state."""
+    d, work, _ = dirs(d)
+    rs = room_state(d)
+    eds = rs.get('edits') if isinstance(rs.get('edits'), dict) else {}
+    by = edits_by_item(d, work)
+    state = {i: st for rows in by.values() for i, _, st in rows}
+    out = [{'id': i, 'op': x.get('op'), 'item': x.get('s'), **({'to': x['to']} if x.get('to') else {}),
+            'what': edit_text(x, x.get('s')) if x.get('op') != 'undo' else f"تراجع عن {x.get('u')}",
+            'state': state.get(i, x.get('state') if x.get('state') != 'taken' else ('undone' if x.get('op') != 'undo' else 'taken')),
+            **({'why': x['why']} if x.get('why') else {})} for i, x in edits_order(eds)]
+    pe = read(work / 'page_edits.json') or {}
+    print(json.dumps({'edits': out, 'page_edits': {'documents': len(pe.get('specs') or {}), 'placed': len(pe.get('extra') or [])}},
+                     ensure_ascii=False, indent=1))
+    return 0
+
+
 def room(d, rest):
-    """`room <dir> view | notes | answer <item> '<answer>'`."""
+    """`room <dir> view | notes | answer <item> '<answer>' | edits`."""
     if rest[:1] == ['view']:
         return room_view(d)
     if rest[:1] == ['notes']:
         return room_notes(d)
     if rest[:1] == ['answer'] and len(rest) == 3:
         return room_answer(d, rest[1], rest[2])
-    print("room <dir> view | notes | answer <item> '<answer>'")
+    if rest[:1] == ['edits']:
+        return room_edits_list(d)
+    print("room <dir> view | notes | answer <item> '<answer>' | edits")
     return 1
 
 

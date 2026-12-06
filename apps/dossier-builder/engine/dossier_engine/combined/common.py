@@ -84,6 +84,44 @@ def sha256_file(path, chunk=1 << 20):
     return h.hexdigest()
 
 
+OCR_DO = re.compile(rb'/OCR-[A-Za-z0-9_-]+\s*Do')     # where OCRmyPDF's text layer is drawn: its name is random on each run
+
+
+def pages_print(path):
+    """What a PDF's pages show, as one fingerprint (SHA-256): each page's size and turn, its drawing and the bytes of its pictures —
+    not the file's ID, dates or how its objects are written, nor the invisible text layer OCR lays over a page (made again, its
+    names differ each time). The same pages written again — on another machine, or after a restore — give the same fingerprint;
+    a page taken out, turned, moved or changed gives another."""
+    import pikepdf
+    h = hashlib.sha256()
+
+    def feed(obj, seen):
+        c = obj if isinstance(obj, pikepdf.Stream) else obj.get('/Contents')
+        for x in (c if isinstance(c, pikepdf.Array) else [c]):
+            if isinstance(x, pikepdf.Stream):
+                h.update(OCR_DO.sub(b'', x.read_bytes()))
+        res = obj.get('/Resources')
+        xo = res.get('/XObject') if isinstance(res, pikepdf.Dictionary) else None
+        if not isinstance(xo, pikepdf.Dictionary):
+            return
+        for name in sorted(str(k) for k in xo.keys()):
+            x = xo[name]
+            if name.startswith('/OCR-') or not isinstance(x, pikepdf.Stream):
+                continue
+            h.update(name.encode('utf-8', 'replace'))
+            if x.get('/Subtype') == '/Image':
+                h.update(hashlib.sha256(x.read_raw_bytes()).digest())
+            elif x.get('/Subtype') == '/Form' and (x.objgen == (0, 0) or x.objgen not in seen):
+                seen.add(x.objgen)
+                feed(x, seen)
+
+    with pikepdf.open(path) as pdf:
+        for page in pdf.pages:
+            h.update(b'|%r|%d|' % ([round(float(v), 3) for v in page.mediabox], int(page.obj.get('/Rotate', 0))))
+            feed(page.obj, set())
+    return h.hexdigest()
+
+
 def share_bytes(copies, kept):
     """Every file under `copies` that is byte for byte a file under `kept` becomes a hard link to it where the disk allows (a
     second name, not a second copy of the bytes); a file the disk will not link stays a copy. Only for files no step writes into

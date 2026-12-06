@@ -395,3 +395,76 @@ def test_a_group_page_with_its_own_text_opens_the_groups_first_document(tmp_path
     assert by['4.2.3.1']['pages'] == [3] and '4.2.3' in by['4.2.3.1']['note']       # the group's own page, in its first document
     assert by['4.2.3.2']['pages'] == [4]
     assert 3 not in {r['page'] for r in removed}
+
+
+def test_his_edits_in_the_review_reach_the_sequence_ctd_zip_and_ebox(work):
+    """His own edits in the review (page_edits.json, «مراجعة الملف واستكماله»): a document's page taken out and another turned, a
+    document taken out of its item, and pages moved beside another item's own — in the sequence (valid as before), in ctd.zip,
+    and in eBOX's copy; the others as they were. Last in this file: it leaves the work folder as it found it."""
+    import hashlib
+    import io
+    import zipfile
+    sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()       # noqa: E731
+    e0, cz0 = work.load('ectd.json'), work.load('ctdzip.json')
+    two = next(l for l in e0['leaves'] if l['doc'] and len(l['pages'] or []) >= 2)
+    out_ = next(l for l in e0['leaves'] if l['doc'] and l['doc'] != two['doc'] and l['code'].startswith('3.2.P'))
+    with pikepdf.open(two['source']) as pdf:
+        n = len(pdf.pages)
+    with pikepdf.open(out_['source']) as pdf:
+        n_out = len(pdf.pages)
+    pe = {'specs': {two['doc']: {'sha': sha(two['source']), 'n': n, 'keep': list(range(n - 1)), 'rot': {'0': 90}},
+                    out_['doc']: {'sha': sha(out_['source']), 'n': n_out, 'keep': [], 'rot': {}}},
+          'extra': [{'id': 'e1', 'item': 'P-01', 'node': '3.2.P.1', 'title': 'Pages moved by the owner', 'from': two['doc'],   # his last page
+                     'sha': sha(two['source']), 'n': n, 'keep': [n - 1], 'rot': {}, 'why': 'moved'}],                  # of it, moved
+          'from': ['e1']}
+    def look(p):            # a PDF as a deterministic save writes it: the same document whenever it was written (a save's /ID holds the time)
+        buf = io.BytesIO()
+        with pikepdf.open(p) as pdf:
+            if '/ID' in pdf.trailer:
+                del pdf.trailer['/ID']
+            pdf.save(buf, deterministic_id=True)
+        return hashlib.md5(buf.getvalue()).hexdigest()
+    others = lambda r: {l['href']: look(Path(r['sequence']) / l['href']) for l in r['leaves']               # noqa: E731
+                        if l['doc'] and l['doc'] not in (two['doc'], out_['doc'])}
+    before = others(e0)
+    try:
+        work.save('page_edits.json', pe)
+        e = ectd.run(work)
+        assert e['validation']['pf_fail'] == 0
+        assert e['page_edits'][two['doc']]['state'] == 'applied' and e['page_edits'][out_['doc']]['removed'] is True
+        assert e['extra_out'] == [] and e['left_out'][out_['doc']] == ectd.REMOVED
+        seq = Path(e['sequence'])
+        now = next(l for l in e['leaves'] if l['doc'] == two['doc'])
+        with pikepdf.open(seq / now['href']) as pdf:
+            assert len(pdf.pages) == n - 1 and int(pdf.pages[0].obj.get('/Rotate', 0)) == 90
+        assert not any(l['doc'] == out_['doc'] for l in e['leaves'])
+        mine = [l for l in e['leaves'] if l['key'] == 'edits/e1.pdf']
+        assert len(mine) == 1 and mine[0]['code'] == '3.2.P.1' and mine[0]['note'] == ectd.EXTRA_NOTE['moved']
+        with pikepdf.open(seq / mine[0]['href']) as pdf:
+            assert len(pdf.pages) == 1
+        # each file of the sequence known by its key and its pages (what the driver reads a page he chose against), and his edits
+        # as they were read
+        written = {l['href'] for l in e['leaves']} | {'m1/eg/' + x[2] for x in e['m1']}
+        assert set(e['docs']) == written and e['page_edits_in'] == pe
+        assert e['docs'][now['href']] == {'key': two['doc'], 'src': Path(two['source']).resolve().relative_to(work.root.resolve()).as_posix()
+                                          if Path(two['source']).resolve().is_relative_to(work.root.resolve()) else str(two['source']), 'n': n}
+        assert e['docs'][mine[0]['href']]['key'] == 'edits/e1.pdf' and e['docs'][mine[0]['href']]['n'] == 1
+        assert others(e) == before                                         # the others as they were
+        cz = ctdzip.run(work)
+        pdfs = [x for x in zipfile.ZipFile(cz['zip']).namelist() if x.endswith('.pdf')]
+        assert cz['documents'] == cz0['documents'] and len(pdfs) == cz['documents'] and cz['unplaced'] == []   # one out, one in
+        assert set(cz['from']) == set(pdfs) and set(cz['from'].values()) <= set(e['docs'])     # each, the sequence's file it copies
+        with zipfile.ZipFile(cz['zip']) as z:
+            name = next(k for k, v in cz['from'].items() if v == now['href'])
+            assert hashlib.md5(z.read(name)).hexdigest() == now['md5']                      # byte for byte
+        docs = ebox.documents(work)
+        assert not any(d['path'] == out_['doc'] for d in docs)
+        d2 = next(d for d in docs if d['path'] == two['doc'])
+        assert d2['meta']['edited'] and d2['meta']['pages'] == two['pages'][:-1] and Path(d2['file']) == seq / now['href']
+        x = next(d for d in docs if d['meta'].get('moved'))
+        assert x['slot'] == 'P-01' and x['node'] == '3.2.P.1' and Path(x['file']) == work.root / 'edits' / 'e1.pdf'
+    finally:
+        (work.root / 'page_edits.json').unlink(missing_ok=True)
+        (work.root / 'edits' / 'e1.pdf').unlink(missing_ok=True)
+        ectd.run(work)
+        ctdzip.run(work)

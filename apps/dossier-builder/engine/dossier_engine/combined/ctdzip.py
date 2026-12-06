@@ -96,6 +96,19 @@ def place(slots, docs, E):
     return files, unplaced
 
 
+def copied_from(plan, files, root, seq):
+    """{a document's name in the zip: the sequence's file it is a copy of}: the writer takes an item's files in the order of their
+    dates (writers/ctd.py), and names them in that order in its plan."""
+    out = {}
+    for slot, paths in plan.items():
+        for p, f in zip(paths, sorted(files.get(slot, []), key=lambda f: f.get('date', ''))):
+            try:
+                out[f'{root}/{p}'] = Path(f['file']).resolve().relative_to(Path(seq).resolve()).as_posix()
+            except ValueError:
+                continue
+    return out
+
+
 def run(work, rec=None):
     w = work if isinstance(work, Work) else Work(work)
     rec = rec or w.load('ectd.json')
@@ -126,7 +139,9 @@ def run(work, rec=None):
            'waived': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']} for s in slots if OWNER in s.flags],
            'files': len(r['files']),
            # each item's documents as the zip holds them (their names in it): the page opens one from the package it keeps
-           'placed': {slot: [f'{root.name}/{p}' for p in paths] for slot, paths in (r.get('plan') or {}).items()}}
+           'placed': {slot: [f'{root.name}/{p}' for p in paths] for slot, paths in (r.get('plan') or {}).items()},
+           # each of them, the sequence's file it is a copy of (byte for byte): what a page he chose in the review is read against
+           'from': copied_from(r.get('plan') or {}, files, root.name, rec['sequence'])}
     w.save('ctdzip.json', out)
     say(f"ctd.zip: {out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
         f"مستندات بلا بند: {len(unplaced)}" + (f" · غير منطبقة بقرار صاحب الملف: {len(out['waived'])}" if out['waived'] else ''))

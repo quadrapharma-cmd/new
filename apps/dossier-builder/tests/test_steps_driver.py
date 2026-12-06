@@ -2292,3 +2292,209 @@ def test_the_small_rules_of_keeping_and_making_again(tmp_path):
         ('back', 'the calls of step 8 were not kept')
     state, why = driver.events_again(tmp_path / 'd', {'build': {'ok': True, 'events': []}, 'seal': {'name': 'x'}}, 8, None, give)
     assert state == 'back' and 'stamp and signature' in why and not (tmp_path / 'd').exists()
+
+
+def test_his_edits_of_documents_in_the_review_reach_the_file_and_come_back_on_another_machine(whole, tmp_path):
+    """His words of 6/12 («تعرض المستند و تديني كنترول ازيد جدا عليها تعديل استبدال رفع»): in the document in front of him he takes
+    pages out, turns one, moves one to another item, and takes a whole document out of its item (`edits` in the run document, each
+    with the item he opened, the document's place in it and its CRC-32 in the package he saw). `said` keeps each in his own terms
+    (the places among the pages the sequence places of the document), or refuses it with why; the record says each beside its item,
+    waiting for the file to be built again. Step 9 again applies them all — the sequence, ctd.zip — and the record says them done.
+    One taken back comes out of the next build. On another machine they come back as they were."""
+    import io
+    import zipfile
+    import pikepdf
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    e0, cz0 = (json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
+    places = driver.zip_places(work / 'ctdzip' / 'ctd.zip')
+    doc_of = lambda slot, k=0: e0['docs'][cz0['from'][cz0['placed'][slot][k]]]                 # noqa: E731
+    m2_5 = [s for s, names in cz0['placed'].items() if not names[0].split('/')[1].startswith('Module 1')]
+    a, ia = next((s, k) for s in m2_5 for k in range(len(cz0['placed'][s]))          # a document of four pages or more (any of its item's)
+                 if doc_of(s, k)['n'] >= 4 and not doc_of(s, k)['key'].startswith('edits/'))
+    b = next(s for s in m2_5 if s != a and doc_of(s)['key'] != doc_of(a, ia)['key'])
+    to = next(s for s in m2_5 if s not in (a, b))
+    ka, kb, n = doc_of(a, ia)['key'], doc_of(b)['key'], doc_of(a, ia)['n']
+    pa, pb = places[cz0['placed'][a][ia]], places[cz0['placed'][b][0]]
+    at = lambda m: f'2026-12-05T10:{m:02d}:00.000Z'                                             # noqa: E731
+    mine = lambda op, slot=a, p=None, **k: dict({'s': slot, 'k': ia if slot == a else 0, 'crc': (pa if slot == a else pb)[3],
+                                                 'size': (pa if slot == a else pb)[4], 'op': op}, **({'p': p} if p else {}), **k)    # noqa: E731
+    edits = {'e1': mine('drop', p='1', at=at(1)), 'e2': mine('turn', p='2', a=90, at=at(2)), 'e3': mine('move', p='3', to=to, at=at(3)),
+             'e4': mine('remove', slot=b, at=at(4)),
+             'x1': dict(mine('drop', p='1', at=at(5)), crc=pa[3] ^ 1), 'x2': mine('drop', p='999', at=at(6)),
+             'x3': mine('move', p='1', to=a, at=at(7)), 'x4': {'op': 'undo', 'u': 'nope', 'at': at(8)}, 'x5': dict(mine('drop', p='1', at=at(9)), k=99)}
+    doc = held(c)
+    doc['edits'] = edits
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    code, out = drv('said', c, c / 'page-run.json')
+    assert code == 0 and json.loads(out)['edits'] == 4 and json.loads(out)['edits_refused'] == 5, out
+    eds = json.loads((c / 'room-notes.json').read_text(encoding='utf-8'))['edits']
+    assert {i: eds[i]['state'] for i in edits} == {**{i: 'taken' for i in ('e1', 'e2', 'e3', 'e4')}, **{i: 'refused' for i in ('x1', 'x2', 'x3', 'x4', 'x5')}}
+    assert [eds[i]['why'] for i in ('x1', 'x2', 'x3', 'x4', 'x5')] == [driver.EDIT_WHY[k] for k in ('changed', 'pages', 'to', 'undo', 'gone')]
+    assert (eds['e1']['pages'], eds['e2']['pages'], eds['e3']['pages'], eds['e3']['to']) == ([0], [1], [2], to)
+    pe = json.loads((work / 'page_edits.json').read_text(encoding='utf-8'))
+    assert pe['from'] == ['e1', 'e2', 'e3', 'e4'] and set(pe['specs']) == {ka, kb}
+    assert (pe['specs'][ka]['keep'], pe['specs'][ka]['rot'], pe['specs'][kb]['keep']) == ([1] + list(range(3, n)), {'1': 90}, [])
+    assert [(x['id'], x['from'], x['keep'], x['item'], x['why']) for x in pe['extra']] == [('e3', ka, [2], to, 'moved')]
+    code, out = drv('room', c, 'view')
+    assert code == 0, out
+    v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+    items = {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+    assert [(x[0], x[2]) for x in items[a]['ed']] == [('e1', 'wait'), ('e2', 'wait'), ('e3', 'wait')] and items[a]['w'] == 1
+    assert [x[0] for x in items[b]['ed']] == ['e4'] and [x[0] for x in items[to]['ed']] == ['e3']
+    assert items[a]['ed'][0][1].startswith('حذفتَ من «') and 'ربع دورة باتجاه عقارب الساعة' in items[a]['ed'][1][1]
+    assert items[to]['ed'][0][1].startswith('نقلتَ إليه الصفحة 3 من «')
+    assert v['eds'] == {**{i: ['taken'] for i in ('e1', 'e2', 'e3', 'e4')}, **{i: ['refused', eds[i]['why']] for i in ('x1', 'x2', 'x3', 'x4', 'x5')}}
+    # the file built again with them: the sequence, ctd.zip; the record says them done
+    for k in (9, 10):
+        ask(c, doc, k)
+        code, out = drv('run', c, k)
+        assert code == 0, out
+    e, cz = (json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
+    assert e['validation']['pf_fail'] == e0['validation']['pf_fail']             # no rule broken by them (the made-up sheet gives no EDA tracking number)
+    assert e['page_edits'][ka]['state'] == 'applied' and e['page_edits'][kb]['removed'] is True
+    assert e['extra_out'] == [] and e['page_edits_in'] == pe
+    with zipfile.ZipFile(cz['zip']) as zf:
+        def pages(name):
+            with pikepdf.open(io.BytesIO(zf.read(name))) as pdf:
+                return [int(p.obj.get('/Rotate', 0)) for p in pdf.pages]
+        now_a = next(x for x in cz['placed'][a] if e['docs'][cz['from'][x]]['key'] == ka)
+        assert pages(now_a) == [90] + [0] * (n - 3)                                  # pages 1 and 3 out, page 2 turned
+        assert not any(e['docs'][cz['from'][x]]['key'] == kb for x in cz['placed'].get(b) or [])
+        moved = [x for x in cz['placed'][to] if e['docs'][cz['from'][x]]['key'] == 'edits/e3.pdf']
+        assert len(moved) == 1 and pages(moved[0]) == [0] and len(cz['placed'][to]) == len(cz0['placed'][to]) + 1
+    code, out = drv('room', c, 'view')
+    assert code == 0, out
+    v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+    items = {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+    assert [(x[0], x[2]) for x in items[a]['ed']] == [('e1', 'done'), ('e2', 'done'), ('e3', 'done')] and 'w' not in items[a]
+    # one taken back: out of the next build (his page 3 stays where it was)
+    doc = held(c)
+    doc['edits'] = {'u1': {'op': 'undo', 'u': 'e3', 'at': at(20)}}
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert json.loads(drv('said', c, c / 'page-run.json')[1])['edits'] == 1
+    pe2 = json.loads((work / 'page_edits.json').read_text(encoding='utf-8'))
+    assert pe2['extra'] == [] and pe2['specs'][ka]['keep'] == list(range(1, n)) and pe2['from'] == ['e1', 'e2', 'e4']
+    code, out = drv('room', c, 'edits')
+    assert code == 0 and {x['id']: x['state'] for x in json.loads(out)['edits']}['e3'] == 'undone', out
+    # another machine: his edits come back as they were, and the file is made with them
+    k, pdf, _, ptr = keep_of(c, 'e' * 32)
+    mm = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(mm)[1]['then'] == 'read'
+    fetch(mm, ptr, pdf)
+    code, r = restore(mm)
+    if r.get('then') == 'inputs':
+        (mm / 'seal').mkdir(exist_ok=True)
+        for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+            (mm / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+        code, r = restore(mm)
+    assert code == 0 and r['then'] == 'restored', r
+    assert json.loads((mm / 'work' / 'page_edits.json').read_text(encoding='utf-8')) == pe2
+    e_m = json.loads((mm / 'work' / 'ectd.json').read_text(encoding='utf-8'))
+    assert e_m['page_edits'][ka]['state'] == 'applied' and e_m['page_edits'][kb]['removed'] is True
+
+
+def test_a_file_he_adds_beside_an_items_documents_is_placed_beside_them_and_comes_back_on_another_machine(whole, tmp_path):
+    """His words of 6/12 («تعديل استبدال رفع»): in the review an item that has its documents takes a file of his beside them
+    («أضف مستندًا بجانبه»: `beside` in the run document). Claude reads it and gives it to that item whole (`gaps give`): it takes
+    no document's place — it is one of his edits (`add`), said in the item, and placed at the item's heading beside its own
+    documents when the file is built again (the sequence, ctd.zip), under his file's name. A PDF, or a Word file made PDF; a
+    picture is refused, said why. On another machine, where his Word file is made PDF again (another file showing the same
+    pages), both come back placed. One he takes back («تراجع») leaves the next build, and the files tab says so."""
+    import io
+    import zipfile
+    import pikepdf
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    e0, cz0 = (json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
+    known = driver.model_items(work)
+    a, b = [s for s, names in cz0['placed'].items() if s in known and not names[0].split('/')[1].startswith('Module 1')][:2]
+    A = {k: f'{n:032x}' for n, k in enumerate(('pdf', 'word', 'pic'), 0xe0)}
+    raw = {'pdf': pdf_bytes('Annex', 'A made-up annex to the specification, dated 1 December 2026.'),
+           'word': docx_bytes('Method note (made-up)', 'A made-up method note written for a software test only.'),
+           'pic': got['images']['stamp']}
+    ups, store = {}, {}
+    for k, slot, name in (('pdf', a, 'annex one.pdf'), ('word', b, 'method note.docx'), ('pic', a, 'photo.png')):
+        e, by = gap_upload(A[k], name, raw[k], slot, GAP_AT, parts=k != 'pdf')
+        ups[A[k]] = dict(e, beside=True)
+        store.update(by)
+    doc = held(c)
+    doc.update(gaps=ups, supply={'id': 'g-b1', 'at': SENT_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    _, took = bring(c, store)
+    by = {x['id']: x for x in took['took']}
+    assert all(by[A[k]].get('beside') for k in A) and (by[A['word']]['kind'], by[A['pic']]['kind']) == ('word', 'image')
+    code, out = gaps_of(c, 'give', A['pdf'], a, '--seen', 'x', '--pages', '1')          # whole, or not at all
+    assert code == 2 and 'no --pages' in out, out
+    seen = 'ملحق مصطنع للمواصفات، مؤرخ في 1 ديسمبر 2026 (made-up).'
+    outs = {k: gaps_of(c, 'give', A[k], s, '--seen', seen) for k, s in (('pdf', a), ('word', b), ('pic', a))}
+    assert {k: (o[0], o[1]['state'], o[1]['note']) for k, o in outs.items()} == {
+        'pdf': (0, 'placed', driver.GAP_BESIDE), 'word': (0, 'placed', driver.GAP_BESIDE), 'pic': (0, 'refused', driver.GAP_BESIDE_KIND)}
+    ga, gb = 'g-' + A['pdf'], 'g-' + A['word']
+    eds = json.loads((c / 'room-notes.json').read_text(encoding='utf-8'))['edits']
+    assert {i: (x['op'], x['state'], x['s'], x['name']) for i, x in eds.items()} == {ga: ('add', 'taken', a, 'annex one'),
+                                                                                    gb: ('add', 'taken', b, 'method note')}
+    pe = json.loads((work / 'page_edits.json').read_text(encoding='utf-8'))
+    assert pe['specs'] == {} and pe['from'] == [ga, gb]
+    assert [(x['id'], x['item'], x['title'], x['pdf'], x['why']) for x in pe['extra']] == [(ga, a, 'annex one', f'edits/{ga}.pdf', 'added'),
+                                                                                         (gb, b, 'method note', f'edits/{gb}.pdf', 'added')]
+    assert (work / 'edits' / f'{ga}.pdf').read_bytes() == raw['pdf']
+    sup = lambda w: json.loads((w / 'supplied.json').read_text(encoding='utf-8')) if (w / 'supplied.json').exists() else None   # noqa: E731
+    assert sup(work) == sup(c0 / 'work')                                               # no document of the list given: none replaced
+    code, out = drv('room', c, 'view')
+    assert code == 0, out
+    v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+    items = {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+    assert (items[a]['ed'], items[b]['ed']) == ([[ga, 'أضفتَ «annex one» بجانب مستنداته', 'wait']], [[gb, 'أضفتَ «method note» بجانب مستنداته', 'wait']])
+    # the file built again: each beside its item's own documents, under his file's name
+    for k in (9, 10):
+        ask(c, doc, k)
+        code, out = drv('run', c, k)
+        assert code == 0, out
+
+    def placed(w, was):
+        e, cz = (json.loads((w / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
+        assert e['extra_out'] == [] and e['validation']['pf_fail'] == e0['validation']['pf_fail']
+        out = {}
+        with zipfile.ZipFile(cz['zip']) as zf:
+            for slot, i in ((a, ga), (b, gb)):
+                mine = [x for x in cz['placed'][slot] if e['docs'][cz['from'][x]]['key'] == f'edits/{i}.pdf']
+                assert len(mine) == 1 and len(cz['placed'][slot]) == len(was['placed'][slot]) + 1, (slot, cz['placed'][slot])
+                with pikepdf.open(io.BytesIO(zf.read(mine[0]))) as pdf:
+                    out[i] = len(pdf.pages)
+        assert {k: x for k, x in cz['placed'].items() if k not in (a, b)} == {k: x for k, x in was['placed'].items() if k not in (a, b)}
+        return out, {l['key']: l['title'] for l in e['leaves'] if l.get('key') in (f'edits/{ga}.pdf', f'edits/{gb}.pdf')}
+    assert placed(work, cz0) == ({ga: 1, gb: 1}, {f'edits/{ga}.pdf': 'annex one', f'edits/{gb}.pdf': 'method note'})
+    code, out = drv('room', c, 'view')
+    assert code == 0, out
+    v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+    items = {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+    assert (items[a]['ed'][0][2], items[b]['ed'][0][2]) == ('done', 'done')
+    # another machine: his Word file made PDF again — another file, the same pages — and both placed as they were
+    k, pdf, _, ptr = keep_of(c, 'b' * 32)
+    mm = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(mm)[1]['then'] == 'read'
+    fetch(mm, ptr, pdf)
+    code, r = restore(mm)
+    assert r['then'] == 'inputs', r
+    bring(mm, store, '--for', 's-test-1')
+    (mm / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (mm / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(mm)
+    assert code == 0 and r['then'] == 'restored', r
+    assert hashlib.sha256((mm / 'work' / 'edits' / f'{gb}.pdf').read_bytes()).hexdigest() != eds[gb]['sha']
+    assert placed(mm / 'work', cz0)[0] == {ga: 1, gb: 1}
+    # taken back: out of the next build, and the files tab says so
+    doc = held(c)
+    doc['edits'] = {'u1': {'op': 'undo', 'u': gb, 'at': '2026-12-05T11:00:00.000Z'}}
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert json.loads(drv('said', c, c / 'page-run.json')[1])['edits'] == 1
+    assert [x['id'] for x in json.loads((work / 'page_edits.json').read_text(encoding='utf-8'))['extra']] == [ga]
+    code, out = drv('room', c, 'edits')
+    assert code == 0 and {x['id']: x['state'] for x in json.loads(out)['edits']} == {ga: 'done', gb: 'undone', 'u1': 'taken'}, out
+    g = gap_record(c)['entries']
+    assert (g[A['word']]['state'], g[A['word']]['note'], g[A['pdf']]['state']) == ('refused', 'تراجعتَ عنه في المراجعة: لا يوضع في الملف.', 'placed')

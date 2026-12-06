@@ -63,7 +63,8 @@ LEVEL_AR = {'R': 'مطلوب', 'O': 'اختياري', 'NR': 'غير مطلوب �
 SEV = ('critical', 'major', 'minor', 'note')
 SEV_AR = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية', 'note': 'ملاحظة'}
 ORIGIN_AR = {'received': 'وارد', 'corrected': 'وارد، وصُحِّحت نسخته', 'product_information': 'معلومات المستحضر، كتبها البرنامج',
-             'written': 'كتبه البرنامج', 'supplied': 'قدّمتَه أنت'}
+             'written': 'كتبه البرنامج', 'supplied': 'قدّمتَه أنت', 'moved': 'صفحات نقلتَها إليه من مستند آخر',
+             'added': 'أضفتَه أنت بجانب مستنداته'}
 OWNER_AR = {'program': 'البرنامج بقواعده', 'claude': 'Claude', 'you': 'أنت'}
 REG_AR = {'local': 'تصنيع محلي', 'toll': 'تصنيع لدى الغير', 'f-toll': 'تصنيع لدى الغير (f-toll)', 'under-license': 'تصنيع بترخيص',
           'imported-finished': 'مستورد تام الصنع', 'imported-bulk': 'مستورد سائب'}
@@ -323,19 +324,21 @@ def documents_of(w, made, page):
                'sha': CH.sha_of(d['file']) if Path(d['file']).exists() else None}
         meta = d.get('meta') or {}
         p = plan.get(d['path'])
+        if meta.get('edited'):                                   # his edit of its pages in the review: the edited copy, and what stays
+            rec['edited'] = True
         if p:
-            rec.update(origin='corrected' if d['path'] in fixed else 'received', pages=p['pages'], cut_by=p.get('by'),
+            rec.update(origin='corrected' if d['path'] in fixed else 'received', pages=meta.get('pages') or p['pages'], cut_by=p.get('by'),
                        note=p.get('note') or None, searchable=p.get('searchable'), no_text=p.get('no_text') or [])
             if d['path'] in fixed:
                 f = fixed[d['path']]
                 rec['correction'] = {'note': f.get('note') or None, 'page': f.get('page'),
                                      'edits': [[str(e[0]), str(e[1])] for e in f.get('edits') or [] if len(e) == 2]}
-            text = '\f'.join(page(n) for n in p['pages'])
+            text = '\f'.join(page(n) for n in rec['pages'])
         else:
             rec['origin'] = ('product_information' if meta.get('pi_type') else 'written' if meta.get('built') else
-                             'supplied' if meta.get('supplied') else 'received')
+                             'supplied' if meta.get('supplied') else 'moved' if meta.get('moved') else 'added' if meta.get('added') else 'received')
             if meta.get('built'):
-                b = built.get(str(Path(d['file']))) or {}
+                b = built.get(str(Path(d['path']))) or built.get(str(Path(d['file']))) or {}     # (an edited one: its copy's file)
                 rec['written'] = {'how': meta.get('built'), 'to_sign': bool(meta.get('draft_unsigned')), 'signed': bool(b.get('signed')),
                                   'redo': bool(meta.get('redo'))}
             if meta.get('supplied'):

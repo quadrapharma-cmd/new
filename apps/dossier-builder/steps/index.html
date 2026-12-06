@@ -317,6 +317,27 @@ main.room { max-width: 1480px; }
 .room-pv > .pv-h { padding: 8px 12px; }
 .room-pv > .msg { padding: 8px 12px 0; }
 .room-pv .pv-pages { flex: none; height: min(78vh, 1100px); padding: 12px; }
+.room-ed { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 10px; background: var(--bg); }
+.room-ed p { margin: 0; }
+.room-ed .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.room-ed input.why-in { flex: 1 1 150px; min-width: 0; }
+.room-ed .s { font-size: 13px; color: var(--soft); }
+.room-ed .s.bad-t { color: var(--bad); }
+.room-ed select { width: auto; max-width: 100%; min-height: 36px; font: inherit; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+.room-ed select.to { flex: 1 1 240px; min-width: 0; }
+.room-ed .ed-ask { font-weight: 600; line-height: 1.7; }
+.room-pv .pv-p { position: relative; }
+.room-pv .pv-p[data-mark]::after { content: attr(data-mark); position: absolute; top: 8px; inset-inline-start: 8px; max-width: calc(100% - 52px); padding: 3px 12px;
+  border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--warn); background: var(--warn-soft); box-shadow: 0 1px 3px var(--shade); }
+.room-pv .pv-p[data-out] canvas { opacity: .4; }                    /* a page that leaves this document: faint, its word over it */
+.pv-sel .pv-p { cursor: pointer; }
+.pv-sel .pv-p:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.pv-sel .pv-p[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pv-sel .pv-p[aria-pressed="true"]::before { content: "✓"; position: absolute; top: 8px; inset-inline-end: 8px; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.room-eds { grid-column: 1 / -1; list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 2px; }
+.room-eds li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; padding: 5px 0; border-top: 1px dashed var(--line); }
+.room-eds li > span:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 1100px) {
   .room-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
   .room-front { position: sticky; top: max(8px, env(safe-area-inset-top, 0px)); max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain; }
@@ -2527,6 +2548,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const took = under && x && x.taken ? el('div', { class: 'fnote' }, 'أُخذت منه لهذا البند الصفحات ' + takenAr(x.taken) + '.') : null;
     const others = under ? parts.filter((p) => p.slot !== under).length + (part && slot && slot !== under ? 1 : 0) : 0;
     const notes = [u.replace === true && (st === 'new' || st === 'sent') ? el('div', { class: 'fnote' }, 'أضفتَه ليحلّ محلّ مستند البند.') : null,
+      u.beside === true && (st === 'new' || st === 'sent') ? el('div', { class: 'fnote' }, 'أضفتَه ليوضع بجانب مستندات البند.') : null,
       x && x.note ? el('div', { class: 'fnote' + (w[0] === 'bad' ? ' bad-t' : '') }, val(String(x.note))) : null,
       x && x.warn ? el('div', { class: 'fnote warn-t' }, val(String(x.warn))) : null,
       others ? el('div', { class: 'fnote' }, 'وفي هذا الملف مستندات لبنود أخرى: ' + items_(others) + '.') : null];
@@ -2609,6 +2631,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         if (!f.size) { notes.push('«' + name + '» ملف فارغ.'); continue; }
         const k = kindOfBytes(new Uint8Array(await f.slice(0, 16).arrayBuffer()), f.name);
         if (!(k[0] === 'pdf' || k[0] === 'word' || (k[0] === 'image' && ['image/png', 'image/jpeg'].includes(k[1])))) { notes.push('«' + name + '»: ' + GAP_KIND); continue; }
+        if (it && it.beside && k[0] === 'image') { notes.push('«' + name + '»: ' + GAP_BESIDE_KIND); continue; }
         if (have.some((u) => u.name === name && +u.size === f.size && (u.slot || null) === (it ? it.slot : null))) { notes.push('«' + name + '» مرفوع من قبل لهذا البند.'); continue; }
         if (f.size > GAP_UP_MOST) { notes.push('«' + name + '» أكبر من ' + size(GAP_UP_MOST) + ': لا يكون مستند بند واحد بهذا الحجم؛ ضعه مع ملفات المستحضر في ' + (key === ROOM ? 'تبويب «الملفات».' : 'أعلى هذا التبويب.')); continue; }
         if (have.length >= GAPS_MOST || enc.encode(JSON.stringify(S.R.runs[sid].gaps || {})).length + 800 + n * 160 > GAPS_BYTES) { notes.push('«' + name + '»: امتلأت قائمة ملفات البنود الناقصة لهذا الملف: أزل منها ما لم يُوضع، ثم أضفه.'); continue; }
@@ -2617,7 +2640,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         try {
           const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: p, parts: of, bytes: f.size }; shown(); });
           const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {},
-            it && it.swap ? { replace: true } : {});             // «استبدل مستنده»: in the place of its item's document
+            it && it.swap ? { replace: true } : {}, it && it.beside ? { beside: true } : {});   // «استبدل مستنده»: in the place of its item's document; «أضف مستندًا بجانبه»: beside them
           if (await saveRun(sid, { gaps: { [up.id]: entry } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
           else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
         } catch (e) {
@@ -3333,11 +3356,83 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const WAIT_W = { unsent: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى Claude'] };      // as his files are marked
   const waitChip = (st) => [' ', el('span', { class: 'chip ' + WAIT_W[st][0], text: WAIT_W[st][1] })];     // a space first: read as a word of its own
+  // his own edits of the document in front of him (his words of 6/12: «تديني كنترول ازيد جدا عليها تعديل استبدال رفع»): pages he
+  // chooses taken out («احذفها»), turned («دوّرها»), moved to another item («انقلها إلى البند»), or the whole document taken out of its
+  // item — each kept in the run document as he makes it (`edits`: {id: {s, k, crc, size, op, p, a, to, u, name, at}}: the item, the
+  // document's place among its documents and its CRC-32 and size in the package he saw, his pages as the package shows them ('1-3,5'),
+  // the turn, the item the pages go to, or the edit he takes back) and read by Claude with his other words; nothing of the file changes
+  // until it is built again («حدّث الملف بما أضفت»), and he takes any of them back («تراجع»). Claude's record then says each item's
+  // edits (`ed`: [[id, what he did, wait | done | out]]) and what became of those the page still keeps (`eds`: {id: [state, why]})
+  const EDIT_MOST = 300, EDITS_BYTES = 64 * 1024, EDIT_ID = /^[A-Za-z0-9_-]{1,60}$/;
+  const ROOM_TURN = { 90: 'ربع دورة باتجاه عقارب الساعة', 180: 'نصف دورة', 270: 'ربع دورة عكس اتجاه عقارب الساعة' };
+  const TURN_MARK = { 90: 'تُدار ربع دورة', 180: 'تُدار نصف دورة', 270: 'تُدار ربع دورة' };
+  const ED_ST = { wait: ['mine', 'لم يدخل الملف بعد'], done: ['ready', 'في الملف'], out: ['bad', 'لم يُطبَّق'] };
+  const ED_FULL = 'امتلأت قائمة تعديلاتك على هذا الملف: أرسل ما أضفتَ إلى Claude، ثم حدِّث الملف به، ثم تابع.';
+  const GAP_BESIDE_KIND = 'يوضع بجانب مستندات البند ملف PDF أو Word فقط.', BESIDE_ACCEPT = '.pdf,.doc,.docx,.rtf,.odt';
+  const editsOf = (run) => (isMap(run) && isMap(run.edits) ? Object.entries(run.edits).filter(([i, e]) => EDIT_ID.test(i) && isMap(e)) : []);
+  const edRec = (rec) => (rec && isMap(rec.eds) ? rec.eds : {});
+  const edState = (R, i) => (Array.isArray(R[i]) ? R[i][0] : null);
+  const latin = (t) => String(t || '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x0660).replace(/[\u06F0-\u06F9]/g, (d) => d.charCodeAt(0) - 0x06F0);
+  function pagesIn(text, n) {                                  // what he typed ('1-3, 5' or «١–٣، ٥») → its pages among n; null: not pages of it
+    const s = latin(text).replace(/[\u2013\u2014]/g, '-').replace(/[\u060C;\u061B]/g, ',').replace(/\s+/g, ''), out = new Set();
+    for (const part of s.split(',')) {
+      if (!part) continue;
+      const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(part), a = m ? +m[1] : 0, b = m ? +(m[2] || m[1]) : 0;
+      if (!m || a < 1 || b < a || b > n) return null;
+      for (let i = a; i <= b; i++) out.add(i);
+    }
+    return [...out].sort((x, y) => x - y);
+  }
+  const spans = (ps) => ps.reduce((o, x) => { const l = o[o.length - 1]; if (l && x === l[1] + 1) l[1] = x; else o.push([x, x]); return o; }, []);
+  const pagesText = (ps) => spans(ps).map(([a, b]) => (a === b ? String(a) : a + '-' + b)).join(',');            // as Claude reads them
+  const pagesAr = (ps) => spans(ps).map(([a, b]) => (a === b ? AR(a) : AR(a) + '–' + AR(b))).join('، ');           // as he reads them
+  const pagesWord = (ps) => (ps.length > 1 ? 'الصفحات ' : 'الصفحة ') + pagesAr(ps);
+  const itemNamed = (rec, s) => { const t = allItems(rec).find((x) => x.s === s);
+    return t ? [t.c ? [el('bdi', { class: 'code', dir: 'ltr', text: t.c }), ' '] : null, '«', val(t.t || t.s), '»'] : ['«', val(s), '»']; };
+  function edWords(e, here, rec) {                             // an edit of his that Claude has not read yet, as the item `here` says it
+    const doc = ['«', val(clean(e.name, 120) || 'المستند'), '»'], ps = pagesIn(e.p, 99999) || [];
+    if (e.op === 'drop') return ['تُحذف من ', doc, ' ', pagesWord(ps)];
+    if (e.op === 'turn') return ['تُدار ', pagesWord(ps), ' من ', doc, ' ', ROOM_TURN[e.a] || ''];
+    if (e.op === 'remove') return ['يُخرج ', doc, ' من هذا البند'];
+    if (e.op === 'move') return here === e.s ? ['تُنقل ', pagesWord(ps), ' من ', doc, ' إلى البند ', itemNamed(rec, e.to)]
+      : ['تُنقل إليه ', pagesWord(ps), ' من ', doc, ' (البند ', itemNamed(rec, e.s), ')'];
+    return [];
+  }
+  // his edits on an item (its documents, or pages moved to it): [{id, what, chip, the press on it}] — those in Claude's record first, each
+  // with «تراجع» (or what he took back and has not sent yet), then those Claude has not read, and those it could not take, with why
+  function roomEds(it, run, rec) {
+    const R = edRec(rec), mine = editsOf(run), at = reviewAt(run), rows = [];
+    const back = new Map(mine.filter(([i, e]) => e.op === 'undo' && edState(R, i) !== 'refused').map(([i, e]) => [e.u, [i, e]]));
+    for (const r of Array.isArray(it.ed) ? it.ed.filter((x) => Array.isArray(x) && EDIT_ID.test(String(x[0]))) : []) {
+      const u = back.get(r[0]), w = u && !edState(R, u[0]) ? (String(u[1].at || '') > at ? 'unsent' : 'sent') : null;
+      if (u && !w) continue;                                   // taken back, and Claude has it: gone when the record is made again
+      rows.push({ id: r[0], what: [val(clean(r[1], 300))], chip: u ? [WAIT_W[w][0], 'تراجعتَ عنه — ' + WAIT_W[w][1]] : ED_ST[r[2]] || ED_ST.wait,
+        act: u ? (w === 'unsent' ? ['unedit', u[0], 'ألغِ التراجع'] : null) : ['undo', r[0], 'تراجع'] });
+    }
+    for (const [id, e] of mine) {
+      if (e.op === 'undo' || !(e.s === it.s || (e.op === 'move' && e.to === it.s))) continue;
+      const st = edState(R, id);
+      if (st === 'taken') continue;                            // in the record's own rows above
+      if (st === 'refused') { rows.push({ id, what: [...edWords(e, it.s, rec), ' — ', val(clean(R[id][1], 300) || 'لم يُقبل.')], chip: ['bad', 'لم يُقبل'], act: ['unedit', id, 'أزله'] }); continue; }
+      const w = String(e.at || '') > at ? 'unsent' : 'sent';
+      rows.push({ id, what: edWords(e, it.s, rec), chip: WAIT_W[w], act: ['unedit', id, 'تراجع'] });
+    }
+    return rows;
+  }
+  // the edits the run document keeps: those Claude has not read or refused, and those it took while their document is still the one the
+  // package shows (they mark its pages); one taken back with them. The rest are in Claude's record, and let go of here when he adds one
+  function edKeep(run, rec) {
+    const R = edRec(rec), all = editsOf(run), keep = new Set(), items = new Map(allItems(rec).map((x) => [x.s, x]));
+    const shown = (e) => { const it = items.get(e.s); return !!it && Array.isArray(it.f) && it.f.some((f) => Array.isArray(f) && (+f[4] >>> 0) === (+e.crc >>> 0) && +f[5] === +e.size); };
+    for (const [i, e] of all) if (e.op !== 'undo' && (edState(R, i) !== 'taken' || shown(e))) keep.add(i);
+    for (const [i, e] of all) if (e.op === 'undo' && (edState(R, i) !== 'taken' || keep.has(e.u))) keep.add(i);
+    return keep;
+  }
   function roomItem(it, parts, run, G, mode = '') {
     const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [], sid = sidNow(), front = mode === 'front';
     const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
     const c = choiceIn(run, it.s), n = noteIn(run, it.s), wait = new Map(roomWait(it, run)), mine = n ? clean(n.text, 1000) : '';
-    const ups = gapsOf(run).filter((u) => gapSlots(u, G).includes(it.s));
+    const ups = gapsOf(run).filter((u) => gapSlots(u, G).includes(it.s)), eds = roomEds(it, run, roomRec());
     const ask = isMap(S.R.room.ask) && S.R.room.ask.s === it.s ? S.R.room.ask : null, editing = S.R.room.note === it.s;
     let acts = null;
     const show = mode ? null : el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + (it.t || it.s) }, 'اعرضه');
@@ -3350,6 +3445,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
         'aria-label': (writes ? 'أضف ملفًا يُكتب منه ' : 'أضف ملف ') + (it.t || it.s) }, writes ? 'أضف ملفًا يُكتب منه' : 'أضف ملفه'));
       else if (it.r && (it.st === 'present' || it.st === 'issue')) kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-swap': '1',
         disabled: !can || !S.assets || null, 'aria-label': 'استبدل مستند ' + (it.t || it.s) }, 'استبدل مستنده'));
+      if (it.st === 'present' || it.st === 'issue') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-beside': '1',
+        disabled: !can || !S.assets || null, 'aria-label': 'أضف مستندًا بجانب مستندات ' + (it.t || it.s) }, 'أضف مستندًا بجانبه'));
       kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-note': it.s, 'aria-expanded': String(editing), disabled: !can || null }, mine ? 'عدّل ملاحظتك' : 'ملاحظة لـ Claude'));
       if (ask) {
         const dk = sid + ':rc:' + it.s, was = c && c.choice === ask.c ? c.reason || '' : Array.isArray(it.ch) && it.ch[0] === ask.c ? it.ch[1] || '' : '';
@@ -3391,20 +3488,27 @@ Write the one sheet they give together, as the documents stand at the latest dat
       docs.length && !front ? el('ul', { class: 'ilinks room-docs' }, docs.map((f, k) => roomDoc(f, parts, it, k))) : null,
       it.fm && !front ? line('', 'ومستندات أخرى في هذا البند لم تُعرض هنا: ' + AR(it.fm)) : null,
       ups.length ? el('ul', { class: 'files room-gaps' }, ups.map((u) => gapRow(u, run, G, it.s))) : null,
+      eds.length && front ? el('ul', { class: 'room-eds', 'aria-label': 'تعديلاتك على مستنداته' }, eds.map((r) => el('li', { 'data-ed': r.id }, el('span', {}, r.what),
+        el('span', { class: 'chip ' + r.chip[0], text: r.chip[1] }),
+        r.act && S.db && sid ? el('button', { type: 'button', class: 'btn sm', ['data-room-' + r.act[0]]: r.act[1], 'data-slot': it.s, disabled: S.R.busy || null }, r.act[2]) : null))) : null,
+      front && +it.em > 0 ? line('', 'ولك تعديلات أقدم على هذا البند: ' + AR(+it.em) + '.') : null,
+      eds.length && !front ? line('', 'تعديلاتك على مستنداته: ' + AR(eds.length + (+it.em || 0))) : null,
       acts);
   }
   const itemsOf = (x) => (Array.isArray(x.items) ? x.items.filter((it) => isMap(it) && it.s && ROOM_ST[it.st]) : []);
   const allItems = (rec) => (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap).flatMap((m) => (Array.isArray(m.groups) ? m.groups : []).filter(isMap).flatMap(itemsOf));
-  function roomPending(run, rec, G) {                          // {c, n, f}: his choices, notes and files not sent yet; sent: those on their way
-    const out = { c: 0, n: 0, f: 0, sent: 0 };
+  function roomPending(run, rec, G) {                          // {c, n, f, e}: his choices, notes, files and edits not sent yet; sent: those on their way
+    const out = { c: 0, n: 0, f: 0, e: 0, sent: 0 };
     for (const it of allItems(rec)) for (const [k, st] of roomWait(it, run)) { if (st === 'unsent') out[k]++; else out.sent++; }
     for (const u of gapsOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
+    const R = edRec(rec), at = reviewAt(run);
+    for (const [i, e] of editsOf(run)) if (!edState(R, i)) { if (String(e.at || '') > at) out.e++; else out.sent++; }
     return out;
   }
   function paintRoom() {
     const box = $('#room-body'), sid = sidNow(), rec = roomRec(), loading = !!S.db && !S.R.stepsLoaded, parts = rec ? roomParts(rec) : null;
     const run = runNow() || {}, G = gapRec();
-    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null,
+    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null, run.edits || null,
       gapsOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
       S.R.msg.room || null, S.ask, S.ready, !!S.assets, S.R.rev, run.update || null, run.asked || null, [8, 9, STEPS_N].map((n) => [stateOf(n), (recOf(n) || {}).started || null]),
       S.R.confirm === ROOM, S.R.room.at, S.R.room.doc, S.R.room.front, roomWide()]);
@@ -3480,7 +3584,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function roomFront(rec, parts, run, G, at) {
     const it = at ? allItems(rec).find((x) => x.s === at) : null;
     if (!it) return el('section', { class: 'room-front', id: 'room-front', 'aria-label': 'البند المعروض' },
-      el('p', { class: 'hint', text: 'اضغط «اعرضه» أمام أي بند في القائمة: يُعرض هنا مستنده صفحةً صفحة، وكل ملاحظاته، وما تفعله فيه؛ ثم «السابق» و«التالي» تنقلانك بين البنود التي تعرضها القائمة.' }));
+      el('p', { class: 'hint', text: 'اضغط «اعرضه» أمام أي بند في القائمة: يُعرض هنا مستنده صفحةً صفحة، وكل ملاحظاته، وما تفعله فيه — ومنه أن تختار صفحات من مستنده فتحذفها أو تديرها أو تنقلها إلى بند آخر؛ ثم «السابق» و«التالي» تنقلانك بين البنود التي تعرضها القائمة.' }));
     const step = (k, t) => el('button', { type: 'button', class: 'btn sm', 'data-room-to': '', 'data-step': k, 'data-keep': 'room:' + k, disabled: true }, t);
     const nav = el('div', { class: 'room-nav', id: 'room-nav' }, el('button', { type: 'button', class: 'btn sm room-back', 'data-room-back': '' }, 'رجوع إلى البنود'),
       el('span', { class: 'pos', id: 'room-pos', role: 'status' }), step('prev', 'السابق'), step('next', 'التالي'));
@@ -3516,11 +3620,143 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const keep = S.downloads ? el('button', { type: 'button', class: 'btn sm', 'data-keep': 'room:keep', disabled: true }, 'حفظ نسخة') : null;
       const node = el('div', { class: 'room-pv', 'data-viewing': name }, el('div', { class: 'pv-h' }, el('b', {}, val(name)), count, keep), msg, kept, pages);
       const v = { root: node, closed: false, loading: null, doc: null, io: null };
-      S.R.view = { key, node, v };
-      showPdf(v, (m) => fromZip(parts, f, m), name, { msg, kept, count, pages, keep });
+      pages.addEventListener('click', (e) => { const b = e.target.closest('.pv-p'); if (b && pages.classList.contains('pv-sel')) edPick(+b.dataset.page); });
+      pages.addEventListener('keydown', (e) => { const b = e.target.closest('.pv-p[role="button"]');
+        if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edPick(+b.dataset.page); } });
+      S.R.view = { key, node, v, bar: null };
+      showPdf(v, (m) => fromZip(parts, f, m), name, { msg, kept, count, pages, keep }).then(() => { if (S.R.view && S.R.view.v === v) edSync(); });
     }
+    const bar = roomEdBar(it, k, name);
+    S.R.view.bar = bar;
+    if (bar) box.append(bar);
     box.append(S.R.view.node);
+    edSync();
     return box;
+  }
+  // the document in front of him, the item it is in, its pages once it has opened
+  function edNow() {
+    const rec = roomRec(), V = S.R.view, it = rec && S.R.room.at ? allItems(rec).find((x) => x.s === S.R.room.at) : null;
+    const docs = it && Array.isArray(it.f) ? it.f.filter(Array.isArray) : [], k = Math.min(Math.max(0, +S.R.room.doc || 0), docs.length - 1), f = docs[k];
+    return V && it && f && f.length >= 6 ? { rec, V, it, f, k, name: clean(f[0], 160) || 'مستند', n: V.v.doc && !V.v.closed ? V.v.doc.numPages : 0 } : null;
+  }
+  const edSel = (V) => (V && isMap(S.R.room.sel) && S.R.room.sel.key === V.key ? S.R.room.sel : null);
+  const edAskOf = (V) => (V && isMap(S.R.room.edit) && S.R.room.edit.key === V.key ? S.R.room.edit : null);
+  function roomEdBar(it, k, name) {                            // what he does with the document in front of him
+    const V = S.R.view;
+    if (!S.db || !sidNow() || !V) return null;
+    const sel = edSel(V), ask = edAskOf(V), x = { it, k, name, rec: roomRec(), n: V.v.doc && !V.v.closed ? V.v.doc.numPages : 0 }, kids = [];
+    if (ask) {
+      kids.push(el('p', { class: 'ed-ask', id: 'room-ed-ask' }, edAskWords(ask, x)),
+        el('div', { class: 'acts' }, nextBtn({ 'data-ed-ok': '1' }, ask.op === 'drop' ? 'نعم، احذفها' : ask.op === 'turn' ? 'نعم، دوّرها' : ask.op === 'move' ? 'نعم، انقلها'
+          : 'نعم، أخرجه'), el('button', { type: 'button', class: 'btn', 'data-ed-no': '1' }, 'إلغاء')));
+    } else {
+      kids.push(el('p', { class: 's', text: sel ? 'اضغط الصفحات التي تريدها في العرض، أو اكتب أرقامها، ثم اختر ما تفعله بها.'
+        : 'عدّل هذا المستند: اختر صفحات منه فاحذفها أو أدرها أو انقلها إلى بند آخر، أو أخرجه كله من البند. لا يتغيّر الملف حتى تضغط «' + UPD + '».' }),
+      el('div', { class: 'acts' },
+        el('button', { type: 'button', class: 'btn sm', 'data-ed-sel': '1', 'data-keep': 'room:ed:sel', 'aria-pressed': String(!!sel), disabled: S.R.busy || null }, sel ? 'إنهاء اختيار الصفحات' : 'اختر صفحات'),
+        sel ? null : el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'remove', disabled: true }, 'أخرج المستند من البند')));
+      if (sel) {
+        const fld = el('input', { type: 'text', id: 'room-ed-p', class: 'why-in', 'data-keep': 'room:ed:p', dir: 'ltr', inputmode: 'numeric', autocomplete: 'off', placeholder: '1-3, 5', 'aria-label': 'أرقام الصفحات التي اخترتها',
+          'aria-describedby': 'room-ed-n' });
+        fld.value = typeof sel.text === 'string' ? sel.text : pagesText(sel.pages);
+        const turn = el('select', { id: 'room-ed-a', 'data-keep': 'room:ed:a', 'aria-label': 'اتجاه التدوير' }, [90, 180, 270].map((a) => el('option', { value: String(a), selected: +sel.a === a || null }, ROOM_TURN[a])));
+        const to = el('select', { id: 'room-ed-to', class: 'to', 'data-keep': 'room:ed:to', 'aria-label': 'البند الذي تُنقل إليه الصفحات' }, el('option', { value: '' }, 'اختر البند الذي تُنقل إليه…'),
+          allItems(x.rec).filter((y) => y.s !== it.s).map((y) => el('option', { value: y.s, selected: sel.to === y.s || null }, [y.c, y.t || y.s, y.u].filter(Boolean).join(' — '))));
+        kids.push(el('div', { class: 'acts' }, fld, el('span', { class: 's', id: 'room-ed-n', role: 'status' })),
+          el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'drop', disabled: true }, 'احذفها')),
+          el('div', { class: 'acts' }, turn, el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'turn', disabled: true }, 'دوّرها')),
+          el('div', { class: 'acts' }, to, el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'move', disabled: true }, 'انقلها إلى البند')));
+      }
+    }
+    return el('div', { class: 'room-ed', id: 'room-ed', role: 'group', 'aria-label': 'تعديلك على «' + name + '»' }, kids);
+  }
+  function edAskWords(a, x) {                                  // what his press will do, asked before it is kept
+    const doc = ['«', val(x.name), '»'], when = ' حين يُحدَّث الملف بما أضفت', pw = pagesWord(a.pages);
+    if (a.op === 'drop') return a.pages.length === x.n ? ['هذه كل صفحات ', doc, ': يُخرج المستند من هذا البند' + when + '. أتريد ذلك؟']
+      : ['تُحذف من ', doc, ' ', pw, when + '. أتريد ذلك؟'];
+    if (a.op === 'turn') return ['تُدار ', pw, ' من ', doc, ' ', ROOM_TURN[a.a], when + '. أتريد ذلك؟'];
+    if (a.op === 'move') return ['تُنقل ', pw, ' من ', doc, ' إلى البند ', itemNamed(x.rec, a.to), when + ': تخرج من هذا المستند، وتوضع في ذلك البند مستندًا قائمًا بذاته. أتريد ذلك؟'];
+    return ['يُخرج ', doc, ' من هذا البند' + when + '، فلا يكون في الملف الإلكتروني ولا في حزمة التقديم. أتريد ذلك؟'];
+  }
+  // the pages of the document in front of him an edit of his will change (not in the file yet): their words, and whether they leave it
+  function edMarks(x, run) {
+    const R = edRec(x.rec), all = editsOf(run), back = new Set(all.filter(([i, e]) => e.op === 'undo' && edState(R, i) !== 'refused').map(([, e]) => e.u));
+    const st = new Map((Array.isArray(x.it.ed) ? x.it.ed : []).filter(Array.isArray).map((r) => [r[0], r[2]])), m = new Map(), crc = +x.f[4] >>> 0, size = +x.f[5];
+    for (const [i, e] of all) {
+      if (e.op === 'undo' || back.has(i) || e.s !== x.it.s || +e.k !== x.k || (+e.crc >>> 0) !== crc || +e.size !== size) continue;
+      if (edState(R, i) === 'refused' || st.get(i) === 'done' || st.get(i) === 'out') continue;
+      const w = e.op === 'drop' ? 'تُحذف' : e.op === 'turn' ? TURN_MARK[e.a] || '' : e.op === 'move' ? 'تُنقل إلى بند آخر' : 'يُخرج المستند من البند';
+      for (const p of e.op === 'remove' ? Array.from({ length: x.n }, (_, j) => j + 1) : pagesIn(e.p, x.n) || []) {
+        const was = m.get(p);
+        m.set(p, { w: was ? was.w + ' · ' + w : w, out: (was && was.out) || e.op !== 'turn' });
+      }
+    }
+    return m;
+  }
+  function edSync() {                                          // its pages as his choice and his edits mark them, and the bar's presses
+    const x = edNow();
+    if (!x) return;
+    const { V, n } = x, sel = edSel(V), chosen = new Set(sel ? sel.pages : []), marks = n ? edMarks(x, runNow() || {}) : new Map();
+    const pages = V.node.querySelector('.pv-pages');
+    if (pages) pages.classList.toggle('pv-sel', !!sel && n > 0);
+    for (const b of V.node.querySelectorAll('.pv-p')) {
+      const p = +b.dataset.page, m = marks.get(p);
+      if (sel && n) { b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-pressed', String(chosen.has(p))); b.setAttribute('aria-label', 'الصفحة ' + AR(p) + (m ? ' — ' + m.w : '')); }
+      else for (const a of ['role', 'tabindex', 'aria-pressed', 'aria-label']) b.removeAttribute(a);
+      if (m) b.dataset.mark = m.w; else delete b.dataset.mark;
+      if (m && m.out) b.dataset.out = '1'; else delete b.dataset.out;
+    }
+    const bar = V.bar;
+    if (!bar) return;
+    const said = bar.querySelector('#room-ed-n'), fld = bar.querySelector('#room-ed-p');
+    if (fld && document.activeElement !== fld) fld.value = typeof sel.text === 'string' ? sel.text : pagesText(sel.pages);
+    if (said) {
+      said.className = 's' + (sel && sel.bad ? ' bad-t' : '');
+      said.textContent = !n ? 'يُحضَر المستند…' : sel.bad ? 'اكتب أرقام صفحات بين ١ و' + AR(n) + '، مثل 1-3, 5.' : sel.why ? sel.why
+        : chosen.size ? 'اخترتَ ' + pagesWord([...chosen]) + ' من ' + pages_(n) + '.' : 'لم تختر صفحة بعد.';
+    }
+    for (const b of bar.querySelectorAll('[data-ed-op]')) b.disabled = S.R.busy || !n || (b.dataset.edOp !== 'remove' && (!chosen.size || !!sel.bad));
+  }
+  function edBar() {                                           // the bar drawn again in its place, as his choice of pages now stands
+    const x = edNow();
+    if (!x || !x.V.bar) return;
+    const bar = roomEdBar(x.it, x.k, x.name);
+    if (bar) { x.V.bar.replaceWith(bar); x.V.bar = bar; }
+    edSync();
+  }
+  function edPick(p) {
+    const x = edNow(), sel = x && edSel(x.V);
+    if (!sel || !(p >= 1 && p <= x.n)) return;
+    const s = new Set(sel.pages);
+    if (s.has(p)) s.delete(p); else s.add(p);
+    sel.pages = [...s].sort((a, b) => a - b); sel.text = null; sel.bad = false; sel.why = null;
+    edSync();
+  }
+  function edAsk(op) {
+    const x = edNow(), sel = x && edSel(x.V);
+    if (!x || !x.n || (op !== 'remove' && (!sel || !sel.pages.length || sel.bad))) return;
+    if (op === 'move' && !(sel.to && allItems(x.rec).some((y) => y.s === sel.to && y.s !== x.it.s))) {
+      sel.why = 'اختر أولًا البند الذي تُنقل إليه الصفحات.'; edSync(); const t = x.V.bar && x.V.bar.querySelector('#room-ed-to'); if (t) t.focus(); return;
+    }
+    S.R.room.edit = { key: x.V.key, op, pages: op === 'remove' ? [] : sel.pages.slice(), a: op === 'turn' ? ([90, 180, 270].includes(+sel.a) ? +sel.a : 90) : null, to: op === 'move' ? sel.to : null };
+    edBar();
+    const y = x.V.bar && x.V.bar.querySelector('[data-ed-ok]'); if (y) y.focus();
+  }
+  async function edGo() {                                      // his edit kept in the run document, as he confirmed it
+    const x = edNow(), a = x && edAskOf(x.V);
+    if (!x || !a) return;
+    const e = { s: x.it.s, k: x.k, crc: +x.f[4] >>> 0, size: +x.f[5], op: a.op, name: clean(x.f[0], 120) || null, at: new Date().toISOString() };
+    if (a.op !== 'remove') e.p = pagesText(a.pages);
+    if (a.op === 'turn') e.a = a.a;
+    if (a.op === 'move') e.to = a.to;
+    if (await roomEdit(e)) { S.R.room.edit = null; S.R.room.sel = null; S.R.roomSig = ''; paintFlow(); }
+  }
+  async function roomEdit(e) {                                 // one edit of his kept (or one he takes back); those Claude has read let go of here
+    const run = runNow() || {}, keep = edKeep(run, roomRec()), patch = {}, left = editsOf(run).filter(([i]) => keep.has(i));
+    for (const [i] of editsOf(run)) if (!keep.has(i)) patch[i] = null;
+    if (left.length >= EDIT_MOST || new TextEncoder().encode(JSON.stringify(Object.fromEntries(left))).length + 400 > EDITS_BYTES) { flow(ROOM, 'bad', ED_FULL); return false; }
+    patch[rid()] = e;
+    return roomSave({ edits: patch }, 'تعذّر حفظ تعديلك الآن. أعد المحاولة.');
   }
   // where the item in front of him stands among the items the list shows now, and the ones before and after it
   function roomNav() {
@@ -3537,7 +3773,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const sid = sidNow(), row = [...document.querySelectorAll('#room-tree .room-it')].find((x) => x.dataset.slot === s), m = row && row.closest('.room-mod'), g = row && row.closest('.room-grp');
     if (m) S.R.folds[sid + ':room:' + m.dataset.module] = true;                         // its module and group open in the list
     if (m && g) S.R.folds[sid + ':room:' + m.dataset.module + ':' + g.dataset.group] = true;
-    S.R.room.at = s; S.R.room.doc = k; S.R.room.front = true; S.R.room.ask = null; S.R.room.note = null;
+    S.R.room.at = s; S.R.room.doc = k; S.R.room.front = true; S.R.room.ask = null; S.R.room.note = null; S.R.room.sel = null; S.R.room.edit = null;
     paintRoom();
     const r = [...document.querySelectorAll('#room-tree .room-it')].find((x) => x.dataset.slot === s), f = $('#room-front');
     try {
@@ -3564,9 +3800,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // one press sends to Claude all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
   function roomSendBox(run, rec, G) {
     if (!S.db || !sidNow()) return null;
-    const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f, rv = isMap(run.review) && run.review.id ? run.review : null;
+    const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f + p.e, rv = isMap(run.review) && run.review.id ? run.review : null;
     const what = [p.c ? counted(p.c, 'اختيار واحد', 'اختياران', 'اختيارات', 'اختيارًا') : '', p.n ? counted(p.n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظةً') : '',
-      p.f ? files_(p.f) : ''].filter(Boolean).join(' و');
+      p.f ? files_(p.f) : '', p.e ? counted(p.e, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا') : ''].filter(Boolean).join(' و');
     const waits = !unsent && !!rv && rv.id !== rec.request, m = S.R.msg.room;
     const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once Claude answered
     const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
@@ -3674,7 +3910,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.db) return flow(ROOM, 'bad', NO_STORE);
     S.R.busy = true; b.disabled = true;
     try {
-      const G = gapRec(), p = roomPending(run, rec, G), unsent = !again && p.c + p.n + p.f > 0;
+      const G = gapRec(), p = roomPending(run, rec, G), unsent = !again && p.c + p.n + p.f + p.e > 0;
       const how = await wake(b, (again ? 'أعد تحديث الملف بما أضفتُه في «' + ROOM_NAME + '»' : unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وحدّث الملف به'
         : 'حدّث الملف بما أضفتُه في «' + ROOM_NAME + '»') + ' — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
       if (how === 'stop') return;
@@ -3714,6 +3950,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     const item = (s) => allItems(rec).find((x) => x.s === s) || null;
     const focusOn = (key) => { const x = keptField(key); if (x) x.focus(); };
+    if (d.edSel !== undefined) {                                       // choosing pages of the document in front of him, or done with it
+      const V = S.R.view; if (!V) return;
+      S.R.room.sel = edSel(V) ? null : { key: V.key, pages: [], text: null, bad: false, why: null, a: 90, to: '' }; S.R.room.edit = null;
+      edBar(); const f = $('#room-ed-p'); if (f) f.focus(); else { const t = $('#room-ed [data-ed-sel]'); if (t) t.focus(); }
+      return;
+    }
+    if (d.edOp) return edAsk(d.edOp);
+    if (d.edNo !== undefined) { S.R.room.edit = null; edBar(); const t = $('#room-ed [data-ed-sel]'); if (t) t.focus(); return; }
+    if (d.edOk !== undefined) return edGo();
+    if (d.roomUndo) { if (EDIT_ID.test(d.roomUndo)) await roomEdit({ op: 'undo', u: d.roomUndo, s: d.slot || null, at: new Date().toISOString() }); return; }
+    if (d.roomUnedit) { if (EDIT_ID.test(d.roomUnedit)) await roomSave({ edits: { [d.roomUnedit]: null } }, 'تعذّر ذلك الآن. أعد المحاولة.'); return; }
     if (d.roomPick) {
       const it = item(d.slot); if (!it) return;
       if (d.roomPick === 'na' || d.roomPick === 'have') { S.R.room.ask = { s: it.s, c: d.roomPick }; S.R.room.note = null; S.R.rev++; paintRoom(); return focusOn(sid + ':rc:' + it.s); }
@@ -3730,7 +3977,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     if (d.roomAdd !== undefined) {                                     // the picker: this item's file (one) — in its document's place («استبدل
       const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;      // مستنده») — or files whose items Claude finds
-      S.R.roomFor = it ? { it, swap: d.swap === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it; return p.click();
+      S.R.roomFor = it ? { it, swap: d.swap === '1', beside: d.beside === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it;
+      p.accept = it && d.beside === '1' ? BESIDE_ACCEPT : GAP_ACCEPT; return p.click();
     }
     if (d.roomNote !== undefined) {
       S.R.room.note = S.R.room.note === d.roomNote ? null : d.roomNote; S.R.room.ask = null; S.R.rev++; paintRoom();
@@ -3756,11 +4004,22 @@ Write the one sheet they give together, as the documents stand at the latest dat
   });
   $('[data-pane="room"]').addEventListener('change', (e) => {        // one of the many documents of the item in front of him
     if (e.target.id === 'room-docs' && S.R.room.at) roomShow(S.R.room.at, +e.target.value || 0, 'doc');
+    const x = (e.target.id === 'room-ed-a' || e.target.id === 'room-ed-to') && edNow(), sel = x && edSel(x.V);
+    if (sel && e.target.id === 'room-ed-a') sel.a = +e.target.value || 90;
+    if (sel && e.target.id === 'room-ed-to') { sel.to = e.target.value; sel.why = null; edSync(); }
+  });
+  $('[data-pane="room"]').addEventListener('input', (e) => {          // the pages he types: chosen as he types them
+    if (e.target.id !== 'room-ed-p') return;
+    const x = edNow(), sel = x && edSel(x.V);
+    if (!sel) return;
+    const ps = pagesIn(e.target.value, x.n);
+    sel.text = e.target.value; sel.bad = !ps; sel.pages = ps || []; sel.why = null;
+    edSync();
   });
   $('#room-pick').addEventListener('change', (e) => {
     const list = [...e.target.files], it = S.R.roomFor || null; e.target.value = ''; S.R.roomFor = null;
     if (it && it.free && list.length) addGaps(list, null, ROOM);
-    else if (it && it.it && list.length) addGaps(list.slice(0, 1), { slot: it.it.s, ctd: it.it.c, title: it.it.t, from: it.it.by, swap: it.swap }, ROOM);
+    else if (it && it.it && list.length) addGaps(list.slice(0, 1), { slot: it.it.s, ctd: it.it.c, title: it.it.t, from: it.it.by, swap: it.swap, beside: it.beside }, ROOM);
   });
 
   // ---- «التالي» in a step's tab, and what he presses in it

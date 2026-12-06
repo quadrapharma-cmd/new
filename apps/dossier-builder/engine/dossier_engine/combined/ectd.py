@@ -22,11 +22,15 @@ import pikepdf
 
 from ..xmltext import xml_safe
 from . import validate
-from .common import APP4, FONTS, PROFILE_EG, Work, md5_file, parse_ranges, say
+from .common import APP4, FONTS, PROFILE_EG, Work, md5_file, pages_print, parse_ranges, say, sha256_file
 
 EG_PDF = '1.4'
 SWAPPED = 'his own document, supplied for its item, takes its place'     # build.py supply --replace (the report and the page say it)
 SWAP_NOTE = 'supplied by the owner in the place of the received document (desk page)'
+REMOVED = 'taken out of its item by the owner in the review'          # page_edits.json: a document he took out («احذف المستند»)
+EXTRA_NOTE = {'moved': 'pages the owner moved here from another document (review)',
+              'added': "added by the owner beside the item's documents (review)"}
+ANGLES = (90, 180, 270)                                              # a page turned by a quarter, half or three quarters
 S_FILES = {
     '3.2.S.1.1': ('32s1-gen-info', 'nomenclature'), '3.2.S.1.2': ('32s1-gen-info', 'structure'), '3.2.S.1.3': ('32s1-gen-info', 'general-properties'),
     '3.2.S.2.1': ('32s2-manuf', 'manufacturer'), '3.2.S.2.2': ('32s2-manuf', 'manuf-process-and-controls'),
@@ -225,7 +229,57 @@ def table(rows, widths, S, head=True):
     return t
 
 
+def to_pages_kept(pdf):
+    """After pages are taken out of a PDF (or some pages copied into a new one): a bookmark to a page taken out points to its
+    first child that stays, or goes; a link on a page that stays to a page taken out goes. A bookmark or link of another kind (a named destination, another file) stays."""
+    alive = {p.obj.objgen for p in pdf.pages}
+
+    def page_of(dest):
+        if isinstance(dest, pikepdf.Array) and len(dest) and isinstance(dest[0], pikepdf.Dictionary):
+            return dest[0].objgen
+        if isinstance(dest, pikepdf.Array) and len(dest) and dest[0] is None:
+            return (-1, -1)                  # a page not copied with the pages it was linked from (qpdf leaves it null): gone
+        return None
+
+    def target(item):
+        d = item.destination
+        if d is None and item.action is not None and item.action.get('/S') == '/GoTo':
+            d = item.action.get('/D')
+        return page_of(d)
+
+    def walk(items):
+        out = []
+        for it in items:
+            it.children[:] = walk(list(it.children))
+            t = target(it)
+            if t is None or t in alive:
+                out.append(it)
+            elif it.children:
+                it.destination, it.action = it.children[0].destination, it.children[0].action
+                out.append(it)
+        return out
+    with pdf.open_outline() as ol:
+        ol.root[:] = walk(list(ol.root))
+    for p in pdf.pages:
+        annots = p.obj.get('/Annots')
+        if not isinstance(annots, pikepdf.Array):
+            continue
+        keep = []
+        for a in annots:
+            d = a.get('/Dest') if a.get('/Subtype') == '/Link' else None
+            if d is None and a.get('/Subtype') == '/Link' and isinstance(a.get('/A'), pikepdf.Dictionary) and a.A.get('/S') == '/GoTo':
+                d = a.A.get('/D')
+            t = page_of(d)
+            if t is None or t in alive:
+                keep.append(a)
+        if len(keep) != len(annots):
+            p.obj.Annots = pikepdf.Array(keep)
+
+
 class Builder:
+    specs, extra, extra_out, edits_out = {}, [], [], {}  # his edits in the review (page_edits): none unless page_edits() reads some
+    pe_in, docs_map = None, {}
+
     def __init__(self, w):
         self.w = w
         self.dec = w.decisions()
@@ -238,6 +292,7 @@ class Builder:
         self.pi = (w.load('fixed.json', {}) or {}).get('pi', [])
         self.built = w.load('built.json', []) or []          # what the build stage wrote for a missing item (build.py)
         self.given(w.load('supplied.json', []) or [])          # and what the owner supplied (build.py supply)
+        self.page_edits(w.load('page_edits.json', {}) or {})   # and his own edits in the review: a document's pages, documents beside
         self.built_out = []
         self.gen = w.ectd / 'generated'
         self.out_root = w.ectd / 'out'
@@ -340,7 +395,7 @@ class Builder:
     def add(self, code, folder, file, title, source, attrs=None, pages=None, note='', doc=None):
         title = xml_safe(title)                           # a title from a bookmark or a document's text: what XML can hold
         self.leaves.append({'code': code, 'folder': folder, 'file': file, 'title': title, 'source': str(source), 'attrs': attrs or {},
-                            'pages': pages, 'note': note, 'doc': doc})
+                            'pages': pages, 'note': note, 'doc': doc, 'key': self.key_of(doc, source)})
 
     def source_of(self, d):
         f = self.fixed.get(d['path'])
@@ -375,6 +430,174 @@ class Builder:
         if x['item'] not in self.swap_at:
             self.swap_at.add(x['item'])
             self.add(code, folder, file, x.get('title') or code, Path(x['pdf']), attrs, [], SWAP_NOTE, None)
+
+    # -- his own edits in the review (page_edits.json)
+    def page_edits(self, pe):
+        """His own edits in the review, as the steps' driver writes them from what he chose in the page: `specs` — a document's
+        pages as he left them, {key: {sha, n, keep, rot}}: the key its plan path (a document of the CTD folder) or its file's path
+        in the work folder; `sha` its file (or `pfp`, what its pages show: the same pages made again on another machine are the
+        document he edited) and `n` the pages the sequence places of it, as they were when he edited it; `keep` the
+        places among those pages that stay, from 0, in their order (none: the document is taken out of its item); `rot` {place:
+        90 | 180 | 270}, a page turned clockwise — and `extra`, documents placed at an item's heading beside its own (pages he
+        moved there from another document, or a file he added there: its `pdf`, with its `sha` or `pfp`), each as a missing
+        item's document is placed. Pages he
+        moved name the document they come from (`from`: its key, with its `sha`, `n` and the places he moved, `keep`, each turned
+        as he left it, `rot`): their document is made from it here (work/edits/<id>.pdf), once the sequence placed it — so the
+        edits are his choices alone, made again on any machine that has his dossier."""
+        self.pe_in = pe                                     # as he left them: ectd.json `page_edits_in` (the driver's next edits start from it)
+        self.specs = {k: v for k, v in (pe.get('specs') or {}).items() if isinstance(k, str) and isinstance(v, dict)}
+        self.edits_out, self.extra, self.extra_out = {}, [], []     # edits_out: key → {state applied | refused, why, hrefs, removed}
+        for x in pe.get('extra') or []:
+            if not isinstance(x, dict) or not all(isinstance(x.get(k), str) and x[k].strip() for k in ('node', 'title', 'item')):
+                continue
+            xid = re.sub(r'[^A-Za-z0-9_-]', '', str(x.get('id') or ''))[:60]
+            if isinstance(x.get('from'), str) and x['from'].strip():
+                if not xid:
+                    self.extra_out.append({'item': x['item'], 'node': x['node'], 'title': x['title'], 'why': 'pages moved with no id'})
+                    continue
+                self.extra.append({'item': x['item'], 'node': x['node'], 'title': x['title'].strip(), 'substance': x.get('substance'),
+                                   'pdf': str(Path(self.w.root) / 'edits' / f'{xid}.pdf'), 'note': EXTRA_NOTE['moved'], 'extra': 'moved',
+                                   'id': xid, 'from': {k: x.get(k) for k in ('sha', 'pfp', 'n', 'keep', 'rot')} | {'key': x['from']}})
+                continue
+            if not isinstance(x.get('pdf'), str) or not x['pdf'].strip():
+                continue
+            pdf = Path(x['pdf']) if Path(x['pdf']).is_absolute() else Path(self.w.root) / x['pdf']
+            why = ('its file is not there' if not pdf.is_file() else       # his own file, or the same pages made again (a Word file of his made PDF anew)
+                   'its file is not the one he chose' if x.get('sha') and x['sha'] != sha256_file(pdf)
+                   and not (isinstance(x.get('pfp'), str) and x['pfp'] and x['pfp'] == pages_print(pdf)) else None)
+            if why:
+                self.extra_out.append({'item': x['item'], 'node': x['node'], 'title': x['title'], 'why': why})
+                continue
+            self.extra.append({'item': x['item'], 'node': x['node'], 'title': x['title'].strip(), 'pdf': str(pdf), 'substance': x.get('substance'),
+                               'note': EXTRA_NOTE.get(x.get('why'), EXTRA_NOTE['added']), 'extra': x.get('why') or 'added', 'id': xid or None})
+
+    def key_of(self, doc, src):
+        """A document's key in his edits: its plan path (a document of the CTD folder), else its file's path in the work folder."""
+        if doc:
+            return doc
+        try:
+            return Path(src).resolve().relative_to(Path(self.w.root).resolve()).as_posix()
+        except ValueError:
+            return str(src)
+
+    def count(self, src):
+        """A PDF's pages (each file opened once)."""
+        seen = self.__dict__.setdefault('_counted', {})
+        if str(src) not in seen:
+            with pikepdf.open(src) as pdf:
+                seen[str(src)] = len(pdf.pages)
+        return seen[str(src)]
+
+    def bad(self, src, sha, n_then, n, keep, rot, moved=False, pfp=None):
+        """Why his edit is not one of this document as it is — its file (sha), or the same pages written again (pfp: what its pages
+        show, as common.pages_print says it — a document made again on another machine, or after a restore, is the one he edited),
+        and the pages the sequence places of it (n) as they were when he made it, the places he kept (or moved), each once and in
+        their order, each turned by a quarter turn — or None."""
+        whole = isinstance(keep, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in keep)
+        if not Path(src).is_file() or (sha != self.sha_of(src) and not (isinstance(pfp, str) and pfp and pfp == self.pfp_of(src))):
+            return 'its file is not the one he edited'
+        if n_then != n:
+            return f"its pages are not the ones he edited ({n} now, {n_then} then)"
+        if not whole or keep != sorted(set(keep)) or (keep and (keep[0] < 0 or keep[-1] >= n)) or (moved and not keep):
+            return 'the pages he moved are not pages of it' if moved else 'the pages he kept are not pages of it'
+        if not isinstance(rot, dict) or any(not str(k).isdigit() or int(k) >= n or a not in ANGLES for k, a in rot.items()):
+            return 'a page he turned is not a page of it, or not by a quarter turn'
+        return None
+
+    def sha_of(self, src):
+        seen = self.__dict__.setdefault('_shas', {})
+        if str(src) not in seen:
+            seen[str(src)] = sha256_file(src)
+        return seen[str(src)]
+
+    def pfp_of(self, src):
+        seen = self.__dict__.setdefault('_pfps', {})
+        if str(src) not in seen:
+            seen[str(src)] = pages_print(src)
+        return seen[str(src)]
+
+    def spec_of(self, key, src, n):
+        """His edit of this document's pages, if it was made on this very document — its file as it is (sha) and the pages the
+        sequence places of it (n) — else none, and why it is refused (ectd.json `page_edits`). A document placed twice is judged once."""
+        s = self.specs.get(key)
+        if s is None:
+            return None
+        judged = self.__dict__.setdefault('edits_out', {})    # this stage's own (never the class's empty default)
+        if key not in judged:
+            why = self.bad(src, s.get('sha'), s.get('n'), n, s.get('keep'), s.get('rot') or {}, pfp=s.get('pfp'))
+            judged[key] = {'state': 'refused' if why else 'applied', 'why': why, 'hrefs': [], 'removed': not why and not s.get('keep')}
+        return s if judged[key]['state'] == 'applied' else None
+
+    def take_out(self, m1=False):
+        """A document he took out of its item in the review (his edit keeps none of its pages): out of the sequence, so of ctd.zip
+        and eCTD 4.0 too — a document of the CTD folder said in left_out, any other in ectd.json `page_edits`. Modules 2–5 before
+        Module 1 is made (its cover letter names the modules that hold documents), Module 1 after. First, the documents of the
+        stage are known by their keys (`index`), and the pages he moved from them to another item are made into their document."""
+        idx = self.__dict__.setdefault('index', {})
+        for x in (self.m1 if m1 else self.leaves):
+            k, src, base = (self.key_of(x[6], x[4]), x[4], self.m1_base(x)) if m1 else (x['key'], x['source'], None)
+            idx.setdefault(k, (src, base))
+        self.make_moved(last=m1)
+        if not self.specs:
+            return
+        if not m1:
+            self.leaves = [l for l in self.leaves if not self.gone(l['key'], l['source'], None, l['doc'])]
+            return
+        self.m1 = [x for x in self.m1 if not self.gone(self.key_of(x[6], x[4]), x[4], x[5], x[6])]
+
+    def m1_base(self, x):
+        """A Module 1 document's pages as the sequence places them: of its file, those of its EG element (None: all of them)."""
+        if x[5] is None or not x[6] or x[6] not in self.by_path:
+            return None
+        d = self.by_path[x[6]]
+        return [d['pages'].index(p) for p in x[5]]
+
+    def make_moved(self, last=False):
+        """Pages he moved to another item: their document, made from the one he took them from as the sequence places it — its
+        file and pages as they were when he moved them (sha, n), each page turned as he left it — once that document is known
+        (Modules 2–5, then Module 1); or refused, and out of the sequence, with why (ectd.json `extra_out`)."""
+        idx = self.__dict__.get('index', {})
+        for b in [x for x in self.extra if x.get('from') and not x.get('made') and not x.get('refused')]:
+            f, dst = b['from'], Path(b['pdf'])
+            if f['key'] not in idx and not last:
+                continue
+            src, base = idx.get(f['key'], (None, None))
+            keep, rot = f.get('keep'), {str(k): a for k, a in (f.get('rot') or {}).items()} if isinstance(f.get('rot') or {}, dict) else f.get('rot')
+            if src is None:
+                why = 'the document he moved them from is not in the sequence'
+            else:
+                n = len(base) if base is not None else (self.count(src) if Path(src).is_file() else None)
+                why = self.bad(src, f.get('sha'), f.get('n'), n, keep, rot, moved=True, pfp=f.get('pfp'))
+            if why:
+                b['refused'] = True
+                self.extra_out.append({'item': b['item'], 'node': b['node'], 'title': b['title'], 'why': why, 'id': b.get('id')})
+                self.leaves = [l for l in self.leaves if l['source'] != str(dst)]
+                if isinstance(self.__dict__.get('m1'), list):          # Module 1 made already (else: never placed there, refused)
+                    self.m1 = [x for x in self.m1 if str(x[4]) != str(dst)]
+                dst.unlink(missing_ok=True)
+                continue
+            pages = [(base if base is not None else range(n))[i] for i in keep]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            with pikepdf.open(src) as pdf_in:
+                out = pikepdf.new()
+                for p in pages:
+                    out.pages.append(pdf_in.pages[p])
+                for j, i in enumerate(keep):
+                    if str(i) in rot:
+                        out.pages[j].rotate(rot[str(i)], relative=True)
+                to_pages_kept(out)                         # a link to a page he did not move goes, never a copy of that page
+                out.save(dst, deterministic_id=True)
+            b['made'] = True
+
+    def gone(self, key, src, keep, doc):
+        if key not in self.specs or not Path(src).is_file():
+            return False
+        s = self.spec_of(key, src, len(keep) if keep is not None else self.count(src))
+        if s is None or s['keep']:
+            return False
+        if doc:
+            self.left_out[doc] = REMOVED
+        return True
 
     def decide_left_out(self):
         keep = set(self.E.get('keep_in') or [])
@@ -512,14 +735,19 @@ class Builder:
                 folder += '/' + slug(re.sub(r'^\d(?:\.\d+)*\s+', '', d['title']), 30)        # one folder a study
                 fname = slug(re.sub(r'^\d(?:\.\d+)*\s+', '', d['title']), 40) + '.pdf'
             leaf(d, c, folder, fname, self.title_of(d), attrs)
-        # what the build stage wrote for a missing item of Modules 2–5 (build.py), at its heading
-        for b in (x for x in self.built if not x['node'].startswith('1.')):
+        # what the build stage wrote for a missing item of Modules 2–5 (build.py), at its heading — and the documents he placed
+        # beside an item's own in the review (page_edits.json `extra`), the same way
+        for b in (x for x in self.built + self.extra if not x['node'].startswith('1.') and not x.get('refused')):
             if b.get('given') and b['item'] in self.swap_at:      # his file took a received document's place (leaf): there it is
                 continue
             c = b['node']
             folder = self.folders.get(c)
+            if not folder and c in S_FILES:                # a heading within a substance's section (3.2.S.1.1…): where its received documents go
+                folder = f'm3/32-body-data/32s-drug-sub/substance-1-manufacturer-1/{S_FILES[c][0]}'
+            elif not folder and c in P_FILES:              # within the product's (3.2.P.3.1…): the same, as its received documents are
+                folder, c = f'm3/32-body-data/32p-drug-prod/product-1/{P_FILES[c][0]}', '3.2.P.2' if c.startswith('3.2.P.2.') else c
             if not folder:
-                self.built_out.append({'item': b['item'], 'node': c, 'why': 'no eCTD folder for this heading'})
+                (self.extra_out if b.get('extra') else self.built_out).append({'item': b['item'], 'node': c, 'why': 'no eCTD folder for this heading'})
                 continue
             attrs = {}
             if c.startswith('3.2.S'):                    # a substance's own: in its folder, with its substance and manufacturer
@@ -530,7 +758,7 @@ class Builder:
                 attrs = {'3.2.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': maker(s)}}
             elif '/32p-drug-prod/' in folder:
                 folder = folder.replace('product-1', pslug)
-                attrs = {'3.2.P': product}
+                attrs = {'3.2.P': product, **({'3.2.P.4': {'excipient': E.get('excipient', 'all excipients')}} if c.startswith('3.2.P.4') else {})}
             elif c == '2.3.P':
                 attrs = {'2.3.P': product}
             folder, used = folder.replace('indication-1', islug), {(l['folder'], l['file']) for l in self.leaves}
@@ -655,12 +883,16 @@ class Builder:
         from ..writers.ectd32 import Profile32
         rows = Profile32(PROFILE_EG).m1
         self.eg_received(over, rows)
-        for b in (x for x in self.built if x['node'].startswith('1.')):
+        for b in (x for x in self.built + self.extra if x['node'].startswith('1.') and not x.get('refused')):
             row = rows.get(b['node'])
             if not row or not row.get('directory', '').startswith('m1/eg/'):
-                self.built_out.append({'item': b['item'], 'node': b['node'], 'why': 'no EG Module 1 element for this node'})
+                (self.extra_out if b.get('extra') else self.built_out).append({'item': b['item'], 'node': b['node'], 'why': 'no EG Module 1 element for this node'})
                 continue
             href = f"{row['directory'][len('m1/eg/'):]}/{slug(b['title'])}.pdf"
+            if b.get('extra'):                            # beside the item's own: never at a place another document holds
+                base, n, used = href[:-4], 2, {x[2] for x in self.m1}
+                while href in used:
+                    href, n = f'{base}-{n}.pdf', n + 1
             self.m1.append((row['element'], None, href, b['title'], Path(b['pdf']), None, None))
         content = E.get('cover', {}).get('content') or self.default_content()
         self.make_cover(env, content)
@@ -751,16 +983,45 @@ class Builder:
         make_pdf(self.gen / 'cover.pdf', story, 'Cover letter for sequence ' + env['sequence'], env.get('applicant', ''), 'eCTD publishing')
 
     # -- writing
-    def put_pdf(self, src, dst, keep_pages=None, title=None):
+    def edit_for(self, key, src, n, href, pages=None):
+        """His edit of the pages of a document about to be written (n: the pages placed of it, when not all), where it went, and
+        (pages: those pages in the file received) which of them stay."""
+        if key not in self.specs or not Path(src).is_file():
+            return None
+        s = self.spec_of(key, src, n if n is not None else self.count(src))
+        if s is not None:
+            self.edits_out[key]['hrefs'].append(href)
+            if pages and len(pages) == (n if n is not None else self.count(src)):
+                self.edits_out[key]['pages'] = [pages[i] for i in s['keep']]
+        return s
+
+    def put_pdf(self, src, dst, keep_pages=None, title=None, edit=None):
         dst.parent.mkdir(parents=True, exist_ok=True)
         pdf_in = pikepdf.open(src)
+        turn = {}
+        if edit is not None:      # his edit in the review: the pages he kept of those placed, in their order, each turned as he turned it
+            base = list(keep_pages) if keep_pages is not None else list(range(len(pdf_in.pages)))
+            kept = [base[i] for i in edit['keep']]
+            turn = {base[int(k)]: a for k, a in (edit.get('rot') or {}).items()}
+            if keep_pages is not None:
+                keep_pages = kept
+            else:
+                gone = sorted(set(base) - set(kept), reverse=True)
+                for i in gone:
+                    del pdf_in.pages[i]
+                if gone:
+                    to_pages_kept(pdf_in)
+                turn = {kept.index(i): a for i, a in turn.items() if i in kept}
         if keep_pages is not None:
             out = pikepdf.new()
             out.pages.extend(pdf_in.pages[i] for i in keep_pages)
             with out.open_outline() as ol:
                 ol.root.append(pikepdf.OutlineItem(title or 'Document', 0))
             out.Root.PageMode = pikepdf.Name.UseOutlines
+            turn = {keep_pages.index(i): a for i, a in turn.items() if i in keep_pages}
             pdf_in = out
+        for i, a in turn.items():
+            pdf_in.pages[i].rotate(a, relative=True)
         if title:
             pdf_in.docinfo['/Title'] = title
         with pdf_in.open_outline() as ol:
@@ -771,9 +1032,21 @@ class Builder:
             del pdf_in.Root['/PageMode']
         pdf_in.save(dst, linearize=True, min_version=EG_PDF)
 
+    def rel(self, src):
+        try:
+            return Path(src).resolve().relative_to(Path(self.w.root).resolve()).as_posix()
+        except ValueError:
+            return str(src)
+
     def write(self):
         if self.out_root.exists():
             shutil.rmtree(self.out_root)
+        if self.specs:                                    # a document of pages moved out of Module 1 that he took out whole: known
+            self.leaves = [l for l in self.leaves if not self.gone(l['key'], l['source'], None, l['doc'])]      # only now
+            self.m1 = [x for x in self.m1 if not self.gone(self.key_of(x[6], x[4]), x[4], x[5], x[6])]
+        # each document written, by its place in the sequence: its key in his edits, its file and the pages placed of it before
+        # any edit of his (ectd.json `docs`): what the driver reads a page he chose in the review against
+        self.docs_map = {}
         m1_leaves = []
         for n, (el, pidoc, href, title, src, keep, path) in enumerate(self.m1, 1):
             title = xml_safe(title)
@@ -782,14 +1055,18 @@ class Builder:
             if keep is not None:
                 d = self.by_path[path]
                 idx = [d['pages'].index(p) for p in keep]
-            self.put_pdf(src, dst, idx, title)
+            key = self.key_of(path, src)
+            self.put_pdf(src, dst, idx, title, self.edit_for(key, src, len(idx) if idx is not None else None, 'm1/eg/' + href, keep))
+            self.docs_map['m1/eg/' + href] = {'key': key, 'src': self.rel(src), 'n': len(idx) if idx is not None else self.count(src)}
             m1_leaves.append((el, pidoc, href, title, md5_file(dst), f'eg-m1-{n:02d}', str(src), keep))
         written = {}
         for n, l in enumerate(self.leaves, 1):
             rel = f"{l['folder']}/{l['file']}"
             if rel not in written:
-                self.put_pdf(Path(l['source']), self.seq_dir / rel, title=l['title'])
+                self.put_pdf(Path(l['source']), self.seq_dir / rel, title=l['title'],
+                             edit=self.edit_for(l['key'], l['source'], None, rel, l['pages']))
                 written[rel] = md5_file(self.seq_dir / rel)
+                self.docs_map[rel] = {'key': l['key'], 'src': self.rel(l['source']), 'n': self.count(l['source'])}
             l['href'], l['md5'], l['id'] = rel, written[rel], f'ectd-{n:03d}'
         for sub in ('dtd', 'style'):
             (self.seq_dir / 'util' / sub).mkdir(parents=True, exist_ok=True)
@@ -934,8 +1211,10 @@ def run(work):
     say('المستندات المتروكة من التسلسل، ثم الأوراق في Modules 2–5')
     b.decide_left_out()
     b.build_leaves()
+    b.take_out()                                         # a document he took out of its item in the review
     say('Module 1 المصرية')
     b.build_m1()
+    b.take_out(m1=True)
     say(f'كتابة التسلسل {env["sequence"]}')
     m1_leaves, written = b.write()
     say('التحقق من التسلسل')
@@ -951,6 +1230,10 @@ def run(work):
     rec['built'] = [x['item'] for x in b.built if x['item'] not in out_items]
     rec['built_out'] = b.built_out
     rec['eg_m1'] = getattr(b, 'eg_m1', {'placed': [], 'out': []})
+    rec['page_edits'] = b.edits_out                      # his own edits in the review: each applied (where), or refused and why
+    rec['extra_out'] = b.extra_out                       # a document he placed beside an item's own that could not be placed
+    rec['docs'] = b.docs_map                             # each document by its place: its key in his edits, its file, its pages
+    rec['page_edits_in'] = b.pe_in or None               # his edits as this sequence was made with them
     rec['global'] = global_check(w, b.seq_dir)
     w.save('ectd.json', rec)
     w.save('validation.json', results)

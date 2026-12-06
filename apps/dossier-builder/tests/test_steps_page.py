@@ -1816,7 +1816,8 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     assert picks(pg, 'M1-01') == ['موجود في الملف', 'نطلبه*', 'نكتبه', 'غير منطبق']        # his word in the first assessment, pressed
     assert picks(pg, 'M1-03') == ['موجود في الملف', 'نطلبه', 'غير منطبق']                  # the authority issues it: not the program's to write
     assert picks(pg, 'M1-09') == [] and pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ Claude'
-    assert not pg.query_selector(room_item('M1-09') + ' [data-room-add]') and not pg.query_selector('#room-send')
+    assert not pg.query_selector(room_item('M1-09') + ' [data-room-add]:not([data-beside])') and not pg.query_selector('#room-send')
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-add][data-beside]') == 'أضف مستندًا بجانبه'      # a document beside its own
     # «غير منطبق»: its reason first, or nothing is kept
     pg.click(room_item('M1-03') + ' [data-room-pick="na"]')
     assert pg.evaluate("document.activeElement.classList.contains('why-in')") and picks(pg, 'M1-03')[-1] == 'غير منطبق*'
@@ -2011,7 +2012,8 @@ def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to
     assert pg.inner_text(room_item('M1-09') + ' [data-room-add][data-swap="1"]') == 'استبدل مستنده'            # one with a problem too
     assert pg.evaluate("[...document.querySelectorAll('.room-it')].filter((x) => x.querySelector('[data-room-add]')).map((x) => x.dataset.slot"
                        " + ':' + x.querySelector('[data-room-add]').textContent).sort()") == [
-        'M1-01:أضف ملفه', 'M1-03:أضف ملفه', 'M1-09:استبدل مستنده', 'M1-17:أضف ملفه', 'P-01:استبدل مستنده', 'P-05:أضف ملفه']
+        'M1-01:أضف ملفه', 'M1-03:أضف ملفه', 'M1-09:استبدل مستنده', 'M1-17:أضف ملفه', 'P-01:استبدل مستنده', 'P-05:أضف ملفه',
+        'S-01@Examplinol (IN)|Example API Co.:أضف مستندًا بجانبه']                     # one it cannot replace takes one beside it
     newer = made_pdf(tmp_path / 'composition-2026.pdf', ('Made-up description and composition, the newer issue',))
     assert chooser(pg, swap, newer) is False                               # one file, for that item
     until(pg, "document.querySelectorAll('%s li[data-gap]').length === 1" % room_item('P-01'))
@@ -2973,3 +2975,261 @@ def test_the_link_box_on_a_phone_and_in_the_dark(make, width):
             const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return r.width > 0 && r.left >= n.left - 1 && r.right <= n.right + 1 && !!h && (h === e || e.contains(h)); }""", b), b
     assert pg.evaluate("getComputedStyle(document.querySelector('#drive-read')).color") != pg.evaluate("getComputedStyle(document.querySelector('#drive-go')).color")
+
+
+S01 = 'S-01@Examplinol (IN)|Example API Co.'
+
+
+def edits_now(pg):
+    return {k: x for k, x in (doc(pg, 'runs/' + SID).get('edits') or {}).items() if x}      # a key set to null is taken away by the store
+
+
+def edits_are(pg, n):
+    until(pg, "Object.values((window.__docs.get('runs/%s') || {}).edits || {}).filter(Boolean).length === %d" % (SID, n))
+
+
+def pressed(pg):
+    """The pages of the document in front of him that he has chosen."""
+    return pg.evaluate("[...document.querySelectorAll('#room-front .pv-p[aria-pressed=\"true\"]')].map((b) => +b.dataset.page)")
+
+
+def marks(pg):
+    """What his edits will do to each page of the document in front of him, as its pages say it."""
+    return dict(pg.evaluate("[...document.querySelectorAll('#room-front .pv-p[data-mark]')].map((b) => [+b.dataset.page, b.dataset.mark])"))
+
+
+def faint(pg):
+    """The pages of the document in front of him that his edits take out of it: shown faint."""
+    return pg.evaluate("[...document.querySelectorAll('#room-front .pv-p[data-out]')].map((b) => +b.dataset.page)")
+
+
+def ed_rows(pg):
+    """His edits as the item in front of him says them: [what, its chip, the press on it]."""
+    return pg.evaluate("""[...document.querySelectorAll('#room-front .room-eds li')].map((li) => [li.children[0].textContent,
+        li.querySelector('.chip').textContent, (li.querySelector('button') || {}).textContent || null])""")
+
+
+def in_front(pg, slot, module):
+    if not pg.evaluate("(m) => document.querySelector('.room-mod[data-module=\"' + m + '\"]').open", module):
+        pg.click(f'.room-mod[data-module="{module}"] > summary')
+    pg.click(room_item(slot) + ' .room-acts [data-room-at]')
+    drawn(pg, 1, root='#room-front')
+    until(pg, "(document.querySelector('#room-ed [data-ed-op=\"remove\"]') || {disabled: true}).disabled === false")     # its pages known: what he does can be pressed
+
+
+def test_in_the_review_he_chooses_pages_of_the_document_in_front_of_him_and_takes_them_out_turns_or_moves_them(make):
+    """His words of 6/12: «تعرض المستند و تديني كنترول ازيد جدا عليها تعديل استبدال رفع … و انت تعدلها و تظبطها». In the document in
+    front of him he chooses pages — pressed in its view, or typed as their numbers (Arabic digits too) — and takes them out («احذفها»),
+    turns them («دوّرها») or moves them to another item («انقلها إلى البند»), each asked once before it is kept. Kept in the run
+    document with the item, the document's place among its documents, its CRC-32 and size in the package he saw and his pages; then
+    its pages say what will become of them, each item says them, «تراجع» takes one back, and one press sends them with the rest."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    s1 = files['Examplin/m3/32s/3.2.S.1 General information.pdf']
+    in_front(pg, S01, '3')
+    assert pg.inner_text('#room-ed > p.s') == ('عدّل هذا المستند: اختر صفحات منه فاحذفها أو أدرها أو انقلها إلى بند آخر، أو أخرجه كله من البند. '
+                                              'لا يتغيّر الملف حتى تضغط «حدّث الملف بما أضفت».')
+    assert [b.inner_text() for b in pg.query_selector_all('#room-ed button')] == ['اختر صفحات', 'أخرج المستند من البند']
+    assert not pg.query_selector('#room-front .pv-pages.pv-sel, #room-front .pv-p[role="button"]')       # its pages are not pressed until he chooses
+    pg.click('[data-ed-sel]')
+    assert pg.evaluate('document.activeElement.id') == 'room-ed-p' and pg.inner_text('[data-ed-sel]') == 'إنهاء اختيار الصفحات'
+    assert pg.inner_text('#room-ed-n') == 'لم تختر صفحة بعد.' and all(pg.is_disabled(f'[data-ed-op="{op}"]') for op in ('drop', 'turn', 'move'))
+    # pressed in its view, by the pointer or the keyboard
+    pg.click('#room-front .pv-p[data-page="2"]')
+    pg.click('#room-front .pv-p[data-page="4"]')
+    assert pressed(pg) == [2, 4] and pg.input_value('#room-ed-p') == '2,4' and pg.inner_text('#room-ed-n') == 'اخترتَ الصفحات ٢، ٤ من ٥ صفحات.'
+    assert not pg.is_disabled('[data-ed-op="drop"]') and pg.get_attribute('#room-front .pv-p[data-page="4"]', 'aria-label') == 'الصفحة ٤'
+    pg.focus('#room-front .pv-p[data-page="4"]')
+    pg.keyboard.press('Enter')
+    assert pressed(pg) == [2]
+    # typed: Arabic digits, a dash and an Arabic comma; pages it does not have are said, and nothing can be pressed
+    pg.fill('#room-ed-p', '١–٣، ٥')
+    assert pressed(pg) == [1, 2, 3, 5] and pg.inner_text('#room-ed-n') == 'اخترتَ الصفحات ١–٣، ٥ من ٥ صفحات.'
+    pg.fill('#room-ed-p', '4-7')
+    assert pg.inner_text('#room-ed-n') == 'اكتب أرقام صفحات بين ١ و٥، مثل 1-3, 5.' and pressed(pg) == [] and pg.is_disabled('[data-ed-op="drop"]')
+    # «احذفها»: asked, then kept
+    pg.fill('#room-ed-p', '1-2')
+    pg.click('[data-ed-op="drop"]')
+    assert pg.inner_text('#room-ed-ask') == 'تُحذف من «3.2.S.1 General information» الصفحات ١–٢ حين يُحدَّث الملف بما أضفت. أتريد ذلك؟'
+    assert [b.inner_text() for b in pg.query_selector_all('#room-ed button')] == ['نعم، احذفها', 'إلغاء'] and pg.evaluate('document.activeElement.dataset.edOk') == '1'
+    assert not edits_now(pg)
+    pg.click('[data-ed-ok]')
+    edits_are(pg, 1)
+    (i1, e1), = edits_now(pg).items()
+    assert {k: v for k, v in e1.items() if k != 'at'} == {'s': S01, 'k': 0, 'crc': s1[4], 'size': s1[5], 'op': 'drop', 'p': '1-2', 'name': '3.2.S.1 General information'}
+    assert re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.]+Z', e1['at'])
+    until(pg, "!!document.querySelector('#room-front .pv-p[data-page=\"1\"][data-mark]')")
+    assert marks(pg) == {1: 'تُحذف', 2: 'تُحذف'} and pg.inner_text('[data-ed-sel]') == 'اختر صفحات' and not pg.query_selector('#room-ed-p')
+    assert ed_rows(pg) == [['تُحذف من «3.2.S.1 General information» الصفحات ١–٢', 'لم يُرسل بعد', 'تراجع']]
+    # «دوّرها»: the way he chose
+    pg.click('[data-ed-sel]')
+    pg.click('#room-front .pv-p[data-page="3"]')
+    pg.select_option('#room-ed-a', '180')
+    pg.click('[data-ed-op="turn"]')
+    assert pg.inner_text('#room-ed-ask') == 'تُدار الصفحة ٣ من «3.2.S.1 General information» نصف دورة حين يُحدَّث الملف بما أضفت. أتريد ذلك؟'
+    pg.click('[data-ed-ok]')
+    edits_are(pg, 2)
+    # «انقلها إلى البند»: the item first, then asked
+    pg.click('[data-ed-sel]')
+    pg.fill('#room-ed-p', '5')
+    pg.click('[data-ed-op="move"]')
+    assert pg.inner_text('#room-ed-n') == 'اختر أولًا البند الذي تُنقل إليه الصفحات.' and pg.evaluate('document.activeElement.id') == 'room-ed-to'
+    assert not pg.query_selector('#room-ed-ask')
+    to = pg.evaluate("[...document.querySelectorAll('#room-ed-to option')].map((o) => [o.value, o.textContent])")
+    assert to[0] == ['', 'اختر البند الذي تُنقل إليه…'] and ['P-05', '3.2.P.5 — ضبط المستحضر النهائي'] in to and S01 not in [v for v, _ in to]
+    assert len(to) == 1 + 8                                                 # every other item of the dossier
+    pg.select_option('#room-ed-to', 'P-05')
+    assert pg.inner_text('#room-ed-n') == 'اخترتَ الصفحة ٥ من ٥ صفحات.'
+    pg.click('[data-ed-op="move"]')
+    assert pg.inner_text('#room-ed-ask') == ('تُنقل الصفحة ٥ من «3.2.S.1 General information» إلى البند 3.2.P.5 «ضبط المستحضر النهائي» حين يُحدَّث الملف بما أضفت: '
+                                            'تخرج من هذا المستند، وتوضع في ذلك البند مستندًا قائمًا بذاته. أتريد ذلك؟')
+    pg.click('[data-ed-ok]')
+    edits_are(pg, 3)
+    assert sorted((x['op'], x['p'], x.get('a'), x.get('to')) for x in edits_now(pg).values()) == [('drop', '1-2', None, None), ('move', '5', None, 'P-05'), ('turn', '3', 180, None)]
+    until(pg, "!!document.querySelector('#room-front .pv-p[data-page=\"5\"][data-mark]')")
+    assert marks(pg) == {1: 'تُحذف', 2: 'تُحذف', 3: 'تُدار نصف دورة', 5: 'تُنقل إلى بند آخر'} and faint(pg) == [1, 2, 5]     # a page turned stays
+    assert ed_rows(pg)[1:] == [['تُدار الصفحة ٣ من «3.2.S.1 General information» نصف دورة', 'لم يُرسل بعد', 'تراجع'],
+                               ['تُنقل الصفحة ٥ من «3.2.S.1 General information» إلى البند 3.2.P.5 «ضبط المستحضر النهائي»', 'لم يُرسل بعد', 'تراجع']]
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ٣ تعديلات.'
+    assert 'تعديلاتك على مستنداته: ٣' in pg.inner_text(room_item(S01)) and 'تعديلاتك على مستنداته: ١' in pg.inner_text(room_item('P-05'))
+    # the item his page goes to says it too, and «تراجع» there takes it back
+    pg.click(room_item('P-05') + ' .room-acts [data-room-at]')
+    pg.wait_for_selector('#room-front .room-eds')
+    assert ed_rows(pg) == [['تُنقل إليه الصفحة ٥ من «3.2.S.1 General information» (البند 3.2.S.1.1 «المعلومات العامة»)', 'لم يُرسل بعد', 'تراجع']]
+    pg.click('#room-front .room-eds [data-room-unedit]')
+    edits_are(pg, 2)
+    pg.wait_for_selector('#room-front .room-eds', state='detached')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: تعديلان.'
+    # one press sends them with the rest
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    in_front(pg, S01, '3')
+    assert [r[1:] for r in ed_rows(pg)] == [['أُرسل إلى Claude', 'تراجع']] * 2 and marks(pg) == {1: 'تُحذف', 2: 'تُحذف', 3: 'تُدار نصف دورة'}
+    # on a phone, choosing pages: the page does not widen
+    pg.click('[data-ed-sel]')
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    pg.wait_for_selector('#room-ed-p')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    pg.click('#room-front .pv-p[data-page="4"]')
+    assert pressed(pg) == [4]
+
+
+def test_in_the_review_a_document_taken_out_of_its_item_and_what_claude_made_of_his_edits(make):
+    """A whole document taken out of its item («أخرج المستند من البند») is asked first — as is taking out all its pages, which says
+    the document leaves its item. Once Claude has read his edits its record says each beside its item and whether it is in the file
+    yet; «تراجع» on one is an edit of his that takes it back («ألغِ التراجع» lets go of that before it is sent); one Claude could not
+    take says why, and «أزله» lets go of it. What the file was made with is let go of from the run document when he next edits."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    smpc = files['Examplin/m1/eg/1.1.9 SmPC (English).pdf']
+    in_front(pg, 'M1-09', '1')
+    pg.click('[data-ed-op="remove"]')
+    assert pg.inner_text('#room-ed-ask') == ('يُخرج «1.1.9 SmPC (English)» من هذا البند حين يُحدَّث الملف بما أضفت، فلا يكون في الملف الإلكتروني ولا في حزمة التقديم. '
+                                            'أتريد ذلك؟')
+    assert [b.inner_text() for b in pg.query_selector_all('#room-ed button')] == ['نعم، أخرجه', 'إلغاء']
+    pg.click('[data-ed-no]')
+    assert not pg.query_selector('#room-ed-ask') and pg.evaluate('document.activeElement.dataset.edSel') == '1' and not edits_now(pg)
+    pg.click('[data-ed-sel]')
+    pg.fill('#room-ed-p', '1-3')
+    pg.click('[data-ed-op="drop"]')
+    assert pg.inner_text('#room-ed-ask') == 'هذه كل صفحات «1.1.9 SmPC (English)»: يُخرج المستند من هذا البند حين يُحدَّث الملف بما أضفت. أتريد ذلك؟'
+    pg.click('[data-ed-no]')
+    assert pg.input_value('#room-ed-p') == '1-3' and pressed(pg) == [1, 2, 3]                # his choice stays as it was
+    pg.click('[data-ed-sel]')                                               # done choosing
+    assert pressed(pg) == [] and not pg.query_selector('#room-ed-p')
+    pg.click('[data-ed-op="remove"]')
+    pg.click('[data-ed-ok]')
+    edits_are(pg, 1)
+    (rm, e1), = edits_now(pg).items()
+    assert {k: v for k, v in e1.items() if k != 'at'} == {'s': 'M1-09', 'k': 0, 'crc': smpc[4], 'size': smpc[5], 'op': 'remove', 'name': '1.1.9 SmPC (English)'}
+    until(pg, "!!document.querySelector('#room-front .pv-p[data-mark]')")
+    assert marks(pg) == {p: 'يُخرج المستند من البند' for p in (1, 2, 3)}
+    assert ed_rows(pg) == [['يُخرج «1.1.9 SmPC (English)» من هذا البند', 'لم يُرسل بعد', 'تراجع']]
+    in_front(pg, S01, '3')
+    pg.click('[data-ed-sel]')
+    pg.click('#room-front .pv-p[data-page="1"]')
+    pg.click('[data-ed-op="drop"]')
+    pg.click('[data-ed-ok]')
+    edits_are(pg, 2)
+    dr = next(i for i, x in edits_now(pg).items() if x['op'] == 'drop')
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    # Claude's record: the one taken, waiting for the file to be built again; the other refused, and why
+    why = 'الصفحة الأولى غلاف المستند، وحذفها يُسقط عنوانه.'
+    later = json.loads(json.dumps(room))
+    its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
+    its['M1-09'].update(ed=[[rm, 'أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'wait']], w=1)
+    later.update(request=run['review']['id'], since10=1, eds={rm: ['taken'], dr: ['refused', why]})
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    pg.wait_for_selector('#room-front .room-eds .chip.bad')
+    assert ed_rows(pg) == [['تُحذف من «3.2.S.1 General information» الصفحة ١ — ' + why, 'لم يُقبل', 'أزله']] and marks(pg) == {}
+    pg.click('#room-front .room-eds [data-room-unedit]')
+    edits_are(pg, 1)
+    pg.wait_for_selector('#room-front .room-eds', state='detached')
+    assert rm in edits_now(pg)
+    in_front(pg, 'M1-09', '1')
+    assert ed_rows(pg) == [['أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'لم يدخل الملف بعد', 'تراجع']] and len(marks(pg)) == 3
+    assert not pg.query_selector('#room-send p') or 'لم يُرسل' not in pg.inner_text('#room-send p')
+    # «تراجع»: an edit of his that takes it back, said as not sent yet; «ألغِ التراجع» lets go of it
+    pg.click('#room-front .room-eds [data-room-undo]')
+    edits_are(pg, 2)
+    (u, eu), = [(i, x) for i, x in edits_now(pg).items() if i != rm]
+    assert {k: v for k, v in eu.items() if k != 'at'} == {'op': 'undo', 'u': rm, 's': 'M1-09'}
+    pg.wait_for_selector('#room-front .room-eds [data-room-unedit]')
+    assert ed_rows(pg) == [['أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'تراجعتَ عنه — لم يُرسل بعد', 'ألغِ التراجع']] and marks(pg) == {}
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: تعديل واحد.'
+    pg.click('#room-front .room-eds [data-room-unedit]')
+    edits_are(pg, 1)
+    pg.wait_for_selector('#room-front .room-eds [data-room-undo]')
+    assert ed_rows(pg) == [['أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'لم يدخل الملف بعد', 'تراجع']] and len(marks(pg)) == 3
+    # the file built again with it: in the file, its document gone from the item; his next edit lets go of it in the run document
+    done = json.loads(json.dumps(later))
+    its = {i['s']: i for m in done['modules'] for g in m['groups'] for i in g['items']}
+    its['M1-09'].update(ed=[[rm, 'أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'done']], st='missing', f=[])
+    its['M1-09'].pop('w')
+    done.update(since10=0, eds={rm: ['taken']})
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', done])
+    pg.wait_for_selector('#room-front .room-eds .chip.ready')
+    assert ed_rows(pg) == [['أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'في الملف', 'تراجع']] and not pg.query_selector('#room-front .room-pv, #room-ed')
+    assert pg.inner_text('#room-doc .hint') == 'لا مستند لهذا البند في الملف بعد.'
+    in_front(pg, S01, '3')
+    pg.click('[data-ed-sel]')
+    pg.click('#room-front .pv-p[data-page="2"]')
+    pg.select_option('#room-ed-a', '270')
+    pg.click('[data-ed-op="turn"]')
+    pg.click('[data-ed-ok]')
+    until(pg, "!((window.__docs.get('runs/%s') || {}).edits || {})['%s']" % (SID, rm))
+    until(pg, "!!document.querySelector('#room-front .pv-p[data-page=\"2\"][data-mark]')")
+    (_, e2), = edits_now(pg).items()
+    assert (e2['op'], e2['p'], e2['a']) == ('turn', '2', 270) and marks(pg) == {2: 'تُدار ربع دورة'}
+
+
+def test_in_the_review_a_document_he_adds_beside_an_items_own_goes_to_claude_as_such(make, tmp_path):
+    """«أضف مستندًا بجانبه» on an item that has its documents: one file of his — a PDF or Word file, not a picture — kept as the
+    review's files are, and marked to go beside the item's own documents, not in their place."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="3"] > summary')
+    add = room_item('P-01') + ' [data-room-add][data-beside]'
+    assert pg.inner_text(add) == 'أضف مستندًا بجانبه' and pg.get_attribute(add, 'aria-label') == 'أضف مستندًا بجانب مستندات وصف المستحضر وتركيبه'
+    assert not pg.query_selector(room_item('P-05') + ' [data-beside]')       # a missing item takes its own file
+    photo = tmp_path / 'photo.png'
+    photo.write_bytes(b'\x89PNG\r\n\x1a\n a made-up picture')
+    assert chooser(pg, add, photo) is False and pg.get_attribute('#room-pick', 'accept') == '.pdf,.doc,.docx,.rtf,.odt'
+    pg.wait_for_selector('#room-send [data-msg=room].bad')
+    assert pg.inner_text('#room-send [data-msg=room]') == '«photo.png»: يوضع بجانب مستندات البند ملف PDF أو Word فقط.' and not gaps_now(pg)
+    annex = made_pdf(tmp_path / 'p1-annex.pdf')
+    chooser(pg, add, annex)
+    pg.wait_for_selector(room_item('P-01') + ' li[data-gap]')
+    (fid, e), = gaps_now(pg).items()
+    assert (e['slot'], e['ctd'], e['title'], e['name'], e.get('beside'), e.get('replace')) == ('P-01', '3.2.P.1', 'وصف المستحضر وتركيبه', 'p1-annex.pdf', True, None)
+    assert stored(pg, fid) == annex.read_bytes()
+    assert 'أضفتَه ليوضع بجانب مستندات البند.' in pg.inner_text(room_item('P-01') + ' li[data-gap]')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملف واحد.'

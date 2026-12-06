@@ -30,27 +30,98 @@ KEPT = 'ebox-out'                                         # another country's ou
 def documents(w, built=True):
     """(node, file, title, substance, meta) for every document of the CTD folder, the corrected copy where there is one, the
     product information the corrections stage wrote, (built) what the build stage wrote for a missing item (built.json), each
-    with the item it was written for, and what the owner supplied for an open item (supplied.json, by the item's slot)."""
+    with the item it was written for, what the owner supplied for an open item (supplied.json, by the item's slot), and what he
+    placed beside an item's own in the review (page_edits.json `extra`, by the item's slot) — as his edits in the review left
+    each (ectd.json `page_edits`): one he took out of its item is not here, one whose pages he took out or turned is its edited
+    copy in the sequence (meta `edited`, and the pages of the file received that stay)."""
     plan = w.load('plan.json')
     folder = Path(w.load('assembled.json')['folder'])
     fixed = w.load('fixed.json', {}) or {}
+    edits = edited_of(w)
     out = []
+
+    def mine(doc, key):
+        """The document as his edits left it: None (taken out of its item), or with its edited copy."""
+        e = (edits or {}).get(key)
+        if not e:
+            return doc
+        if e.get('removed'):
+            return None
+        return dict(doc, file=e['file'], meta={**doc['meta'], 'edited': True, **({'pages': e['pages']} if e.get('pages') else {})})
     for d in plan['docs']:
         f = (fixed.get('docs') or {}).get(d['path'])
         src = Path(f['pdf']) if f else folder / d['path']
         m = re.search(r'/3\.2\.S ([^/]+)/', d['path'])
-        out.append({'node': d['ctd'], 'file': src, 'title': re.sub(rf"^{re.escape(d['ctd'])}\s+", '', d['title']),
-                    'substance': m.group(1) if m else None, 'meta': {}, 'path': d['path']})
+        out.append(mine({'node': d['ctd'], 'file': src, 'title': re.sub(rf"^{re.escape(d['ctd'])}\s+", '', d['title']),
+                         'substance': m.group(1) if m else None, 'meta': {}, 'path': d['path']}, d['path']))
     for p in fixed.get('pi') or []:
-        out.append({'node': '1.3.1', 'file': Path(p['pdf']), 'title': p.get('title') or 'Product information', 'substance': None,
-                    'meta': {'pi_type': p.get('type'), 'lang': p.get('lang')}, 'path': p['pdf']})
+        out.append(mine({'node': '1.3.1', 'file': Path(p['pdf']), 'title': p.get('title') or 'Product information', 'substance': None,
+                         'meta': {'pi_type': p.get('type'), 'lang': p.get('lang')}, 'path': p['pdf']}, key_in(w, p['pdf'])))
     for b in (w.load('built.json', []) or []) if built else []:
-        out.append({'node': b['node'], 'file': Path(b['pdf']), 'title': b['title'], 'substance': b.get('substance'),
-                    'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign')), 'redo': b.get('redo')},
-                    'path': b['pdf'], 'req': b['req']})
+        out.append(mine({'node': b['node'], 'file': Path(b['pdf']), 'title': b['title'], 'substance': b.get('substance'),
+                         'meta': {'built': b.get('how'), 'draft_unsigned': bool(b.get('sign')), 'redo': b.get('redo')},
+                         'path': b['pdf'], 'req': b['req']}, key_in(w, b['pdf'])))
     for x in [x for x in w.load('supplied.json', []) or [] if x.get('state', 'ready') == 'ready']:   # the owner's, through the steps
-        out.append({'node': x['node'], 'file': Path(x['pdf']), 'title': x['title'], 'substance': x.get('substance'),
-                    'meta': {'supplied': x.get('name')}, 'path': x['pdf'], 'slot': x['slot']})
+        out.append(mine({'node': x['node'], 'file': Path(x['pdf']), 'title': x['title'], 'substance': x.get('substance'),
+                         'meta': {'supplied': x.get('name')}, 'path': x['pdf'], 'slot': x['slot']}, key_in(w, x['pdf'])))
+    for x in beside_of(w) if edits is not None else []:  # placed beside an item's own in the review (what the eCTD stage placed)
+        out.append(mine({'node': x['node'], 'file': x['file'], 'title': x['title'], 'substance': x.get('substance'),
+                         'meta': {x['why']: True}, 'path': str(x['file']), 'slot': x['item']}, key_in(w, x['file'])))
+    return [x for x in out if x]
+
+
+def key_in(w, path):
+    """A file's key in his edits in the review: its path in the work folder (ectd.Builder.key_of)."""
+    try:
+        return Path(path).resolve().relative_to(Path(w.root).resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def edited_of(w):
+    """His edits in the review as the eCTD stage applied them (ectd.json `page_edits`): {key: {removed, file: the edited copy in
+    the sequence, pages: the pages of the file received that stay}}; None before the eCTD stage has run."""
+    e = w.load('ectd.json')
+    if not isinstance(e, dict):
+        return None
+    seq = Path(e.get('sequence') or '')
+    out = {}
+    for k, x in (e.get('page_edits') or {}).items():
+        if not isinstance(x, dict) or x.get('state') != 'applied':
+            continue
+        if x.get('removed'):
+            out[k] = {'removed': True}
+        elif x.get('hrefs') and (seq / x['hrefs'][0]).is_file():
+            out[k] = {'removed': False, 'file': seq / x['hrefs'][0], 'pages': x.get('pages')}
+    return out
+
+
+def beside_of(w):
+    """The documents he placed beside an item's own in the review (page_edits.json `extra`) that the eCTD stage placed (those it
+    could not are in ectd.json `extra_out`): {item, node, title, substance, file, why: moved | added}. Pages he moved are the
+    document the stage made of them (work/edits/<id>.pdf)."""
+    pe, e = w.load('page_edits.json', {}) or {}, w.load('ectd.json', {}) or {}
+    gone = [x for x in e.get('extra_out') or [] if isinstance(x, dict)]
+    out_ = {(x.get('item'), x.get('node'), x.get('title')) for x in gone}
+    ids = {x.get('id') for x in gone if x.get('id')}
+    out = []
+    for x in pe.get('extra') or []:
+        if not isinstance(x, dict) or not all(isinstance(x.get(k), str) and x[k].strip() for k in ('node', 'title', 'item')):
+            continue
+        xid = re.sub(r'[^A-Za-z0-9_-]', '', str(x.get('id') or ''))[:60]
+        if isinstance(x.get('from'), str) and x['from'].strip():
+            if not xid:
+                continue
+            f = Path(w.root) / 'edits' / f'{xid}.pdf'
+        elif isinstance(x.get('pdf'), str) and x['pdf'].strip():
+            f = Path(x['pdf']) if Path(x['pdf']).is_absolute() else Path(w.root) / x['pdf']
+        else:
+            continue
+        if (xid and xid in ids) or (x['item'], x['node'], x['title'].strip()) in out_ or (x['item'], x['node'], x['title']) in out_ \
+                or not f.is_file():
+            continue
+        out.append({'item': x['item'], 'node': x['node'], 'title': x['title'].strip(), 'substance': x.get('substance'), 'file': f,
+                    'why': 'moved' if x.get('why') == 'moved' or x.get('from') else 'added'})
     return out
 
 
