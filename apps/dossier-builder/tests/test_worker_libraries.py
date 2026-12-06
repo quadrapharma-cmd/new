@@ -73,6 +73,7 @@ def blocked():
     _, have = worker_installs()
     return sorted(m for m, ds in md.packages_distributions().items()
                   if not any(norm(d) in have for d in ds) and m not in sys.stdlib_module_names and not m.startswith('_')
+                  and m.isidentifier()                  # one an import can name (not a compiled helper such as 08ae…__mypyc)
                   and m not in ('dossier_engine', 'pip', 'setuptools', 'pkg_resources', 'wheel'))   # pip's own: there wherever pip runs
 
 

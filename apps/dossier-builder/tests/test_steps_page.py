@@ -2792,6 +2792,7 @@ def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
     assert [r[1] for r in listed(pg)] == [None, None]                        # no dossier is open now
     pg.click(f'#bar-items [data-bar-open="{SID}"]')
     at(pg, 's10')
+    pg.wait_for_function('(w) => document.querySelector("#bar-where").innerText === w', arg=ROOM_AR)   # its review's record comes after the tab
     assert bar(pg) == ['Examplin', ROOM_AR]
 
 
