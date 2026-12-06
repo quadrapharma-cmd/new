@@ -1856,6 +1856,79 @@ def test_an_item_of_many_documents_gives_them_in_a_list_to_pick_from(make):
     clean(pg)
 
 
+
+def prep_row(slot):
+    return '#room-prep .prep-it[data-slot="%s"]' % slot
+
+
+def test_what_is_his_to_prepare_comes_first_by_who_issues_it_with_its_specifications(make, tmp_path):
+    """His words of 6/12: «انت في اول التبويب لازم تذكر اليوزر ما عليه ان يجهزه من مستندات و ما هي مواصفاتها او يعطيك مستندات خام
+    انت تصنع منها المطلوب». At the top of the review, before the list: each item his to prepare (`pr`) under who issues it — his
+    company, each API supplier, the authority, others — the required ones first, each with its specifications (`sp`, by requirement)
+    and how it is had; its file («أضف ملفه»), or for his company's own a file it is written from («أضف ملفًا يُكتب منه», kept with the
+    file as `write`). One the program writes is counted, not listed; the item in front of him gives its specifications too."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    its = {i['s']: i for m in room['modules'] for g in m['groups'] for i in g['items']}
+    for s in ('M1-03', 'M1-17', 'P-05'):
+        its[s]['pr'] = 1
+    api = 'S-02@Examplinol (IN)|Example API Co.'
+    room['modules'][1]['groups'][0]['items'].append({'s': api, 'c': '3.2.S.1.2', 't': 'التركيب', 'st': 'missing', 'lv': 'R', 'u': 'Examplinol (IN)',
+                                                     'by': 'Example API Co. — Examplinol (IN)', 'a': 'من مصنّع المادة الفعالة.', 'k': 'api', 'pr': 1})
+    room['counts']['missing'] += 1
+    room['sp'] = {'P-05': ['شهادة تحليل لكل تشغيلة', 'موقَّع ومختوم'], 'M1-03': ['مقروء'], 'S-02': ['الصيغة البنائية والجزيئية']}
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert pg.evaluate("document.querySelector('#room-body .sheet-h').nextElementSibling.id") == 'room-prep'      # first, under the heading
+    assert pg.evaluate("document.querySelector('#room-prep').open")
+    assert 'المطلوب منك تجهيزه' in pg.inner_text('#room-prep > summary') and '٤ مستندات من ٤ جهات' in pg.inner_text('#room-prep > summary')
+    hint = pg.inner_text('#room-prep > .hint')
+    assert 'أضف ملفًا يُكتب منه' not in hint and 'ما تُصدره شركتك يكفي فيه أن تضيف ما يُكتب منه' in hint
+    assert hint.endswith('ولا يُطلب منك شيء في بقية البنود الناقصة (١): يكتبها البرنامج.')             # M1-01: the program writes it
+    assert 'افتح كل جهة' not in hint and pg.evaluate("[...document.querySelectorAll('#room-prep .prep-by')].every((g) => g.open)")   # a short list: open whole
+    groups = pg.evaluate("[...document.querySelectorAll('#room-prep .prep-by')].map((g) => [g.dataset.prep, g.querySelector('summary').textContent, "
+                         "[...g.querySelectorAll('.prep-it')].map((x) => x.dataset.slot)])")
+    assert groups == [['company', 'من شركتكمستند واحد', ['P-05']], ['api', 'من مورّد المادة الفعالة: Example API Co. — Examplinol (IN)مستند واحد', [api]],
+                      ['authority', 'من هيئة الدواء المصريةمستند واحد', ['M1-03']], ['other', 'من جهات أخرىمستند واحد', ['M1-17']]]
+    p05 = pg.inner_text(prep_row('P-05'))
+    assert 'مطلوب' in p05 and 'مواصفاته:' in p05 and 'شهادة تحليل لكل تشغيلة' in p05 and 'موقَّع ومختوم' in p05 and 'يُستكمل: من الشركة المصنِّعة.' in p05
+    assert pg.evaluate("[...document.querySelectorAll('%s li')].map((x) => x.textContent)" % (prep_row('P-05') + ' .prep-spec')) == ['شهادة تحليل لكل تشغيلة', 'موقَّع ومختوم']
+    acts = lambda s: pg.evaluate("[...document.querySelectorAll('%s .acts button')].map((b) => b.textContent)" % prep_row(s))     # noqa: E731
+    assert acts('P-05') == ['اعرضه', 'أضف ملفه', 'أضف ملفًا يُكتب منه'] and acts('M1-03') == ['اعرضه', 'أضف ملفه'] and acts(api) == ['اعرضه', 'أضف ملفه']
+    assert 'الصيغة البنائية والجزيئية' in pg.inner_text(prep_row(api))                       # an item of a substance: its requirement's
+    m117 = pg.inner_text(prep_row('M1-17'))
+    assert 'اختياري' in m117 and 'مواصفاته' not in m117 and 'يُستكمل: من السلطة المرجعية.' in m117
+    # a file of his to write his company's item from: the wish goes with it; the item's document itself, as it was
+    raw = made_pdf(tmp_path / 'batch-data.pdf', ('Made-up batch analysis data for a test',))
+    assert chooser(pg, prep_row('P-05') + ' [data-write]', raw) is False
+    until(pg, "Object.keys((window.__docs.get('runs/%s') || {}).gaps || {}).length === 1" % SID)
+    (fid, e), = gaps_now(pg).items()
+    assert (e['slot'], e['name'], e.get('write'), e.get('replace'), e.get('beside')) == ('P-05', 'batch-data.pdf', True, None, None)
+    pg.wait_for_selector(prep_row('P-05') + ' .mine-t')
+    assert 'أضفتَ له: batch-data.pdf' in pg.inner_text(prep_row('P-05'))
+    fee = made_pdf(tmp_path / 'fee-receipt.pdf')
+    assert chooser(pg, prep_row('M1-03') + ' [data-room-add]', fee) is False
+    until(pg, "Object.keys((window.__docs.get('runs/%s') || {}).gaps || {}).length === 2" % SID)
+    e = next(x for k, x in gaps_now(pg).items() if k != fid)
+    assert (e['slot'], e['name'], e.get('write')) == ('M1-03', 'fee-receipt.pdf', None)
+    # «اعرضه»: the item in front of him, with its specifications
+    pg.click(prep_row('P-05') + ' [data-room-at]')
+    pg.wait_for_selector('#room-front .room-on[data-slot="P-05"]')
+    front = pg.inner_text('#room-front')
+    assert 'مواصفاته:' in front and 'شهادة تحليل لكل تشغيلة' in front
+    clean(pg)
+    # a long list: by who issues it, each opened by him
+    many = json.loads(json.dumps(room))
+    many['modules'][1]['groups'][1]['items'] += [dict(its['P-05'], s=f'P-0{n}', c=f'3.2.P.{n}') for n in range(6, 12)]
+    pg = room_page(make, many, out, hash='#room')
+    at(pg, 'room')
+    assert '١٠ مستندات من ٤ جهات' in pg.inner_text('#room-prep > summary') and 'افتح كل جهة لترى مستنداتها ومواصفاتها.' in pg.inner_text('#room-prep > .hint')
+    assert pg.evaluate("document.querySelector('#room-prep').open") and not pg.evaluate("[...document.querySelectorAll('#room-prep .prep-by')].some((g) => g.open)")
+    assert pg.inner_text('#room-prep .prep-by[data-prep="company"] > summary') == 'من شركتك٧ مستندات'
+    pg.click('#room-prep .prep-by[data-prep="company"] > summary')
+    assert 'شهادة تحليل لكل تشغيلة' in pg.inner_text(prep_row('P-05')) and 'مواصفاته' not in pg.inner_text(prep_row('P-06'))   # its own requirement's
+
+
 def test_the_review_fits_a_phone(make):
     """On a phone the list and the item take turns: «اعرضه» shows the item in the list's place, «رجوع إلى البنود» brings the list back
     at that item, with its controls in its row again."""

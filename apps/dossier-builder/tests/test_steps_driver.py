@@ -430,6 +430,17 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     it = driver.room_item(r, {}, {}, {}, {})
     assert it['st'] == 'waived' and it['a'] == 'لا دراسة سريرية لمستحضر مثيل' and it['ch'] == ['na', 'مستحضر مثيل']
     assert driver.room_item(dict(r, flags=[], choice={}), {}, {}, {}, {}) is None
+    # «المطلوب منك تجهيزه»: the items his to prepare, and once for each of their requirements what its document must show
+    m = {r['slot']: r for r in reqs}
+    pr = [i for i in items if i.get('pr')]
+    assert pr and all(i['st'] in ('missing', 'optional') and (m[i['s']].get('obtain') or {}).get('state') not in driver.NOT_HIS for i in pr)
+    assert {i['s'] for i in items if i['st'] in ('missing', 'optional') and (m[i['s']].get('obtain') or {}).get('state') not in driver.NOT_HIS} == {i['s'] for i in pr}
+    assert v['sp'] and set(v['sp']) <= {m[i['s']]['req'] for i in pr}
+    assert any(m[i['s']].get('acceptance_ar') for i in pr)                       # the model carries the pack's Arabic
+    for i in pr:
+        ar = m[i['s']].get('acceptance_ar')
+        assert not ar or v['sp'][m[i['s']]['req']][0] == re.split('؛|(?<=\\.)\\s+', ar)[0].strip().rstrip('.')
+    assert all(x and 'البرنامج' not in x and not x.endswith('.') for lines in v['sp'].values() for x in lines)
 
 
 def test_an_items_problems_are_all_given_and_cut_short_only_when_the_record_would_not_fit():
@@ -455,6 +466,38 @@ def test_an_items_problems_are_all_given_and_cut_short_only_when_the_record_woul
     v = driver.room_fit(many(120))                                                # still too big: the first only, every item kept
     its = v['modules'][0]['groups'][0]['items']
     assert size(v) <= driver.MOST_BYTES and len(its) == 120 and not any('ii' in i for i in its) and all(i['i'] and i['ni'] == len(sev) for i in its)
+
+
+
+def test_an_items_specifications_are_the_authoritys_words_and_give_way_before_items():
+    """«مواصفاته» (his words of 6/12: «ما عليه ان يجهزه من مستندات و ما هي مواصفاتها»): what an item's document must show — the
+    pack's acceptance text in formal Arabic, a line for each part, then what the authority asks of the document itself — without
+    the program's own notes (a bracket or a sentence about the program), each line once. An item still missing that the program
+    does not write is his to prepare (`pr`); one it writes is not. In a record too big for the page's store they give way — three
+    lines each, then none — before any item does."""
+    r = {'slot': 'M1-02', 'req': 'M1-02', 'ctd': '1.1.2', 'title': {'ar': 'توكيل ممثل الشركة'}, 'state': 'missing', 'issuer': {'kind': 'other'},
+         'acceptance_ar': 'ساري؛ يسمّي ممثل الشركة؛ موثَّق كما صدر. وفي eCTD: الملف form-af.pdf.',
+         'conditions': [{'id': 'valid', 'ar': 'سارٍ يوم التقديم (يقرأ البرنامج تاريخه وينبّه قبل انتهائه بـ 90 يومًا).'},
+                        {'id': 'word', 'ar': 'Word (.docx): النشرة المقترحة (SmPC و PIL) بالعربية والإنجليزية. في eCTD يحوّلها البرنامج إلى PDF.'},
+                        {'id': 'dated', 'ar': 'مؤرَّخ.'}, {'id': 'again', 'ar': 'ساري.'}]}
+    assert driver.spec_lines(r) == ['ساري', 'يسمّي ممثل الشركة', 'موثَّق كما صدر', 'وفي eCTD: الملف form-af.pdf', 'سارٍ يوم التقديم',
+                                    'Word (.docx): النشرة المقترحة (SmPC و PIL) بالعربية والإنجليزية', 'مؤرَّخ']
+    assert driver.spec_lines({}) == [] and len(driver.spec_lines({'acceptance_ar': '؛'.join(f'شرط {n}' for n in range(30))})) == driver.ROOM_SPEC_MOST
+    it = driver.room_item(r, {}, {}, {}, {})
+    assert it['pr'] == 1 and it['k'] == 'other'
+    for st in driver.NOT_HIS:                                                     # the program writes it: nothing for him to prepare
+        assert 'pr' not in driver.room_item(dict(r, issuer={'kind': 'company'}, obtain={'state': st}), {}, {}, {}, {})
+    assert driver.room_item(dict(r, issuer={'kind': 'company'}, obtain={'state': 'cannot'}), {}, {}, {}, {})['pr'] == 1
+    assert 'pr' not in driver.room_item(dict(r, state='issue', documents=[]), {}, {}, {}, {})
+    many = lambda k: {'sp': {f'X-{n}': [f'سطر {j} ' + 'ج' * 200 for j in range(8)] for n in range(k)},             # noqa: E731
+                      'modules': [{'m': '1', 'groups': [{'g': 'g', 'items': [dict(it, s=f'X-{n}') for n in range(k)]}]}]}
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode('utf-8'))      # noqa: E731
+    v = driver.room_fit(many(30))
+    assert all(len(x) == 8 for x in v['sp'].values()) and 'more' not in v
+    v = driver.room_fit(many(60))                                                 # too big whole: three lines each, every item kept
+    assert size(v) <= driver.MOST_BYTES and len(v['sp']) == 60 and all(len(x) == 3 for x in v['sp'].values()) and 'more' not in v
+    v = driver.room_fit(many(150))                                                # still too big: none, every item kept
+    assert size(v) <= driver.MOST_BYTES and 'sp' not in v and len(v['modules'][0]['groups'][0]['items']) == 150 and 'more' not in v
 
 
 def test_every_document_of_an_item_is_named_for_the_review_so_each_opens_there():
@@ -1894,11 +1937,11 @@ def test_a_file_he_gives_to_write_an_item_from_is_in_its_brief_while_it_is_writt
     fid = 'f9' * 16
     up, store = gap_upload(fid, 'licence.pdf', pdf_bytes('Manufacturing licence', 'A made-up licence: number 123, issued 1 March 2026.'), wr, GAP_AT)
     doc = held(c)
-    doc.update(gaps={fid: up}, supply={'id': 'g-1', 'at': SENT_AT})
+    doc.update(gaps={fid: dict(up, write=True)}, supply={'id': 'g-1', 'at': SENT_AT})      # «أضف ملفًا يُكتب منه»: the wish goes with it
     (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
     assert drv('said', c, c / 'page-run.json')[0] == 0
     _, took = bring(c, store)
-    assert [x['id'] for x in took['took']] == [fid]
+    assert [(x['id'], x.get('write')) for x in took['took']] == [(fid, True)] and driver.gaps_state(c)['entries'][fid]['write'] is True
     seen = 'A made-up manufacturing licence, number 123, issued 1 March 2026.'
     code, out = gaps_of(c, 'use', fid, wr, '--seen', seen, '--pages', '1')
     assert code == 0 and (out['state'], out['note']) == ('source', driver.GAP_SOURCE), out

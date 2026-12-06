@@ -718,7 +718,8 @@ def requirements_of(board, docs, review, lib, rv, bd, authority=None):
             'group': x.get('group'), 'title': x['title'], 'level': x['level'], 'substance': (x.get('item') or {}).get('name'),
             'state': state, 'worst': worst(i['severity'] for i in issues),
             'why': [{k: r.get(k) for k in ('ar', 'en', 'source', 'rule') if r.get(k)} for r in x.get('reasons') or []],
-            'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'produced_by': x.get('produced_by'),
+            'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'acceptance_ar': x.get('acceptance_ar'),
+            'produced_by': x.get('produced_by'),
             'how': x.get('how_ar') or x.get('how'), 'how_en': x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
             'party': party_of.get(x['slot_id']), 'issuer': issuer_of(x, authority), 'doc_class': x.get('doc_class'),
             'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}

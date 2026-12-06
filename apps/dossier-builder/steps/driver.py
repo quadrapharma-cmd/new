@@ -2263,7 +2263,9 @@ def gap_entries(run):
         out[e['id']] = {**e, 'slot': gap_slot(r.get('slot')), 'title': cut(r.get('title'), 200) if isinstance(r.get('title'), str) else None,
                         'at': at, 'swap': r.get('replace') is True and bool(gap_slot(r.get('slot'))),
                         # «أضف مستندًا بجانب مستنداته»: a document of its own, beside its item's (never in their place)
-                        'beside': r.get('beside') is True and r.get('replace') is not True and bool(gap_slot(r.get('slot')))}
+                        'beside': r.get('beside') is True and r.get('replace') is not True and bool(gap_slot(r.get('slot'))),
+                        # «أضف ملفًا يُكتب منه»: what its item is written from, not its document (`gaps use`)
+                        'write': r.get('write') is True and r.get('replace') is not True and r.get('beside') is not True and bool(gap_slot(r.get('slot')))}
     return out
 
 
@@ -2398,7 +2400,7 @@ def gaps_take(d, sid=None):
             if y.get('state') == 'taken':               # taken before, not answered yet: listed again
                 took.append({'id': e['id'], 'name': e['name'], 'look': str(d / 'gaps' / y['look']), 'pages': y.get('pages'), 'kind': y.get('kind'),
                              'asked': e['slot'], 'title': e['title'], **({'swap': True} if e['swap'] else {}),
-                             **({'beside': True} if e.get('beside') else {})})
+                             **({'beside': True} if e.get('beside') else {}), **({'write': True} if e.get('write') else {})})
             continue
         x = g['entries'].setdefault(e['id'], {})
         x.update({k: v for k, v in (('name', e['name']), ('asked', e['slot']), ('title', e['title']), ('at', e['at'])) if not x.get(k) or k == 'asked'})
@@ -2410,6 +2412,10 @@ def gaps_take(d, sid=None):
             x['beside'] = True
         else:
             x.pop('beside', None)
+        if e.get('write'):                              # «أضف ملفًا يُكتب منه»: what its item is written from
+            x['write'] = True
+        else:
+            x.pop('write', None)
         if e.get('refused'):
             x.update(state='bad', note=GAP_THERE[NOT_THERE['id']])
             no.append({'id': e['id'], 'name': e['name'], 'why': x['note']})
@@ -2453,7 +2459,7 @@ def gaps_take(d, sid=None):
             x.update(state='taken', note=None)
         took.append({'id': e['id'], 'name': e['name'], 'look': str(look), 'pages': x['pages'], 'kind': k, 'asked': e['slot'],
                      'title': e['title'], **({'swap': True} if e['swap'] else {}), **({'beside': True} if e.get('beside') else {}),
-                     **({'state': x['state']} if x['state'] != 'taken' else {})})
+                     **({'write': True} if e.get('write') else {}), **({'state': x['state']} if x['state'] != 'taken' else {})})
     gaps_save(d, g)
     after9 = step_of(state_of(d), 9).get('state') == 'done'
     items = open_items(work) if after9 else {s: i for s, i in model_items(work).items() if i['open']}
@@ -2837,6 +2843,9 @@ ROOM_ITEMS_MOST = 600                              # items named in the record; 
 ROOM_FILES_MOST = 40                               # one item's documents named (each opens in the review); the rest are counted
 ROOM_PROBS_MOST = 20                               # one item's problems, each said whole up to ROOM_PROB_CUT characters
 ROOM_PROB_CUT = 300
+ROOM_SPEC_MOST = 12                                # one item's specifications, line by line («مواصفاته»); a line cut at ROOM_SPEC_CUT
+ROOM_SPEC_CUT = 240
+NOT_HIS = ('to do', 'built', 'later')              # the program writes the item: nothing for him to prepare
 SEV_W = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
 ORIGIN_W = {'received': 'من الملف الوارد', 'corrected': 'من الملف الوارد، وصُحِّحت نسخته', 'written': 'كتبه البرنامج',
             'product_information': 'معلومات المستحضر، كتبها البرنامج', 'supplied': 'أضفتَه أنت'}
@@ -2880,6 +2889,29 @@ def room_zip(work):
     if o.get('sha256') != sha:
         return None, {}, 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'
     return {'key': 'ctd_zip', 'name': o.get('filename') or 'ctd.zip', 'sha256': sha, 'bytes': z.stat().st_size}, zip_places(z), None
+
+
+def own_words(t):
+    """A rule as the authority says it: without the program's own notes (a bracket, or a sentence, that speaks of the program)."""
+    t = re.sub(r'\s*\([^()]*البرنامج[^()]*\)', '', t or '')
+    t = ' '.join(s for s in re.split(r'(?<=\.)\s+', t) if 'البرنامج' not in s)
+    return t.strip().rstrip('.').strip()
+
+
+def spec_lines(r):
+    """What an item's document must show to be accepted (his words of 6/12: «ما هي مواصفاتها»): the pack's acceptance text in formal
+    Arabic (the model's `acceptance_ar`, rulepacks/<pack>/acceptance.ar.yaml), a line for each of its parts, then what the authority
+    asks of the document itself (legalised, valid, on letterhead, translated…), without the program's own notes."""
+    out = []
+    for part in re.split(r'؛|(?<=\.)\s+', r.get('acceptance_ar') or ''):
+        out.append(part.strip().rstrip('.').strip())
+    out += [own_words(c.get('ar')) for c in r.get('conditions') or [] if isinstance(c, dict)]
+    seen, lines = set(), []
+    for x in out:
+        if x and x not in seen:
+            seen.add(x)
+            lines.append(cut(x, ROOM_SPEC_CUT))
+    return lines[:ROOM_SPEC_MOST]
 
 
 def room_item(r, docs, parties, placed, places, after=None, given=None):
@@ -2934,6 +2966,8 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
         it['a'] = cut(next((x.get('ar') for x in r.get('why') or [] if x.get('source') == 'owner'), '') or '', 300) or None
     if state in ('missing', 'optional', 'waived'):      # who would give it: the program writes only the company's own
         it['k'] = (r.get('issuer') or {}).get('kind') or None
+    if state in ('missing', 'optional') and ob.get('state') not in NOT_HIS:
+        it['pr'] = 1                                    # «المطلوب منك تجهيزه»: his to prepare (or to give what it is written from)
     late = bool(after) and str(choice.get('at') or '') > str(after) and choice.get('choice') in LATE_W
     if late and state in ('missing', 'optional'):       # his word since the package: what is done with the item now
         it['a'] = LATE_W[choice['choice']] + (f" ({cut(choice['reason'], 200)})" if choice['choice'] == 'have' and choice.get('reason') else '') + \
@@ -2945,7 +2979,8 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
 
 def room_fit(v):
     """A record the page's store takes: what each item came from first, then its problems past the sixth (and each cut shorter),
-    then documents past the third, then the problems past the first, then items, are left out and counted."""
+    then documents past the third, then the problems past the first, then the documents no item holds, then the specifications
+    (past their third line, then all), then items, are left out and counted."""
     big = lambda: len(json.dumps(v, ensure_ascii=False).encode('utf-8')) > MOST_BYTES       # noqa: E731
     groups = [g for m in v['modules'] for g in m['groups']]
     items = [i for g in groups for i in g['items']]
@@ -2969,6 +3004,10 @@ def room_fit(v):
         i.pop('ii', None)
     if big():
         v.pop('loose', None)
+    if big() and v.get('sp'):                            # each item's specifications: their first three lines, then none
+        v['sp'] = {k: x[:3] for k, x in v['sp'].items()}
+    if big():
+        v.pop('sp', None)
     while big() and any(g['items'] for g in groups):
         g = max(groups, key=lambda x: len(x['items']))
         keep = len(g['items']) * 3 // 4
@@ -3003,7 +3042,7 @@ def room_view(d):
         given[k] = max(str(given.get(k) or ''), at)
     rs = room_state(d)
     ed = edits_by_item(d, work)                         # his edits of its documents: waiting for the file to be built again, or in it
-    mods, counts, na, n, since = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0
+    mods, counts, na, n, since, sp = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0, {}
     for r in m['requirements']:
         it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
         x = rs['notes'].get(r.get('slot')) if it else None
@@ -3024,6 +3063,9 @@ def room_view(d):
         n += 1
         if n > ROOM_ITEMS_MOST:
             continue
+        req = r.get('req') or str(r.get('slot') or '').split('@')[0]
+        if it.get('pr') and req not in sp:              # what its document must show: once for each item of the list (an item
+            sp[req] = spec_lines(r) or None             # of several substances says the same for each)
         mod = mods.setdefault(str(r.get('module') or ''), {'m': str(r.get('module') or ''), 'groups': {}})
         mod['groups'].setdefault(cut(r.get('group'), 160), []).append(it)
     # documents of the dossier that no item of the list holds (the eCTD stage's own list says why): named, not lost
@@ -3039,6 +3081,7 @@ def room_view(d):
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
          'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
+         'sp': {k: x for k, x in sp.items() if x} or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
                      for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}
     v = room_fit({k: x for k, x in v.items() if x is not None})

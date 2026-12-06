@@ -1940,6 +1940,7 @@ class Store:
             rq = reqs_by_id.get(x['req_id'], {})
             x['library'] = pk.library_id(x['req_id'])          # its record in the library («المكتبة»)
             x['acceptance'] = rq.get('acceptance_text')
+            x['acceptance_ar'] = rq.get('acceptance_text_ar')
             x['sources'] = rq.get('sources', [])
             x['provenance'] = rq.get('provenance')
             x['produced_by'] = rq.get('produced_by')

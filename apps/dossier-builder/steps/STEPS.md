@@ -319,7 +319,8 @@ driver's, with the base program's own tool (`supply`), as for a document supplie
 2. `$DRV gaps $D take` — each file checked (an upload carried in parts joined), kept as the base program takes it, and a Word
    file made PDF for you to read. It prints `not` (did not arrive, or a kind that is no document: answered already, the reason
    beside the file), `took` (each file to read: `look`, its `pages`, `asked` — the item he chose, or null: you find it —
-   its `title`, `swap` when he gave it in the place of that item's document, `beside` when beside its documents) and
+   its `title`, `swap` when he gave it in the place of that item's document, `beside` when beside its documents, `write`
+   when he gave it as what the item is written from) and
    `items` (`[slot, ctd, title]`: the items a file may be given to now; `after9`: the list step 9 made).
 3. Each file of `took` without a `state`: read enough of its pages to know it (`look`, with the Read tool, up to 20 pages at a
    time; a picture as it is) — what it is, who issued it, for which product and company, its date, and that it is valid
@@ -350,6 +351,10 @@ driver's, with the base program's own tool (`supply`), as for a document supplie
      copy when the file is built again («حدّث الملف بما أضفت», §4d). A PDF or a Word file only (another kind: `refused`,
      `GAP_BESIDE_KIND`). His «تراجع» on it in the review takes it back (the files tab then says so). Not a document of that
      item: give it to the item it answers, or refuse it.
+   - `write` (he pressed «أضف ملفًا يُكتب منه» — on an item of his company's in «المطلوب منك تجهيزه», or on an item he chose
+     «نكتبه» for): `gaps use <id> <asked> --seen '…'` — data, a certificate, a report or a draft the item's document is
+     written from, to its specifications (its «مواصفاته» in the review). When it is the item's document itself, as they
+     ask: `give` it instead, and say so in the reply.
    - `$DRV gaps $D refuse <id> '<why, and what he does: formal Arabic>'` — it is not what its item asks (another document,
      another product or company, out of date, unreadable), or it answers no item of the list.
    `give` prints the file's `state` (with `--also`, its part's): `waiting` (before step 9: it goes into its item when step 9
@@ -541,7 +546,15 @@ you never write a list of titles and asset ids by hand:
    is asked for again by itself (three tries), and a message says where it stopped — if he sends it, the store did not
    answer: send that file here with SendUserFile. A PDF is read inside the page because a stored file opened in a new tab lacks the page's sign-in and is refused. After step 10 is run again the
    record shows nothing of the run before it until this run's results (`uploaded`) and package (`packaged`) are recorded.
-6. The review: `$DRV room $D view`, then `set` (`doc_id: room`, §2). It gives his page the tab «١١ مراجعة الملف واستكماله»:
+6. The review: `$DRV room $D view`, then `set` (`doc_id: room`, §2). It gives his page the tab «١١ مراجعة الملف واستكماله».
+   At its top, «المطلوب منك تجهيزه» (his words of 6/12: «في اول التبويب لازم تذكر اليوزر ما عليه ان يجهزه من مستندات و ما هي
+   مواصفاتها او يعطيك مستندات خام انت تصنع منها المطلوب»): each item still missing (or optional) that is his to prepare — the
+   record marks it `pr`; one the program writes (to do, written, later) is only counted — under who issues it (his company,
+   each API supplier, the authority, others), with its specifications: what its document must show (the pack's acceptance
+   text in formal Arabic, `rulepacks/<pack>/acceptance.ar.yaml`, then what the authority asks of the document itself —
+   legalised, valid, on letterhead, translated), once for each requirement in the record's `sp`, and how it is had. «أضف
+   ملفه» gives its document; on his company's own, «أضف ملفًا يُكتب منه» gives what it is written from (`write`, §4b). A
+   list of more than eight comes folded by who issues it, each opened by him. Below it, the tab:
    every item of the list under its module and group — its state, who issues what is missing and how it is had, his word on
    it, its problems (all of them, up to 20 of 300 characters each; fewer and shorter only when the record would not fit) —
    and its documents in the CTD copy. «اعرضه» on an item puts it in front of him — beside the list on a wide screen, in the

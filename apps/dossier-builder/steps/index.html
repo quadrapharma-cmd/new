@@ -296,6 +296,16 @@ details.room-grp { margin: 0 12px 12px; }
 .files .gap-parts { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .files .gap-parts li { display: block; border: 0; border-radius: 0; padding: 0; font-size: 12.5px; }
 .room-gaps li.gap { margin-inline-start: 0; }
+/* «المطلوب منك تجهيزه»: what is his to prepare, by who issues it, each with what its document must show */
+details.room-prep { border: 1.5px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 12px; background: var(--card); }
+details.room-prep > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; }
+details.room-prep > summary small, details.prep-by > summary small { display: inline-block; font-weight: 500; font-size: 12.5px; color: var(--soft); margin-inline-start: 8px; }
+details.room-prep > summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.room-prep > .hint { margin: 0 14px 10px; }
+details.prep-by { margin: 0 12px 12px; }
+.prep-spec { grid-column: 1 / -1; margin: 2px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; font-size: 12.5px; color: var(--ink); }
+.prep-spec li { overflow-wrap: anywhere; }
+.prep-spec-h { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: var(--soft); }
 /* the item in front of him: beside the list on a wide screen (in sight as the list scrolls), in the list's place on a phone */
 main.room { max-width: 1480px; }
 .room-two { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -2640,7 +2650,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
         try {
           const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: p, parts: of, bytes: f.size }; shown(); });
           const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {},
-            it && it.swap ? { replace: true } : {}, it && it.beside ? { beside: true } : {});   // «استبدل مستنده»: in the place of its item's document; «أضف مستندًا بجانبه»: beside them
+            it && it.swap ? { replace: true } : {}, it && it.beside ? { beside: true } : {},   // «استبدل مستنده»: in the place of its item's document; «أضف مستندًا بجانبه»: beside them;
+            it && it.write && !it.swap && !it.beside ? { write: true } : {});                 // «أضف ملفًا يُكتب منه»: what its item is written from
           if (await saveRun(sid, { gaps: { [up.id]: entry } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
           else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
         } catch (e) {
@@ -3557,8 +3568,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (roomCan(it)) kids.push(el('div', { class: 'choose', role: 'group', 'aria-label': 'اختيارك لهذا البند' }, roomPicks(it).map((k) =>
         el('button', { type: 'button', class: 'opt', 'data-room-pick': k, 'data-slot': it.s, 'aria-pressed': String(on === k), disabled: !can || null }, ROOM_PICK[k]))));
       const writes = on === 'write';                           // «نكتبه»: a file of his is what its document is written from
-      if (it.st === 'missing' || it.st === 'optional') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, disabled: !can || !S.assets || null,
-        'aria-label': (writes ? 'أضف ملفًا يُكتب منه ' : 'أضف ملف ') + (it.t || it.s) }, writes ? 'أضف ملفًا يُكتب منه' : 'أضف ملفه'));
+      if (it.st === 'missing' || it.st === 'optional') kids.push(el('button', Object.assign({ type: 'button', class: 'btn sm', 'data-room-add': it.s, disabled: !can || !S.assets || null,
+        'aria-label': (writes ? 'أضف ملفًا يُكتب منه ' : 'أضف ملف ') + (it.t || it.s) }, writes ? { 'data-write': '1' } : {}), writes ? 'أضف ملفًا يُكتب منه' : 'أضف ملفه'));
       else if (it.r && (it.st === 'present' || it.st === 'issue')) kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-swap': '1',
         disabled: !can || !S.assets || null, 'aria-label': 'استبدل مستند ' + (it.t || it.s) }, 'استبدل مستنده'));
       if (it.st === 'present' || it.st === 'issue') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-beside': '1',
@@ -3588,6 +3599,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       el('span', { class: 'chip ' + tone, text: word }),
       mode === 'sel' ? line('', 'معروض في اللوحة المجاورة، ومعه ما تفعله فيه.') : null,
       it.by ? line('', 'يُصدره: ', val(it.by)) : null,
+      front && it.pr && specOf(roomRec() || {}, it).length ? [el('span', { class: 'prep-spec-h', text: 'مواصفاته:' }),
+        el('ul', { class: 'prep-spec', 'aria-label': 'مواصفات ' + (it.t || it.s) }, specOf(roomRec() || {}, it).map((x) => el('li', {}, val(x))))] : null,
       it.a ? line(it.st === 'waived' ? '' : 'warn-t', it.st === 'waived' ? 'سببك: ' : 'يُستكمل: ', val(it.a)) : null,
       front && probs.length ? el('div', { class: 'room-probs' }, el('b', { text: probs.length > 1 ? 'ملاحظاته (' + AR(+it.ni || probs.length) + ')' : 'ملاحظته' }),
         el('ol', {}, probs.map((x) => el('li', { class: /^حرجة|^مهمة/.test(x) ? 'bad-t' : '' }, val(x)))),
@@ -3610,6 +3623,55 @@ Write the one sheet they give together, as the documents stand at the latest dat
       front && +it.em > 0 ? line('', 'ولك تعديلات أقدم على هذا البند: ' + AR(+it.em) + '.') : null,
       eds.length && !front ? line('', 'تعديلاتك على مستنداته: ' + AR(eds.length + (+it.em || 0))) : null,
       acts);
+  }
+  // «المطلوب منك تجهيزه» (his words of 6/12: «في اول التبويب لازم تذكر اليوزر ما عليه ان يجهزه من مستندات و ما هي مواصفاتها او يعطيك
+  // مستندات خام انت تصنع منها المطلوب»): the items that are his to prepare, by who issues them, each with what its document must show
+  // (the record's `sp`, by requirement); its file, or — for his company's own — a file it is written from
+  const PREP_ORDER = ['company', 'api', 'authority', 'other'];
+  const PREP_FROM = { company: 'من شركتك', authority: 'من هيئة الدواء المصرية', other: 'من جهات أخرى' }, PREP_OPEN_MOST = 8;
+  const specOf = (rec, it) => { const x = isMap(rec.sp) ? rec.sp[String(it.s).split('@')[0]] : null; return Array.isArray(x) ? x.filter((y) => typeof y === 'string' && y) : []; };
+  const prepOf = (rec) => allItems(rec).filter((it) => it.pr && (it.st === 'missing' || it.st === 'optional'));
+  function roomPrep(rec, run, G) {
+    const its = prepOf(rec), sid = sidNow();
+    if (!its.length) return null;
+    const by = new Map();
+    for (const it of its) {
+      const k = PREP_ORDER.includes(it.k) ? it.k : 'other', who = k === 'api' ? clean(it.by, 160) : '', key = k + '|' + who;
+      if (!by.has(key)) by.set(key, { k, who, its: [] });
+      by.get(key).its.push(it);
+    }
+    const groups = [...by.values()].sort((a, b) => PREP_ORDER.indexOf(a.k) - PREP_ORDER.indexOf(b.k));
+    const others = allItems(rec).filter((it) => (it.st === 'missing' || it.st === 'optional') && !it.pr).length;
+    const open = its.length <= PREP_OPEN_MOST;                   // a short list open whole; a long one by who issues it, each opened by him
+    const row = (it) => {
+      const lines = specOf(rec, it), can = !!S.db && !!sid && !S.R.busy, ups = gapsOf(run).filter((u) => gapSlots(u, G).includes(it.s));
+      const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids), name = it.t || it.s;
+      const acts = [el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + name }, 'اعرضه')];
+      if (S.db && sid) {
+        acts.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, disabled: !can || !S.assets || null, 'aria-label': 'أضف ملف ' + name }, 'أضف ملفه'));
+        if (it.k === 'company') acts.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-write': '1', disabled: !can || !S.assets || null,
+          'aria-label': 'أضف ملفًا يُكتب منه ' + name }, 'أضف ملفًا يُكتب منه'));
+      }
+      return el('li', { class: 'req-item prep-it', 'data-slot': it.s, 'data-st': it.st },
+        el('span', { class: 't' }, it.c ? [el('bdi', { class: 'code', dir: 'ltr', text: it.c }), ' '] : null, val(name), it.u ? [' — ', val(it.u)] : null),
+        el('span', { class: 'chip ' + (it.st === 'missing' ? 'bad' : ''), text: it.st === 'missing' ? 'مطلوب' : 'اختياري' }),
+        lines.length ? el('span', { class: 'prep-spec-h', text: 'مواصفاته:' }) : null,
+        lines.length ? el('ul', { class: 'prep-spec', 'aria-label': 'مواصفات ' + name }, lines.map((x) => el('li', {}, val(x)))) : null,
+        it.a ? line('warn-t', 'يُستكمل: ', val(it.a)) : null,
+        ups.length ? line('mine-t', 'أضفتَ له: ', val(ups.map((u) => clean(u.name, 120)).join('، '))) : null,
+        el('div', { class: 'acts room-acts' }, acts));
+    };
+    return fold(el('details', { class: 'room-prep', id: 'room-prep' },
+      el('summary', {}, el('span', { text: 'المطلوب منك تجهيزه' }), el('small', { text: counted(its.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا')
+        + ' من ' + counted(groups.length, 'جهة واحدة', 'جهتين', 'جهات', 'جهةً') })),
+      el('p', { class: 'hint', text: 'لكل مستند مواصفاته كما يطلبها جدول الهيئة، ومن يُصدره. إن كان عندك فـ«أضف ملفه»؛ وما تُصدره شركتك يكفي فيه أن تضيف ما يُكتب منه '
+        + '(بيانات أو شهادة أو تقرير أو مسودة) فيكتبه Claude بمواصفاته. ثم «أرسل إلى Claude» في أسفل الصفحة مرة واحدة لكل ما أضفتَه.'
+        + (open ? '' : ' افتح كل جهة لترى مستنداتها ومواصفاتها.')
+        + (others ? ' ولا يُطلب منك شيء في بقية البنود الناقصة (' + AR(others) + '): يكتبها البرنامج.' : '') }),
+      groups.map((g) => fold(el('details', { class: 'tbl prep-by', 'data-prep': g.k },
+        el('summary', {}, g.k === 'api' ? el('span', {}, 'من مورّد المادة الفعالة: ', el('bdi', { text: g.who })) : el('span', { text: PREP_FROM[g.k] }), el('small', { text: counted(g.its.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
+        el('ul', { class: 'req-items' }, [...g.its.filter((it) => it.st === 'missing'), ...g.its.filter((it) => it.st !== 'missing')].map(row))),
+        sid + ':prep:' + g.k + ':' + g.who, open))), sid + ':prep', true);
   }
   const itemsOf = (x) => (Array.isArray(x.items) ? x.items.filter((it) => isMap(it) && it.s && ROOM_ST[it.st]) : []);
   const allItems = (rec) => (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap).flatMap((m) => (Array.isArray(m.groups) ? m.groups : []).filter(isMap).flatMap(itemsOf));
@@ -3647,6 +3709,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return;
     }
     const mods = (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap);
+    kids.push(roomPrep(rec, run, G));
     kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.'
       + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملف يحلّ محلّ مستنده («استبدل مستنده»)، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
       el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
@@ -4095,7 +4158,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     if (d.roomAdd !== undefined) {                                     // the picker: this item's file (one) — in its document's place («استبدل
       const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;      // مستنده») — or files whose items Claude finds
-      S.R.roomFor = it ? { it, swap: d.swap === '1', beside: d.beside === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it;
+      S.R.roomFor = it ? { it, swap: d.swap === '1', beside: d.beside === '1', write: d.write === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it;
       p.accept = it && d.beside === '1' ? BESIDE_ACCEPT : GAP_ACCEPT; return p.click();
     }
     if (d.roomNote !== undefined) {
@@ -4137,7 +4200,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   $('#room-pick').addEventListener('change', (e) => {
     const list = [...e.target.files], it = S.R.roomFor || null; e.target.value = ''; S.R.roomFor = null;
     if (it && it.free && list.length) addGaps(list, null, ROOM);
-    else if (it && it.it && list.length) addGaps(list.slice(0, 1), { slot: it.it.s, ctd: it.it.c, title: it.it.t, from: it.it.by, swap: it.swap, beside: it.beside }, ROOM);
+    else if (it && it.it && list.length) addGaps(list.slice(0, 1), { slot: it.it.s, ctd: it.it.c, title: it.it.t, from: it.it.by, swap: it.swap, beside: it.beside, write: it.write }, ROOM);
   });
 
   // ---- «التالي» in a step's tab, and what he presses in it

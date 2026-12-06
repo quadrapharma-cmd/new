@@ -137,6 +137,11 @@ def load(pack_id, packs_dir=PACKS_DIR):
         for r in reqs:
             if how.get(r['id']) and isinstance(r.get('rebuild'), dict):
                 r['rebuild'] = {**r['rebuild'], 'needs_ar': how[r['id']]}
+    if (d / 'acceptance.ar.yaml').exists():                # «مواصفاته» in Arabic: what its document must show (the pack's own file)
+        acc = yload((d / 'acceptance.ar.yaml').read_text(encoding='utf-8')) or {}
+        for r in reqs:
+            if acc.get(r['id']) and r.get('acceptance_text'):
+                r['acceptance_text_ar'] = acc[r['id']]
     base, own = None, {r['id'] for r in reqs}
     if meta.get('extends'):                                # the common CTD under this authority's Module 1
         base = load(meta['extends'], packs_dir)
