@@ -513,7 +513,9 @@ def test_an_item_he_says_does_not_apply_is_not_missing_anywhere(built, tmp_path)
         code, out = wk('choice', w.root, slot, 'na', why)
         assert code == 0, out
     held = 'سبب آخر مصطنع: بند عليه مستنده.'
-    code, out = wk('choice', w.root, 'S-01', 'na', held)                                    # an item that holds its document
+    s01 = next(r['slot'] for r in json.loads((w.root / 'model.json').read_text(encoding='utf-8'))['requirements']
+               if r['slot'].startswith('S-01@') and r.get('documents'))                     # the substance's item, by its whole name
+    code, out = wk('choice', w.root, s01, 'na', held)                                       # an item that holds its document
     assert code == 0, out
     code, out = wk('stage', w.root, 'build')
     assert code == 0, out

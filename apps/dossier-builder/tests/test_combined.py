@@ -199,6 +199,11 @@ def test_ectd40_and_ctd_zip_carry_the_same_documents(work):
     assert any(n.endswith('00-navigator.html') for n in names) and any(n.endswith('00-checklist.csv') for n in names)
     assert any('/3.2.S Zentorine - ' in n and '3.2.S.7 Stability' in n for n in names)        # 3.2.S.7.1 → EDA's 3.2.S.7 item
     assert not any('3.2.S.1.1 3.2.S.1.1' in n for n in names)                                # the number once in a name
+    # each item's documents by their names in the zip (the review room opens one from the package the page keeps): every
+    # document of the zip under its item, once
+    placed = [p for paths in cz['placed'].values() for p in paths]
+    assert sorted(placed) == sorted(n for n in names if n.endswith('.pdf')) and len(placed) == cz['documents']
+    assert all(isinstance(s, str) and s for s in cz['placed'])
 
 
 @pytest.mark.parametrize('country, outputs, check', [('SA', {'ctd-working', 'ectd32-working'}, 'eCTD 3.2.2 (GCC M1 1.5)'),

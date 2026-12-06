@@ -124,7 +124,9 @@ def run(work, rec=None):
            'required': len(req), 'required_missing': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']}
                                                       for s in req if s.slot_id in r['missing']],
            'waived': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']} for s in slots if OWNER in s.flags],
-           'files': len(r['files'])}
+           'files': len(r['files']),
+           # each item's documents as the zip holds them (their names in it): the page opens one from the package it keeps
+           'placed': {slot: [f'{root.name}/{p}' for p in paths] for slot, paths in (r.get('plan') or {}).items()}}
     w.save('ctdzip.json', out)
     say(f"ctd.zip: {out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
         f"مستندات بلا بند: {len(unplaced)}" + (f" · غير منطبقة بقرار صاحب الملف: {len(out['waived'])}" if out['waived'] else ''))

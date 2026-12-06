@@ -158,6 +158,8 @@ main.full .reader, main.full .saved { display: none; }
 .count { padding: 6px 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; white-space: nowrap; }
 .count b { font-size: 17px; margin-inline-end: 6px; }
 .count.make { background: var(--accent-soft); color: var(--accent); } .count.ready { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.count.bad { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); } .count.mine { background: var(--warn-soft); color: var(--warn); }
+.count.wait { background: var(--paper-soft); color: var(--paper); }
 .give { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .give .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .give .line input { flex: 1 1 260px; width: auto; background: var(--card); }
@@ -241,6 +243,17 @@ table.t td.mid { min-width: min(150px, 40vw); }
 .tree li.doc { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 3px 0; font-size: 13.5px; }
 .tree li.doc bdi { overflow-wrap: anywhere; }
 .tree li.doc span { color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+/* «مراجعة الملف واستكماله»: every item of the dossier under its module, shown by what he looks for, each with its documents */
+.room-bar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.room-bar input[type=text] { flex: 1 1 240px; width: auto; }
+.room-shown { margin: 0; font-size: 13px; color: var(--soft); }
+details.grp.room-mod > summary small { display: inline-block; font-weight: 500; font-size: 12.5px; color: var(--soft); margin-inline-start: 8px; }
+details.room-grp { margin: 0 12px 12px; }
+.room-it .t .code, .room-grp .code { color: var(--soft); }
+.room-docs { grid-column: 1 / -1; }
+.room-docs li { justify-content: space-between; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 13px; }
+.room-docs li small { color: var(--soft); white-space: nowrap; }
+#room-loose ul { padding: 0 14px 10px; }
 .look { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--paper) 35%, var(--line)); background: var(--paper-soft); }
 .look h3 { color: var(--paper); font-size: 15px; }
 .look p { margin: 0; }
@@ -418,6 +431,9 @@ body.pv-on { overflow: hidden; }
       </div>
       <div class="pane" data-pane="step" hidden>
         <div id="step-body" class="pane"></div>
+      </div>
+      <div class="pane" data-pane="room" hidden>
+        <div id="room-body" class="pane"></div>
       </div>
     </section>
 
@@ -1529,7 +1545,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
     .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
   S.R = { runs: {}, loaded: false, stale: false, steps: {}, stepsFor: undefined, stepsLoaded: false, stepsStale: false, unsub: null, timer: 0,
-          folds: {}, drafts: {}, msg: {}, busy: false, confirm: null, want: null, lastSid: undefined, companyFor: undefined, sig: '', rev: 0 };
+          folds: {}, drafts: {}, msg: {}, busy: false, confirm: null, want: null, lastSid: undefined, companyFor: undefined, sig: '', rev: 0,
+          room: { show: 'all', q: '' }, roomSig: '' };
   const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
   const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
   const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
@@ -1545,6 +1562,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!r || !['running', 'needs', 'done', 'failed'].includes(r.state)) return 'sent';
     return r.state === 'needs' && went(n, run, r) ? 'running' : r.state;
   }
+  // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is Claude's, made once step 10 of his last request is done
+  const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله';
+  const roomRec = () => { const run = runNow(), r = S.R.steps.room, a = askedOf(run, STEPS_N);
+    return isMap(r) && a && r.of10 === a.id && !run.cancelled && stateOf(STEPS_N) === 'done' ? r : null; };
+  const tabsOf = (run) => [...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : [])];
   const flow = (key, kind, text) => { S.R.msg[key] = text ? [kind, text] : null; paintFlow(); };     // a pane's message, kept across its redraws
   const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
   const NO_STORE = 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.';
@@ -1601,7 +1623,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // ---- the strip of tabs: only up to the one this dossier reached
   const MARK = { done: ['✓', 'تمّت'], running: ['…', 'يعمل الآن'], sent: ['…', 'أُرسل الطلب'], needs: ['؟', 'تنتظرك'], failed: ['!', 'تعذّرت'] };
   function paintTabs() {
-    const box = $('#tabs'), shown = ORDER.slice(0, reachedIdx(runNow()) + 1);
+    const box = $('#tabs'), shown = tabsOf(runNow());
     for (const b of [...box.children]) if (!shown.includes(b.dataset.tab)) b.remove();
     shown.forEach((t, i) => {
       let b = box.children[i];
@@ -1610,13 +1632,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
       b.setAttribute('aria-selected', String(t === S.tab));
       if (b.dataset.sig === sig) return;
       b.dataset.sig = sig; if (st) b.dataset.st = st; else delete b.dataset.st;
-      b.replaceChildren(...(n ? [AR(n) + ' ', el('span', { text: STEP[n][0] })] : [el('span', { text: TAB_NAME[t] })]),
+      b.replaceChildren(...(n ? [AR(n) + ' ', el('span', { text: STEP[n][0] })] : t === ROOM ? [AR(STEPS_N + 1) + ' ', el('span', { text: ROOM_NAME })] : [el('span', { text: TAB_NAME[t] })]),
         ...(m ? [el('i', { class: 'mk', title: m[1], 'aria-label': m[1], text: m[0] })] : []));
     });
   }
   function setTab(t) {
     const upto = reachedIdx(runNow());
-    if (ORDER.indexOf(t) < 0 || ORDER.indexOf(t) > upto) t = ORDER[upto];        // a tab this dossier has not reached is not shown
+    if (!tabsOf(runNow()).includes(t)) t = ORDER[upto];                            // a tab this dossier has not reached is not shown
     if (t !== S.tab) { S.R.confirm = null; closeAsk(); closeDrop(); }                         // «أتريد ذلك؟» asked in one tab does not wait there while he works in another
     S.tab = t;
     const pane = stepOf(t) ? 'step' : t;
@@ -1638,13 +1660,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
     clearTimeout(S.R.timer);
     Object.assign(S.R, { stepsFor: sid, steps: {}, stepsLoaded: !sid, stepsStale: false });
     if (!sid) return;
-    S.R.timer = setTimeout(() => { if (S.R.stepsFor === sid && !S.R.stepsLoaded) { S.R.stepsLoaded = true; S.R.stepsStale = true; paintFlow(); } }, 10000);
+    S.R.timer = setTimeout(() => { if (S.R.stepsFor === sid && !S.R.stepsLoaded) { S.R.stepsLoaded = true; S.R.stepsStale = true; settle(); paintFlow(); } }, 10000);
     S.R.unsub = S.db.collection('runs/' + sid + '/steps').onSnapshot((snap) => {
       if (S.R.stepsFor !== sid) return;
       clearTimeout(S.R.timer); S.R.stepsLoaded = true; S.R.stepsStale = false;
       S.R.steps = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));
-      paintFlow();
-    }, () => { if (S.R.stepsFor !== sid) return; clearTimeout(S.R.timer); S.R.stepsLoaded = true; S.R.stepsStale = true; paintFlow(); });
+      settle(); paintFlow();
+    }, () => { if (S.R.stepsFor !== sid) return; clearTimeout(S.R.timer); S.R.stepsLoaded = true; S.R.stepsStale = true; settle(); paintFlow(); });
   }
   // the company of the open dossier, opened in its tab once (he may then open another and press «التالي» there)
   function syncCompany() {
@@ -1676,6 +1698,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function settle() {                                          // once the dossier and where it stands are known: the tab the address asked for,
     reopen();                                                  // or the furthest one this dossier reached
     if (!S.R.want || !S.R.loaded || S.f.product.loading) return;
+    if (S.R.want === ROOM && sidNow() && S.db && (S.R.stepsFor !== sidNow() || !S.R.stepsLoaded)) return;   // the review's tab: once its record can be known
     const want = S.R.want, upto = reachedIdx(runNow()); S.R.want = null;
     const far = want === 'last' || ORDER.indexOf(want) > upto;       // a tab this dossier has not reached: the furthest one it did reach
     const t = far ? (S.f.product.dirty ? null : ORDER[upto]) : want;
@@ -1685,14 +1708,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const sid = sidNow();
     if (S.R.lastSid !== sid) {
       if (S.R.lastSid !== undefined || sid) { try { localStorage.setItem('ebox-steps-open', sid || ''); } catch (e) { /* a convenience */ } }
-      S.R.lastSid = sid; S.R.confirm = null;
+      S.R.lastSid = sid; S.R.confirm = null; S.R.room = { show: 'all', q: '' };
     }
     watchSteps(); syncCompany();
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(S.tab) > upto) return setTab(S.R.loaded || !S.db ? ORDER[upto] : 'product');
+    if (S.tab === ROOM && !roomRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
     paintTabs();
     if (SPECS[S.tab]) sheetNext(S.tab);
     else if (S.tab === 'files') paintSource();
+    else if (S.tab === ROOM) paintRoom();
     else paintStep(stepOf(S.tab));
   }
   const nextBtn = (attrs, label) => el('button', Object.assign({ type: 'button', class: 'btn primary', disabled: S.R.busy || null }, attrs), label);
@@ -2405,7 +2430,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function paintStep(n) {
     const box = $('#step-body'), sid = sidNow(), run = runNow() || {}, a = askedOf(run, n), rec = recOf(n), st = stateOf(n), key = 's' + n;
     const loading = !!S.db && !S.R.stepsLoaded;
-    const sig = JSON.stringify([n, sid, st, rec, run, S.ask, S.R.msg[key] || null, S.R.busy, loading, S.R.stepsStale, S.R.confirm, S.R.rev, !!S.db, !!S.downloads]);
+    const sig = JSON.stringify([n, sid, st, rec, run, S.ask, S.R.msg[key] || null, S.R.busy, loading, S.R.stepsStale, S.R.confirm, S.R.rev, !!S.db, !!S.downloads,
+      n === STEPS_N && !!roomRec()]);
     if (sig === S.R.sig && box.firstChild) return;
     S.R.sig = sig;
     const back = keeping(box), kids = [
@@ -2707,6 +2733,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
     })());
   }
   const VIEW_WHY = { no_file: 'لم يصل الملف من مخزن الصفحة: أعد المحاولة بعد لحظة.', bad_file: 'تعذّر عرض هذا الملف في الصفحة.',
+    bad_part: 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.',
+    stalled: 'توقّف وصول المستند من مخزن الصفحة: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة.',
+    old_package: 'حزمة التقديم في الصفحة ليست حزمة هذا التشغيل: يُفتح المستند بعد أن تُرفع حزمته.',
+    no_inflate: 'لا يفتح هذا المتصفح المستندات المضغوطة داخل الحزمة: حدِّثه، أو افتح الصفحة في Chrome أو Edge.',
     no_viewer: 'تعذّر تحميل عارض الملفات: تحقّق من اتصالك بالإنترنت، ثم أعد تحميل الصفحة وحاول مرة أخرى.' };
   const pageLabel = (n) => el('span', { text: 'الصفحة ' + AR(n) });
   let viewer = null;
@@ -2752,13 +2782,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
     document.body.classList.remove('pv-on');
     if (v.back && v.back.isConnected) v.back.focus();
   }
-  async function openPdf(asset, title, back) {
+  // `src`: the file's asset in the store, or a function that makes its bytes (it is given the message line, to say how far it has come)
+  async function openPdf(src, title, back) {
     closeViewer(viewer);
     const msg = el('p', { class: 'msg run', role: 'status', text: 'يُحضَر الملف…' }), kept = el('p', { class: 'msg', role: 'status' }), count = el('span', { class: 'pv-n' });
     const pages = el('div', { class: 'pv-pages', tabindex: '0', 'aria-label': 'صفحات الملف' });
     const shut = el('button', { type: 'button', class: 'btn sm', 'data-shut': '' }, 'إغلاق');
     const keep = S.downloads ? el('button', { type: 'button', class: 'btn sm', 'data-keep': '', disabled: true }, 'حفظ نسخة') : null;
-    const dlg = el('dialog', { class: 'pv', dir: 'rtl', lang: 'ar', 'aria-label': title, 'data-viewing': asset },
+    const dlg = el('dialog', { class: 'pv', dir: 'rtl', lang: 'ar', 'aria-label': title, 'data-viewing': typeof src === 'string' ? src : title },
       el('div', { class: 'pv-h' }, el('b', {}, val(title)), count, keep, shut), msg, kept, pages);
     const v = viewer = { dlg, closed: false, loading: null, doc: null, io: null, back };
     shut.addEventListener('click', () => closeViewer(v));
@@ -2768,9 +2799,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
     shut.focus();
     try {
-      const res = await fetch('/_blob/' + asset).catch(() => null);
-      if (!res || !res.ok) throw { code: 'no_file' };
-      const buf = await res.arrayBuffer();
+      let buf;
+      if (typeof src === 'function') { const got = await src(msg); buf = got.buffer.byteLength === got.byteLength ? got.buffer : got.slice().buffer; }
+      else {
+        const res = await fetch('/_blob/' + src).catch(() => null);
+        if (!res || !res.ok) throw { code: 'no_file' };
+        buf = await res.arrayBuffer();
+      }
       if (v.closed) return;
       if (!new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).includes('%PDF-')) throw { code: 'bad_file' };
       const file = new Blob([buf], { type: 'application/pdf' }), name = /\.pdf$/i.test(title) ? safeName(title, 'file.pdf') : safeName(title, 'file') + '.pdf';
@@ -2833,6 +2868,187 @@ Write the one sheet they give together, as the documents stand at the latest dat
       S.downloads || !shown.some((r) => isMap(r.carry)) ? null : el('p', { class: 'hint', text: 'تنزيل ملفات Word غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }));
   }
 
+  // ---- ١١ «مراجعة الملف واستكماله»: the dossier opened for his review once the ten steps are done (his words of 6/12: «تفتح الملف بكل
+  // الكنترول المتاح لمساعدة اليوزر في المراجعة واضافة الناقص»). Claude makes its record after step 10 (`driver.py room <dir> view`): every
+  // item of the list under its module and group — its state, who issues what is missing and how it is had, his word on it, its first
+  // problem — and its documents in the CTD copy, each opened here out of the submission package the page keeps: only the parts that hold
+  // it are read, as far as it goes, and it is checked against the zip's own size and CRC-32 before it shows
+  const MODULE_AR = { 1: 'المعلومات الإدارية ومعلومات المستحضر', 2: 'ملخصات الوثيقة الفنية المشتركة', 3: 'الجودة', 4: 'تقارير الدراسات غير السريرية',
+    5: 'تقارير الدراسات السريرية' };
+  const ROOM_ST = { missing: ['ناقص', 'bad'], issue: ['عليه ملاحظات', 'mine'], present: ['موجود', 'ready'], optional: ['اختياري لم يُقدَّم', ''],
+    auto: ['يُبنى عند التصدير', 'make'], waived: ['غير منطبق بقرارك', 'wait'] };
+  const ROOM_SHOW = [['all', 'الكل'], ['missing', 'الناقص'], ['issue', 'عليه ملاحظات'], ['waived', 'غير منطبق']];
+  const findable = (v) => String(v || '').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647');
+  const groupAr = (g) => { const s = String(g || ''), code = (c) => el('bdi', { class: 'code', dir: 'ltr', text: c });
+    if (/3\.2\.S\b/.test(s)) return [code('3.2.S'), ' — المادة الفعالة'];
+    if (/3\.2\.P\b/.test(s)) return [code('3.2.P'), ' — المستحضر النهائي'];
+    if (/3\.2\.A|3\.2\.R|\b3\.3\b/.test(s)) return [code('3.2.A'), ' و ', code('3.2.R'), ' و ', code('3.3'), ' — الملاحق والمعلومات الإقليمية والمراجع'];
+    return [val(s.replace(/^MODULE\s*\d+\s*[—–-]\s*/i, ''))]; };
+  // the package's parts of the very CTD copy the record names; none while the page holds another run's package
+  const roomParts = (rec) => { const z = isMap(rec.zip) ? rec.zip : null, r10 = recOf(STEPS_N);
+    const outs = r10 && isMap(r10.package) && Array.isArray(r10.package.outputs) ? r10.package.outputs : [];
+    const o = z && outs.find((x) => isMap(x) && x.key === 'ctd_zip' && x.sha256 === z.sha256);
+    return o && Array.isArray(o.parts) && o.parts.length && o.parts.every((p) => isMap(p) && /^[0-9a-f]{32}$/.test(p.asset || '') && p.offset >= 0 && p.length > 0) ? o.parts : null; };
+  let crcT = null;
+  function crc32(b) {
+    if (!crcT) { crcT = new Int32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[i] = c; } }
+    let c = -1;
+    for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8);
+    return (c ^ -1) >>> 0;
+  }
+  // a part's carrying PDF read from its start as far as `upto`, kept for the next document in the same part (the last two parts read)
+  const partsRead = new Map();
+  async function partUpTo(p, upto, said) {
+    const kept = partsRead.get(p.asset);
+    if (kept && kept.length >= upto) { partsRead.delete(p.asset); partsRead.set(p.asset, kept); return kept; }
+    const ctl = new AbortController();
+    let timer = setTimeout(() => ctl.abort(), PART_FIRST), at = 0;
+    const buf = new Uint8Array(upto);
+    try {
+      const res = await fetch('/_blob/' + p.asset, { signal: ctl.signal });
+      if (!res.ok) throw { code: res.status === 404 ? 'old_package' : 'no_file' };
+      if (res.body && res.body.getReader) {
+        const reader = res.body.getReader();
+        while (at < upto) {
+          clearTimeout(timer); timer = setTimeout(() => ctl.abort(), PART_NEXT);    // it stopped coming in
+          const { done, value } = await reader.read();
+          if (done) break;
+          const n = Math.min(value.length, upto - at);
+          buf.set(value.subarray(0, n), at); at += n; said(at);
+        }
+        if (at >= upto) ctl.abort();                              // what follows in the part is not needed
+      } else { const all = new Uint8Array(await res.arrayBuffer()); at = Math.min(all.length, upto); buf.set(all.subarray(0, at)); }
+    } catch (err) {
+      if (at < upto) throw err && err.code ? err : { code: err && err.name === 'AbortError' ? 'stalled' : 'no_file' };
+    } finally { clearTimeout(timer); }
+    if (at < upto) throw { code: 'bad_part' };
+    partsRead.set(p.asset, buf);
+    while (partsRead.size > 2) partsRead.delete(partsRead.keys().next().value);
+    return buf;
+  }
+  // one document of the CTD copy: f = [its name, where its bytes begin in the zip, their length, 0 stored or 8 deflated, CRC-32, its size]
+  async function fromZip(parts, f, msg) {
+    const at = +f[1], n = +f[2], method = +f[3], crc = +f[4] >>> 0, total = +f[5];
+    if (!(at >= 0) || !(n >= 0) || ![0, 8].includes(method)) throw { code: 'bad_file' };
+    if (method === 8 && typeof DecompressionStream !== 'function') throw { code: 'no_inflate' };
+    const raw = new Uint8Array(n), need = [];
+    let start = 0;
+    for (const p of parts) {
+      const lo = Math.max(at, start), hi = Math.min(at + n, start + p.length);
+      if (lo < hi) need.push({ p, from: lo - start, to: hi - start, put: lo - at });
+      start += p.length;
+    }
+    if (need.reduce((a, x) => a + x.to - x.from, 0) !== n) throw { code: 'old_package' };     // the zip is not as long as its parts
+    const all = need.reduce((a, x) => a + x.p.offset + x.to, 0);
+    let before = 0;
+    for (const x of need) {
+      const b = await partUpTo(x.p, x.p.offset + x.to, (got) => { if (all > 2097152) msg.textContent = 'يُحضَر المستند من حزمة التقديم: ' + AR(Math.min(99, Math.floor((before + got) * 100 / all))) + '٪…'; });
+      raw.set(b.subarray(x.p.offset + x.from, x.p.offset + x.to), x.put);
+      before += x.p.offset + x.to;
+    }
+    let data = raw;
+    if (method === 8) {
+      try { data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+      catch (e) { throw { code: 'bad_part' }; }
+    }
+    if (data.length !== total || crc32(data) !== crc) throw { code: 'bad_part' };
+    return data;
+  }
+  function roomDoc(f, parts) {
+    const name = clean(f[0], 160) || 'مستند', can = !!parts && f.length >= 6;
+    const b = can ? el('button', { type: 'button', class: 'btn sm', 'data-doc': name }, 'فتح') : null;
+    if (b) b.addEventListener('click', () => openPdf((msg) => fromZip(parts, f, msg), name, b));
+    return el('li', {}, val(name), can ? el('small', { text: size(+f[5] || 0) }) : null, b);
+  }
+  function roomItem(it, parts) {
+    const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [];
+    const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
+    return el('li', { class: 'req-item room-it', 'data-slot': it.s, 'data-st': it.st, 'data-find': findable([it.c, it.t, it.s, it.u, it.by].filter(Boolean).join(' ')) },
+      el('span', { class: 't' }, it.c ? [el('bdi', { class: 'code', dir: 'ltr', text: it.c }), ' '] : null, val(it.t || it.s), it.u ? [' — ', val(it.u)] : null),
+      el('span', { class: 'chip ' + tone, text: word }),
+      it.by ? line('', 'يُصدره: ', val(it.by)) : null,
+      it.a ? line(it.st === 'waived' ? '' : 'warn-t', it.st === 'waived' ? 'سببك: ' : 'يُستكمل: ', val(it.a)) : null,
+      it.i ? line('bad-t', 'ملاحظة ', val(it.i), it.ni > 1 ? ' — ومعها ' + counted(it.ni - 1, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظةً أخرى') : null) : null,
+      it.n ? line('', it.n) : null,
+      Array.isArray(it.o) && it.o.length ? line('', 'مصدره: ' + it.o.join('؛ ')) : null,
+      Array.isArray(it.ch) && it.ch[0] && it.st !== 'waived' ? line('', 'اختيارك في التقييم الأولي: ' + (CHOICE_AR[it.ch[0]] || it.ch[0]), it.ch[1] ? ['، ', val(it.ch[1])] : null) : null,
+      docs.length ? el('ul', { class: 'ilinks room-docs' }, docs.map((f) => roomDoc(f, parts))) : null,
+      it.fm ? line('', 'ومستندات أخرى في هذا البند لم تُعرض هنا: ' + AR(it.fm)) : null);
+  }
+  const itemsOf = (x) => (Array.isArray(x.items) ? x.items.filter((it) => isMap(it) && it.s && ROOM_ST[it.st]) : []);
+  function paintRoom() {
+    const box = $('#room-body'), sid = sidNow(), rec = roomRec(), loading = !!S.db && !S.R.stepsLoaded, parts = rec ? roomParts(rec) : null;
+    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db]);
+    if (sig === S.R.roomSig && box.firstChild) return roomFilter();
+    S.R.roomSig = sig;
+    const back = keeping(box), counts = rec && isMap(rec.counts) ? rec.counts : {}, miss = +counts.missing || 0;
+    const kids = [el('div', { class: 'sheet-h' }, el('h2', { id: 'room-h', text: ROOM_NAME }),
+      rec ? el('span', { class: 'pill ' + (miss ? 'dirty' : 'saved'), id: 'room-state', text: miss ? 'بنود مطلوبة ناقصة: ' + AR(miss) : 'لا بند مطلوب ناقص' }) : null)];
+    if (!rec) {
+      kids.push(muted(loading ? 'جارٍ تحميل بنود الملف…' : S.R.stepsStale ? 'تعذّر الوصول إلى بنود الملف الآن.' : 'تُفتح بنود الملف هنا بعد أن تكتمل الخطوة ١٠.'));
+      put(box, kids);
+      return;
+    }
+    const mods = (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap);
+    kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.' }),
+      el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
+        el('b', { text: AR(+counts[k]) }), ROOM_ST[k][0]))));
+    const notes = [];
+    if (!parts) notes.push(rec.zip_note || 'حزمة التقديم في الصفحة ليست حزمة هذا التشغيل: تُفتح المستندات بعد أن تُرفع حزمته.');
+    if (+rec.na > 0) notes.push('وبنود لا يطلبها جدول الهيئة لهذه الحالة ولا مستند لها في الملف: ' + AR(+rec.na) + '، لا تُعرض هنا.');
+    if (+rec.more > 0) notes.push('وبنود أخرى لم تتسع لها الصفحة: ' + AR(+rec.more) + '؛ وهي كلها في التقرير.');
+    if (notes.length) kids.push(el('ul', { class: 'alerts', id: 'room-notes' }, notes.map((t) => el('li', { class: 'note', text: t }))));
+    const q = el('input', { type: 'text', id: 'room-q', 'data-keep': 'room:q', dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': 'ابحث في البنود',
+      placeholder: 'ابحث برقم البند أو باسمه أو بمُصدره' });
+    q.value = S.R.room.q;
+    let tq = 0;
+    q.addEventListener('input', () => { S.R.room.q = q.value; clearTimeout(tq); tq = setTimeout(roomFilter, 120); });
+    kids.push(el('div', { class: 'room-bar' }, el('div', { class: 'choose', role: 'group', 'aria-label': 'ما يُعرض من البنود' },
+      ROOM_SHOW.map(([k, t]) => { const b = el('button', { type: 'button', class: 'opt', 'data-show': k, 'aria-pressed': String(S.R.room.show === k) }, t);
+        b.addEventListener('click', () => { S.R.room.show = k; box.querySelectorAll('[data-show]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); roomFilter(); });
+        return b; })), q), el('p', { class: 'room-shown', id: 'room-shown', role: 'status' }));
+    kids.push(el('div', { class: 'pane', id: 'room-tree' }, mods.map((m) => {
+      const groups = (Array.isArray(m.groups) ? m.groups : []).filter(isMap), all = groups.flatMap(itemsOf), k = String(m.m || '');
+      if (!all.length) return null;
+      const by = Object.keys(ROOM_ST).filter((s) => s === 'missing' || s === 'issue').map((s) => [s, all.filter((it) => it.st === s).length]).filter((x) => x[1]);
+      const list = (its) => el('ul', { class: 'req-items' }, its.map((it) => roomItem(it, parts)));
+      return fold(el('details', { class: 'grp room-mod', 'data-module': k },
+        el('summary', {}, el('span', { text: (k ? 'Module ' + k : 'بنود أخرى') + (MODULE_AR[k] ? ' — ' + MODULE_AR[k] : '') }),
+          el('small', { text: counted(all.length, 'بند واحد', 'بندان', 'بنود', 'بندًا') + by.map(([s, n]) => ' · ' + ROOM_ST[s][0] + ' ' + AR(n)).join('') })),
+        groups.length === 1 ? list(itemsOf(groups[0])) : groups.map((g, i) => { const its = itemsOf(g);
+          return its.length ? fold(el('details', { class: 'tbl room-grp', 'data-group': i }, el('summary', {}, el('span', { class: 'gname' }, groupAr(g.g)), el('small', { text: counted(its.length, 'بند واحد', 'بندان', 'بنود', 'بندًا') })),
+            list(its)), sid + ':room:' + k + ':' + i, true) : null; })), sid + ':room:' + k, false);
+    })));
+    const loose = Array.isArray(rec.loose) ? rec.loose.filter(Array.isArray) : [];
+    if (loose.length) kids.push(fold(el('details', { class: 'tbl', id: 'room-loose' }, el('summary', {}, el('span', { text: 'مستندات في الملف لا يضمها بند' }), el('small', { text: counted(loose.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
+      el('ul', { class: 'ilinks room-docs' }, loose.map((x) => el('li', {}, val(clean(x[0], 160)), x[1] ? el('small', { text: x[1] }) : null)))), sid + ':room:loose', false));
+    put(box, kids);
+    roomFilter();
+    back();
+  }
+  // what he looks for: the items of one state, or those whose number, name or issuer holds what he typed — the modules and groups that
+  // hold them open, the others are hidden; nothing is drawn again
+  function roomFilter() {
+    const box = $('#room-body'), show = S.R.room.show, q = findable(S.R.room.q).trim(), on = show !== 'all' || !!q;
+    let shown = 0, all = 0;
+    for (const m of box.querySelectorAll('.room-mod')) {
+      let here = 0;
+      for (const g of [m, ...m.querySelectorAll('.room-grp')]) {
+        let inG = 0;
+        for (const li of g.querySelectorAll(':scope > .req-items > .room-it')) {
+          const ok = (show === 'all' || li.dataset.st === show) && (!q || li.dataset.find.includes(q));
+          li.hidden = !ok; all++; if (ok) { shown++; inG++; }
+        }
+        if (g !== m) { g.hidden = !inG; if (on && inG) g.open = true; }
+        here += inG;
+      }
+      m.hidden = !here;
+      if (on && here) m.open = true;
+    }
+    const said = $('#room-shown');
+    if (said) said.textContent = !on ? '' : shown ? 'المعروض: ' + AR(shown) + ' من ' + counted(all, 'بند واحد', 'بندين', 'بنود', 'بندًا') + '.' : 'لا بند يطابق ما اخترتَه.';
+  }
+
   // ---- «التالي» in a step's tab, and what he presses in it
   function stepNext(n, st, rec, run) {
     const key = 's' + n, acts = [], on = !!S.db && !!sidNow();
@@ -2843,7 +3059,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
     } else if (st === 'done') {
       const handed = n < STEPS_N && !!askedOf(run, n + 1);
       if (n === 1) acts.push(el('button', { type: 'button', class: 'btn', 'data-again': 1, disabled: S.R.busy || !on || null }, 'أعد القراءة'));
-      if (n === STEPS_N) text = 'اكتملت الخطوات العشر: النتائج وحزمة التقديم في هذا التبويب.';
+      if (n === STEPS_N) {
+        text = 'اكتملت الخطوات العشر: النتائج وحزمة التقديم في هذا التبويب.';
+        if (roomRec()) { text += ' وتُراجَع بنود الملف وتُستكمل في «' + ROOM_NAME + '».'; acts.push(nextBtn({ 'data-goto': ROOM, disabled: null }, 'إلى مراجعة الملف ←')); }
+      }
       else if (handed) { text = 'سُلّمت هذه الخطوة إلى الخطوة ' + AR(n + 1) + ' («' + STEP[n + 1][0] + '»).'; acts.push(nextBtn({ 'data-goto': 's' + (n + 1), disabled: null }, 'إلى الخطوة ' + AR(n + 1) + ' ←')); }
       else { text = 'راجع النتيجة، ثم سلّمها إلى الخطوة ' + AR(n + 1) + ' («' + STEP[n + 1][0] + '»).'; acts.push(nextBtn({ 'data-hand': n + 1, disabled: S.R.busy || !on || null }, 'التالي ←')); }
     } else if (st === 'failed') { text = 'لم تكتمل هذه الخطوة. بعد معالجة السبب اضغط «أعد المحاولة».'; acts.push(nextBtn({ 'data-again': n, 'data-sure': '1', disabled: S.R.busy || !on || null }, 'أعد المحاولة')); }
@@ -2941,9 +3160,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
   };
   for (const t of TABS) paintAll(t);
-  { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) ? h : 'last'; }      // the tab the address names; else the furthest one reached
+  { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) || h === ROOM ? h : 'last'; }      // the tab the address names; else the furthest one reached
   setTab('product');
-  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (ORDER.includes(t) && t !== S.tab) { S.R.want = null; setTab(t); } });
+  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if ((ORDER.includes(t) || t === ROOM) && t !== S.tab) { S.R.want = null; setTab(t); } });
   try {
     const hot = window.claude && window.claude.hot;
     if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];

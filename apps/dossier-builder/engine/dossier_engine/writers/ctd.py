@@ -46,7 +46,7 @@ def _sec_key(sec):
 
 def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, working=None):
     """slots: resolver output (all, incl. NR/NA). files: {slot_id: [{file, title?, variation?, date?}]}.
-    Returns {path, files, missing}."""
+    Returns {path, files, missing, plan} — plan: {slot_id: [each file's path under the root, as written]}."""
     root = Path(out_dir) / clean(root_name, 60)
     plan = {}
     if root.exists() and not dry_run:
@@ -91,7 +91,7 @@ def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, worki
             rel = sub / name
             if len(f'{root.name}/{rel}') > MAX_PATH:
                 raise WriterError(f'path > {MAX_PATH}: {rel}')
-            plan.setdefault(s.slot_id, []).append(str(rel))
+            plan.setdefault(s.slot_id, []).append(rel.as_posix())
             if dry_run:
                 placed.append(str(rel))
                 continue
@@ -125,7 +125,7 @@ def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, worki
         (root / '00-MISSING.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
         extra = ['00-MISSING.txt']
     return {'path': str(root), 'files': sorted(written) + ['00-checklist.csv', '00-navigator.html'] + extra,
-            'missing': missing}
+            'missing': missing, 'plan': plan}
 
 
 def _status(s, placed):

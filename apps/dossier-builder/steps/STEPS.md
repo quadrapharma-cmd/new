@@ -84,6 +84,10 @@ made again from what was kept — never `new` under his old requests, as if the 
 - `runs/<sheet id>/steps/gaps` — **yours**: what became of each file he added for the items still missing, and (once step 9
   is done) the items still missing now (§4b). Sent as a record is: `$DRV gaps $D view` writes `$D/views/gaps.json`, then
   `set` with `doc_id: gaps` and that `file_path`, with `if_version` once it exists.
+- `runs/<sheet id>/steps/room` — **yours**: the record of «١١ مراجعة الملف واستكماله», the tab after step 10 (§5 step 10,
+  item 6). Sent as a record is: `$DRV room $D view` writes `$D/views/room.json`, then `set` with `doc_id: room` and that
+  `file_path`, with `if_version` once it exists. The page shows the tab only while the record's `of10` is the id of his last
+  request for step 10 and step 10 is done.
 - `kept/<sheet id>` — **yours**: where the dossier's kept file is in the asset store (its asset id, its SHA-256, where the
   record lies in it). Written only with the file `$DRV kept` makes (`$D/kept.json`), never by hand. The page does not read it.
 - The asset store (Artifact `list`, `scope: assets`: every asset with its size and SHA-256, and the bytes used): his
@@ -407,7 +411,13 @@ you never write a list of titles and asset ids by hand:
    is asked for again by itself (three tries), and a message says where it stopped — if he sends it, the store did not
    answer: send that file here with SendUserFile. A PDF is read inside the page because a stored file opened in a new tab lacks the page's sign-in and is refused. After step 10 is run again the
    record shows nothing of the run before it until this run's results (`uploaded`) and package (`packaged`) are recorded.
-6. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
+6. The review: `$DRV room $D view`, then `set` (`doc_id: room`, §2). It gives his page the tab «١١ مراجعة الملف واستكماله»:
+   every item of the list under its module and group — its state, who issues what is missing and how it is had, his word on
+   it, its first problem — and its documents in the CTD copy, which the page opens from the package's parts it already
+   keeps (it reads only the parts that hold a document, and checks it against the zip's own size and CRC-32). A document
+   opens only from the package of this very run: until `packaged`, or with no room for the CTD copy, the record says why
+   and names the documents. Made again, and sent again, whenever step 9 or 10 is run again (after `packaged`).
+7. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
 
 ## 6. His own words
 - A comment that is not one of the page's lines is his word to Claude: answer it in its thread, formal Arabic, facts from the

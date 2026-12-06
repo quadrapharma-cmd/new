@@ -1486,6 +1486,206 @@ def test_the_viewer_comes_from_the_second_host_and_says_what_stopped_it(make):
     assert other_pg.evaluate('window.__saved[0].sha256') == hashlib.sha256(pdf).hexdigest()
 
 
+# ------------------------------------------------------------------ ١١ «مراجعة الملف واستكماله»: the dossier opened for his review
+PART = 1000                                                              # the made-up package's parts: each document runs across two or more
+
+
+def ctd_copy(part_most=PART):
+    """A made-up CTD copy — three documents in a zip, two deflated and one stored — cut into parts of `part_most` bytes, each inside a
+    carrying PDF as the worker's `package` makes them (desk/worker.py pdf_part), in the page's store; and where each document's bytes
+    are in the zip, as steps/driver.py `room` reads them from it."""
+    import sys
+    import zipfile
+    for d in ('desk', 'steps'):
+        if str(APP / d) not in sys.path:
+            sys.path.insert(0, str(APP / d))
+    import driver
+    import worker
+    docs = {'Examplin/m1/eg/1.1.9 SmPC (English).pdf': (made_pages(3), zipfile.ZIP_DEFLATED),
+            'Examplin/m3/32p/3.2.P.1 Description and composition.pdf': (made_pages(2), zipfile.ZIP_STORED),
+            'Examplin/m3/32s/3.2.S.1 General information.pdf': (made_pages(5), zipfile.ZIP_DEFLATED)}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        z.writestr('Examplin/00-navigator.html', '<p>made up</p>')
+        for name, (pdf, how) in docs.items():
+            z.writestr(name, pdf, compress_type=how)
+    raw = buf.getvalue()
+    path = Path(__import__('tempfile').mkdtemp()) / 'ctd.zip'
+    path.write_bytes(raw)
+    places = driver.zip_places(path)
+    parts = []
+    for i in range(0, len(raw), part_most):
+        chunk = raw[i:i + part_most]
+        pdf, at_ = worker.pdf_part(chunk, f'ctd.zip.part{len(parts) + 1:02d}', 'eBOX - ctd.zip')
+        asset = hashlib.md5(pdf).hexdigest()
+        BLOBS[asset] = pdf
+        parts.append({'asset': asset, 'offset': at_, 'length': len(chunk), 'sha256': hashlib.sha256(chunk).hexdigest()})
+    out = {'key': 'ctd_zip', 'title': 'ملف CTD للتقديم (ctd.zip)', 'note': 'CTD One Submission كما تستلمه الهيئة اليوم', 'filename': 'ctd.zip',
+           'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'parts': parts}
+    files = {name: [Path(name).stem] + places[name] for name in docs}
+    return out, files, {name: pdf for name, (pdf, _) in docs.items()}
+
+
+def room_record(out, files, of10='r-made-10'):
+    smpc, p1, s1 = (files[n] for n in sorted(files, key=lambda n: ('m1' not in n, '32p' not in n)))
+    item = lambda s, c, t, st, **more: dict({'s': s, 'c': c, 't': t, 'st': st, 'lv': 'R'}, **more)        # noqa: E731
+    return {'key': 'room', 'at': '2026-12-06T10:00:00Z', 'of10': of10, 'ended10': '2026-12-06T09:59:00Z',
+            'zip': {'key': 'ctd_zip', 'name': 'ctd.zip', 'sha256': out['sha256'], 'bytes': out['bytes']},
+            'counts': {'missing': 3, 'issue': 1, 'present': 2, 'optional': 1, 'auto': 1, 'waived': 1}, 'na': 4,
+            'loose': [['خطاب التغطية', 'من الملف الوارد (ص 1)']],
+            'modules': [
+                {'m': '1', 'groups': [{'g': 'MODULE 1 — Administrative (NP.CAPP.065 v5, 01/11/2025)', 'items': [
+                    item('M1-01', '1.1.1', 'نموذج الطلب + التعهد', 'missing', by='شركتك', a='يكتبه البرنامج', ch=['request', None]),
+                    item('M1-03', '1.1.3', 'إيصالات الرسوم', 'missing', by='هيئة الدواء المصرية', a='إيصال من الإدارة المالية بهيئة الدواء المصرية.'),
+                    item('M1-09', '1.1.9', 'النشرة المقترحة عربي وإنجليزي Word + المرجع', 'issue', i='مهمة: نماذج العبوة بلا نص عربي.', ni=3,
+                         o=['من الملف الوارد (ص 46)'], f=[smpc]),
+                    item('M1-17', '1.1.16', 'تقرير التقييم غير المحجوب', 'optional', lv='O', by='جهات أخرى', a='من السلطة المرجعية.'),
+                    item('M1-44', '1.0 (eCTD)', 'جدول التتبع', 'auto')]}]},
+                {'m': '3', 'groups': [
+                    {'g': 'MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types', 'items': [
+                        item('S-01@Examplinol (IN)|Example API Co.', '3.2.S.1.1', 'المعلومات العامة', 'present', u='Examplinol (IN)', o=['من الملف الوارد (ص 60)'], f=[s1])]},
+                    {'g': 'MODULE 3 — 3.2.P Drug product (one m32p for all FPP manufacturers)', 'items': [
+                        item('P-01', '3.2.P.1', 'وصف المستحضر وتركيبه', 'present', f=[p1]),
+                        item('P-05', '3.2.P.5', 'ضبط المستحضر النهائي', 'missing', by='شركتك', a='من الشركة المصنِّعة.')]}]},
+                {'m': '5', 'groups': [{'g': 'MODULE 5 — Clinical (generics: partial)', 'items': [
+                    item('M5-04', '5.3.5', 'تقارير الدراسات السريرية', 'waived', a='لا دراسة سريرية لمستحضر مثيل.', ch=['na', 'لا دراسة سريرية لمستحضر مثيل.'])]}]}]}
+
+
+def room_page(make, room, out, width=1280, hash=''):
+    rec = record(10, tables=[], numbers=[], alerts=[], files=[], package={'verdict': 'not_ready', 'why': 'ينقص ثلاثة بنود.', 'out_of_room': [], 'outputs': [out]})
+    return make(width=width, hash=hash, seed=seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: rec, 'room': room}))
+
+
+def shown_items(pg):
+    return pg.evaluate("[...document.querySelectorAll('#room-tree .room-it')].filter((x) => !x.closest('[hidden]')).map((x) => x.dataset.slot)")
+
+
+def test_after_the_ten_steps_the_dossier_opens_for_his_review_as_a_tree(make):
+    """His words of 6/12: «بعد الخطوة العاشرة تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر في المراجعة واضافة الناقص». Once step 10
+    is done and Claude has made the record of the review, a tab after it holds the dossier's items under their modules: the state of
+    each, who issues what is missing, his word, its first problem; what he looks for is shown by a press or a word typed, the rest is
+    hidden, nothing is drawn again. The tab is not there for a record of an earlier run."""
+    out, files, _ = ctd_copy()
+    old = room_page(make, room_record(out, files, of10='r-made-old'), out)              # a record of an earlier request for step 10
+    at(old, 's10')
+    assert 'room' not in tabs(old) and not old.query_selector('#next-step button')
+    pg = room_page(make, room_record(out, files), out)
+    at(pg, 's10')
+    assert tabs(pg)[-1] == 'room' and pg.inner_text('#tab-room') == '١١ مراجعة الملف واستكماله'
+    assert 'وتُراجَع بنود الملف وتُستكمل في «مراجعة الملف واستكماله»' in pg.inner_text('#next-step')
+    pg.click('#next-step [data-goto="room"]')
+    at(pg, 'room')
+    assert pg.evaluate('location.hash') == '#room' and pg.inner_text('#room-h') == 'مراجعة الملف واستكماله'
+    assert pg.inner_text('#room-state') == 'بنود مطلوبة ناقصة: ٣'
+    assert pg.evaluate("[...document.querySelectorAll('#room-counts [data-count]')].map((x) => x.dataset.count + ':' + x.querySelector('b').textContent)") == \
+        ['missing:٣', 'issue:١', 'present:٢', 'optional:١', 'auto:١', 'waived:١']
+    notes = pg.inner_text('#room-notes')
+    assert 'لا يطلبها جدول الهيئة لهذه الحالة ولا مستند لها في الملف: ٤' in notes and 'حزمة التقديم' not in notes   # this run's package: documents open
+    mods = pg.evaluate("[...document.querySelectorAll('#room-tree .room-mod > summary')].map((x) => x.textContent)")
+    assert mods == ['Module 1 — المعلومات الإدارية ومعلومات المستحضر٥ بنود · ناقص ٢ · عليه ملاحظات ١',
+                    'Module 3 — الجودة٣ بنود · ناقص ١', 'Module 5 — تقارير الدراسات السريرية' + 'بند واحد']
+    assert not pg.evaluate("[...document.querySelectorAll('#room-tree .room-mod')].some((x) => x.open)")      # closed: the whole first, at a glance
+    assert pg.evaluate("[...document.querySelectorAll('.room-mod[data-module=\"3\"] .room-grp > summary .gname')].map((x) => x.textContent)") == \
+        ['3.2.S — المادة الفعالة', '3.2.P — المستحضر النهائي']
+    pg.click('.room-mod[data-module="1"] > summary')
+    m109 = pg.inner_text('.room-it[data-slot="M1-09"]')
+    assert 'عليه ملاحظات' in m109 and 'ملاحظة مهمة: نماذج العبوة بلا نص عربي. — ومعها ملاحظتان أخريان' in m109 and 'مصدره: من الملف الوارد (ص 46)' in m109
+    m101 = pg.inner_text('.room-it[data-slot="M1-01"]')
+    assert 'يُصدره: شركتك' in m101 and 'يُستكمل: يكتبه البرنامج' in m101 and 'اختيارك في التقييم الأولي: توفّره أنت' in m101
+    # «الناقص»: the missing items only, their modules opened; the module with none is hidden
+    pg.click('[data-show="missing"]')
+    assert sorted(shown_items(pg)) == ['M1-01', 'M1-03', 'P-05'] and pg.is_hidden('.room-mod[data-module="5"]')
+    assert pg.evaluate("document.querySelector('.room-mod[data-module=\"3\"]').open") and pg.is_hidden('.room-mod[data-module="3"] .room-grp[data-group="0"]')
+    assert pg.inner_text('#room-shown') == 'المعروض: ٣ من ٩ بنود.'
+    pg.click('[data-show="waived"]')
+    assert shown_items(pg) == ['M5-04'] and 'سببك: لا دراسة سريرية لمستحضر مثيل.' in pg.inner_text('.room-it[data-slot="M5-04"]')
+    assert 'غير منطبق بقرارك' in pg.inner_text('.room-it[data-slot="M5-04"]') and 'اختيارك في التقييم الأولي' not in pg.inner_text('.room-it[data-slot="M5-04"]')
+    # a word typed: a number, or a name as it is written whatever its hamza or its last letter
+    pg.click('[data-show="all"]')
+    pg.fill('#room-q', '3.2.P')
+    until(pg, "document.querySelector('#room-shown').textContent === 'المعروض: ٢ من ٩ بنود.'")
+    assert sorted(shown_items(pg)) == ['P-01', 'P-05']
+    pg.fill('#room-q', 'النشره المقترحه')
+    until(pg, "document.querySelector('#room-shown').textContent === 'المعروض: ١ من ٩ بنود.'")
+    assert shown_items(pg) == ['M1-09'] and pg.evaluate("document.activeElement.id") == 'room-q'
+    pg.fill('#room-q', 'لا شيء يطابق هذا')
+    until(pg, "document.querySelector('#room-shown').textContent === 'لا بند يطابق ما اخترتَه.'")
+    pg.fill('#room-q', '')
+    until(pg, "document.querySelector('#room-shown').textContent === ''")
+    assert 'مستندات في الملف لا يضمها بند' in pg.inner_text('#room-loose summary')
+    pg.click('[data-show="missing"]')
+    pg.click('#tab-s10')                                                    # the tab and what he chose in it stay as he left them
+    pg.click('#tab-room')
+    assert pg.get_attribute('[data-show="missing"]', 'aria-pressed') == 'true' and sorted(shown_items(pg)) == ['M1-01', 'M1-03', 'P-05']
+    clean(pg)
+
+
+def test_a_document_of_the_dossier_is_opened_from_the_package_the_page_keeps(make):
+    """Each document of the CTD copy opens in the page's own viewer: only the parts of the package that hold it are read, as far as it
+    goes, and it is checked (its size and CRC-32, as the zip gives them) before it shows — deflated or stored, across two parts or in
+    one. A part that does not come whole is said, and nothing wrong is shown; nor does a document open from another run's package."""
+    out, files, pdfs = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')                                                          # the address names the tab: it opens there once its record is in
+    pg.click('.room-mod[data-module="1"] > summary')
+    smpc = 'Examplin/m1/eg/1.1.9 SmPC (English).pdf'
+    f = files[smpc]
+    need = [p['asset'] for i, p in enumerate(out['parts']) if i * PART < f[1] + f[2] and (i + 1) * PART > f[1]]
+    assert len(need) >= 2                                                   # this document runs across parts
+    SEEN.clear()
+    pg.click('.room-it[data-slot="M1-09"] [data-doc]')
+    pg.wait_for_selector('dialog.pv[open]')
+    drawn(pg, 1)
+    assert pg.inner_text('dialog.pv .pv-n') == '٣ صفحات' and pg.inner_text('dialog.pv .pv-h b') == '1.1.9 SmPC (English)'
+    assert SEEN == need                                                     # those parts only, each once
+    pg.click('dialog.pv [data-keep]')
+    until(pg, 'window.__saved.length === 1')
+    assert pg.evaluate('window.__saved[0]') == {'filename': '1.1.9 SmPC (English).pdf', 'size': len(pdfs[smpc]), 'sha256': hashlib.sha256(pdfs[smpc]).hexdigest(),
+                                                'type': 'application/pdf'}
+    pg.click('dialog.pv [data-shut]')
+    pg.click('.room-mod[data-module="3"] > summary')
+    for slot, pages in (('P-01', 'صفحتان'), ('S-01@Examplinol (IN)|Example API Co.', '٥ صفحات')):        # stored; deflated
+        pg.click(f'.room-it[data-slot="{slot}"] [data-doc]')
+        drawn(pg, 1)
+        assert pg.inner_text('dialog.pv .pv-n') == pages
+        pg.click('dialog.pv [data-shut]')
+        until(pg, "!document.querySelector('dialog.pv')")
+    # a part spoiled in the store: said, and no page of it shown (a page of its own: what an earlier page read is not read again)
+    s1 = files['Examplin/m3/32s/3.2.S.1 General information.pdf']
+    i = (s1[1] + s1[2] // 2) // PART
+    p = out['parts'][i]
+    spoiled = bytearray(BLOBS[p['asset']])
+    spoiled[p['offset'] + (s1[1] + s1[2] // 2) % PART] ^= 0xFF
+    BLOBS[p['asset']] = bytes(spoiled)
+    other = room_page(make, room, out, hash='#room')
+    at(other, 'room')
+    other.click('.room-mod[data-module="3"] > summary')
+    other.click('.room-it[data-slot="S-01@Examplinol (IN)|Example API Co."] [data-doc]')
+    other.wait_for_selector('dialog.pv .msg.bad')
+    assert other.inner_text('dialog.pv .msg.bad') == 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
+    assert not other.query_selector('dialog.pv canvas') and other.is_disabled('dialog.pv [data-keep]')
+    # another run's package in the page: the documents are named and do not open, and the record says why
+    late = dict(room, zip=dict(room['zip'], sha256='0' * 64), zip_note='نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.')
+    third = room_page(make, late, out, hash='#room')
+    at(third, 'room')
+    assert 'نسخة CTD في الصفحة من تشغيل سابق' in third.inner_text('#room-notes') and not third.query_selector('[data-doc]')
+    third.click('.room-mod[data-module="1"] > summary')
+    assert '1.1.9 SmPC (English)' in third.inner_text('.room-it[data-slot="M1-09"]')
+
+
+def test_the_review_fits_a_phone(make):
+    out, files, _ = ctd_copy()
+    pg = room_page(make, room_record(out, files), out, width=390, hash='#room')
+    at(pg, 'room')
+    for m in ('1', '3', '5'):
+        pg.click(f'.room-mod[data-module="{m}"] > summary')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    pg.click('.room-it[data-slot="M1-09"] [data-doc]')
+    drawn(pg, 1)
+    assert pg.evaluate("document.querySelector('dialog.pv').getBoundingClientRect().width <= innerWidth")
+
+
 # ------------------------------------------------------------------ the page itself
 @pytest.mark.parametrize('width', [390, 1280])
 def test_no_sideways_scroll_and_the_strip_scrolls_on_a_phone(make, width):

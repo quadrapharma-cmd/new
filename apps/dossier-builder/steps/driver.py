@@ -36,6 +36,8 @@ here. This driver calls them as they are, keeps which step is reached, and write
                                                                       when step 9 runs)
   python3 steps/driver.py gaps   <dir> refuse <file id> '<why>'       a file that is no item's, said plainly (formal Arabic)
   python3 steps/driver.py gaps   <dir> view                           their record for the files tab: <dir>/views/gaps.json
+  python3 steps/driver.py room   <dir> view                           the dossier opened for his review after step 10 («مراجعة الملف
+                                                                      واستكماله»): <dir>/views/room.json
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -2595,6 +2597,181 @@ def gaps(d, rest):
     return 1
 
 
+# ---------------------------------------------------------------------------------------------- the dossier opened after step 10
+# His words of 6/12: «عايز بعد الخطوة العاشرة تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر ليك في المراجعه و اضافه الناقص».
+# The record of «مراجعة الملف واستكماله» (<dir>/views/room.json, the page's `runs/<sheet id>/steps/room`): the dossier by CTD
+# module, each item of the authority's list with its state as the one model draws it after step 10 (desk/model.py), who
+# issues what is missing, his word on it, its first problem, and its documents as the CTD copy (ctd.zip) holds them — each
+# with where its bytes are in that zip, so the page takes one document out of the package it already keeps and shows it.
+ROOM_ORDER = ('missing', 'issue', 'present', 'optional', 'auto', 'waived')
+ROOM_ITEMS_MOST = 600                              # items named in the record; the rest are counted
+ROOM_FILES_MOST = 12                               # one item's documents named; the rest are counted
+SEV_W = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
+ORIGIN_W = {'received': 'من الملف الوارد', 'corrected': 'من الملف الوارد، وصُحِّحت نسخته', 'written': 'كتبه البرنامج',
+            'product_information': 'معلومات المستحضر، كتبها البرنامج', 'supplied': 'أضفتَه أنت'}
+OBTAIN_W = {'to do': 'يكتبه البرنامج', 'built': 'كتبه البرنامج', 'cannot': 'لا يكتبه البرنامج: يُطلب من مُصدره',
+            'later': 'يُكتب لاحقًا', 'ask': 'ينتظر اختيارك'}
+
+
+def zip_places(path):
+    """{a file's name in the zip: [where its data begins, its size in the zip, its method (0 stored, 8 deflated), its CRC-32,
+    its size]}, each read from the file's own local header: all the page needs to take one file out of the zip's parts."""
+    import struct
+    import zipfile
+    out = {}
+    with zipfile.ZipFile(path) as z, open(path, 'rb') as fh:
+        for i in z.infolist():
+            if i.is_dir() or i.compress_type not in (0, 8) or i.flag_bits & 0x1:
+                continue
+            fh.seek(i.header_offset)
+            h = fh.read(30)
+            if len(h) < 30 or h[:4] != b'PK\x03\x04':
+                continue
+            n, e = struct.unpack('<HH', h[26:30])
+            out[i.filename] = [i.header_offset + 30 + n + e, i.compress_size, i.compress_type, i.CRC, i.file_size]
+    return out
+
+
+def room_zip(work):
+    """The CTD copy as the page keeps it: (its record for the page, {name: place}) — or (None, {}), and why not, when the zip is
+    not the one in the page's package (not uploaded, out of the store's room, or made again since)."""
+    z = Path(work) / 'ctdzip' / 'ctd.zip'
+    if not z.is_file():
+        return None, {}, 'لم تُكتب نسخة CTD لهذا الملف.'
+    sha = sha_of(z)
+    pk = (wstate(work).get('package') or {}) if isinstance(wstate(work).get('package'), dict) else {}
+    o = next((x for x in pk.get('outputs') or [] if isinstance(x, dict) and x.get('key') == 'ctd_zip'), None)
+    if not o:
+        return None, {}, ('لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' if 'ctd_zip' in str(pk.get('out_of_room'))
+                          else 'لم تُرفع حزمة التقديم إلى الصفحة بعد.')
+    if o.get('sha256') != sha:
+        return None, {}, 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'
+    return {'key': 'ctd_zip', 'name': o.get('filename') or 'ctd.zip', 'sha256': sha, 'bytes': z.stat().st_size}, zip_places(z), None
+
+
+def room_item(r, docs, parties, placed, places):
+    """One item of the list for the page: its state, who issues it, his word, its first problem, its documents in the zip."""
+    flags, choice = r.get('flags') or [], r.get('choice') or {}
+    state, note = r.get('state'), None
+    if state == 'not_applicable':
+        state = 'waived' if 'OWNER_DECISION' in flags or choice.get('choice') == 'na' else None
+        if not state and placed.get(r['slot']):           # the list does not ask it for this case, yet the dossier gives it: it stays
+            state, note = 'present', 'لا يطلبه جدول الهيئة لهذه الحالة، ويبقى في الملف لأنه قُدِّم.'
+    elif state not in ROOM_ORDER:
+        state = 'present' if r.get('documents') else 'missing'
+    if not state:
+        return None
+    sev = {'critical': 0, 'major': 1, 'minor': 2}
+    issues = sorted((i for i in r.get('issues') or [] if i.get('severity') in sev and not i.get('resolved')), key=lambda i: sev[i['severity']])
+    mine = [docs[x] for x in r.get('documents') or [] if x in docs]
+    origin = []
+    for x in mine:
+        w = ORIGIN_W.get(x.get('origin'), '')
+        if x.get('origin') in ('received', 'corrected') and x.get('pages'):
+            w += f" (ص {ranges(x['pages'])})"
+        if (x.get('written') or {}).get('to_sign') and not (x.get('written') or {}).get('signed'):
+            w += '، ينتظر توقيعك وختمك'
+        if w and w not in origin:
+            origin.append(w)
+    files = []
+    for p in placed.get(r['slot']) or []:
+        at = places.get(p)
+        name = cut(re.sub(r'\.pdf$', '', p.rsplit('/', 1)[-1], flags=re.I), 120)
+        files.append([name] + (at or []))
+    ob = r.get('obtain') or {}
+    act = (OBTAIN_W.get(ob.get('state'), '') + (f": {ob['note']}" if ob.get('note') else '')) if ob else ''
+    if state in ('missing', 'optional') and not act:
+        act = r.get('how') or ''
+    by = ((r.get('tri') or {}).get('from') or {}).get('name') or parties.get(r.get('party')) or (r.get('issuer') or {}).get('name')
+    title = r.get('title') or {}
+    it = {'s': r['slot'], 'c': r.get('ctd') or '', 't': cut(title.get('ar') or title.get('en') or r['slot'], 200),
+          'u': cut(r.get('substance'), 80) if r.get('substance') else None, 'st': state, 'lv': r.get('level'),
+          'by': cut(by, 120) if state in ('missing', 'optional') and by else None,
+          'i': cut(f"{SEV_W[issues[0]['severity']]}: {issues[0].get('text') or ''}", 300) if issues else None,
+          'ni': len(issues) or None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
+          'ch': [choice['choice'], cut(choice.get('reason'), 200) if choice.get('reason') else None] if choice.get('choice') else None,
+          'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None}
+    if state == 'waived':
+        it['a'] = cut(next((x.get('ar') for x in r.get('why') or [] if x.get('source') == 'owner'), '') or '', 300) or None
+    return {k: v for k, v in it.items() if v is not None}
+
+
+def room_fit(v):
+    """A record the page's store takes: what each item came from first, then documents past the third, then items, are left out
+    and counted."""
+    big = lambda: len(json.dumps(v, ensure_ascii=False).encode('utf-8')) > MOST_BYTES       # noqa: E731
+    groups = [g for m in v['modules'] for g in m['groups']]
+    items = [i for g in groups for i in g['items']]
+    for i in items if big() else []:
+        i.pop('o', None)
+    for i in items if big() else []:
+        if len(i.get('f') or []) > 3:
+            i['fm'] = i.get('fm', 0) + len(i['f']) - 3
+            i['f'] = i['f'][:3]
+    if big():
+        v.pop('loose', None)
+    while big() and any(g['items'] for g in groups):
+        g = max(groups, key=lambda x: len(x['items']))
+        keep = len(g['items']) * 3 // 4
+        v['more'] = v.get('more', 0) + len(g['items']) - keep
+        g['items'] = g['items'][:keep]
+    return v
+
+
+def room_view(d):
+    """The record of «مراجعة الملف واستكماله» once step 10 is done (and its package is in the page: the documents open from it).
+    Made again after anything that changes the dossier's outputs (step 9 or 10 run again)."""
+    d, work, _ = dirs(d)
+    if not (d / 'steps.json').exists():
+        print(NO_DOSSIER)
+        return 2
+    s10 = step_of(state_of(d), 10)
+    if s10.get('state') != 'done':
+        print('REFUSED: the dossier opens for his review once step 10 is done (its record and package first).')
+        return 2
+    m = read(work / 'model.json')
+    if not isinstance(m, dict) or not m.get('requirements'):
+        print('REFUSED: no model of the dossier after step 10 (desk/model.py writes work/model.json with the report).')
+        return 2
+    cz = read(work / 'ctdzip.json') or {}
+    zinfo, places, znote = room_zip(work)
+    # each item's documents in the CTD copy: named whether or not the page holds this copy (then they open from it)
+    placed = {k: v for k, v in (cz.get('placed') or {}).items() if isinstance(v, list)} if (work / 'ctdzip' / 'ctd.zip').is_file() else {}
+    docs = {x['id']: x for x in m.get('documents') or [] if isinstance(x, dict) and x.get('id')}
+    parties = {p.get('key'): p.get('name') for p in m.get('parties') or [] if isinstance(p, dict)}
+    mods, counts, na, n = {}, {k: 0 for k in ROOM_ORDER}, 0, 0
+    for r in m['requirements']:
+        it = room_item(r, docs, parties, placed, places)
+        if not it:
+            na += 1
+            continue
+        counts[it['st']] += 1
+        n += 1
+        if n > ROOM_ITEMS_MOST:
+            continue
+        mod = mods.setdefault(str(r.get('module') or ''), {'m': str(r.get('module') or ''), 'groups': {}})
+        mod['groups'].setdefault(cut(r.get('group'), 160), []).append(it)
+    # documents of the dossier that no item of the list holds (the eCTD stage's own list says why): named, not lost
+    loose = [[cut(x.get('title'), 160), ORIGIN_W.get(x.get('origin'), '') + (f" (ص {ranges(x['pages'])})" if x.get('pages') else '')]
+             for x in docs.values() if not x.get('slot') and (x.get('not_placed') or {}).get('why') == 'unplaced']
+    v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
+         'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
+         'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
+                     for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}
+    v = room_fit({k: x for k, x in v.items() if x is not None})
+    write(d / 'views' / 'room.json', v)
+    print(str(d / 'views' / 'room.json'))
+    return 0
+
+
+def room(d, rest):
+    """`room <dir> view`."""
+    if rest[:1] == ['view']:
+        return room_view(d)
+    print('room <dir> view')
+    return 1
+
+
 # ---------------------------------------------------------------------------------------------- kept in his page, and made again
 KEPT = 'ebox-steps-kept'
 LOST = 'لم تبقَ نتائج خطوات هذا الملف على جهاز Claude بعد انقطاع العمل عليه'
@@ -3381,7 +3558,7 @@ def cancel(d, sid, gone=False):
 
 def main(argv):
     if len(argv) < 2 or argv[0] not in ('page', 'new', 'sheets', 'inputs', 'run', 'hold', 'said', 'next', 'close', 'fail', 'results', 'uploaded', 'view',
-                                        'status', 'build', 'keep', 'kept', 'restore', 'cancel', 'gaps'):
+                                        'status', 'build', 'keep', 'kept', 'restore', 'cancel', 'gaps', 'room'):
         print(__doc__)
         return 1
     cmd, d, rest = argv[0], argv[1], argv[2:]
@@ -3392,6 +3569,8 @@ def main(argv):
         return build(d, rest)
     if cmd == 'gaps':
         return gaps(d, rest)
+    if cmd == 'room':
+        return room(d, rest)
     if cmd == 'inputs':
         sid = rest[rest.index('--for') + 1] if '--for' in rest and rest.index('--for') + 1 < len(rest) else None
         if '--for' in rest:

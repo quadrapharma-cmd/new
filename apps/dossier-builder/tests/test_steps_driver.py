@@ -341,6 +341,97 @@ def test_an_item_he_says_does_not_apply_is_named_in_the_tabs(ran, tmp_path):
     assert nine()['غير منطبقة بقرارك'] == 1 and nine()['بنود مطلوبة ناقصة'] == 0
 
 
+def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypatch):
+    """«مراجعة الملف واستكماله» (`room <dir> view`): once step 10 is done, every item of the list under its module and group with
+    its state — one the list does not ask for in this case but the dossier gives stays, as present — and each document of the
+    CTD copy by where its bytes are in the zip: the page takes it out of the package's parts it keeps, checks it and opens it.
+    While the page holds no package of this zip the documents are named, do not open, and the record says why. Refused before
+    step 10 is done. The asset ids here are made up (no store in this test)."""
+    import zipfile
+    import zlib
+    d, w, seen = ran
+    code, out = drv('room', seen['at8'], 'view')
+    assert code == 2 and 'REFUSED' in out and not (seen['at8'] / 'views' / 'room.json').exists()
+    c = copy_of(d, tmp_path / 's-test-1-room')
+    work, z = c / 'work', c / 'work' / 'ctdzip' / 'ctd.zip'
+    wsf = work / 'desk' / 'state.json'
+    ws = json.loads(wsf.read_text(encoding='utf-8'))
+    ws.pop('package', None)                                                       # this test makes its own
+    wsf.write_text(json.dumps(ws, ensure_ascii=False), encoding='utf-8')
+
+    def room():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+        assert '/tmp/' not in json.dumps(v, ensure_ascii=False) and len(json.dumps(v, ensure_ascii=False).encode()) < driver.MOST_BYTES
+        return v, [i for mod in v['modules'] for g in mod['groups'] for i in g['items']]
+
+    v, items = room()
+    assert v['zip_note'] == 'لم تُرفع حزمة التقديم إلى الصفحة بعد.' and 'zip' not in v
+    assert v['of10'] == driver.step_of(driver.state_of(c), 10)['request']
+    reqs = json.loads((work / 'model.json').read_text(encoding='utf-8'))['requirements']
+    assert 'more' not in v and len(items) == sum(v['counts'].values()) and len(items) + v['na'] == len(reqs)
+    assert all(v['counts'][k] == sum(i['st'] == k for i in items) for k in driver.ROOM_ORDER) and v['counts']['missing'] > 0
+    assert [mod['m'] for mod in v['modules']] == sorted((mod['m'] for mod in v['modules']), key=int)
+    assert all(i['s'] and i['t'] and i['st'] in driver.ROOM_ORDER for i in items)
+    assert all(i.get('by') or i.get('a') for i in items if i['st'] == 'missing')  # who issues it, or how it is had
+    placed = json.loads((work / 'ctdzip.json').read_text(encoding='utf-8'))['placed']
+    held = [i for i in items if i.get('f')]
+    assert held and {i['s'] for i in held} == set(placed) and all(len(f) == 1 for i in held for f in i['f'])   # named, none opens
+    assert any(i['n'] == 'لا يطلبه جدول الهيئة لهذه الحالة، ويبقى في الملف لأنه قُدِّم.' for i in held if i.get('n'))
+    # the package in the page, its zip cut small, so that documents run across its parts
+    monkeypatch.setenv('EBOX_PART_MOST', '40000')
+    code, out = wk('package', work)
+    assert code == 0, out
+    parts = json.loads(out[out.find('{'):])['upload']
+    kept = {Path(f).name: Path(f).read_bytes() for f in parts}
+    ids = {name: f'{n:032x}' for n, name in enumerate(kept, 7000)}
+    (c / 'parts.json').write_text(json.dumps(ids), encoding='utf-8')
+    assert wk('packaged', work, c / 'parts.json')[0] == 0
+    store = {ids[name]: body for name, body in kept.items()}
+    v, items = room()
+    assert v['zip'] == {'key': 'ctd_zip', 'name': 'ctd.zip', 'sha256': hashlib.sha256(z.read_bytes()).hexdigest(), 'bytes': z.stat().st_size}
+    assert 'zip_note' not in v
+    pk = next(o for o in json.loads(wsf.read_text(encoding='utf-8'))['package']['outputs'] if o['key'] == 'ctd_zip')
+    assert len(pk['parts']) > 2 and pk['sha256'] == v['zip']['sha256']
+
+    def take(at, n):                                                              # as the page does: only the parts that hold it
+        got, start = b'', 0
+        for p in pk['parts']:
+            lo, hi = max(at, start), min(at + n, start + p['length'])
+            if lo < hi:
+                body = store[p['asset']][p['offset']:p['offset'] + p['length']]
+                assert hashlib.sha256(body).hexdigest() == p['sha256']
+                got += body[lo - start:hi - start]
+            start += p['length']
+        return got
+
+    across = 0
+    with zipfile.ZipFile(z) as zf:
+        for i in (i for i in items if i.get('f')):
+            assert len(i['f']) == len(placed[i['s']])
+            for f, full in zip(i['f'], placed[i['s']]):
+                name, at, n, method, crc, size = f
+                data = take(at, n)
+                data = zlib.decompress(data, -15) if method == 8 else data
+                assert name == Path(full).stem and len(data) == size and zlib.crc32(data) == crc and data == zf.read(full)
+                assert data[:5] == b'%PDF-'
+                across += at // 40000 != (at + n - 1) // 40000
+    assert across                                                                 # at least one ran across two parts
+    # a package of an earlier run: named, none opens
+    ws = json.loads(wsf.read_text(encoding='utf-8'))
+    next(o for o in ws['package']['outputs'] if o['key'] == 'ctd_zip')['sha256'] = '0' * 64
+    wsf.write_text(json.dumps(ws, ensure_ascii=False), encoding='utf-8')
+    v, items = room()
+    assert 'zip' not in v and 'تشغيل سابق' in v['zip_note'] and all(len(f) == 1 for i in items for f in i.get('f') or [])
+    # his «غير منطبق»: shown, with his reason; an item not asked for in this case that holds nothing: counted, not shown
+    r = {'slot': 'M5-04', 'ctd': '5.3.5', 'title': {'ar': 'تقارير الدراسات السريرية'}, 'state': 'not_applicable', 'flags': ['OWNER_DECISION'],
+         'choice': {'choice': 'na', 'reason': 'مستحضر مثيل'}, 'why': [{'source': 'owner', 'ar': 'لا دراسة سريرية لمستحضر مثيل'}]}
+    it = driver.room_item(r, {}, {}, {}, {})
+    assert it['st'] == 'waived' and it['a'] == 'لا دراسة سريرية لمستحضر مثيل' and it['ch'] == ['na', 'مستحضر مثيل']
+    assert driver.room_item(dict(r, flags=[], choice={}), {}, {}, {}, {}) is None
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with
