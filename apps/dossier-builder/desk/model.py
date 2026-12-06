@@ -360,7 +360,8 @@ def documents_of(w, made, page):
             k = off.get((d['node'], d['title'])) or []
             if k:
                 kind, x = k.pop(0)
-                rec['not_placed'] = {'why': kind, 'item': x.get('item'), 'level': x.get('level'), 'refused': x.get('refused')}
+                rec['not_placed'] = {'why': kind, 'item': x.get('item'), 'level': x.get('level'), 'refused': x.get('refused'),
+                                     **({'by': x['by']} if x.get('by') else {})}      # replaced: by his file (supply --replace)
             else:
                 rec['not_placed'] = {'why': 'unknown'}
         out.append(rec)
@@ -1333,9 +1334,10 @@ def report(work, model=None):
                                      f"صدر {rd['issued']}" if rd.get('issued') else None, f"صالح حتى {rd['valid_until']}" if rd.get('valid_until') else None,
                                      {'ar': 'عربي', 'en': 'إنجليزي', 'ar+en': 'عربي وإنجليزي'}.get(rd.get('language'))] if x) or '—'
         rq = by_slot.get(d.get('slot')) if d.get('slot') else None
+        np_ = d.get('not_placed') or {}
         place = f"{rq['ctd']} {rq['title'].get('ar') or rq['title'].get('en')}" if rq else (d.get('slot') or '').split('@')[0] if d.get('slot') else {
-            'not_asked': 'لا يطلبه جدول الجهة لهذه الحالة', 'unplaced': 'بلا بند عند الجهة', 'replaced': 'حلّ محله ما كُتب من جديد'}.get(
-            (d.get('not_placed') or {}).get('why'), 'بلا بند')
+            'not_asked': 'لا يطلبه جدول الجهة لهذه الحالة', 'unplaced': 'بلا بند عند الجهة',
+            'replaced': 'حلّ محله ملف قدّمه صاحب الملف' if np_.get('by') == 'supplied' else 'حلّ محله ما كُتب من جديد'}.get(np_.get('why'), 'بلا بند')
         open_ = [i for i in d.get('issues') or [] if open_issue(i)]
         probs = ([f"{SEV_AR.get(d['worst'], '')}: {count(len(open_), 'ملاحظة')}"] if open_ else ['—']) + list(dict.fromkeys(
             i['resolved'] for i in d.get('issues') or [] if i.get('resolved')))

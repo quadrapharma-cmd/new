@@ -25,6 +25,8 @@ from . import validate
 from .common import APP4, FONTS, PROFILE_EG, Work, md5_file, parse_ranges, say
 
 EG_PDF = '1.4'
+SWAPPED = 'his own document, supplied for its item, takes its place'     # build.py supply --replace (the report and the page say it)
+SWAP_NOTE = 'supplied by the owner in the place of the received document (desk page)'
 S_FILES = {
     '3.2.S.1.1': ('32s1-gen-info', 'nomenclature'), '3.2.S.1.2': ('32s1-gen-info', 'structure'), '3.2.S.1.3': ('32s1-gen-info', 'general-properties'),
     '3.2.S.2.1': ('32s2-manuf', 'manufacturer'), '3.2.S.2.2': ('32s2-manuf', 'manuf-process-and-controls'),
@@ -235,10 +237,7 @@ class Builder:
         self.fixed = (w.load('fixed.json', {}) or {}).get('docs', {})
         self.pi = (w.load('fixed.json', {}) or {}).get('pi', [])
         self.built = w.load('built.json', []) or []          # what the build stage wrote for a missing item (build.py)
-        self.built += [{'item': x['item'], 'node': x['node'], 'title': x['title'], 'pdf': x['pdf'], 'substance': x.get('substance'),
-                        'note': 'supplied by the owner for an open item (desk page)'}
-                       for x in w.load('supplied.json', []) or []
-                       if x.get('node') and x.get('state', 'ready') == 'ready']        # and what the owner supplied (build.py supply)
+        self.given(w.load('supplied.json', []) or [])          # and what the owner supplied (build.py supply)
         self.built_out = []
         self.gen = w.ectd / 'generated'
         self.out_root = w.ectd / 'out'
@@ -349,6 +348,34 @@ class Builder:
             return Path(f['pdf']), f.get('note', '')
         return self.folder / d['path'], ''
 
+    def given(self, rows):
+        """What the owner supplied for an item (build.py supply), placed as what the build stage writes: by its node. A file of his
+        in the place of its item's received documents (supply --replace): each of them → his file (Modules 2–5: at the place of
+        the first of them, its heading, folder and name — build_leaves; Module 1: by its node, as a missing item's — build_m1)."""
+        rows = [x for x in rows if x.get('node') and x.get('state', 'ready') == 'ready']
+        self.built += [{'item': x['item'], 'node': x['node'], 'title': x['title'], 'pdf': x['pdf'], 'substance': x.get('substance'),
+                        'note': 'supplied by the owner for an open item (desk page)', 'given': True} for x in rows]
+        self.swap_of = {p: x for x in rows for p in reversed(x.get('replace') or [])}
+        self.swapped, self.swap_at = set(self.swap_of), set()   # swap_at: the items whose file took a received document's place
+
+    def out(self, d):
+        """Not a leaf: left out — but for a received document his file takes the place of (its leaf is his file: build_leaves)."""
+        return d['path'] in self.left_out and self.left_out[d['path']] != SWAPPED
+
+    def swap_for(self, x, name):
+        """Whether his file (a supplied row) is this substance's: the substance's own documents it replaces are in this substance's
+        folder, or, if it replaces shared ones only, its substance is this one (or it names none)."""
+        own = [p for p in x.get('replace') or [] if p.startswith('Module 3/3.2.S ') and '/3.2.S Common to the ' not in p]
+        if own:
+            return any(p.startswith(f'Module 3/3.2.S {name}/') for p in own)
+        return (x.get('substance') or '').strip().lower() in ('', name.strip().lower())
+
+    def swap_leaf(self, x, code, folder, file, attrs):
+        """His file at the place of a received document it replaces (once for his item)."""
+        if x['item'] not in self.swap_at:
+            self.swap_at.add(x['item'])
+            self.add(code, folder, file, x.get('title') or code, Path(x['pdf']), attrs, [], SWAP_NOTE, None)
+
     def decide_left_out(self):
         keep = set(self.E.get('keep_in') or [])
         for d in self.docs:
@@ -368,6 +395,14 @@ class Builder:
             for d in self.docs:
                 if d['ctd'] == b['node'] and d['path'] not in self.left_out and (not mine or d['path'].startswith(mine)):
                     self.left_out[d['path']] = 'written again by the program: the received one is not valid as it is'
+        # a file of the owner's given in the place of the received documents of its item (build.py supply --replace): those
+        # documents, by their paths (a Module 1 received in Egypt's own layout says it in eg_received; a document shared by the
+        # substances gives way under the one whose item it is only, and stays under the others: build_leaves)
+        for path in sorted(self.swapped):
+            if path not in self.by_path or path.startswith('Module 1 - EG layout') or '/3.2.S Common to the ' in path:
+                continue
+            if not str(self.left_out.get(path, '')).startswith(('table of contents', 'written again by the program')):
+                self.left_out[path] = SWAPPED     # his file is the item's document: in its place, also of a received one left out
 
     def build_leaves(self):
         E = self.E
@@ -381,16 +416,21 @@ class Builder:
         common = [d for d in self.docs if '/3.2.S Common to the ' in d['path']]
 
         def leaf(d, code, folder, file, title, attrs, note=''):
+            """The received document at its place (True), or his file that replaces it (supply --replace: False)."""
             o = over.get(d['path'], {})
+            if d['path'] in self.swap_of:
+                self.swap_leaf(self.swap_of[d['path']], o.get('code', code), o.get('folder', folder), o.get('file', file), attrs)
+                return False
             src, fnote = self.source_of(d)
             if o.get('source'):
                 src = self.w.root / o['source']
             self.add(o.get('code', code), o.get('folder', folder), o.get('file', file), o.get('title', title), src, attrs,
                      d['pages'], (o.get('note') or fnote or note), d['path'])
+            return True
         # Module 2
         qos = self.make_qos() if E.get('qos_xref', True) else {}
         for d in sorted((d for d in self.docs if d['path'].startswith('Module 2/')), key=lambda d: d['pages'][0]):
-            if d['path'] in self.left_out:
+            if self.out(d):
                 continue
             c = d['ctd']
             if c == '2.3.S':
@@ -399,16 +439,14 @@ class Builder:
                 stem = s.get('folder', slug(name or 'substance'))
                 attrs = {'2.3.S': {'substance': s.get('substance', (name or '').lower()), 'manufacturer': maker(s)}}
                 src = qos.get(d['path'])
-                leaf(d, '2.3.S', 'm2/23-qos', f"drug-substance-{without_maker(stem, s.get('manufacturer') or manuf, name or '')}.pdf",
-                     f"2.3.S Drug substance - {attrs['2.3.S']['substance']}", attrs)
-                if src:
+                if leaf(d, '2.3.S', 'm2/23-qos', f"drug-substance-{without_maker(stem, s.get('manufacturer') or manuf, name or '')}.pdf",
+                        f"2.3.S Drug substance - {attrs['2.3.S']['substance']}", attrs) and src:
                     self.leaves[-1]['source'] = str(src)
                 continue
             code = '2.3.intro' if c == '2.3' else c
             folder, file, title = M2_FILES.get(c, (f'm2/{slug(c)}', slug(d['title']), d['title']))
             attrs = {'2.3.P': product} if c == '2.3.P' else {}
-            leaf(d, code, folder, file + '.pdf', title, attrs)
-            if d['path'] in qos:
+            if leaf(d, code, folder, file + '.pdf', title, attrs) and d['path'] in qos:
                 self.leaves[-1]['source'] = str(qos[d['path']])
         # Module 3: the drug substances in their order, each with the shared documents after its own of the same number
         first_folder = {}
@@ -418,19 +456,23 @@ class Builder:
             attrs = {'3.2.S': {'substance': s.get('substance', name.lower()), 'manufacturer': maker(s)}}
             mine = sorted([d for d in self.docs if d['path'].startswith(f'Module 3/3.2.S {name}/')], key=lambda d: d['pages'][0])
             for d in mine:
-                if d['path'] in self.left_out:
+                if self.out(d):
                     continue
                 sub, fname = S_FILES[d['ctd']]
                 leaf(d, d['ctd'], f'{base}/{sub}', f'{fname}.pdf', self.title_of(d), attrs)
                 for c in [c for c in common if c['ctd'] == d['ctd']]:
                     o = over.get(c['path'], {})
+                    x = self.swap_of.get(c['path'])
+                    if x and self.swap_for(x, name):          # a shared document his file (this substance's item) replaces: here only
+                        self.swap_leaf(x, c['ctd'], f'{base}/{sub}', o.get('file', self.shared_file(c, fname)), attrs)
+                        continue
                     where = first_folder.setdefault(c['path'], o.get('folder', f'{base}/{sub}'))
                     src, fnote = self.source_of(c)
                     self.add(c['ctd'], where, o.get('file', self.shared_file(c, fname)), o.get('title', self.title_of(c)), src, attrs,
                              c['pages'], o.get('note', 'shared file'), c['path'])
         pslug = E.get('product_folder', slug(names.get('product') or 'product'))
         for d in sorted((d for d in self.docs if d['path'].startswith('Module 3/3.2.P ')), key=lambda d: d['pages'][0]):
-            if d['path'] in self.left_out or d['path'] in [c['path'] for c in common]:
+            if self.out(d) or d['path'] in [c['path'] for c in common]:
                 continue
             code = '3.2.P.2' if d['ctd'].startswith('3.2.P.2.') else d['ctd']
             sub, fname = P_FILES[d['ctd']]
@@ -440,7 +482,7 @@ class Builder:
             leaf(d, code, f'm3/32-body-data/32p-drug-prod/{pslug}/{sub}', f'{fname}.pdf', self.title_of(d), attrs)
         for d in sorted((d for d in self.docs if d['path'].startswith('Module 3/') and d['ctd'] in ('3.2.A.1', '3.2.A.2', '3.2.A.3', '3.2.R', '3.3')),
                         key=lambda d: d['pages'][0]):
-            if d['path'] in self.left_out:
+            if self.out(d):
                 continue
             c = d['ctd']
             if c == '3.2.A.1':
@@ -460,7 +502,7 @@ class Builder:
         from .ctdnames import order as ctd_order                            # Module 4 before Module 5, each in its CTD order
         for d in sorted((d for d in self.docs if d['path'].startswith(('Module 4/', 'Module 5/'))),
                         key=lambda d: (ctd_order(d['ctd']), d['pages'][0])):
-            if d['path'] in self.left_out:
+            if self.out(d):
                 continue
             c = d['ctd']
             folder = self.folders.get(c, f'm{c[0]}/{slug(c)}').replace('indication-1', islug)
@@ -472,6 +514,8 @@ class Builder:
             leaf(d, c, folder, fname, self.title_of(d), attrs)
         # what the build stage wrote for a missing item of Modules 2–5 (build.py), at its heading
         for b in (x for x in self.built if not x['node'].startswith('1.')):
+            if b.get('given') and b['item'] in self.swap_at:      # his file took a received document's place (leaf): there it is
+                continue
             c = b['node']
             folder = self.folders.get(c)
             if not folder:
@@ -489,7 +533,11 @@ class Builder:
                 attrs = {'3.2.P': product}
             elif c == '2.3.P':
                 attrs = {'2.3.P': product}
-            self.add(c, folder.replace('indication-1', islug), slug(b['title']) + '.pdf', b['title'], Path(b['pdf']), attrs, [],
+            folder, used = folder.replace('indication-1', islug), {(l['folder'], l['file']) for l in self.leaves}
+            file, n = slug(b['title']) + '.pdf', 2
+            while (folder, file) in used:                 # never two leaves at one place: the one there keeps its name
+                file, n = f"{slug(b['title'])}-{n}.pdf", n + 1
+            self.add(c, folder, file, b['title'], Path(b['pdf']), attrs, [],
                      b.get('note') or 'written by the program for a missing item (build stage)', None)
 
     def shared_file(self, c, fname):
@@ -596,7 +644,7 @@ class Builder:
             if d['ctd'] not in EU_TO_EG:
                 continue
             o = over.get(d['path'], {})
-            if o.get('skip'):
+            if o.get('skip') or d['path'] in self.swapped:
                 continue
             keep = parse_ranges(o['keep']) if o.get('keep') else [p for p in d['pages'] if not self.heading_only(p, d['ctd'], d['title'])]
             if not keep or self.statement_only({'pages': keep, 'ctd': d['ctd']}):
@@ -636,6 +684,8 @@ class Builder:
                         for node in [best_node(nodes, d['title'], rows)] if node), None)
             if o.get('skip'):
                 why = 'left out by decision'
+            elif d['path'] in self.swapped:
+                why = SWAPPED
             elif not hit:
                 why = f"no EDA Module 1 item numbered {d['ctd']}"
             elif hit[0] in newer:

@@ -2212,7 +2212,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       ctd && title ? ' — ' : '', val(title), r && r.taken ? ' (ص ' + takenAr(r.taken) + ')' : '') : null;
     const took = under && x && x.taken ? el('div', { class: 'fnote' }, 'أُخذت منه لهذا البند الصفحات ' + takenAr(x.taken) + '.') : null;
     const others = under ? parts.filter((p) => p.slot !== under).length + (part && slot && slot !== under ? 1 : 0) : 0;
-    const notes = [x && x.note ? el('div', { class: 'fnote' + (w[0] === 'bad' ? ' bad-t' : '') }, val(String(x.note))) : null,
+    const notes = [u.replace === true && (st === 'new' || st === 'sent') ? el('div', { class: 'fnote' }, 'أضفتَه ليحلّ محلّ مستند البند.') : null,
+      x && x.note ? el('div', { class: 'fnote' + (w[0] === 'bad' ? ' bad-t' : '') }, val(String(x.note))) : null,
       x && x.warn ? el('div', { class: 'fnote warn-t' }, val(String(x.warn))) : null,
       others ? el('div', { class: 'fnote' }, 'وفي هذا الملف مستندات لبنود أخرى: ' + items_(others) + '.') : null];
     const list = !under && parts.length ? el('ul', { class: 'gap-parts' }, parts.map((p) => { const pw = GAP_CHIP[p.state] || ['', p.word || ''];
@@ -2301,7 +2302,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
         S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: 0, parts: n, bytes: f.size }; shown();
         try {
           const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: p, parts: of, bytes: f.size }; shown(); });
-          const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {});
+          const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {},
+            it && it.swap ? { replace: true } : {});             // «استبدل مستنده»: in the place of its item's document
           if (await saveRun(sid, { gaps: { [up.id]: entry } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
           else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
         } catch (e) {
@@ -3027,6 +3029,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const writes = on === 'write';                           // «نكتبه»: a file of his is what its document is written from
       if (it.st === 'missing' || it.st === 'optional') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, disabled: !can || !S.assets || null,
         'aria-label': (writes ? 'أضف ملفًا يُكتب منه ' : 'أضف ملف ') + (it.t || it.s) }, writes ? 'أضف ملفًا يُكتب منه' : 'أضف ملفه'));
+      else if (it.r && (it.st === 'present' || it.st === 'issue')) kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-swap': '1',
+        disabled: !can || !S.assets || null, 'aria-label': 'استبدل مستند ' + (it.t || it.s) }, 'استبدل مستنده'));
       kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-note': it.s, 'aria-expanded': String(editing), disabled: !can || null }, mine ? 'عدّل ملاحظتك' : 'ملاحظة لـ Claude'));
       if (ask) {
         const dk = sid + ':rc:' + it.s, was = c && c.choice === ask.c ? c.reason || '' : Array.isArray(it.ch) && it.ch[0] === ask.c ? it.ch[1] || '' : '';
@@ -3089,7 +3093,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     const mods = (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap);
     kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.'
-      + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
+      + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملف يحلّ محلّ مستنده («استبدل مستنده»)، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
       el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
         el('b', { text: AR(+counts[k]) }), ROOM_ST[k][0]))));
     const notes = [];
@@ -3235,9 +3239,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (ask.c === 'na' && !reason) { ask.bad = true; S.R.rev++; paintRoom(); return focusOn(sid + ':rc:' + it.s); }
       return roomChoice(it, ask.c, reason);
     }
-    if (d.roomAdd !== undefined) {                                     // the picker: this item's file (one), or files whose items Claude finds
-      const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;
-      S.R.roomFor = it || { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it; return p.click();
+    if (d.roomAdd !== undefined) {                                     // the picker: this item's file (one) — in its document's place («استبدل
+      const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;      // مستنده») — or files whose items Claude finds
+      S.R.roomFor = it ? { it, swap: d.swap === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it; return p.click();
     }
     if (d.roomNote !== undefined) {
       S.R.room.note = S.R.room.note === d.roomNote ? null : d.roomNote; S.R.room.ask = null; S.R.rev++; paintRoom();
@@ -3264,7 +3268,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   $('#room-pick').addEventListener('change', (e) => {
     const list = [...e.target.files], it = S.R.roomFor || null; e.target.value = ''; S.R.roomFor = null;
     if (it && it.free && list.length) addGaps(list, null, ROOM);
-    else if (it && list.length) addGaps(list.slice(0, 1), { slot: it.s, ctd: it.c, title: it.t, from: it.by }, ROOM);
+    else if (it && it.it && list.length) addGaps(list.slice(0, 1), { slot: it.it.s, ctd: it.it.c, title: it.it.t, from: it.it.by, swap: it.swap }, ROOM);
   });
 
   // ---- «التالي» in a step's tab, and what he presses in it

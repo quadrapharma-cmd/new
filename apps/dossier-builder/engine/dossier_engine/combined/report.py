@@ -158,6 +158,7 @@ REASONS = [   # why a page or a document was left out, as the stages write it (E
     (r'^page before the first annexure.*$', 'صفحة قبل أول ملحق'),
     (r'^empty \(«----»\)$', 'فارغ («----»)'),
     (r'^written again by the program.*$', 'كتبه البرنامج من جديد: المستند الوارد غير صالح بحالته'),
+    (r'^his own document, supplied for its item, takes its place$', 'حلّ محله ملف قدّمه صاحب الملف لبنده'),
     (r'^a heading only$', 'عنوان فقط'),
     (r'^«(.+)» only$', r'لا يقول إلا «\1»'),
 ]
@@ -452,7 +453,8 @@ def ectd_report(w):
               + (' ولم يدخل غيرها لما يلي:' if eg.get('out') else ''))
         why = {'left out by decision': 'تُرك بقرار (غير صالح بحالته ولا بديل له)',
                'a heading or a statement only': 'صفحة عنوان أو عبارة فقط',
-               'the cover letter and the product information the program writes take its place': 'يحلّ محله خطاب التغطية أو معلومات المستحضر التي كتبها البرنامج'}
+               'the cover letter and the product information the program writes take its place': 'يحلّ محله خطاب التغطية أو معلومات المستحضر التي كتبها البرنامج',
+               'his own document, supplied for its item, takes its place': 'حلّ محله ملف قدّمه صاحب الملف لبنده'}
         rows = [[Path(x['path']).stem, why.get(x['why']) or ('يحلّ محله ما كتبه البرنامج أو ما رفعه المالك لهذا البند'
                                                          if 'takes its place' in x['why'] else 'لا بند للهيئة بهذا الرقم')]
                 for x in eg.get('out') or []]

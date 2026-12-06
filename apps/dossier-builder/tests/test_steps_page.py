@@ -1882,6 +1882,59 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
 
+def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to_claude_to_take_its_place(make, tmp_path):
+    """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب». An
+    item whose document came with the dossier (or was a file of his) takes one file of his in its place: «استبدل مستنده» beside it,
+    the file marked as given for that, and what Claude made of it shown under the item. An item without such a document (one the
+    program writes) has no such button; a missing item keeps «أضف ملفه»."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    for it in (it for m in room['modules'] for g in m['groups'] for it in g['items'] if it['s'] in ('P-01', 'M1-09')):
+        it['r'] = 1                                                        # their documents came with the dossier
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="1"] > summary')
+    pg.click('.room-mod[data-module="3"] > summary')
+    swap = room_item('P-01') + ' [data-room-add][data-swap="1"]'
+    assert pg.inner_text(swap) == 'استبدل مستنده' and pg.get_attribute(swap, 'aria-label') == 'استبدل مستند وصف المستحضر وتركيبه'
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-add][data-swap="1"]') == 'استبدل مستنده'            # one with a problem too
+    assert pg.evaluate("[...document.querySelectorAll('.room-it')].filter((x) => x.querySelector('[data-room-add]')).map((x) => x.dataset.slot"
+                       " + ':' + x.querySelector('[data-room-add]').textContent).sort()") == [
+        'M1-01:أضف ملفه', 'M1-03:أضف ملفه', 'M1-09:استبدل مستنده', 'M1-17:أضف ملفه', 'P-01:استبدل مستنده', 'P-05:أضف ملفه']
+    newer = made_pdf(tmp_path / 'composition-2026.pdf', ('Made-up description and composition, the newer issue',))
+    assert chooser(pg, swap, newer) is False                               # one file, for that item
+    until(pg, "document.querySelectorAll('%s li[data-gap]').length === 1" % room_item('P-01'))
+    ((k, u),) = gaps_now(pg).items()
+    assert (u['name'], u['slot'], u['ctd'], u['replace']) == ('composition-2026.pdf', 'P-01', '3.2.P.1', True) and stored(pg, k) == newer.read_bytes()
+    row = room_item('P-01') + ' li[data-gap="%s"]' % k
+    t = pg.inner_text(row)
+    assert 'أضفتَه ليحلّ محلّ مستند البند.' in t and 'لم يُرسل بعد' in t and pg.query_selector(row + ' [data-ungap]')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملف واحد.'
+    assert chooser(pg, swap, newer) is False                               # the same file again for the same item: not twice
+    pg.wait_for_selector('#room-send [data-msg=room]:has-text("مرفوع من قبل لهذا البند")')
+    assert len(gaps_now(pg)) == 1
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    assert run['supply'] == run['review'] and pg.get_attribute(row, 'data-state') == 'sent' and 'أضفتَه ليحلّ محلّ مستند البند.' in pg.inner_text(row)
+    # Claude's answer: it is the item's document, newer — it took the place of the one in the dossier
+    swapped = 'حلّ محلّ مستند البند الذي كان في الملف. قُرئت صفحة واحدة بالتعرف الضوئي فصارت قابلة للبحث.'
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
+        k: {'state': 'placed', 'slot': 'P-01', 'ctd': '3.2.P.1', 'item': 'وصف المستحضر وتركيبه', 'pages': 1, 'note': swapped, 'word': 'وُضع في بنده'}},
+        request=run['review']['id'], step9='done', after9=2)])
+    pg.wait_for_selector(row + '[data-state="placed"]')
+    t = pg.inner_text(row)
+    assert 'حلّ محلّ مستند البند الذي كان في الملف.' in t and 'أضفتَه ليحلّ' not in t and not pg.query_selector(row + ' [data-ungap]')
+    assert pg.inner_text(swap) == 'استبدل مستنده'                         # a newer one still can, later
+    pg.click('#tab-files')
+    pg.wait_for_selector('#fl-gaps:not([hidden])')
+    t = pg.inner_text('#fl-gap-list li[data-gap="%s"]' % k)
+    assert 'بنده: 3.2.P.1 — وصف المستحضر وتركيبه' in t and 'حلّ محلّ مستند البند الذي كان في الملف.' in t
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    pg.click('#tab-room')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
 # ------------------------------------------------------------------ the page itself
 @pytest.mark.parametrize('width', [390, 1280])
 def test_no_sideways_scroll_and_the_strip_scrolls_on_a_phone(make, width):

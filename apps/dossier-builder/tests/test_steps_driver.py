@@ -1635,6 +1635,122 @@ def test_one_file_of_several_documents_goes_into_each_of_its_items_and_a_file_he
     assert [x['seen'] for x in driver.gap_sources(m, wr)] == ['A made-up manufacturing licence, number 123, issued 1 March 2026.']
 
 
+def test_a_file_he_gives_in_the_place_of_an_items_document_takes_it_and_comes_back(whole, tmp_path):
+    """His words of 6/12 («اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب»): in
+    the review an item that has its document takes a file of his in its place («استبدل مستنده»: `replace` in the run document).
+    Given — Claude read it and found it is that item's document — the base program prepares it as any file of his, and the
+    item's documents of the CTD folder give way to it: once step 9 runs again they are out of eBOX's copy, the eCTD sequence and
+    ctd.zip, said why, and his file is in their place; the other items as they were. A file for an item that has its document,
+    not given to replace it, is refused as before, and a document the program wrote is not replaced. Then the machine is
+    replaced: his file comes back in its item's place."""
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    m = json.loads((work / 'model.json').read_text(encoding='utf-8'))
+    docs = {x['id']: x for x in m['documents']}
+    kinds = lambda r: {docs[i]['origin'] for i in r.get('documents') or [] if i in docs}          # noqa: E731
+    have = [r for r in m['requirements'] if r['state'] in ('present', 'issue') and kinds(r) and kinds(r) <= {'received', 'corrected'}]
+    mine = next(r['slot'] for r in have if not r['ctd'].startswith('1'))        # an item of Modules 2–5 holding received documents
+    other = next(r['slot'] for r in have if r['slot'] != mine)                    # one that keeps its own
+    wrote = next(r['slot'] for r in m['requirements'] if r['state'] in ('present', 'issue') and kinds(r) == {'written'})
+    eb = json.loads((work / 'ebox.json').read_text(encoding='utf-8'))
+    plan = {d['path'] for d in json.loads((work / 'plan.json').read_text(encoding='utf-8'))['docs']}
+    paths = eb['held'][mine]['paths']
+    assert paths and set(paths) <= plan and wrote not in eb['held'] and other in eb['held']
+    code, out = drv('room', c, 'view')
+    assert code == 0, out
+    v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+    items = {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+    assert items[mine].get('r') == 1 and items[other].get('r') == 1 and 'r' not in items[wrote]
+    assert not any(i.get('r') for i in items.values() if i['st'] in ('missing', 'optional'))
+    before = {k: json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip')}
+    A = {k: f'{n:032x}' for n, k in enumerate(('new', 'plain', 'wrote'), 0xd0)}
+    raw = {'new': pdf_bytes('Specification', 'A made-up specification, version 2, approved on 1 December 2026.'),
+           'plain': pdf_bytes('Specification', 'A made-up specification, again.'),
+           'wrote': pdf_bytes('Declaration', 'A made-up declaration, signed.')}
+    ups, store = {}, {}
+    for k, slot, swap in (('new', mine, True), ('plain', other, False), ('wrote', wrote, True)):
+        e, b = gap_upload(A[k], f'{k}.pdf', raw[k], slot, GAP_AT)
+        ups[A[k]] = dict(e, **({'replace': True} if swap else {}))
+        store.update(b)
+    doc = held(c)
+    doc.update(gaps=ups, supply={'id': 'g-9', 'at': SENT_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    _, took = bring(c, store)
+    by = {x['id']: x for x in took['took']}
+    assert [by[A[k]].get('swap') for k in ('new', 'plain', 'wrote')] == [True, None, True]
+    seen = 'مواصفات مصطنعة للمستحضر، الإصدار الثاني، معتمدة في 1 ديسمبر 2026 (made-up).'
+    code, out = gaps_of(c, 'give', A['new'], mine, '--seen', seen)
+    assert code == 0 and out['state'] == 'placed' and out['note'].startswith(driver.GAP_SWAPPED), out
+    sup = {x['item']: x for x in json.loads((work / 'supplied.json').read_text(encoding='utf-8'))}
+    assert (sup[mine]['replace'], sup[mine]['state'], sup[mine]['node'], sup[mine]['seen']) == (paths, 'ready', eb['held'][mine]['node'], seen)
+    code, out = gaps_of(c, 'give', A['plain'], other, '--seen', 'x')              # not given to replace it: it has its document
+    assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_OPEN), out
+    code, out = gaps_of(c, 'give', A['wrote'], wrote, '--seen', 'x')              # the program's own: not replaced by a file
+    assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_SWAP), out
+    assert {x['item'] for x in json.loads((work / 'supplied.json').read_text(encoding='utf-8'))} == {mine}
+    g = gap_record(c)['entries']
+    assert (g[A['new']]['state'], g[A['new']]['word'], g[A['plain']]['state'], g[A['wrote']]['state']) == ('placed', 'وُضع في بنده', 'refused', 'refused')
+    # step 9 again: the received documents give way to his file, said why; nothing else moves
+    ask(c, doc, 9)
+    code, out = drv('run', c, 9)
+    assert code == 0, out
+    e = json.loads((work / 'ectd.json').read_text(encoding='utf-8'))
+    assert {p: e['left_out'].get(p) for p in paths} == {p: 'his own document, supplied for its item, takes its place' for p in paths}
+    assert not any(l.get('doc') in paths for l in e['leaves'])
+    assert {k: v for k, v in e['left_out'].items() if k not in paths} == before['ectd']['left_out']
+    was, now = ({l['href']: l for l in x['leaves']} for x in (before['ectd'], e))       # each leaf by its place in the sequence
+    gone = {h for h, l in was.items() if l.get('doc') in paths}
+    at = [h for h, l in now.items() if l['source'] == sup[mine]['pdf']]
+    assert len(at) == 1 and at[0] in gone and set(now) == set(was) - gone | set(at)        # his file, at the place of what it replaces
+    assert (now[at[0]]['code'], now[at[0]]['attrs'], now[at[0]]['doc']) == (was[at[0]]['code'], was[at[0]]['attrs'], None)
+    assert 'supplied by the owner' in now[at[0]]['note']
+    assert all((l['code'], l['title'], l['doc'], Path(l['source']).name) == (was[h]['code'], was[h]['title'], was[h]['doc'], Path(was[h]['source']).name)
+               for h, l in now.items() if h not in at)                                   # every other leaf as it was
+    assert driver.why_ar(e['left_out'][paths[0]]) == 'حلّ محله ملف قدّمتَه لبنده'
+    cz = json.loads((work / 'ctdzip.json').read_text(encoding='utf-8'))
+    assert len(cz['placed'][mine]) == 1 and Path(cz['placed'][mine][0]).name.lower().endswith('.pdf')
+    assert {k: x for k, x in cz['placed'].items() if k != mine} == {k: x for k, x in before['ctdzip']['placed'].items() if k != mine}
+    eb2 = json.loads((work / 'ebox.json').read_text(encoding='utf-8'))
+    assert mine not in eb2['held'] and {x['item'] for x in eb2['replaced'] if x.get('by') == 'supplied'} == {mine}
+    assert {k: x for k, x in eb2['held'].items()} == {k: x for k, x in eb['held'].items() if k != mine}
+    # a newer file of his for the same item takes the place of the first, and of what the first took
+    doc = held(c)
+    newer = pdf_bytes('Specification', 'A made-up specification, version 3, approved on 5 December 2026.')
+    e3, b3 = gap_upload(f'{0xd9:032x}', 'newer.pdf', newer, mine, LATE_AT)
+    store.update(b3)
+    doc.update(gaps={**doc['gaps'], e3['id']: dict(e3, replace=True)}, supply={'id': 'g-10', 'at': '2026-12-04T09:20:00.000Z'})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    bring(c, store)
+    code, out = gaps_of(c, 'give', e3['id'], mine, '--seen', 'مواصفات مصطنعة، الإصدار الثالث، معتمدة في 5 ديسمبر 2026 (made-up).')
+    assert code == 0 and out['state'] == 'placed', out
+    sup = {x['item']: x for x in json.loads((work / 'supplied.json').read_text(encoding='utf-8'))}
+    assert (sup[mine]['name'], sup[mine]['replace']) == ('newer.pdf', paths)
+    g = gap_record(c)['entries']                                                 # one file an item: the first gave way
+    assert (g[A['new']]['state'], g[A['new']]['note'], g[e3['id']]['state']) == ('replaced', driver.GAP_REPLACED, 'placed')
+    # the machine is replaced: his file comes back in its item's place
+    k, pdf, _, ptr = keep_of(c, 'd' * 32)
+    mm = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(mm)[1]['then'] == 'read'
+    fetch(mm, ptr, pdf)
+    code, r = restore(mm)
+    assert r['then'] == 'inputs', r
+    bring(mm, store, '--for', 's-test-1')
+    (mm / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (mm / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(mm)
+    assert code == 0 and (r['then'], r['back'], r['gaps']) == ('restored', [], True), r
+    sup_m = {x['item']: x for x in json.loads((mm / 'work' / 'supplied.json').read_text(encoding='utf-8'))}
+    assert (sup_m[mine]['name'], sup_m[mine]['replace'], sup_m[mine]['state']) == ('newer.pdf', paths, 'ready')
+    e_m = json.loads((mm / 'work' / 'ectd.json').read_text(encoding='utf-8'))
+    assert all(e_m['left_out'].get(p) == 'his own document, supplied for its item, takes its place' for p in paths)
+    gm = gap_record(mm)['entries']                                               # each as it was: the first not asked again
+    assert (gm[A['new']]['state'], gm[e3['id']]['state']) == ('replaced', 'placed')
+
+
 def test_a_file_he_gives_to_write_an_item_from_is_in_its_brief_while_it_is_written(ran, tmp_path):
     """In step 8, while the company's documents are written: the brief of an item he gave a file for to write it from
     («أضف ملفًا يُكتب منه», `gaps use`) ends with that file — its pages to read and what Claude saw in it — and no other item's

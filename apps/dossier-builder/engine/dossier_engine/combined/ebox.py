@@ -113,9 +113,13 @@ def make(w, country=None, root=None, built=True):
     docs = documents(w, built=built)
     # a company document written again (build redo: the received one is not valid as it is) takes the received one's place
     redone = {s.slot_id for s in (slot_of_req(slots, d) for d in docs if d['meta'].get('redo')) if s}
+    swapped = swapped_of(w)                               # and a file of the owner's given in a received document's place
     for doc in docs:
         s = (next((x for x in slots if x.slot_id == doc['slot']), None) if doc.get('slot')
              else slot_of_req(slots, doc) if doc.get('req') else slot_for(slots, doc))
+        if doc['path'] in swapped:
+            replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id if s else None, 'by': 'supplied'})
+            continue
         if s and s.slot_id in redone and not doc.get('req'):
             replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id})
             continue
@@ -128,7 +132,7 @@ def make(w, country=None, root=None, built=True):
         try:
             st.add_document(did, s.slot_id, Path(doc['file']).name, Path(doc['file']).read_bytes(), title=doc['title'],
                             meta=doc['meta'])
-            placed.append({'node': doc['node'], 'item': s.slot_id})
+            placed.append({'node': doc['node'], 'item': s.slot_id, 'path': doc['path']})
         except StoreError as ex:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path'], 'refused': ex.args[0] if ex.args else str(ex)})
     # his «غير منطبق» (the desk's list): the copy no longer asks for those items — the board, what is missing by party and the
@@ -139,7 +143,32 @@ def make(w, country=None, root=None, built=True):
         + (f' · حلّ محلها ما كُتب من جديد: {len(replaced)}' if replaced else '')
         + (f' · غير منطبقة بقرار صاحب الملف: {len(waived)}' if waived else ''))
     return {'st': st, 'did': did, 'pk': pk, 'meta': meta, 'country': country, 'root': root, 'placed': placed, 'unplaced': unplaced,
-            'not_asked': not_asked, 'replaced': replaced, 'waived': waived}
+            'not_asked': not_asked, 'replaced': replaced, 'waived': waived, 'held': held_of(w, slots, placed)}
+
+
+def swapped_of(w):
+    """The documents of the CTD folder (their plan paths) that a file of the owner's takes the place of (build.py supply
+    --replace: supplied.json `replace`), each with its item's slot."""
+    return {p: x.get('item') for x in w.load('supplied.json', []) or [] if x.get('state', 'ready') == 'ready' and x.get('node')
+            for p in x.get('replace') or []}
+
+
+def held_of(w, slots, placed):
+    """Each item that holds documents of the CTD folder (received, or their corrected copy), with its place and those documents'
+    plan paths: what a file of the owner's may take the place of once eBOX's store is removed (build.py supply --replace)."""
+    plan = {d['path'] for d in (w.load('plan.json', {}) or {}).get('docs') or []}
+    by = {s.slot_id: s for s in slots}
+    out = {}
+    for p in placed:
+        s = by.get(p['item'])
+        if not s or p.get('path') not in plan:
+            continue
+        x = out.setdefault(s.slot_id, {'req': s.req_id, 'ctd': s.ctd, 'node': (list(s.ectd or []) or [s.ctd or ''])[0],
+                                       'substance': (s.item or {}).get('name') if isinstance(s.item, dict) else None,
+                                       'title': (s.title or {}).get('ar'), 'en': (s.title or {}).get('en'), 'doc_class': s.doc_class,
+                                       'paths': []})
+        x['paths'].append(p['path'])
+    return out
 
 
 def run(work, country=None):
@@ -150,7 +179,7 @@ def run(work, country=None):
     st, did, pk, meta, country, root = m['st'], m['did'], m['pk'], m['meta'], m['country'], m['root']
     placed, unplaced, not_asked = m['placed'], m['unplaced'], m['not_asked']
     out = {'country': country, 'pack': meta['id'], 'dossier': did, 'store': str(root), 'placed': len(placed), 'unplaced': unplaced,
-           'not_asked': not_asked, 'replaced': m.get('replaced') or []}
+           'not_asked': not_asked, 'replaced': m.get('replaced') or [], 'held': m['held']}
     if country == 'EG':                                   # Egypt's three outputs are the eCTD stage's own: no second copy of them
         out.update(missing_required=len(st.gate(did).get('missing_required') or []), files={}, validation={}, report=None,
                    skipped={}, working_copy=False)

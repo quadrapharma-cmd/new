@@ -690,22 +690,43 @@ def cmd_signed(w, item, pdf):
     return f"the signed copy replaces the draft of {it['req']}: {dst.name}"
 
 
-def cmd_supply(w, item, src, seen=None, pages=None, title=None):
+def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False):
     """The owner's own document for a required item still open, through the steps (supplied.prepare) and recorded in supplied.json
-    with the item's place (its eCTD node, its substance), its party, what Claude read on it, and whether it is placed."""
+    with the item's place (its eCTD node, its substance), its party, what Claude read on it, and whether it is placed.
+    `replace` (his words of 6/12, «اي ملف يتم إضافته … ليطابق البند المطلوب»: «استبدل مستنده» in the review): an item that holds
+    documents of the CTD folder takes his file in their place — they stay out of eBOX's copy and the three outputs (`replace`:
+    their plan paths, as the eCTD stage recorded the item in ebox.json `held`) — and an item that holds a file of his takes the
+    new one in its place."""
     from . import supplied
     if not (seen or '').strip():
         raise Refused('read its pages first, and say what it is, who issued it, its date and that it is valid: --seen \'…\'.')
-    found = None
+    found, swap = None, []
     for p in (w.load('review.json', {}) or {}).get('parties') or []:
         for i in p.get('items') or []:
             if i.get('slot') == item:
                 found = (p, i)
     for x in ((w.load('build.json', {}) or {}).get('items') or []) if not found else []:     # a company item the build stage lists
         if x.get('item') == item:
+            if replace and x.get('state') == 'built':
+                raise Refused(f'{item}: written by the program — a file does not take its place (its signed copy: `signed`).')
             found = ({'key': 'company', 'kind': 'company', 'name': 'شركتك'},
                      {'slot': x['item'], 'req': x.get('req'), 'ctd': x.get('ctd'), 'node': x.get('node') or x.get('ctd'),
                       'substance': x.get('substance'), 'en': (x.get('title') or {}).get('en'), 'title': (x.get('title') or {}).get('ar')})
+    if not found and replace:                             # an item that holds a document: his file takes its place
+        prev = next((x for x in w.load('supplied.json', []) or [] if x.get('item') == item and x.get('node')), None)
+        held = ((w.load('ebox.json', {}) or {}).get('held') or {}).get(item)
+        if prev:                                          # a file of his before: the new one takes its place, and what that one took
+            found = ({'key': prev.get('party'), 'kind': prev.get('party_kind'), 'name': prev.get('party_name')},
+                     {'slot': item, 'req': prev.get('req'), 'ctd': prev.get('ctd'), 'node': prev['node'], 'substance': prev.get('substance'),
+                      'en': prev.get('title'), 'title': prev.get('title_ar'), 'doc_class': prev.get('doc_class')})
+            swap = list(prev.get('replace') or [])
+        elif held and held.get('paths'):
+            found = ({}, {'slot': item, 'req': held.get('req'), 'ctd': held.get('ctd'), 'node': held.get('node') or held.get('ctd'),
+                          'substance': held.get('substance'), 'en': held.get('en'), 'title': held.get('title'), 'doc_class': held.get('doc_class')})
+            swap = list(held['paths'])
+        else:
+            raise Refused(f'{item}: no document of the CTD folder in this item to replace (ebox.json `held`, which the eCTD stage '
+                          'writes: run it again first if the dossier was made before it), nor a file of the owner\'s.')
     if not found:
         raise Refused(f'{item}: not an open item of this dossier (review.json lists them by party, each by its slot; '
                       'the eCTD stage makes that list).')
@@ -723,13 +744,15 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None):
                 'title': (title or it.get('en') or it.get('title') or item).strip(), 'title_ar': it.get('title'), 'substance': it.get('substance'),
                 'pdf': str(dst), 'name': path.name, 'pages_taken': pages, 'party': party.get('key'), 'party_kind': party.get('kind'),
                 'party_name': party.get('name'), 'seen': seen.strip()[:400], **got,
+                **({'doc_class': it['doc_class'], 'replace': swap} if swap else {}),
                 'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})
     w.save('supplied.json', rec)
     if got['state'] != 'ready':
         dst.unlink(missing_ok=True)
         raise Refused(f"{item}: not placed — " + ' · '.join(got['why']))
     done = ' · '.join(got['done']) or 'nothing to fix'
-    return f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done}) — run the eCTD stage and the reports again"
+    return (f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done})"
+            + (f" in the place of {len(swap)} document(s) of the CTD folder" if swap else '') + ' — run the eCTD stage and the reports again')
 
 
 def cmd_ask(w, item, question, *options):
@@ -872,8 +895,11 @@ def main(argv):
             opts, rest = {}, list(args[2:])
             while rest:
                 k = rest.pop(0)
+                if k == '--replace':
+                    opts['replace'] = True
+                    continue
                 if k not in ('--seen', '--pages', '--title') or not rest:
-                    raise Refused(f'supply takes --seen \'…\', and may take --pages 1-3 and --title \'…\' ({k}?).')
+                    raise Refused(f'supply takes --seen \'…\', and may take --pages 1-3, --title \'…\' and --replace ({k}?).')
                 opts[k[2:]] = rest.pop(0)
             out = cmd_supply(w, args[0], args[1], **opts)
         elif cmd == 'finish':

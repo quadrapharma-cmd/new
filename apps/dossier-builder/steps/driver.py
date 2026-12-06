@@ -136,6 +136,7 @@ WHY = (
     (r'^a heading only$', 'عنوان فقط بلا محتوى'),
     (r'^«Not applicable» only$', 'لا تحمل إلا «Not applicable»'),
     (r'^written again by the program: the received one is not valid as it is$', 'كتبه البرنامج من جديد: الوارد لا يصلح كما هو'),
+    (r'^his own document, supplied for its item, takes its place$', 'حلّ محله ملف قدّمتَه لبنده'),
 )
 
 
@@ -2160,9 +2161,18 @@ GAP_WRITES = ('company',)                           # the items whose document t
 def gap_held(x):
     """Whether a file of his went (or goes) into the dossier — it, or a part of it — or an item is written from it: kept here."""
     return x.get('state') in GAP_PART or any(isinstance(p, dict) and p.get('state') in GAP_PART for p in x.get('parts') or [])
+
+
+def gap_called(x):
+    """Whether a kept call of the build tool was given this file (or a part of it): placed once, though a newer file of his took
+    its place since («استبدل مستنده» again) — a dossier made again calls it again, so it is brought back as it was."""
+    return any(isinstance(t, dict) and t.get('placed_at') for t in (x, *(x.get('parts') or [])))
 GAP_MOST = 300                                      # the items still missing named in the record; the rest are counted
-GAP_NOT_OPEN = ('لم يعد هذا البند ناقصًا: في الملف مستند له، فلا يُوضع له مستند آخر من هنا. إن كان ما في الملف غير صالح فاذكر '
-                'ذلك لـ Claude في المحادثة.')
+GAP_NOT_OPEN = ('لم يعد هذا البند ناقصًا: في الملف مستند له. إن أردت أن يحلّ هذا الملف محله فأضفه من «استبدل مستنده» عند البند '
+                'في تبويب المراجعة.')
+GAP_SWAPPED = 'حلّ محلّ مستند البند الذي كان في الملف.'
+GAP_NOT_SWAP = ('مستند هذا البند كتبه البرنامج، فلا يحلّ محله ملف من هنا: إن كان لديك نسخته الموقّعة أو ما تريده فيه فاذكر ذلك لـ Claude '
+                'في ملاحظة على البند.')
 GAP_KIND = 'نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.'
 GAP_WORD = 'تعذّر فتح ملف Word هذا على جهاز Claude: احفظه PDF وأضفه من جديد.'
 GAP_REPLACED = ('حلّ محلّه ملف آخر أضفتَه لهذا البند: يُقبل لكل بند ملف واحد، فإن كان له أكثر من ملف فاجمعها في ملف PDF '
@@ -2203,7 +2213,7 @@ def gap_entries(run):
         if sup.get('at') and at > str(sup['at']):
             continue
         out[e['id']] = {**e, 'slot': gap_slot(r.get('slot')), 'title': cut(r.get('title'), 200) if isinstance(r.get('title'), str) else None,
-                        'at': at}
+                        'at': at, 'swap': r.get('replace') is True and bool(gap_slot(r.get('slot')))}
     return out
 
 
@@ -2282,7 +2292,7 @@ def gap_needs(g, e):
     """Whether the file of this entry is still to bring here: one not answered yet, or one that goes (or went) into its item and
     is not on this machine (a dossier made again)."""
     x = g['entries'].get(e['id']) or {}
-    if x.get('state') and x['state'] not in GAP_FILE and not gap_held(x):
+    if x.get('state') and x['state'] not in GAP_FILE and not gap_held(x) and not gap_called(x):
         return False
     return not (x.get('file') and (Path(g['_dir']) / 'gaps' / x['file']).is_file())
 
@@ -2337,17 +2347,21 @@ def gaps_take(d, sid=None):
             y = g['entries'].get(e['id']) or {}
             if y.get('state') == 'taken':               # taken before, not answered yet: listed again
                 took.append({'id': e['id'], 'name': e['name'], 'look': str(d / 'gaps' / y['look']), 'pages': y.get('pages'), 'kind': y.get('kind'),
-                             'asked': e['slot'], 'title': e['title']})
+                             'asked': e['slot'], 'title': e['title'], **({'swap': True} if e['swap'] else {})})
             continue
         x = g['entries'].setdefault(e['id'], {})
         x.update({k: v for k, v in (('name', e['name']), ('asked', e['slot']), ('title', e['title']), ('at', e['at'])) if not x.get(k) or k == 'asked'})
+        if e['swap']:                                   # «استبدل مستنده»: to take the place of its item's document
+            x['swap'] = True
+        else:
+            x.pop('swap', None)
         if e.get('refused'):
             x.update(state='bad', note=GAP_THERE[NOT_THERE['id']])
             no.append({'id': e['id'], 'name': e['name'], 'why': x['note']})
             continue
         p, kind, why = whole_of(fetch, e)
         if not p:
-            if gap_held(x):                             # made again: what was given stays given; said to the session only
+            if gap_held(x) or gap_called(x):            # made again: what was given stays given; said to the session only
                 no.append({'id': e['id'], 'name': e['name'], 'why': GAP_THERE.get(why, why), 'kept_state': x['state']})
                 continue
             x.update(state=kind, note=GAP_THERE.get(why, why))
@@ -2380,10 +2394,10 @@ def gaps_take(d, sid=None):
                 no.append({'id': e['id'], 'name': e['name'], 'why': GAP_WORD})
                 continue
         x.update(kind=k, pages=1 if k == 'image' else pdf_pages(look), look=Path(look).relative_to(d / 'gaps').as_posix())
-        if not gap_held(x):
+        if not gap_held(x) and not gap_called(x):
             x.update(state='taken', note=None)
         took.append({'id': e['id'], 'name': e['name'], 'look': str(look), 'pages': x['pages'], 'kind': k, 'asked': e['slot'],
-                     'title': e['title'], **({'state': x['state']} if x['state'] != 'taken' else {})})
+                     'title': e['title'], **({'swap': True} if e['swap'] else {}), **({'state': x['state']} if x['state'] != 'taken' else {})})
     gaps_save(d, g)
     after9 = step_of(state_of(d), 9).get('state') == 'done'
     items = open_items(work) if after9 else {s: i for s, i in model_items(work).items() if i['open']}
@@ -2402,17 +2416,21 @@ def pages_ok(spec, n):
     return True
 
 
-def gap_supply(d, x, slot, file=None):
+def gap_supply(d, x, slot, file=None, swap=False):
     """An entry's file given to its item by the build tool's own `supply` (kept as any call that changes the list): the entry
     `placed`, or `refused` with the base program's own reason. (True, None) once answered; (False, the tool's words) when the
-    call itself was wrong (nothing of it is recorded). `file`: a part of a file (`x` the part), the file it is of."""
+    call itself was wrong (nothing of it is recorded). `file`: a part of a file (`x` the part), the file it is of. `swap`: in
+    the place of the item's document (`supply --replace`)."""
     d, work, _ = dirs(d)
     f = d / 'gaps' / (file or x['file'])
     before = stamp(work)
-    code, out = build_call(d, 'supply', [slot, str(f), '--seen', x['seen'], *(['--pages', x['pages_taken']] if x.get('pages_taken') else [])])
+    code, out = build_call(d, 'supply', [slot, str(f), '--seen', x['seen'], *(['--pages', x['pages_taken']] if x.get('pages_taken') else []),
+                                         *(['--replace'] if swap else [])])
     rec = next((r for r in read(work / 'supplied.json') or [] if isinstance(r, dict) and r.get('item') == slot), None)
     if code == 0 and rec and rec.get('state', 'ready') == 'ready':
-        x.update(state='placed', placed_at=now(), note='؛ '.join(rec.get('done') or []) or None, warn=(rec.get('warn') or [])[:6] or None,
+        done = '؛ '.join(rec.get('done') or [])                       # what the base program did to it (its words, no stop)
+        x.update(state='placed', placed_at=now(), note=(GAP_SWAPPED + (' ' + done + '.' if done else '')) if swap else done or None,
+                 warn=(rec.get('warn') or [])[:6] or None,
                  **({} if x.get('file') and x.get('pages_taken') else {'pages': rec.get('pages') or x.get('pages')}))  # a file whose pages
         # were taken in part keeps its own count (its other pages may go to another item: `--also`); a part has the count it placed
     elif code and stamp(work) != before and rec and rec.get('state') == 'refused' and rec.get('name') == f.name:
@@ -2422,6 +2440,8 @@ def gap_supply(d, x, slot, file=None):
         x.update(state='refused', note=GAP_KIND)
     elif code and 'not an open item' in out:
         x.update(state='refused', note=GAP_NOT_OPEN)
+    elif code and ('no document of the CTD folder in this item to replace' in out or 'written by the program — a file does not' in out):
+        x.update(state='refused', note=GAP_NOT_SWAP)
     else:
         return False, out
     return True, None
@@ -2478,7 +2498,8 @@ def gaps_give(d, fid, slot, seen, pages=None, also=False, use=False):
     i = items.get(slot) or known.get(slot) or {}
     t = {} if also else x                               # what is given: the file, or a part of it
     t.update(slot=slot, ctd=i.get('ctd') or '', item=i.get('title'), seen=seen[:400], pages_taken=pages or None, warn=None, given=now())
-    if slot not in items:                               # it has its document: nothing to place, nor to write
+    swap = gap_swaps(x, slot, items, after9) and not use
+    if slot not in items and not swap:                  # it has its document: nothing to place, nor to write
         t.update(state='refused', note=GAP_NOT_OPEN)
     elif use:
         t.update(**({'state': 'refused', 'note': GAP_NOT_WRITTEN} if item_issuer(work, slot) not in (None, *GAP_WRITES) else
@@ -2490,17 +2511,34 @@ def gaps_give(d, fid, slot, seen, pages=None, also=False, use=False):
                     z.update(state='replaced', note=GAP_REPLACED)
         t.update(state='waiting', note=None)
     else:
-        ok, said_ = gap_supply(d, t, slot, x['file'])
+        ok, said_ = gap_supply(d, t, slot, x['file'], swap)
         if not ok:
             gaps_save(d, g)
             print(said_)
             return 2
+        if t.get('state') == 'placed':
+            gaps_gave_way(g, t, slot)
     if also:                                            # a part refused before for this item gives way to this one
         x['parts'] = [p for p in x.get('parts') or [] if p.get('slot') != slot] + [t]
     gaps_save(d, g)
     print(json.dumps({'id': fid, 'state': t['state'], 'slot': slot, 'note': t.get('note'), **({'parts': len(x['parts'])} if also else {})},
                      ensure_ascii=False))
     return 0
+
+
+def gaps_gave_way(g, t, slot):
+    """One file an item: a file of his placed in the item before (a file, or a part of one) gives way to `t`, placed now in its
+    place («استبدل مستنده» again)."""
+    for y in g['entries'].values():
+        for z in (y, *(y.get('parts') or [])):
+            if z is not t and z.get('state') == 'placed' and z.get('slot') == slot:
+                z.update(state='replaced', note=GAP_REPLACED)
+
+
+def gap_swaps(x, slot, items, after9):
+    """Whether a file goes in the place of its item's document: he gave it for that item with «استبدل مستنده» (`swap`), the
+    item has its document (not among the items still missing), and step 9 made the list."""
+    return bool(x.get('swap')) and slot == x.get('asked') and slot not in items and after9
 
 
 def gaps_refuse(d, fid, why):
@@ -2529,7 +2567,7 @@ def gap_listed(d):
 
 
 def gaps_waiting(d):
-    return any(x.get('state') == 'waiting' for x in gaps_state(d)['entries'].values())
+    return any(t.get('state') == 'waiting' for x in gaps_state(d)['entries'].values() for t in (x, *(x.get('parts') or [])))
 
 
 def gaps_apply(d):
@@ -2545,12 +2583,15 @@ def gaps_apply(d):
         if listed is not None and fid not in listed:    # he removed it from the page since
             t.update(state='removed', note=None)
             continue
+        swap = gap_swaps(x, t.get('slot'), items, True)
         if not x.get('file') or not (d / 'gaps' / x['file']).is_file():
             t.update(state='missing', note=GAP_THERE[NOT_THERE['asset']])
-        elif t.get('slot') not in items:
+        elif t.get('slot') not in items and not swap:
             t.update(state='refused', note=GAP_NOT_OPEN)
-        elif not gap_supply(d, t, t['slot'], x['file'])[0]:
+        elif not gap_supply(d, t, t['slot'], x['file'], swap)[0]:
             t.update(state='refused', note=GAP_NOT_PLACED)
+        if t.get('state') == 'placed':
+            gaps_gave_way(g, t, t['slot'])
         items = open_items(work)
         got['placed' if t['state'] == 'placed' else 'refused'] += 1
     g['entries'] = {k: x for k, x in g['entries'].items() if x.get('state') != 'removed'}
@@ -2776,7 +2817,9 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
           'i': cut(f"{SEV_W[issues[0]['severity']]}: {issues[0].get('text') or ''}", 300) if issues else None,
           'ni': len(issues) or None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
           'ch': [choice['choice'], cut(choice.get('reason'), 300) if choice.get('reason') else None] if choice.get('choice') else None,
-          'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None}
+          'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None,
+          # a document of the CTD folder, or a file of his: a file of his may take its place («استبدل مستنده»)
+          'r': 1 if any(x.get('origin') in ('received', 'corrected', 'supplied') for x in mine) else None}
     if state == 'waived':
         it['a'] = cut(next((x.get('ar') for x in r.get('why') or [] if x.get('source') == 'owner'), '') or '', 300) or None
     if state in ('missing', 'optional', 'waived'):      # who would give it: the program writes only the company's own
