@@ -506,6 +506,64 @@ def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claude
     assert driver.bundle_of(c, driver.state_of(c))['room'] == json.loads((c / driver.ROOM_NOTES).read_text(encoding='utf-8'))
 
 
+def test_his_press_to_build_the_file_again_serves_his_send_first_then_step_8_for_an_item_to_write_then_9_and_10(ran, tmp_path):
+    """«حدّث الملف بما أضفت» (STEPS.md §4d): the page asks steps 9 and 10 again, each with the press's id (`update`). `next` gives
+    what he sent first (his send from the review), then step 8 again while an item he chose to have written since step 8 ended
+    waits (`write`: its items; the request of step 8 that stands) — never over a step 8 that waits for him or failed — then 9 and
+    10, each with the press's id. The review's record counts the items step 8 writes first (`write`)."""
+    d, w, seen = ran
+    c = copy_of(d, tmp_path / 's-test-1-update')
+    key = lambda s: re.sub(r'[^A-Za-z0-9_-]', lambda m: '~%x~' % ord(m.group()), s)        # noqa: E731  as the page names it
+    doc = json.loads((c / 'run.json').read_text(encoding='utf-8'))
+
+    def page(**more):
+        doc.update(more)
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        code, out = drv('said', c, c / 'page-run.json')
+        assert code == 0, out
+        return json.loads(out)
+
+    def room():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+        return v, {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+
+    v, items = room()
+    assert 'write' not in v and driver.to_write(c) == []
+    a = next(s for s, i in items.items() if i['st'] == 'missing' and i.get('k') == 'company')
+    time.sleep(1.1)                                                     # his choice comes after the package was built (a clock of seconds)
+    of10, r8 = doc['asked']['10']['id'], doc['asked']['8']['id']
+    up = {'id': 'up-1', 'at': '2026-12-06T12:00:00.000Z', 'of10': of10, 'review': 'rv-u', 'write': True}
+    got = page(choices=dict(doc.get('choices') or {}, **{key(a): {'slot': a, 'choice': 'write', 'reason': None, 'at': '2026-12-06T11:59:00.000Z'}}),
+               review={'id': 'rv-u', 'at': up['at']}, update=up,
+               asked=dict(doc['asked'], **{'9': {'id': 'r-9-up', 'at': up['at'], 'update': 'up-1'}, '10': {'id': 'r-10-up', 'at': up['at'], 'update': 'up-1'}}))
+    assert got['choices'] == 1 and driver.to_write(c) == [a]
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-u', 'files': False, 'notes': 0}      # what he sent, first
+    v, items = room()
+    assert (v['write'], v['since10'], v['request'], items[a]['w']) == (1, 1, 'rv-u', 1)
+    assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'request': r8, 'refused': None,
+                                             'update': 'up-1', 'write': [a]}
+    # step 8 run again: Claude's part goes on, or waits for him — never run again over it
+    st = driver.state_of(c)
+    st['steps']['8'] = {'state': 'running', 'started': driver.now(), 'request': r8, 'program': driver.now()}
+    driver.write(c / 'steps.json', st)
+    assert json.loads(drv('next', c)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
+    st['steps']['8'].update(state='needs', held=driver.now())
+    driver.write(c / 'steps.json', st)
+    got = json.loads(drv('next', c)[1])
+    assert (got['do'], got['step'], got['request'], got['update']) == ('run', 9, 'r-9-up', 'up-1') and got['refused'] and 'write' not in got
+    st['steps']['8'] = {'state': 'done', 'started': st['steps']['8']['started'], 'ended': driver.now(), 'request': r8}
+    driver.write(c / 'steps.json', st)
+    assert driver.to_write(c) == []
+    assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 9, 'title': 'الملف الإلكتروني', 'request': 'r-9-up', 'refused': None, 'update': 'up-1'}
+    st['steps']['9'] = {'state': 'done', 'started': driver.now(), 'ended': driver.now(), 'request': 'r-9-up'}
+    driver.write(c / 'steps.json', st)
+    assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 10, 'title': 'التقرير', 'request': 'r-10-up', 'refused': None, 'update': 'up-1'}
+    # a step asked by his own hand carries no `update`
+    assert 'update' not in ask(c, doc, 9)
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with
@@ -1584,6 +1642,7 @@ def test_one_file_of_several_documents_goes_into_each_of_its_items_and_a_file_he
     assert code == 0 and (out['state'], out['note']) == ('refused', driver.GAP_NOT_OPEN), out          # written already: not missing
     code, out = gaps_of(c, 'use', A['src'], wr, '--seen', 'A made-up manufacturing licence, number 123, issued 1 March 2026.')
     assert code == 0 and (out['state'], out['note']) == ('source', driver.GAP_SOURCE), out
+    assert driver.to_write(c) == [wr] and set(driver.written_from(c)) == {wr}     # step 8 writes it first when the file is built again
     look = str(c / 'gaps' / driver.gaps_state(c)['entries'][A['src']]['look'])                    # what `build brief` lists for it
     assert driver.gap_sources(c, wr) == [{'look': look, 'pages': None, 'seen': 'A made-up manufacturing licence, number 123, issued 1 March 2026.'}]
     assert driver.gap_sources(c, a) == []

@@ -67,7 +67,10 @@ made again from what was kept — never `new` under his old requests, as if the 
   `choices.<key>` = `{slot, choice, reason, at}` (his word on an item: of the first assessment, or — once step 10 is done — in
   the review), `notes.<key>` = `{slot, text, at}` (his note to Claude on an item in the review; an empty `text`: he took it
   away), `review` = `{id, at}` (his last «أرسل إلى Claude» in the review: his choices and notes up to `at` are his request
-  `id`, and his files for items with it when `supply` carries the same id; §4c), `answers.<question id>`,
+  `id`, and his files for items with it when `supply` carries the same id; §4c), `update` = `{id, at, began, of10, review,
+  write}` (his last «حدّث الملف بما أضفت»: `asked.9` and `asked.10` — `asked.8` too when step 8 failed in it — carry `update:
+  <its id>`; `of10` the step 10 whose review he pressed it in, `review` his send that went with it or waited, `write` whether an
+  item waited to be written; §4d), `answers.<question id>`,
   `approved` = `{held, at, note}` (his approval of the first assessment he saw), `resumed.8` = `{held, at}` (his go-ahead after
   the choices step 8 asked of him), `cancelled` = `{at}` (he cancelled the dossier: §3, `"cancelled"`; the page then deletes
   this document itself), `gaps` = `{<file id>: {… an upload as in uploads, slot, ctd, title, from}}` (the files he added in
@@ -90,7 +93,8 @@ made again from what was kept — never `new` under his old requests, as if the 
 - `runs/<sheet id>/steps/room` — **yours**: the record of «١١ مراجعة الملف واستكماله», the tab after step 10 (§5 step 10,
   item 6). Sent as a record is: `$DRV room $D view` writes `$D/views/room.json`, then `set` with `doc_id: room` and that
   `file_path`, with `if_version` once it exists. The page shows the tab only while the record's `of10` is the id of his last
-  request for step 10 and step 10 is done.
+  request for step 10 and step 10 is done — and, while his «حدّث الملف بما أضفت» goes on, the record of the step 10 he pressed
+  it in (it then shows how far the press went, not the items: §4d).
 - `kept/<sheet id>` — **yours**: where the dossier's kept file is in the asset store (its asset id, its SHA-256, where the
   record lies in it). Written only with the file `$DRV kept` makes (`$D/kept.json`), never by hand. The page does not read it.
 - The asset store (Artifact `list`, `scope: assets`: every asset with its size and SHA-256, and the bytes used): his
@@ -200,7 +204,10 @@ asked is what the run document holds**:
    - `{"do": "review", "request": …, "files": …, "notes": n}` → he sent what he gave in «مراجعة الملف واستكماله»: §4c.
      Given until all of it is answered — every note of his answered, and every file of it when `files` is true.
    - `{"do": "gaps", "request": …}` → he sent files for the items still missing from the files tab: §4b. `next` gives it
-     only when no step of his waits to be run (one thing at a time).
+     only when no step of his waits to be run (one thing at a time) — except a step asked by «حدّث الملف بما أضفت», which
+     takes what he sent first.
+   - `{"do": "run", "step": n, …, "update": <id>}` → a step asked by his «حدّث الملف بما أضفت»: §4d. With `"step": 8` and
+     `"write": [items]` → step 8 again first, for the items that wait to be written (its `request` is the one that stands).
    - `{"do": null, "last": {"step": n, "state": …}}` → nothing is asked; `last` is the furthest step this dossier reached.
      Right after «نفّذ الخطوة …» this means the page had not saved the request yet (it sends the comment first): read the
      run document again, up to three times a few seconds apart. Still nothing: answer «لم يُحفظ طلب هذه الخطوة في الصفحة؛
@@ -380,9 +387,34 @@ kept his notes; `next` says how many notes wait (`notes`) and whether his files 
    answered and its files are; and the gaps record (`$DRV gaps $D view`, §2) when a choice or a file changed what is
    still missing.
 5. Reply in the thread of his send, formal Arabic, two lines at most: what was done with his choices and files, that each
-   answer stands beside its note in the tab, and that what changed enters the submission package and the report when the
-   dossier is built again (the record's line «تغيّر في الملف بعد بناء حزمة التقديم»). Resolve; one Egyptian line in the chat;
-   keep the dossier (§3).
+   answer stands beside its note in the tab, and that what changed enters the submission package and the report when he
+   presses «حدّث الملف بما أضفت» (the record's line «تغيّر في الملف بعد بناء حزمة التقديم»). Resolve; one Egyptian line in the
+   chat; keep the dossier (§3). A send that came with his «حدّث الملف بما أضفت» (§4d) has no reply of its own: the press's
+   reply says it.
+
+## 4d. «حدّث الملف بما أضفت» (when `next` gives a step with `"update"`)
+His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب». One
+press of his in the review («حدّث الملف بما أضفت», asked once more: it takes minutes) builds the file again with everything he
+added since the package — his choices, his files, Claude's answers — without asking the steps one by one: the page asks steps 9
+and 10 again, each with the press's id, and sends with it what he added and did not send (`review`, `supply`: the line
+«أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله»، وحدّث الملف به …»; with nothing unsent: «حدّث الملف بما أضفتُه …»; after a step
+that failed in it: «أعد تحديث الملف …», asked again from that step). Meanwhile the review tab shows how far it went, step by step.
+`next` gives the parts in their order; do each, then `next` again, until it gives nothing:
+1. `{"do": "review"}` / `{"do": "gaps"}` — what he sent: §4c (1 to 4) / §4b, records included. No reply yet.
+2. `{"do": "run", "step": 8, "write": [items], "update": …}` — items wait to be written: his «نكتبه» given since step 8 ended,
+   an item he gave a file to write it from since (`gaps use`). Step 8 again, as §5 says for an answer of his after step 8
+   closed: `$DRV run $D 8` (its request stands; steps 9 and 10 are taken back: their records), record; the calls of the run
+   before sent again as they are from `$D/build-calls.before.json`; then each item of `write` (`$B brief`, `$B write` /
+   `$B generate`, or `$B cannot … '<why>'`), and his word on the others as §5 says; `$B finish`; `$DRV close $D 8 '<what was
+   written>'`; record. A choice only he makes: `hold` as in §5 — the press waits for his answers in tab 8 and goes on with
+   `continue` 8; `next` never gives step 8 again over a step 8 that waits for him or failed.
+3. `{"do": "run", "step": 9, "update": …}`, then 10 — as §5 says, records and gaps record included; step 10 to the end
+   (results, package, the review's record: its `of10` is the new request, and the tab shows the items again).
+4. Reply in the thread of his press, formal Arabic, two lines at most: that the file was built again with what he added (how
+   many items changed, `since10` of the record before it), what is still missing and from whom (the new record's counts);
+   resolve; one Egyptian line in the chat; one PushNotification (it took minutes); keep the dossier (§3).
+A step that fails in it: its record says why; reply in the thread of his press with the reason and that «أعد المحاولة» in the
+review resumes it from that step; stop.
 
 ## 5. The steps
 **Steps 1–6, 9** — the program's own. `$DRV run $D <n>`; record. Step 1 runs only once his files stand for this request
@@ -480,7 +512,8 @@ you never write a list of titles and asset ids by hand:
    keeps (it reads only the parts that hold a document, and checks it against the zip's own size and CRC-32). A document
    opens only from the package of this very run: until `packaged`, or with no room for the CTD copy, the record says why
    and names the documents. Made again, and sent again, whenever step 9 or 10 is run again (after `packaged`).
-   Each item he can act on there takes his choice, its file and a note to Claude; his «أرسل إلى Claude» is §4c.
+   Each item he can act on there takes his choice, its file and a note to Claude; his «أرسل إلى Claude» is §4c, his «حدّث
+   الملف بما أضفت» §4d.
 7. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
 
 ## 6. His own words

@@ -702,15 +702,28 @@ def nxt(d):
     furthest step this dossier reached and its state — its record is sent again when the page may not hold it. Reads the run
     document `said` kept. Step 1 to run says `files` too: `bring` — his files are brought first (`inputs <dir> plan` … `place`,
     STEPS.md §4) — or `placed`: they stand under received/ for this request, and the reading itself is next. Files he sent for
-    the items still missing that no record answers yet: `gaps` (STEPS.md §4b), once no step is asked or going on."""
+    the items still missing that no record answers yet: `gaps` (STEPS.md §4b), once no step is asked or going on. A step asked by
+    «حدّث الملف بما أضفت» (its request carries `update`, STEPS.md §4d): what he sent comes first (`review`, `gaps`), then step 8
+    again while an item waits to be written (`write`: its items), then the step."""
     d, work, _ = dirs(d)
     st, doc = state_of(d), read(d / 'run.json') or {}
     asked = doc.get('asked') or {}
     for n, _, title, _, _ in STEPS:
         a, s = asked.get(str(n)) or {}, step_of(st, n)
         if a.get('id') and a['id'] != s.get('request'):
+            if a.get('update'):                         # «حدّث الملف بما أضفت» (STEPS.md §4d): what he sent from the review goes in
+                first = his_word(d, doc, st)            # first, then each item that waits to be written (step 8 again)
+                if first:
+                    print(json.dumps(first, ensure_ascii=False))
+                    return 0
+                write_ = to_write(d) if n > 8 and step_of(st, 8).get('state') == 'done' else []     # never over a step 8 that
+                if write_:                                                                          # waits for him or failed
+                    print(json.dumps({'do': 'run', 'step': 8, 'title': BY_N[8][2], 'request': step_of(st, 8).get('request'),
+                                      'refused': gate(st, 8), 'update': a['update'], 'write': write_}, ensure_ascii=False))
+                    return 0
             print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n),
-                              **({'files': 'bring'} if n == 1 else {})}, ensure_ascii=False))
+                              **({'update': a['update']} if a.get('update') else {}), **({'files': 'bring'} if n == 1 else {})},
+                             ensure_ascii=False))
             return 0
         if s.get('state') == 'running' and (n == 7 or (n == 8 and s.get('program'))):
             more = {'approved': bool(s.get('approved'))} if n == 7 else {'resumed': bool(s.get('resumed'))}     # his word reached it
@@ -726,19 +739,41 @@ def nxt(d):
                                   **({'files': 'bring' if s.get('fetching') and not s.get('placed') else 'placed'} if n == 1 else {})},
                                  ensure_ascii=False))
             return 0
-    sup = doc.get('supply') if isinstance(doc.get('supply'), dict) else {}
-    rv = doc.get('review') if isinstance(doc.get('review'), dict) else {}
-    if rv.get('id') and rv['id'] != room_state(d).get('request') and step_of(st, 10).get('state') == 'done':
-        rs = room_state(d)                              # what he sent from «مراجعة الملف واستكماله» (STEPS.md §4c)
-        print(json.dumps({'do': 'review', 'request': rv['id'], 'files': bool(sup.get('id') == rv['id'] and sup['id'] != gaps_state(d).get('request')),
-                          'notes': sum(1 for x in rs['notes'].values() if not x.get('answer'))}, ensure_ascii=False))
-        return 0
-    if sup.get('id') and sup['id'] != gaps_state(d).get('request'):     # files he sent for items still missing (STEPS.md §4b)
-        print(json.dumps({'do': 'gaps', 'request': sup['id']}, ensure_ascii=False))
+    first = his_word(d, doc, st)
+    if first:
+        print(json.dumps(first, ensure_ascii=False))
         return 0
     last = max((n for n in BY_N if step_of(st, n).get('state') != 'waiting'), default=None)
     print(json.dumps({'do': None, 'last': {'step': last, 'state': step_of(st, last).get('state')} if last else None}, ensure_ascii=False))
     return 0
+
+
+def his_word(d, doc, st):
+    """What he sent that no record answers yet, or None: his send from «مراجعة الملف واستكماله» (STEPS.md §4c), or files for the
+    items still missing (§4b)."""
+    sup = doc.get('supply') if isinstance(doc.get('supply'), dict) else {}
+    rv = doc.get('review') if isinstance(doc.get('review'), dict) else {}
+    if rv.get('id') and rv['id'] != room_state(d).get('request') and step_of(st, 10).get('state') == 'done':
+        rs = room_state(d)
+        return {'do': 'review', 'request': rv['id'], 'files': bool(sup.get('id') == rv['id'] and sup['id'] != gaps_state(d).get('request')),
+                'notes': sum(1 for x in rs['notes'].values() if not x.get('answer'))}
+    if sup.get('id') and sup['id'] != gaps_state(d).get('request'):
+        return {'do': 'gaps', 'request': sup['id']}
+    return None
+
+
+def to_write(d):
+    """The items the program writes that wait for step 8 to run again («حدّث الملف بما أضفت», STEPS.md §4d): his «نكتبه» on an item
+    still missing, given since step 8 last ended, and an item he gave a file to write it from since (`gaps use`)."""
+    d, work, _ = dirs(d)
+    end8 = str(step_of(state_of(d), 8).get('ended') or '')
+    out = {s for s, at in written_from(d).items() if at > end8}
+    m = read(work / 'model.json')
+    for r in (m.get('requirements') or []) if isinstance(m, dict) else []:
+        c = r.get('choice') if isinstance(r.get('choice'), dict) else {}
+        if c.get('choice') == 'write' and str(c.get('at') or '') > end8 and r.get('state') in ('missing', 'optional'):
+            out.add(r.get('slot'))
+    return sorted(x for x in out if x)
 
 
 def fail(d, n, text):
@@ -2629,6 +2664,18 @@ def gap_sources(d, slot):
     return out
 
 
+def written_from(d):
+    """When he last gave each item a file to write its document from (`gaps use`), of the files the page still lists: {slot: when}."""
+    d, out, listed = Path(d), {}, gap_listed(d)
+    for fid, x in gaps_state(d)['entries'].items():
+        if listed is not None and fid not in listed:
+            continue
+        for t in (x, *(x.get('parts') or [])):
+            if t.get('state') == 'source' and t.get('slot'):
+                out[t['slot']] = max(out.get(t['slot'], ''), str(t.get('given') or ''))
+    return out
+
+
 def gap_brief(d, slot):
     """The lines `build brief` adds for an item he gave files to write it from."""
     src = gap_sources(d, slot)
@@ -2880,6 +2927,8 @@ def room_view(d):
     docs = {x['id']: x for x in m.get('documents') or [] if isinstance(x, dict) and x.get('id')}
     parties = {p.get('key'): p.get('name') for p in m.get('parties') or [] if isinstance(p, dict)}
     given = {x.get('item'): x.get('at') for x in read(work / 'supplied.json') or [] if isinstance(x, dict) and x.get('state', 'ready') == 'ready'}
+    for k, at in written_from(d).items():               # a file he gave to write an item from: the item changed too
+        given[k] = max(str(given.get(k) or ''), at)
     rs = room_state(d)
     mods, counts, na, n, since = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0
     for r in m['requirements']:
@@ -2908,7 +2957,7 @@ def room_view(d):
         rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
         room_save(d, rs)
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
-         'request': rs.get('request'), 'since10': since or None,
+         'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
                      for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}

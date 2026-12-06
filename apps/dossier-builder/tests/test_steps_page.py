@@ -5,6 +5,7 @@ the comments sent to Claude, the page's store of files, his Google Drive and the
 from a script host (pdf.js, the very build both hosts serve). The step records the page draws are made up here in the shape
 steps/driver.py writes them; no paper, company or product is real."""
 import base64
+import datetime
 import hashlib
 import io
 import json
@@ -1765,7 +1766,8 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     assert [x['text'] for x in sent(pg)] == [f'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).']
     assert re.fullmatch(r'r[0-9a-z]+', run['review']['id']) and run['supply'] == run['review']      # his file goes with it
     pg.wait_for_selector('#room-send [data-msg=room].ok')
-    assert pg.inner_text('#room-send') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert pg.inner_text('#room-send [data-msg=room]') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['حدّث الملف بما أضفت']    # built again with it, once read
     assert pg.inner_text(room_item('M1-03') + ' .mine-t .chip') == 'أُرسل إلى Claude' and 'لم يُرسل' not in pg.inner_text(room_item('M1-03'))
     assert pg.get_attribute(room_item('P-05') + ' li[data-gap]', 'data-state') == 'sent'
     # Claude's record: his choices are in it, his file is in its item, his note is answered
@@ -1781,8 +1783,11 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
         fid: {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 1}}, request=run['review']['id'])])
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
-    until(pg, "!document.querySelector('#room-send')")                         # nothing waits: the bar is gone, and what it said
-    assert 'تغيّر في الملف بعد بناء حزمة التقديم: ٣ بنود؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى يُعاد بناؤهما.' in pg.inner_text('#room-notes')
+    # nothing waits to be sent: what is left is the file built again with it (and what his send said is gone)
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: ٣ بنود.'")
+    assert pg.inner_text('#room-send [data-room-update]') == 'حدّث الملف بما أضفت' and not pg.query_selector('#room-send [data-room-send], #room-send [data-msg]')
+    assert 'تغيّر في الملف بعد بناء حزمة التقديم: ٣ بنود؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى تضغط «حدّث الملف بما أضفت» في أسفل الصفحة.' \
+        in pg.inner_text('#room-notes')
     m103 = pg.inner_text(room_item('M1-03'))
     assert 'سببك: الرسوم تُسدَّد عند التقديم.' in m103 and 'تغيّر بعد بناء حزمة التقديم، ولم يدخلها بعد.' in m103 and not pg.query_selector(room_item('M1-03') + ' .s .chip')
     m101 = pg.inner_text(room_item('M1-01'))
@@ -1797,8 +1802,9 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     pg.fill(room_item('M1-09') + ' textarea', 'النشرة العربية في الدرايف.')
     pg.click('[data-room-note-ok="M1-09"]')
     until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === 'النشرة العربية في الدرايف.'" % SID)
-    pg.wait_for_selector('#room-send')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملاحظة واحدة.' and 'ردّ Claude' not in pg.inner_text(room_item('M1-09'))
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى Claude بعد: ملاحظة واحدة.'")
+    assert 'ردّ Claude' not in pg.inner_text(room_item('M1-09'))
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى Claude', 'حدّث الملف بما أضفت']
     pg.click(room_item('M1-09') + ' [data-room-note]')
     pg.click('[data-room-note-del="M1-09"]')
     until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === ''" % SID)
@@ -1933,6 +1939,134 @@ def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to
     pg.set_viewport_size({'width': 390, 'height': 800})
     pg.click('#tab-room')
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+def later_than(iso, seconds=1):
+    """A moment after `iso` (the page's own clock wrote it): Claude's work on his press began after it."""
+    t = datetime.datetime.fromisoformat(iso.replace('Z', '+00:00')) + datetime.timedelta(seconds=seconds)
+    return t.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows_how_far_it_went(make):
+    """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب». What he
+    added since the package was built goes into it by one press, «حدّث الملف بما أضفت», asked once more before it goes: steps 9 and 10
+    are asked again with the press's own id (step 8 first, by Claude, when an item waits to be written). Meanwhile the review tab
+    stays and shows how far it went — a step that waits for him or failed with the way to its tab, and his press again for one that
+    failed, from where it stopped — and its items come back with the new package's record."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    its = {i['s']: i for m in room['modules'] for g in m['groups'] for i in g['items']}
+    its['M1-01'].update(a='بقرارك: يكتبه البرنامج حين يُعاد بناء الملف', ch=['write', None], w=1)
+    its['P-05']['w'] = 1
+    room.update(since10=2, write=1)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert pg.inner_text('#room-send p') == 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: بندان.'
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['حدّث الملف بما أضفت']
+    assert 'يبني الملف الإلكتروني والتقرير وحزمة التقديم من جديد بكل ما أضفتَ، دون أن تطلب الخطوات واحدةً واحدة' in pg.inner_text('#room-send')
+    # asked once more: it takes minutes, and what is written first is said
+    pg.click('#room-send [data-room-update]')
+    assert pg.inner_text('#room-send p') == ('يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ، ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج. '
+                                              'يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟')
+    pg.click('#room-send [data-room-cancel]')
+    assert pg.inner_text('#room-send p') == 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: بندان.' and not sent(pg)
+    pg.click('#room-send [data-room-update]')
+    pg.click('#room-send [data-room-update][data-sure]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).update" % SID)
+    run = doc(pg, 'runs/' + SID)
+    u = run['update']
+    assert [x['text'] for x in sent(pg)] == [f'حدّث الملف بما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).']
+    assert (u['of10'], u['review'], u['write'], u['began']) == ('r-made-10', None, True, u['at']) and re.fullmatch(r'r[0-9a-z]+', u['id'])
+    a9, a10 = run['asked']['9'], run['asked']['10']
+    assert a9['update'] == a10['update'] == u['id'] and a9['id'] not in ('r-made-9', a10['id']) and a10['id'] != 'r-made-10'
+    assert run['asked']['8']['id'] == 'r-made-8' and 'review' not in run and 'supply' not in run       # step 8 is Claude's to run again
+    # the tab stays and shows how far it went; the other tabs say the steps are asked
+    pg.wait_for_selector('#room-upd')
+    assert tabs(pg)[-1] == 'room' and open_tab(pg) == 'room' and pg.inner_text('#room-state') == 'يُحدَّث الملف بما أضفتَ'
+    assert not pg.query_selector('#room-tree, #room-free, #room-counts')
+    rows = lambda: pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)")   # noqa: E731
+    assert rows() == ['8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
+    assert 'يكتب البرنامج ما اخترتَ أن يكتبه (الخطوة ٨)' in pg.inner_text('#room-upd') and 'الملف الإلكتروني (الخطوة ٩)' in pg.inner_text('#room-upd')
+    assert pg.inner_text('#room-body [data-msg=room]') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert pg.get_attribute('#tab-s9', 'data-st') == 'sent' and pg.get_attribute('#tab-s10', 'data-st') == 'sent'
+    seed = lambda n, r: pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/{n}', r])     # noqa: E731
+    began = later_than(u['at'])
+    seed(8, record(8, state='running', started=began))                     # Claude runs step 8 again: its request stands
+    seed(9, record(9, state='waiting', request=None))
+    until(pg, "document.querySelector('#room-upd [data-upd=\"8\"]').dataset.st === 'running'")
+    assert rows() == ['8:يعمل الآن', '9:في الانتظار', '10:في الانتظار']
+    seed(8, record(8, state='needs', started=began, held=began))           # a choice only he makes: the way to it
+    pg.wait_for_selector('#room-upd-needs')
+    assert pg.inner_text('#room-upd-needs') == 'تنتظر الخطوة ٨ إجاباتك في تبويبها، ثم يستمر تحديث الملف بنفسه.'
+    pg.click('#room-upd [data-upd="8"] [data-goto]')
+    assert open_tab(pg) == 's8'
+    pg.click('#tab-room')
+    seed(8, record(8, started=began, ended=later_than(u['at'], 60)))
+    seed(9, record(9, state='failed', request=a9['id'], started=later_than(u['at'], 61), fault='تعذّر التحقق من الملف الإلكتروني.'))
+    pg.wait_for_selector('#room-send [data-room-update="again"]')
+    assert rows() == ['8:تمّت', '9:تعذّرت', '10:في الانتظار']
+    assert pg.inner_text('#room-send p') == 'تعذّرت الخطوة ٩ («الملف الإلكتروني»): سببها في تبويبها. بعد معالجته اضغط «أعد المحاولة» فيُستأنف تحديث الملف من حيث توقّف.'
+    assert not pg.query_selector('#room-body [data-msg=room]')                 # «يعمل الآن» of his press is not said under a failure
+    assert pg.evaluate("getComputedStyle(document.querySelector('#room-upd')).listStyleType") == 'arabic-indic'
+    # again, from the step that failed: the step 10 he pressed it in stays the one whose review is shown
+    pg.click('#room-send [data-room-update="again"]')
+    until(pg, "(window.__docs.get('runs/%s') || {}).update.id !== '%s'" % (SID, u['id']))
+    run = doc(pg, 'runs/' + SID)
+    u2 = run['update']
+    assert sent(pg)[-1]['text'] == f'أعد تحديث الملف بما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).'
+    assert (u2['of10'], u2['write'], u2['began']) == ('r-made-10', True, u['at']) and run['asked']['9']['update'] == run['asked']['10']['update'] == u2['id']
+    assert run['asked']['9']['id'] != a9['id'] and run['asked']['8']['id'] == 'r-made-8'
+    a9, a10 = run['asked']['9'], run['asked']['10']
+    pg.wait_for_selector('#room-upd [data-upd="9"][data-st="none"]')
+    assert rows() == ['8:تمّت', '9:في الانتظار', '10:في الانتظار']                # step 8 did its part in the first press
+    seed(9, record(9, request=a9['id'], started=later_than(u2['at'])))
+    seed(10, record(10, request=a10['id'], started=later_than(u2['at'], 2), tables=[], numbers=[], alerts=[], files=[]))
+    pg.wait_for_selector('#room-upd [data-upd="10"][data-st="done"]')
+    assert 'اكتمل التقرير؛ تُرفع النتائج وحزمة التقديم، ثم تعود البنود هنا.' in pg.inner_text('#room-body')
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    pg.set_viewport_size({'width': 1280, 'height': 900})
+    # the review of the new package: the items are back, nothing left out of it
+    new = room_record(out, files, of10=a10['id'])
+    seed('room', new)
+    pg.wait_for_selector('#room-tree')
+    assert not pg.query_selector('#room-upd') and not pg.query_selector('#room-send') and pg.inner_text('#room-state') == 'بنود مطلوبة ناقصة: ٣'
+
+
+def test_his_press_sends_what_he_added_first_then_the_file_is_built_again_with_it(make, tmp_path):
+    """What he added and did not send goes with the press: his send and the press are one, and the review shows Claude reading it
+    first. The press stays out of reach where nothing he added waits."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert not pg.query_selector('#room-send')                             # nothing added since the package: nothing to build again
+    pg.click('.room-mod[data-module="1"] > summary')
+    pg.click(room_item('M1-01') + ' [data-room-pick="write"]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).choices || {})['M1-01']" % SID)
+    spec = made_pdf(tmp_path / 'fees.pdf')
+    assert chooser(pg, room_item('M1-03') + ' [data-room-add]', spec) is False
+    pg.wait_for_selector(room_item('M1-03') + ' li[data-gap]')
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى Claude بعد: اختيار واحد وملف واحد.'")
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى Claude', 'حدّث الملف بما أضفت']
+    pg.click('#room-send [data-room-update]')
+    assert pg.inner_text('#room-send p').startswith('يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ، ويُرسل إلى Claude معه ما لم يُرسل بعد، '
+                                                     'ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج.')
+    pg.click('#room-send [data-room-update][data-sure]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).update" % SID)
+    run = doc(pg, 'runs/' + SID)
+    u = run['update']
+    assert [x['text'] for x in sent(pg)] == [f'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله»، وحدّث الملف به — الملف «Examplin» ({SID}).']
+    assert run['review']['id'] == run['supply']['id'] == u['review'] == u['id'] and u['write'] is True
+    pg.wait_for_selector('#room-upd')
+    assert pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)") == \
+        ['review:أُرسل إلى Claude', '8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
+    # Claude read what he sent: the record before the package, with his send answered
+    later = json.loads(json.dumps(room))
+    later['request'] = u['id']
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    pg.wait_for_selector('#room-upd [data-upd="review"][data-st="done"]')
+    assert pg.inner_text('#room-upd [data-upd="review"] .chip') == 'تمّت' and pg.query_selector('#room-upd')
 
 
 # ------------------------------------------------------------------ the page itself
