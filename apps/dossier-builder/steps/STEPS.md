@@ -402,7 +402,9 @@ you never write a list of titles and asset ids by hand:
    the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile.
 5. Record: the tab gives him the reports first, each result under its section («فتح» shows a PDF inside the page, where
    «حفظ نسخة» saves it; «تنزيل» for a Word file), and «حزمة التقديم». The page checks every downloaded file's SHA-256 before
-   it saves it. A PDF is read inside the page because a stored file opened in a new tab lacks the page's sign-in and is refused. After step 10 is run again the
+   it saves it. A package's parts come three at once while the page shows how much has come; a part that stops coming in
+   is asked for again by itself (three tries), and a message says where it stopped — if he sends it, the store did not
+   answer: send that file here with SendUserFile. A PDF is read inside the page because a stored file opened in a new tab lacks the page's sign-in and is refused. After step 10 is run again the
    record shows nothing of the run before it until this run's results (`uploaded`) and package (`packaged`) are recorded.
 6. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
 

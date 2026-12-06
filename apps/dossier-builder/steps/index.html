@@ -2605,7 +2605,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     unavailable: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
     not_granted: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
     capability_disabled: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
-    capability_removed: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' };
+    capability_removed: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
+    refused: 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.' };
   // a file offered to him: made first (fetched, put together, checked), then handed to the downloads capability, which asks where to save it
   async function offer(filename, btn, msg, make, ready) {
     if (!S.downloads) return;
@@ -2617,26 +2618,77 @@ Write the one sheet they give together, as the documents stand at the latest dat
       msg.className = 'msg ok'; msg.textContent = 'حُفظ «' + filename + '».';
     } catch (err) {
       const code = err && err.code;
-      msg.className = 'msg' + (code === 'declined' ? '' : ' bad'); msg.textContent = SAVE_WHY[code] || 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
+      msg.className = 'msg' + (code === 'declined' ? '' : ' bad');
+      msg.textContent = (err && typeof err.text === 'string' && err.text) || SAVE_WHY[code] || 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
     } finally { btn.disabled = false; }
   }
+  // A package of about 100 MB comes from the store in parts of 19 MB. On his computer the old way said «يُجمع الملف» and nothing more while
+  // it waited for whole parts one after another, and a request that stopped coming in was waited on for ever («لا يحدث أي شيء»). Now three
+  // parts come at once, each read as it arrives (how much has come is shown), a part that stops coming in is asked for again by itself,
+  // and when it cannot be had the page says so and why
+  const PART_FIRST = 60000, PART_NEXT = 30000, PART_TRIES = 3, PARTS_AT_ONCE = 3;
+  const MB = (b) => AR(+(b / 1048576).toFixed(1));
   function saveParts(filename, parts, type, btn, msg) {
-    return offer(filename, btn, msg, async () => {
-      const bytes = [];
-      for (let i = 0; i < parts.length; i++) {
-        msg.textContent = parts.length > 1 ? 'يُجمع الملف: الجزء ' + AR(i + 1) + ' من ' + AR(parts.length) + '…' : 'يُحضَر الملف…';
-        const p = parts[i];
-        if (!isMap(p) || !/^[0-9a-f]{32}$/.test(p.asset || '')) throw { code: 'missing_part' };
-        const res = await fetch('/_blob/' + p.asset);
-        if (!res.ok) throw { code: 'missing_part' };
-        const buf = await res.arrayBuffer();
-        if (!(p.offset >= 0) || !(p.length > 0) || p.offset + p.length > buf.byteLength) throw { code: 'bad_part' };
-        const part = new Uint8Array(buf, p.offset, p.length);
-        if (p.sha256 && hex(await crypto.subtle.digest('SHA-256', part)) !== p.sha256) throw { code: 'bad_part' };
-        bytes.push(part);
+    return offer(filename, btn, msg, () => gather(parts, type, msg), 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.');
+  }
+  async function gather(parts, type, msg) {
+    for (const p of parts) if (!isMap(p) || !/^[0-9a-f]{32}$/.test(p.asset || '') || !(p.offset >= 0) || !(p.length > 0)) throw { code: 'missing_part' };
+    const need = parts.map((p) => p.offset + p.length), total = need.reduce((a, b) => a + b, 0), got = parts.map(() => 0), out = [];
+    const live = new Set();                                       // the requests under way: stopped together when one part fails
+    let failed = null, again = 0, next = 0;                    // again: the furthest try a part that stopped coming in is on
+    const pct = () => Math.floor(got.reduce((a, b) => a + b, 0) * 100 / total);
+    const show = () => {
+      if (failed) return;
+      msg.textContent = total < 2097152 ? 'يُحضَر الملف…' : 'يُجمع الملف: ' + AR(Math.min(99, pct())) + '٪ (' + MB(got.reduce((a, b) => a + b, 0)) + ' من '
+        + MB(total) + ' ميجابايت)' + (again ? '، وأُعيد طلب جزء تأخّر وصوله (المحاولة ' + AR(again) + ' من ' + AR(PART_TRIES) + ')' : '') + '…';
+    };
+    async function one(i) {
+      const p = parts[i];
+      for (let t = 1; ; t++) {
+        if (failed) throw failed;
+        const ctl = new AbortController();
+        let timer = setTimeout(() => ctl.abort(), PART_FIRST);      // nothing at all yet: the request is asked for again
+        live.add(ctl);
+        try {
+          const res = await fetch('/_blob/' + p.asset, { signal: ctl.signal });
+          if (!res.ok) throw { code: res.status >= 500 || res.status === 429 ? 'again' : res.status === 401 || res.status === 403 ? 'refused' : 'missing_part' };
+          const part = new Uint8Array(p.length);
+          let at = 0;                                               // bytes of the carrying PDF read so far; the file's are offset … offset + length
+          const take = (chunk) => {
+            const from = Math.max(p.offset - at, 0), to = Math.min(need[i] - at, chunk.length);
+            if (to > from) part.set(chunk.subarray(from, to), at + from - p.offset);
+            at += chunk.length; got[i] = Math.min(at, need[i]); show();
+          };
+          if (res.body && res.body.getReader) {
+            const reader = res.body.getReader();
+            for (;;) {
+              clearTimeout(timer); timer = setTimeout(() => ctl.abort(), PART_NEXT);    // it stopped coming in: asked for again
+              const { done, value } = await reader.read();
+              if (done) break;
+              take(value);
+            }
+          } else take(new Uint8Array(await res.arrayBuffer()));
+          if (at < need[i]) throw { code: 'bad_part' };
+          if (p.sha256 && hex(await crypto.subtle.digest('SHA-256', part)) !== p.sha256) throw { code: 'bad_part' };
+          out[i] = part;
+          return;
+        } catch (err) {
+          if (failed) throw failed;
+          if (!(err instanceof TypeError || (err && (err.name === 'AbortError' || err.code === 'again')))) throw err;
+          if (t >= PART_TRIES) throw { code: 'stalled', text: 'توقّف وصول الملف من مخزن الصفحة عند ' + AR(pct()) + '٪: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.' };
+          got[i] = 0; again = Math.max(again, t + 1); show();
+        } finally { clearTimeout(timer); live.delete(ctl); }
+        await new Promise((ok) => setTimeout(ok, 2000 * t));
       }
-      return new Blob(bytes, { type });
-    }, 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.');
+    }
+    const lane = async () => { while (!failed && next < parts.length) await one(next++); };
+    show();
+    try { await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, parts.length) }, lane)); } catch (err) {
+      failed = failed || err;
+      for (const c of live) c.abort();
+      throw failed;
+    }
+    return new Blob(out, { type });
   }
   const safeName = (v, dflt) => clean(v, 120).replace(/[\\/:*?"<>|]+/g, '-') || dflt;
 

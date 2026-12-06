@@ -22,6 +22,9 @@ ORIGIN = 'https://steps.test/'
 CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; "
        "connect-src 'self' blob: data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:")
 BLOBS = {}                                                              # asset id → the bytes the page's store serves for it
+# how the store answers an asset's next requests, in turn: 'hold' (the request is never answered, as one that stopped coming in) or an
+# HTTP status; once they are used up the asset is served as stored. HELD keeps the held requests, SEEN every request for the store
+ANSWER, HELD, SEEN = {}, [], []
 # pdf.js 4.10.38 as the two script hosts serve it (npm's pdfjs-dist build, byte for byte the copy kept in web/vendor/pdfjs)
 PDFJS_AT = {'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/': 'cdnjs', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/': 'jsdelivr'}
 PDFJS_SHA = {'pdf.min.mjs': '27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c',
@@ -192,6 +195,12 @@ def serve(route):
                 + PAGE.read_text(encoding='utf-8') + '</body></html>').encode('utf-8')
         return route.fulfill(status=200, body=body, headers={'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP})
     if rel.startswith('_blob/'):
+        SEEN.append(rel[6:])
+        if ANSWER.get(rel[6:]):
+            how = ANSWER[rel[6:]].pop(0)
+            if how == 'hold':
+                return HELD.append((rel[6:], route))
+            return route.fulfill(status=how, body=b'')
         if rel[6:] in BLOBS:
             return route.fulfill(status=200, body=BLOBS[rel[6:]], headers={'Content-Type': 'application/pdf'})
         return route.fulfill(status=404, body=b'')
@@ -203,6 +212,7 @@ def make(browser):
     made = []
     CDN['down'].clear()
     CDN['served'].clear()
+    ANSWER.clear(); HELD.clear(); SEEN.clear()
 
     def open_page(width=1280, dark=False, without=(), hash='', seed=None, bare=False, init='', clock=False):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
@@ -1272,6 +1282,90 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
     pg.evaluate("window.__saveFail = 'declined'")
     pg.click(f'#results [data-carried="{w_asset}"]')
     until(pg, "[...document.querySelectorAll('#results .msg')].some((m) => m.textContent === 'لم يُحفظ.')")
+
+
+# a package of about 100 MB comes from the store in parts of 19 MB. On his computer it said «يُجمع الملف» and nothing more («لا يحدث أي شيء»)
+def big_package():
+    """A made-up package of three parts of 1 MiB each, so the page shows how much has come; each part in its carrying PDF in the store."""
+    chunks = [hashlib.sha256(bytes([i])).digest() * 32768 for i in range(3)]
+    parts = []
+    for i, c in enumerate(chunks):
+        a, carry = carried(c, 'p%d' % (i + 1))
+        parts.append({'asset': a, 'offset': carry['offset'], 'length': carry['length'], 'sha256': carry['sha256']})
+    whole = b''.join(chunks)
+    return [x['asset'] for x in parts], whole, {'verdict': 'ready', 'why': '', 'out_of_room': [], 'outputs': [
+        {'key': 'ectd32', 'title': 'eCTD 3.2.2 — التسلسل 0000', 'filename': 'examplin-0000-ectd32.zip', 'bytes': len(whole),
+         'sha256': hashlib.sha256(whole).hexdigest(), 'parts': parts}]}
+
+
+def package_page(make, pkg):
+    rec = record(10, tables=[], numbers=[], alerts=[], files=[], package=pkg)
+    pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: rec}), clock=True)
+    at(pg, 's10')
+    return pg
+
+
+def held(pg, n):
+    """Wait until the store has been asked n times for what it holds unanswered."""
+    end = time.time() + 8
+    while len(HELD) < n:
+        assert time.time() < end, 'held %d of %d' % (len(HELD), n)
+        pg.wait_for_timeout(40)
+
+
+PKG_MSG = "document.querySelector('#package li .msg').textContent"
+
+
+def test_a_big_package_shows_how_much_has_come_and_asks_again_for_a_part_that_stopped(make):
+    assets, whole, pkg = big_package()
+    ANSWER[assets[1]] = ['hold', 503]                                     # the second part stops coming in, then the store is busy once
+    pg = package_page(make, pkg)
+    pg.click('#package [data-output=ectd32]')
+    held(pg, 1)
+    until(pg, f"{PKG_MSG} === 'يُجمع الملف: ٦٦٪ (٢ من ٣ ميجابايت)…'")      # the first and third came while the second waited: three at once
+    assert sorted(SEEN) == sorted(assets) and pg.is_disabled('#package [data-output=ectd32]')
+    pg.clock.fast_forward(61000)                                          # a minute without a byte: that part is asked for again, by itself
+    until(pg, f"{PKG_MSG} === 'يُجمع الملف: ٦٦٪ (٢ من ٣ ميجابايت)، وأُعيد طلب جزء تأخّر وصوله (المحاولة ٢ من ٣)…'")
+    pg.clock.fast_forward(2500)
+    until(pg, f"{PKG_MSG}.includes('(المحاولة ٣ من ٣)')")                  # the busy answer is tried again too
+    pg.clock.fast_forward(4500)
+    until(pg, 'window.__saved.length === 1')
+    assert pg.evaluate('window.__saved[0]') == {'filename': 'examplin-0000-ectd32.zip', 'size': len(whole), 'sha256': hashlib.sha256(whole).hexdigest(),
+                                                'type': 'application/zip'}
+    assert [SEEN.count(a) for a in assets] == [1, 3, 1]                    # only the part that stopped was asked for again
+    until(pg, "document.querySelector('#package li .msg.ok') !== null")
+    assert pg.inner_text('#package li .msg') == 'حُفظ «examplin-0000-ectd32.zip».' and not pg.is_disabled('#package [data-output=ectd32]')
+
+
+def test_a_package_that_stops_coming_in_is_not_waited_on_for_ever(make):
+    assets, whole, pkg = big_package()
+    ANSWER[assets[1]] = ['hold'] * 3
+    pg = package_page(make, pkg)
+    pg.click('#package [data-output=ectd32]')
+    for t in (1, 2, 3):
+        held(pg, t)
+        pg.clock.fast_forward(61000)
+        if t < 3:
+            until(pg, f"{PKG_MSG}.includes('(المحاولة {'٢٣'[t - 1]} من ٣)')")
+            pg.clock.fast_forward(2000 * t + 500)
+    pg.wait_for_selector('#package li .msg.bad')
+    assert pg.inner_text('#package li .msg') == ('توقّف وصول الملف من مخزن الصفحة عند ٦٦٪: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة؛ '
+                                                 'وإن تكرّر فأخبر Claude بهذه الرسالة.')
+    assert pg.evaluate('window.__saved.length') == 0 and not pg.is_disabled('#package [data-output=ectd32]')
+    # a part the store refuses stops the others with it, and its reason stays
+    SEEN.clear()
+    ANSWER[assets[0]], ANSWER[assets[2]] = ['hold'], [403]
+    pg.click('#package [data-output=ectd32]')
+    pg.wait_for_selector('#package li .msg.bad')
+    refused = 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
+    assert pg.inner_text('#package li .msg') == refused
+    pg.clock.fast_forward(70000)
+    pg.wait_for_timeout(200)
+    assert SEEN.count(assets[0]) == 1 and pg.inner_text('#package li .msg') == refused
+    # pressed again once the store answers: it comes whole
+    pg.click('#package [data-output=ectd32]')
+    until(pg, 'window.__saved.length === 1')
+    assert pg.evaluate('window.__saved[0].sha256') == hashlib.sha256(whole).hexdigest()
 
 
 def test_without_the_downloads_the_page_says_where_to_save_from(make):
