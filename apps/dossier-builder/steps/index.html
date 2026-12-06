@@ -3094,7 +3094,15 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // way into the store («رافض يفتحه من هناك»). So the page fetches the file itself and draws its pages with pdf.js — the same build from
   // either of two script hosts the frame allows — each page as it comes into view, and lets a page go once it is far from view
   const PDFJS = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'];
-  let pdfjsAt = null;
+  let pdfjsAt = null, pdfWorker = null, pdfEarly = false;
+  function pdfShared(lib) {                                    // one worker of the viewer for every document shown: not started again for each
+    try { if (!pdfWorker || pdfWorker.destroyed) pdfWorker = new lib.PDFWorker({ verbosity: 0 }); return pdfWorker; } catch (e) { return null; }
+  }
+  function pdfSoon() {                                         // the viewer made ready once the review opens, before a document is asked for
+    if (pdfEarly) return;
+    pdfEarly = true;
+    setTimeout(() => pdfLib().then(pdfShared).catch(() => { pdfEarly = false; }), 200);
+  }
   function pdfLib() {
     return pdfjsAt || (pdfjsAt = (async () => {
       for (const base of PDFJS) {
@@ -3190,8 +3198,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
       msg.textContent = 'يُعرض الملف…';
       const lib = await pdfLib();
       if (v.closed) return;
-      v.loading = lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, verbosity: 0 });   // the bytes go to its worker: the copy above stays
-      v.doc = await v.loading.promise.catch(() => { throw { code: 'bad_file' }; });
+      const w = pdfShared(lib), load = (worker, data) => lib.getDocument({ data, isEvalSupported: false, verbosity: 0, ...(worker ? { worker } : {}) });
+      v.loading = load(w, new Uint8Array(buf));                // the bytes go to its worker: the copy above stays
+      v.doc = await v.loading.promise.catch(async () => {
+        if (!w || v.closed) throw { code: 'bad_file' };
+        pdfWorker = null;                                      // the shared worker did not take it: a worker of its own, once
+        v.loading = load(null, new Uint8Array(await file.arrayBuffer()));
+        return v.loading.promise.catch(() => { throw { code: 'bad_file' }; });
+      });
       const one = (await v.doc.getPage(1)).getViewport({ scale: 1 }), n = v.doc.numPages;
       if (v.closed) return;
       count.textContent = counted(n, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة');
@@ -3273,38 +3287,102 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8);
     return (c ^ -1) >>> 0;
   }
-  // a part's carrying PDF read from its start as far as `upto`, kept for the next document in the same part (the last two parts read)
-  const partsRead = new Map();
-  async function partUpTo(p, upto, said) {
-    const kept = partsRead.get(p.asset);
-    if (kept && kept.length >= upto) { partsRead.delete(p.asset); partsRead.set(p.asset, kept); return kept; }
+  // ---- a document of the CTD copy, fast (his words of 6/12: «ليه عرض المستند بياخذ وقت كبير و التحميل بياخد وقت كبير»). It was had by
+  // reading its part of the package from the part's start as far as the document goes — up to 19 MB for a document of 1 MB — and read
+  // again for the next. Now only its own bytes are asked for, where the store answers such a request (what comes is checked to be those
+  // bytes, and the document against the zip's size and CRC-32 as before); where the store sends the whole part instead, the part is read
+  // on to its end while he reads, so the documents after it in that part are there at once. A document had is kept for the visit (the
+  // last 48 MB of them), and while he reads one the next is made ready: the item's next document, and the first of the next item that has one
+  let ranged = null;                                           // the store answers a request for some bytes of a file: not known yet, true, false
+  const partsRead = new Map();                                 // asset → its carrying PDF as read so far (the last two parts): read on to its end
+  function partReader(p, given) {                              // given: {res, ctl}, the whole part already coming in
+    const had = partsRead.get(p.asset);
+    if (had && !had.err) {
+      if (given) given.ctl.abort();
+      partsRead.delete(p.asset); partsRead.set(p.asset, had);
+      return had;
+    }
+    const r = { buf: new Uint8Array(p.offset + p.length), at: 0, err: null, wait: [], ctl: given ? given.ctl : new AbortController() };
+    partsRead.set(p.asset, r);
+    for (const [k, old] of partsRead) {                        // past two parts, the oldest that no document waits on is let go of
+      if (partsRead.size <= 2) break;
+      if (old !== r && !old.wait.length) { partsRead.delete(k); old.ctl.abort(); }
+    }
+    const tell = () => { r.wait = r.wait.filter((f) => !f()); };
+    (async () => {
+      let timer = setTimeout(() => r.ctl.abort(), PART_FIRST);
+      try {
+        const res = given ? given.res : await fetch('/_blob/' + p.asset, { signal: r.ctl.signal });
+        if (!res.ok) throw { code: res.status === 404 ? 'old_package' : 'no_file' };
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          while (r.at < r.buf.length) {
+            clearTimeout(timer); timer = setTimeout(() => r.ctl.abort(), PART_NEXT);    // it stopped coming in
+            const { done, value } = await reader.read();
+            if (done) break;
+            const n = Math.min(value.length, r.buf.length - r.at);
+            r.buf.set(value.subarray(0, n), r.at); r.at += n; tell();
+          }
+          if (r.at >= r.buf.length) r.ctl.abort();               // the end of its carrying PDF is not needed
+        } else { const all = new Uint8Array(await res.arrayBuffer()); r.at = Math.min(all.length, r.buf.length); r.buf.set(all.subarray(0, r.at)); }
+        if (r.at < r.buf.length) throw { code: 'bad_part' };
+      } catch (err) {
+        if (r.at < r.buf.length) r.err = err && err.code ? err : { code: err && err.name === 'AbortError' ? 'stalled' : 'no_file' };
+      } finally { clearTimeout(timer); tell(); }
+    })();
+    return r;
+  }
+  function partUpTo(p, upto, said, given) {                    // a part's carrying PDF as far as `upto`, once it has come that far
+    const r = partReader(p, given);
+    return new Promise((ok, no) => {
+      const seen = () => { if (r.at >= upto) { ok(r.buf); return true; } if (r.err) { no(r.err); return true; } said(r.at); return false; };
+      if (!seen()) r.wait.push(seen);
+    });
+  }
+  // bytes a … b of a part's carrying PDF, and whether they came by themselves; `whole`: the part read as far as b, whatever the store answers
+  async function partSpan(p, a, b, said, whole) {
+    const had = partsRead.get(p.asset);
+    if (whole || ranged === false || (had && !had.err)) return [(await partUpTo(p, b, said)).subarray(a, b), false];
     const ctl = new AbortController();
-    let timer = setTimeout(() => ctl.abort(), PART_FIRST), at = 0;
-    const buf = new Uint8Array(upto);
+    let timer = setTimeout(() => ctl.abort(), PART_FIRST), res = null;
+    try { res = await fetch('/_blob/' + p.asset, { signal: ctl.signal, headers: { Range: 'bytes=' + a + '-' + (b - 1) } }); } catch (err) {
+      clearTimeout(timer);
+      if (err && err.name === 'AbortError') throw { code: 'stalled' };
+      ranged = false;                                          // refused on its way: asked for as before
+      return [(await partUpTo(p, b, said)).subarray(a, b), false];
+    }
+    const cr = /^bytes (\d+)-(\d+)\/(?:\d+|\*)$/.exec(res.headers.get('Content-Range') || '');
+    if (res.status !== 206 || !cr || +cr[1] !== a || +cr[2] !== b - 1) {
+      clearTimeout(timer);
+      if (res.status === 404) { ctl.abort(); throw { code: 'old_package' }; }
+      if (res.status === 200) { ranged = false; return [(await partUpTo(p, b, said, { res, ctl })).subarray(a, b), false]; }   // the whole part: read on as it comes
+      ctl.abort();
+      if (res.status !== 206) throw { code: 'no_file' };
+      ranged = false;                                          // other bytes than were asked for: the part read as before
+      return [(await partUpTo(p, b, said)).subarray(a, b), false];
+    }
+    const buf = new Uint8Array(b - a);
+    let at = 0;
     try {
-      const res = await fetch('/_blob/' + p.asset, { signal: ctl.signal });
-      if (!res.ok) throw { code: res.status === 404 ? 'old_package' : 'no_file' };
       if (res.body && res.body.getReader) {
         const reader = res.body.getReader();
-        while (at < upto) {
-          clearTimeout(timer); timer = setTimeout(() => ctl.abort(), PART_NEXT);    // it stopped coming in
+        while (at < buf.length) {
+          clearTimeout(timer); timer = setTimeout(() => ctl.abort(), PART_NEXT);
           const { done, value } = await reader.read();
           if (done) break;
-          const n = Math.min(value.length, upto - at);
+          const n = Math.min(value.length, buf.length - at);
           buf.set(value.subarray(0, n), at); at += n; said(at);
         }
-        if (at >= upto) ctl.abort();                              // what follows in the part is not needed
-      } else { const all = new Uint8Array(await res.arrayBuffer()); at = Math.min(all.length, upto); buf.set(all.subarray(0, at)); }
+      } else { const all = new Uint8Array(await res.arrayBuffer()); at = Math.min(all.length, buf.length); buf.set(all.subarray(0, at)); }
     } catch (err) {
-      if (at < upto) throw err && err.code ? err : { code: err && err.name === 'AbortError' ? 'stalled' : 'no_file' };
+      throw { code: err && err.name === 'AbortError' ? 'stalled' : 'no_file' };
     } finally { clearTimeout(timer); }
-    if (at < upto) throw { code: 'bad_part' };
-    partsRead.set(p.asset, buf);
-    while (partsRead.size > 2) partsRead.delete(partsRead.keys().next().value);
-    return buf;
+    if (at < buf.length) throw { code: 'bad_part' };
+    ranged = true;
+    return [buf, true];
   }
   // one document of the CTD copy: f = [its name, where its bytes begin in the zip, their length, 0 stored or 8 deflated, CRC-32, its size]
-  async function fromZip(parts, f, msg) {
+  async function fromZip(parts, f, msg, whole) {
     const at = +f[1], n = +f[2], method = +f[3], crc = +f[4] >>> 0, total = +f[5];
     if (!(at >= 0) || !(n >= 0) || ![0, 8].includes(method)) throw { code: 'bad_file' };
     if (method === 8 && typeof DecompressionStream !== 'function') throw { code: 'no_inflate' };
@@ -3316,20 +3394,58 @@ Write the one sheet they give together, as the documents stand at the latest dat
       start += p.length;
     }
     if (need.reduce((a, x) => a + x.to - x.from, 0) !== n) throw { code: 'old_package' };     // the zip is not as long as its parts
-    const all = need.reduce((a, x) => a + x.p.offset + x.to, 0);
-    let before = 0;
+    const all = need.reduce((a, x) => a + (!whole && ranged !== false ? x.to - x.from : x.p.offset + x.to), 0);
+    let before = 0, byItself = false;
     for (const x of need) {
-      const b = await partUpTo(x.p, x.p.offset + x.to, (got) => { if (all > 2097152) msg.textContent = 'يُحضَر المستند من حزمة التقديم: ' + AR(Math.min(99, Math.floor((before + got) * 100 / all))) + '٪…'; });
-      raw.set(b.subarray(x.p.offset + x.from, x.p.offset + x.to), x.put);
-      before += x.p.offset + x.to;
+      const [b, alone] = await partSpan(x.p, x.p.offset + x.from, x.p.offset + x.to, (got) => {
+        if (all > 2097152) msg.textContent = 'يُحضَر المستند من حزمة التقديم: ' + AR(Math.min(99, Math.floor((before + got) * 100 / all))) + '٪…'; }, whole);
+      raw.set(b, x.put);
+      byItself = byItself || alone;
+      before += alone ? x.to - x.from : x.p.offset + x.to;
     }
     let data = raw;
     if (method === 8) {
       try { data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
-      catch (e) { throw { code: 'bad_part' }; }
+      catch (e) { data = null; }
     }
-    if (data.length !== total || crc32(data) !== crc) throw { code: 'bad_part' };
+    if (!data || data.length !== total || crc32(data) !== crc) {
+      if (byItself) return fromZip(parts, f, msg, true);       // what came by itself was not it: the parts read as before, once
+      throw { code: 'bad_part' };
+    }
     return data;
+  }
+  const DOCS_KEEP = 50331648, docsKept = new Map(), docsOnWay = new Map();
+  let docsKeptN = 0;
+  function docOf(parts, f, msg) {                              // a document of the CTD copy: kept, on its way already, or asked for now
+    const key = parts.map((p) => p.asset).join('') + ':' + [f[1], f[2], f[4], f[5]].join(':'), had = docsKept.get(key);
+    if (had) { docsKept.delete(key); docsKept.set(key, had); return Promise.resolve(had); }
+    let w = docsOnWay.get(key);
+    if (!w) {
+      w = { msgs: new Set() };
+      const say = { set textContent(t) { for (const m of w.msgs) m.textContent = t; } };
+      w.p = fromZip(parts, f, say).then((data) => {
+        if (data.length <= DOCS_KEEP / 4) {
+          docsKept.set(key, data); docsKeptN += data.length;
+          for (const [k, d] of docsKept) { if (docsKeptN <= DOCS_KEEP) break; docsKept.delete(k); docsKeptN -= d.length; }
+        }
+        return data;
+      }).finally(() => docsOnWay.delete(key));
+      docsOnWay.set(key, w);
+    }
+    if (msg) w.msgs.add(msg);
+    return w.p;
+  }
+  // while he reads a document: the item's next document, then the first document of the next item the list shows that has one — only
+  // where the store gives a document's own bytes (where it does not, the part read on to its end holds what follows)
+  function roomAhead(it, k, parts, rec) {
+    if (ranged !== true || !parts) return;
+    const docs = (x) => (x && Array.isArray(x.f) ? x.f.filter((d) => Array.isArray(d) && d.length >= 6 && +d[5] <= DOCS_KEEP / 4) : []);
+    const want = [];
+    if (docs(it)[k + 1]) want.push(docs(it)[k + 1]);
+    const shown = [...document.querySelectorAll('#room-tree .room-it')].filter((x) => !x.closest('[hidden]')).map((x) => x.dataset.slot);
+    const by = new Map(allItems(rec).map((x) => [x.s, x]));
+    for (const s of shown.slice(shown.indexOf(it.s) + 1)) { const d = docs(by.get(s))[0]; if (d) { want.push(d); break; } }
+    want.reduce((chain, f) => chain.then(() => docOf(parts, f).catch(() => null)), Promise.resolve());
   }
   function roomDoc(f, parts, it, k) {
     const name = clean(f[0], 160) || 'مستند', can = !!parts && f.length >= 6;
@@ -3570,6 +3686,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const loose = Array.isArray(rec.loose) ? rec.loose.filter(Array.isArray) : [];
     if (loose.length) listed.push(fold(el('details', { class: 'tbl', id: 'room-loose' }, el('summary', {}, el('span', { text: 'مستندات في الملف لا يضمها بند' }), el('small', { text: counted(loose.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
       el('ul', { class: 'ilinks room-docs' }, loose.map((x) => el('li', {}, val(clean(x[0], 160)), x[1] ? el('small', { text: x[1] }) : null)))), sid + ':room:loose', false));
+    if (parts) pdfSoon();
     kids.push(el('div', { class: 'room-two', id: 'room-two', 'data-front': front ? '1' : '0' }, el('div', { class: 'room-list' }, listed),
       wide || front ? roomFront(rec, parts, run, G, front ? at : null) : null));
     kids.push(roomSendBox(run, rec, G));
@@ -3624,7 +3741,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       pages.addEventListener('keydown', (e) => { const b = e.target.closest('.pv-p[role="button"]');
         if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); edPick(+b.dataset.page); } });
       S.R.view = { key, node, v, bar: null };
-      showPdf(v, (m) => fromZip(parts, f, m), name, { msg, kept, count, pages, keep }).then(() => { if (S.R.view && S.R.view.v === v) edSync(); });
+      showPdf(v, (m) => docOf(parts, f, m).then((d) => d.slice()), name, { msg, kept, count, pages, keep })     // a copy: the viewer's worker takes what it is given
+        .then(() => { if (S.R.view && S.R.view.v === v) { edSync(); if (v.doc) roomAhead(it, k, parts, rec); } });
     }
     const bar = roomEdBar(it, k, name);
     S.R.view.bar = bar;

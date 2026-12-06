@@ -26,6 +26,8 @@ BLOBS = {}                                                              # asset 
 # how the store answers an asset's next requests, in turn: 'hold' (the request is never answered, as one that stopped coming in) or an
 # HTTP status; once they are used up the asset is served as stored. HELD keeps the held requests, SEEN every request for the store
 ANSWER, HELD, SEEN = {}, [], []
+STORE, ASKED = {'ranges': False}, []                                      # the store answers a ranged request (True, or 'other' / 'spoiled'
+                                                                        # bytes than asked); each request to it: (asset, its Range)
 # pdf.js 4.10.38 as the two script hosts serve it (npm's pdfjs-dist build, byte for byte the copy kept in web/vendor/pdfjs)
 PDFJS_AT = {'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/': 'cdnjs', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/': 'jsdelivr'}
 PDFJS_SHA = {'pdf.min.mjs': '27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c',
@@ -203,7 +205,19 @@ def serve(route):
                 return HELD.append((rel[6:], route))
             return route.fulfill(status=how, body=b'')
         if rel[6:] in BLOBS:
-            return route.fulfill(status=200, body=BLOBS[rel[6:]], headers={'Content-Type': 'application/pdf'})
+            body, rng = BLOBS[rel[6:]], route.request.headers.get('range')
+            ASKED.append((rel[6:], rng))
+            m = re.fullmatch(r'bytes=(\d+)-(\d+)', rng or '')
+            if STORE['ranges'] and m:
+                a, b = int(m[1]), min(int(m[2]), len(body) - 1)
+                piece = body[a:b + 1]
+                if STORE['ranges'] == 'other':                            # the store says it sends other bytes than were asked for
+                    a, piece = a + 1, body[a + 1:b + 2]
+                elif STORE['ranges'] == 'spoiled':                        # what it sends by itself is not what the part holds
+                    piece = bytes([piece[0] ^ 0xFF]) + piece[1:]
+                return route.fulfill(status=206, body=piece, headers={'Content-Type': 'application/pdf',
+                                                                       'Content-Range': f'bytes {a}-{a + len(piece) - 1}/{len(body)}'})
+            return route.fulfill(status=200, body=body, headers={'Content-Type': 'application/pdf'})
         return route.fulfill(status=404, body=b'')
     return route.fulfill(status=404, body=b'')
 
@@ -213,7 +227,7 @@ def make(browser):
     made = []
     CDN['down'].clear()
     CDN['served'].clear()
-    ANSWER.clear(); HELD.clear(); SEEN.clear()
+    ANSWER.clear(); HELD.clear(); SEEN.clear(); ASKED.clear(); STORE['ranges'] = False
 
     def open_page(width=1280, dark=False, without=(), hash='', seed=None, bare=False, init='', clock=False):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
@@ -1673,6 +1687,77 @@ def test_a_document_of_the_dossier_is_shown_beside_the_list_from_the_package_the
     assert '1.1.9 SmPC (English)' in third.inner_text('.room-it[data-slot="M1-09"]')
     third.click('.room-it[data-slot="M1-09"] .room-acts [data-room-at]')
     assert third.inner_text('#room-front [data-why]') == '«1.1.9 SmPC (English)»: ' + note and not third.query_selector('#room-front .room-pv')
+
+
+def test_a_document_comes_by_its_own_bytes_is_kept_and_the_next_is_made_ready(make):
+    """His words of 6/12: «ليه عرض المستند بياخذ وقت كبير و التحميل بياخد وقت كبير». A document was had by reading its parts of the
+    package from each part's start as far as it goes — up to 19 MB for one document. Where the store answers a request for some bytes
+    of a file, only the document's own bytes are asked for; a document had is kept (shown again with nothing asked of the store), and
+    while he reads one the first document of the next item that has one is made ready. What comes by itself and is not the document
+    (other bytes than were asked for, or spoiled ones) is never shown: the parts are then read as before, and the document shows."""
+    out, files, pdfs = ctd_copy()
+    room = room_record(out, files)
+    smpc, s1, p1 = ('Examplin/m1/eg/1.1.9 SmPC (English).pdf', 'Examplin/m3/32s/3.2.S.1 General information.pdf',
+                    'Examplin/m3/32p/3.2.P.1 Description and composition.pdf')
+    S01 = 'S-01@Examplinol (IN)|Example API Co.'
+
+    def spans(name):                                                    # each part's bytes that hold the document, as the store is asked
+        f, got = files[name], []
+        for i, p in enumerate(out['parts']):
+            lo, hi = max(f[1], i * PART), min(f[1] + f[2], (i + 1) * PART)
+            if lo < hi:
+                got.append((p['asset'], f"bytes={p['offset'] + lo - i * PART}-{p['offset'] + hi - i * PART - 1}"))
+        return got
+
+    def asked(want):
+        end = time.time() + 8
+        while not set(want) <= set(ASKED):
+            assert time.time() < end, ASKED
+            time.sleep(0.04)
+
+    def shown(pg, slot, pages):
+        pg.click(f'.room-it[data-slot="{slot}"] [data-doc]')
+        until(pg, "(document.querySelector('#room-front .pv-n') || {}).textContent === '%s'" % pages)
+        drawn(pg, 1, root='#room-front')
+
+    def saved(pg, name):                                                # the copy he saves is the document itself
+        n = pg.evaluate('window.__saved.length')
+        pg.click('#room-front [data-keep="room:keep"]')
+        until(pg, 'window.__saved.length === %d' % (n + 1))
+        assert pg.evaluate('window.__saved[%d].sha256' % n) == hashlib.sha256(pdfs[name]).hexdigest()
+
+    STORE['ranges'] = True
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="1"] > summary')
+    ASKED.clear()
+    shown(pg, 'M1-09', '٣ صفحات')
+    asked(spans(s1))
+    assert len(spans(smpc)) >= 2 and ASKED == spans(smpc) + spans(s1)     # its own bytes, part by part; then the next item's document
+    saved(pg, smpc)
+    pg.click('.room-mod[data-module="3"] > summary')
+    shown(pg, S01, '٥ صفحات')                                            # made ready while he read the one before: nothing asked for it
+    asked(spans(p1))
+    assert ASKED == spans(smpc) + spans(s1) + spans(p1)
+    saved(pg, s1)
+    n = len(ASKED)
+    shown(pg, 'M1-09', '٣ صفحات')                                        # kept: shown again with nothing asked of the store
+    shown(pg, 'P-01', 'صفحتان')
+    pg.wait_for_timeout(300)
+    assert len(ASKED) == n
+    saved(pg, p1)
+    # what comes by itself and is not the document: the parts read as before, and the document shows
+    for how in ('other', 'spoiled'):
+        STORE['ranges'] = how
+        other = room_page(make, room, out, hash='#room')
+        at(other, 'room')
+        other.click('.room-mod[data-module="3"] > summary')
+        ASKED.clear()
+        shown(other, S01, '٥ صفحات')
+        whole = [(a, None) for a, _ in spans(s1)]
+        want = spans(s1)[:1] + whole if how == 'other' else spans(s1) + whole    # 'other': the store is not asked so again this visit
+        assert ASKED[:len(want)] == want and (how == 'spoiled' or len(ASKED) == len(want)), (how, ASKED)
+        saved(other, s1)
 
 
 def test_the_item_in_front_of_him_has_all_its_problems_what_he_does_in_it_and_the_items_before_and_after_it(make):

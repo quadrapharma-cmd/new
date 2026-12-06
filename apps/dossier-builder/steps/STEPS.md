@@ -551,8 +551,10 @@ you never write a list of titles and asset ids by hand:
    moves them to another item («انقلها إلى البند»), or takes the whole document out of its item («أخرج المستند من البند»);
    «أضف مستندًا بجانبه» adds a file of his beside the item's documents (§4b). Each edit shows on its pages and in the item's
    list of edits, with «تراجع», and goes to you with «أرسل إلى Claude» (§4c 3). The
-   page reads a document from the package's parts it already keeps (only the parts that hold it, checked against the zip's
-   own size and CRC-32). A document opens only from the package of this very run: until `packaged`, or with no room for the
+   page reads a document from the package's parts it already keeps: only its own bytes where the store answers a request for
+   some bytes of a file, else the parts that hold it read on to their end (the next documents in them then open at once);
+   checked against the zip's own size and CRC-32. A document had is kept for the visit, and the next item's first document
+   is made ready while he reads one. A document opens only from the package of this very run: until `packaged`, or with no room for the
    CTD copy, the record says why and names the documents. Made again, and sent again, whenever step 9 or 10 is run again
    (after `packaged`). A record with no `zip` whose `zip_note` says «من تشغيل سابق» — step 10 was made again on this machine
    (a restore, §3), so the package his page holds is an earlier build's: serve step 10's files again at once, items 1–4
