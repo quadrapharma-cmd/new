@@ -1,8 +1,9 @@
 """The dossier's steps as tabs (steps/index.html) — his words of 3/12: a tab for each step with the base program's results; the next
 tab does not show until he presses «التالي»; the program asks him for what it needs. In Chromium, served from a made-up https origin
 under a policy like the artifact frame's, with a stand-in for claude.ai's runtime: its database (documents and nested collections),
-the comments sent to Claude, the page's store of files, his Google Drive and the downloads it offers. The step records the page draws
-are made up here in the shape steps/driver.py writes them; no paper, company or product is real."""
+the comments sent to Claude, the page's store of files, his Google Drive and the downloads it offers; and the PDF reader the page loads
+from a script host (pdf.js, the very build both hosts serve). The step records the page draws are made up here in the shape
+steps/driver.py writes them; no paper, company or product is real."""
 import base64
 import hashlib
 import io
@@ -17,9 +18,21 @@ pw = pytest.importorskip('playwright.sync_api')
 APP = Path(__file__).resolve().parents[1]
 PAGE = APP / 'steps' / 'index.html'
 ORIGIN = 'https://steps.test/'
-CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; worker-src 'self' blob:; connect-src 'self' blob: data:; "
-       "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:")
+# the frame's policy as its viewer sends it (read 6/12), kept stricter here: no 'unsafe-eval', no blob: scripts, nothing else outside
+CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net/npm/; worker-src 'self' blob:; "
+       "connect-src 'self' blob: data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:")
 BLOBS = {}                                                              # asset id → the bytes the page's store serves for it
+# pdf.js 4.10.38 as the two script hosts serve it (npm's pdfjs-dist build, byte for byte the copy kept in web/vendor/pdfjs)
+PDFJS_AT = {'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/': 'cdnjs', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/': 'jsdelivr'}
+PDFJS_SHA = {'pdf.min.mjs': '27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c',
+             'pdf.worker.min.mjs': '1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36'}
+CDN = {'down': set(), 'served': []}                                     # hosts made not to answer; what each host served
+
+
+def pdfjs(name):
+    body = (APP / 'web' / 'vendor' / 'pdfjs' / name).read_bytes()
+    assert hashlib.sha256(body).hexdigest() == PDFJS_SHA[name], name
+    return body
 
 STAND_IN = r"""
 (() => {
@@ -163,6 +176,13 @@ def browser():
 
 def serve(route):
     url = route.request.url
+    for base, host in PDFJS_AT.items():
+        if url.startswith(base):
+            name = url[len(base):].split('?')[0]
+            if host in CDN['down'] or name not in PDFJS_SHA:
+                return route.abort()
+            CDN['served'].append((host, name))
+            return route.fulfill(status=200, body=pdfjs(name), headers={'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*'})
     if not url.startswith(ORIGIN):
         return route.abort()                                              # fonts and anything else outside: as offline
     rel = url[len(ORIGIN):].split('?')[0].split('#')[0]
@@ -181,6 +201,8 @@ def serve(route):
 @pytest.fixture
 def make(browser):
     made = []
+    CDN['down'].clear()
+    CDN['served'].clear()
 
     def open_page(width=1280, dark=False, without=(), hash='', seed=None, bare=False, init='', clock=False):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
@@ -202,6 +224,7 @@ def make(browser):
         made.append((ctx, pg))
         return pg
     yield open_page
+    CDN['down'].clear()
     for ctx, pg in made:
         assert not pg.errors, pg.errors
         clean(pg)
@@ -1231,7 +1254,8 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
     at(pg, 's10')
     assert len(tabs(pg)) == 13 and 'اكتملت الخطوات العشر' in pg.inner_text('#next-step') and not pg.query_selector('#next-step button')
     assert 'جاهز مع مخاطر' in pg.inner_text('#package') and 'ينقص بندان' in pg.inner_text('#package')
-    assert pg.get_attribute('#results [data-result="تقرير الملف (PDF)"] a', 'href') == '/_blob/' + pdf_asset
+    assert pg.get_attribute('#results [data-result="تقرير الملف (PDF)"] button', 'data-view') == pdf_asset    # read inside the page (below)
+    assert not pg.query_selector('#results a[href*="_blob"]')               # nothing points to the store from outside the frame
     assert not pg.query_selector('#results [data-result="التسلسل 0000"]')    # the outputs are the package above
     pg.click(f'#results [data-carried="{w_asset}"]')
     until(pg, 'window.__saved.length === 1')
@@ -1256,6 +1280,116 @@ def test_without_the_downloads_the_page_says_where_to_save_from(make):
     pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: rec}), without=('downloads',))
     at(pg, 's10')
     assert not pg.query_selector('#results [data-carried]') and 'تنزيل ملفات Word غير متاح في هذا العرض' in pg.inner_text('#results')
+
+
+def made_pages(n):
+    """A made-up PDF of n A4 pages, each with large dark lines, so a drawn page shows ink."""
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for p in range(n):
+        c.setFont('Helvetica-Bold', 40)
+        for i in range(8):
+            c.drawString(60, 760 - 80 * i, 'Made-up page %d' % (p + 1))
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+INK = """(n) => { const c = document.querySelector('dialog.pv .pv-p[data-page="' + n + '"] canvas'); if (!c || !c.width) return 0;
+  const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let ink = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] < 100) ink++; return ink; }"""
+
+
+def drawn(pg, n, timeout=8000):
+    """Page n of the open PDF is drawn: its canvas shows ink."""
+    end = time.time() + timeout / 1000
+    while pg.evaluate(INK, n) < 500:
+        assert time.time() < end, 'page %d never drawn' % n
+        pg.wait_for_timeout(40)
+
+
+def step10_with(files):
+    rec = record(10, files=files, tables=[], package=None)
+    return seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: rec})
+
+
+def test_a_pdf_result_is_read_inside_the_page_and_a_copy_of_it_is_saved(make):
+    """His words of 6/12, «رافض يفتحه من هناك»: «فتح» was a link to the page's store, opened in a new tab outside the frame, where the
+    store does not answer. The page now reads the file itself and draws it, each page as it comes into view, let go once far from it."""
+    pdf = made_pages(12)
+    asset = hashlib.md5(pdf).hexdigest()
+    BLOBS[asset] = pdf
+    pg = make(seed=step10_with([{'title': 'تقرير الملف (CTD)', 'note': 'PDF · ما فُعل في كل مستند', 'asset': asset, 'group': 'reports'}]))
+    at(pg, 's10')
+    assert not pg.query_selector('#results a[href*="_blob"]')
+    pg.click(f'#results [data-view="{asset}"]')
+    pg.wait_for_selector('dialog.pv[open]')
+    assert pg.evaluate("document.querySelector('dialog.pv').matches(':modal') && document.body.classList.contains('pv-on')")
+    drawn(pg, 1)
+    assert pg.inner_text('dialog.pv .pv-n') == '١٢ صفحة' and pg.inner_text('dialog.pv .pv-h b') == 'تقرير الملف (CTD)'
+    assert not pg.query_selector('dialog.pv .pv-p[data-page="12"] canvas')          # a page far from view is not drawn
+    pg.evaluate("document.querySelector('dialog.pv .pv-pages').scrollTop = 1e9")
+    drawn(pg, 12)
+    until(pg, """!document.querySelector('dialog.pv .pv-p[data-page="1"] canvas')""")    # and the first, now far from view, is let go
+    pg.click('dialog.pv [data-keep]')
+    until(pg, 'window.__saved.length === 1')
+    assert pg.evaluate('window.__saved[0]') == {'filename': 'تقرير الملف (CTD).pdf', 'size': len(pdf), 'sha256': hashlib.sha256(pdf).hexdigest(),
+                                                'type': 'application/pdf'}
+    assert 'حُفظ «تقرير الملف (CTD).pdf»' in pg.inner_text('dialog.pv')
+    pg.keyboard.press('Escape')                                                    # Esc closes it, and he is back on «فتح»
+    until(pg, "!document.querySelector('dialog.pv')")
+    assert pg.evaluate("document.activeElement.dataset.view") == asset and not pg.evaluate("document.body.classList.contains('pv-on')")
+    pg.click(f'#results [data-view="{asset}"]')
+    drawn(pg, 1)
+    pg.click('dialog.pv [data-shut]')
+    until(pg, "!document.querySelector('dialog.pv')")
+    assert {h for h, _ in CDN['served']} == {'cdnjs'}
+
+
+def test_the_viewer_fits_a_phone_and_offers_no_copy_where_nothing_can_be_saved(make):
+    pdf = made_pages(2)
+    asset = hashlib.md5(pdf).hexdigest()
+    BLOBS[asset] = pdf
+    pg = make(width=390, without=('downloads',), seed=step10_with([{'title': 'نموذج الملف', 'asset': asset, 'group': 'reports'}]))
+    at(pg, 's10')
+    pg.click(f'#results [data-view="{asset}"]')
+    drawn(pg, 1)
+    assert not pg.query_selector('dialog.pv [data-keep]') and pg.inner_text('dialog.pv .pv-n') == 'صفحتان'
+    assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('dialog.pv').getBoundingClientRect().width <= innerWidth")
+    assert pg.evaluate("document.querySelector('dialog.pv canvas').getBoundingClientRect().width") <= 390 - 32 + 1
+
+
+def test_the_viewer_comes_from_the_second_host_and_says_what_stopped_it(make):
+    pdf = made_pages(1)
+    asset, other, gone = hashlib.md5(pdf).hexdigest(), 'e' * 32, 'f' * 32
+    BLOBS[asset], BLOBS[other] = pdf, b'PK\x03\x04 a made-up archive, not a PDF'
+    seed = step10_with([{'title': 'تقرير الملف', 'asset': asset, 'group': 'reports'}, {'title': 'ليس PDF', 'asset': other, 'group': 'reports'},
+                        {'title': 'لم يصل', 'asset': gone, 'group': 'reports'}])
+    CDN['down'].add('cdnjs')                                   # the first host does not answer: the same build comes from the second
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click(f'#results [data-view="{asset}"]')
+    drawn(pg, 1)
+    assert {h for h, _ in CDN['served']} == {'jsdelivr'}
+    pg.click('dialog.pv [data-shut]')
+    pg.click(f'#results [data-view="{other}"]')                # a file that is not a PDF is said, and not offered as one
+    pg.wait_for_selector('dialog.pv .msg.bad')
+    assert pg.inner_text('dialog.pv .msg.bad') == 'تعذّر عرض هذا الملف في الصفحة.' and pg.is_disabled('dialog.pv [data-keep]')
+    pg.click('dialog.pv [data-shut]')
+    pg.click(f'#results [data-view="{gone}"]')                 # nor is a file the store does not have
+    pg.wait_for_selector('dialog.pv .msg.bad')
+    assert pg.inner_text('dialog.pv .msg.bad') == 'لم يصل الملف من مخزن الصفحة: أعد المحاولة بعد لحظة.'
+    pg.click('dialog.pv [data-shut]')
+    CDN['down'].add('jsdelivr')                                # neither host answers: said, and the file can still be saved
+    other_pg = make(seed=seed)
+    at(other_pg, 's10')
+    other_pg.click(f'#results [data-view="{asset}"]')
+    other_pg.wait_for_selector('dialog.pv .msg.bad')
+    assert 'تعذّر تحميل عارض الملفات' in other_pg.inner_text('dialog.pv .msg.bad')
+    other_pg.click('dialog.pv [data-keep]')
+    until(other_pg, 'window.__saved.length === 1')
+    assert other_pg.evaluate('window.__saved[0].sha256') == hashlib.sha256(pdf).hexdigest()
 
 
 # ------------------------------------------------------------------ the page itself

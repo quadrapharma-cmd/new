@@ -12,6 +12,7 @@
 :root { --bg: #f3f6f5; --card: #ffffff; --ink: #18231f; --soft: #5b6a64; --line: #dbe3df; --chip: #e7eeeb;
   --accent: #0f6b5c; --accent-ink: #ffffff; --accent-soft: #d8ebe6; --paper: #1f5fa8; --paper-soft: #e4eefa;
   --warn: #8a5100; --warn-soft: #fbf0df; --bad: #b3261e; --ok: #1d7a4a;
+  --sheet: #ffffff; --sheet-ink: #18231f; --shade: rgb(8 14 12 / .62);            /* a PDF's sheet stays white paper in both themes */
   --font: "IBM Plex Sans Arabic", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1513; --card: #18201d; --ink: #e5ece9; --soft: #9db0a9; --line: #2a3531; --chip: #222c29;
@@ -290,6 +291,25 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .files li[data-state="placed"], .files li[data-state="waiting"] { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
 #fl-gaps { margin-top: 18px; }
 #fl-gaps h3 { margin: 0 0 4px; font-size: 16px; }
+/* a PDF result read inside the page: its sheets on the page's ground, each drawn as it comes into view */
+dialog.pv { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; width: min(1040px, 100%); max-width: 100%; height: 100%; max-height: 100%;
+  background: var(--bg); color: var(--ink); overflow: hidden; }
+dialog.pv[open] { display: flex; flex-direction: column; }
+dialog.pv::backdrop { background: var(--shade); }
+.pv-h { flex: none; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; background: var(--card); border-bottom: 1px solid var(--line);
+  padding-block: calc(10px + env(safe-area-inset-top, 0px)) 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.pv-h b { flex: 1 1 220px; font-size: 15px; overflow-wrap: anywhere; }
+.pv-h .pv-n { font-size: 12.5px; color: var(--soft); white-space: nowrap; }
+dialog.pv > .msg { flex: none; padding-block: 8px 0; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.pv-pages { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px;
+  padding-block: 14px calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.pv-pages:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -3px; }
+.pv-p { flex: none; width: 100%; aspect-ratio: 210 / 297; background: var(--sheet); color: var(--sheet-ink); border-radius: 3px; box-shadow: 0 1px 4px var(--shade);
+  display: grid; place-items: center; font-size: 13px; overflow: hidden; }
+.pv-p > canvas { display: block; width: 100%; height: 100%; }
+body.pv-on { overflow: hidden; }
 </style>
 
 <datalist id="forms">
@@ -2581,11 +2601,27 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const SAVE_WHY = { declined: 'لم يُحفظ.', rate_limited: 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.', missing_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.',
     bad_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.', rejected_extension: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.',
     extension_not_enabled: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.', too_large: 'الملف أكبر مما يُحفظ من الصفحة: اطلبه من Claude في المحادثة.',
-    host_unavailable: 'لا يحفظ هذا التطبيق الملفات: افتح الصفحة في المتصفح أو على الحاسوب.' };
-  async function saveParts(filename, parts, type, btn, msg) {
+    host_unavailable: 'لا يحفظ هذا التطبيق الملفات: افتح الصفحة في المتصفح أو على الحاسوب.',
+    unavailable: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
+    not_granted: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
+    capability_disabled: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
+    capability_removed: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' };
+  // a file offered to him: made first (fetched, put together, checked), then handed to the downloads capability, which asks where to save it
+  async function offer(filename, btn, msg, make, ready) {
     if (!S.downloads) return;
     btn.disabled = true; msg.className = 'msg run';
     try {
+      const data = await make();
+      msg.textContent = ready;
+      await S.downloads.save({ filename, data });
+      msg.className = 'msg ok'; msg.textContent = 'حُفظ «' + filename + '».';
+    } catch (err) {
+      const code = err && err.code;
+      msg.className = 'msg' + (code === 'declined' ? '' : ' bad'); msg.textContent = SAVE_WHY[code] || 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
+    } finally { btn.disabled = false; }
+  }
+  function saveParts(filename, parts, type, btn, msg) {
+    return offer(filename, btn, msg, async () => {
       const bytes = [];
       for (let i = 0; i < parts.length; i++) {
         msg.textContent = parts.length > 1 ? 'يُجمع الملف: الجزء ' + AR(i + 1) + ' من ' + AR(parts.length) + '…' : 'يُحضَر الملف…';
@@ -2599,15 +2635,113 @@ Write the one sheet they give together, as the documents stand at the latest dat
         if (p.sha256 && hex(await crypto.subtle.digest('SHA-256', part)) !== p.sha256) throw { code: 'bad_part' };
         bytes.push(part);
       }
-      msg.textContent = 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.';
-      await S.downloads.save({ filename, data: new Blob(bytes, { type }) });
-      msg.className = 'msg ok'; msg.textContent = 'حُفظ «' + filename + '».';
-    } catch (err) {
-      const code = err && err.code;
-      msg.className = 'msg' + (code === 'declined' ? '' : ' bad'); msg.textContent = SAVE_WHY[code] || 'تعذّر الحفظ الآن، فأعد المحاولة بعد لحظة.';
-    } finally { btn.disabled = false; }
+      return new Blob(bytes, { type });
+    }, 'اكتمل الملف وتحقّق من سلامته: اختر مكان حفظه.');
   }
   const safeName = (v, dflt) => clean(v, 120).replace(/[\\/:*?"<>|]+/g, '-') || dflt;
+
+  // ---- a PDF result read inside the page. A link to the page's store does not open outside its frame: on his computer the new tab had no
+  // way into the store («رافض يفتحه من هناك»). So the page fetches the file itself and draws its pages with pdf.js — the same build from
+  // either of two script hosts the frame allows — each page as it comes into view, and lets a page go once it is far from view
+  const PDFJS = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/', 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'];
+  let pdfjsAt = null;
+  function pdfLib() {
+    return pdfjsAt || (pdfjsAt = (async () => {
+      for (const base of PDFJS) {
+        try { const lib = await import(base + 'pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; return lib; } catch (e) { /* the other host */ }
+      }
+      pdfjsAt = null;
+      throw { code: 'no_viewer' };
+    })());
+  }
+  const VIEW_WHY = { no_file: 'لم يصل الملف من مخزن الصفحة: أعد المحاولة بعد لحظة.', bad_file: 'تعذّر عرض هذا الملف في الصفحة.',
+    no_viewer: 'تعذّر تحميل عارض الملفات: تحقّق من اتصالك بالإنترنت، ثم أعد تحميل الصفحة وحاول مرة أخرى.' };
+  const pageLabel = (n) => el('span', { text: 'الصفحة ' + AR(n) });
+  let viewer = null;
+  async function drawPage(v, n, box) {
+    if (v.closed || box.pv) return;
+    const me = box.pv = {};                                      // this drawing: a later letting go, or a new drawing, takes its place
+    let c = null;
+    try {
+      const page = await v.doc.getPage(n);
+      if (box.pv !== me || v.closed) return;
+      const one = page.getViewport({ scale: 1 }), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const scale = Math.min(Math.max(box.clientWidth, 200) / one.width * dpr, Math.sqrt(12e6 / (one.width * one.height)));   // at most 12 million dots a page
+      const vp = page.getViewport({ scale });
+      box.style.aspectRatio = one.width + ' / ' + one.height;
+      c = el('canvas', { width: Math.ceil(vp.width), height: Math.ceil(vp.height), 'aria-hidden': 'true' });
+      me.task = page.render({ canvasContext: c.getContext('2d'), viewport: vp });
+      await me.task.promise;
+      if (box.pv !== me || v.closed) { c.width = 0; c.height = 0; return; }
+      box.replaceChildren(c);
+    } catch (e) {
+      if (c) { c.width = 0; c.height = 0; }
+      if (box.pv === me && !v.closed) { me.bad = true; box.replaceChildren(el('span', { text: 'تعذّر عرض الصفحة ' + AR(n) + '.' })); }
+    }
+  }
+  function letGo(box) {
+    const me = box.pv;
+    if (!me || me.bad) return;
+    box.pv = null;
+    if (me.task) me.task.cancel();
+    box.querySelectorAll('canvas').forEach((c) => { c.width = 0; c.height = 0; });
+    box.replaceChildren(pageLabel(+box.dataset.page));
+  }
+  function closeViewer(v) {
+    if (!v || v.closed) return;
+    v.closed = true;
+    if (viewer === v) viewer = null;
+    if (v.io) v.io.disconnect();
+    v.dlg.querySelectorAll('.pv-p').forEach((b) => { if (b.pv && b.pv.task) b.pv.task.cancel(); b.pv = null; });
+    v.dlg.querySelectorAll('canvas').forEach((c) => { c.width = 0; c.height = 0; });
+    if (v.loading) v.loading.destroy();
+    if (v.dlg.open) v.dlg.close();
+    v.dlg.remove();
+    document.body.classList.remove('pv-on');
+    if (v.back && v.back.isConnected) v.back.focus();
+  }
+  async function openPdf(asset, title, back) {
+    closeViewer(viewer);
+    const msg = el('p', { class: 'msg run', role: 'status', text: 'يُحضَر الملف…' }), kept = el('p', { class: 'msg', role: 'status' }), count = el('span', { class: 'pv-n' });
+    const pages = el('div', { class: 'pv-pages', tabindex: '0', 'aria-label': 'صفحات الملف' });
+    const shut = el('button', { type: 'button', class: 'btn sm', 'data-shut': '' }, 'إغلاق');
+    const keep = S.downloads ? el('button', { type: 'button', class: 'btn sm', 'data-keep': '', disabled: true }, 'حفظ نسخة') : null;
+    const dlg = el('dialog', { class: 'pv', dir: 'rtl', lang: 'ar', 'aria-label': title, 'data-viewing': asset },
+      el('div', { class: 'pv-h' }, el('b', {}, val(title)), count, keep, shut), msg, kept, pages);
+    const v = viewer = { dlg, closed: false, loading: null, doc: null, io: null, back };
+    shut.addEventListener('click', () => closeViewer(v));
+    dlg.addEventListener('close', () => closeViewer(v));                   // Esc closes it too
+    document.body.append(dlg);
+    document.body.classList.add('pv-on');
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    shut.focus();
+    try {
+      const res = await fetch('/_blob/' + asset).catch(() => null);
+      if (!res || !res.ok) throw { code: 'no_file' };
+      const buf = await res.arrayBuffer();
+      if (v.closed) return;
+      if (!new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).includes('%PDF-')) throw { code: 'bad_file' };
+      const file = new Blob([buf], { type: 'application/pdf' }), name = /\.pdf$/i.test(title) ? safeName(title, 'file.pdf') : safeName(title, 'file') + '.pdf';
+      if (keep) { keep.disabled = false; keep.addEventListener('click', () => offer(name, keep, kept, async () => file, 'اختر مكان حفظ الملف.')); }
+      msg.textContent = 'يُعرض الملف…';
+      const lib = await pdfLib();
+      if (v.closed) return;
+      v.loading = lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false, verbosity: 0 });   // the bytes go to its worker: the copy above stays
+      v.doc = await v.loading.promise.catch(() => { throw { code: 'bad_file' }; });
+      const one = (await v.doc.getPage(1)).getViewport({ scale: 1 }), n = v.doc.numPages;
+      if (v.closed) return;
+      count.textContent = counted(n, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة');
+      const boxes = Array.from({ length: n }, (_, i) => { const b = el('div', { class: 'pv-p', 'data-page': i + 1 }, pageLabel(i + 1)); b.style.aspectRatio = one.width + ' / ' + one.height; return b; });
+      pages.replaceChildren(...boxes);
+      msg.className = 'msg'; msg.textContent = '';
+      v.io = new IntersectionObserver((seen) => { for (const x of seen) { if (x.isIntersecting) drawPage(v, +x.target.dataset.page, x.target); else letGo(x.target); } },
+        { root: pages, rootMargin: '150% 0px' });
+      boxes.forEach((b) => v.io.observe(b));
+    } catch (err) {
+      if (v.closed) return;
+      msg.className = 'msg bad'; msg.textContent = VIEW_WHY[(err && err.code) || ''] || VIEW_WHY.bad_file;
+    }
+  }
   function packageBox(rec) {
     const pk = rec.package;
     if (!isMap(pk) || !Array.isArray(pk.outputs) || !pk.outputs.length) return null;
@@ -2634,7 +2768,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
         act = S.downloads ? el('button', { type: 'button', class: 'btn sm', 'data-carried': r.asset }, 'تنزيل') : null;
         if (act) act.addEventListener('click', () => saveParts(safeName(r.carry.filename, 'file.docx'), [{ asset: r.asset, offset: r.carry.offset, length: r.carry.length, sha256: r.carry.sha256 }],
           'application/octet-stream', act, msg));
-      } else if (ok) act = el('a', { class: 'btn sm', href: '/_blob/' + r.asset, target: '_blank', rel: 'noopener' }, 'فتح');
+      } else if (ok) {                                         // a PDF: read inside the page, and saved from there
+        act = el('button', { type: 'button', class: 'btn sm', 'data-view': r.asset }, 'فتح');
+        act.addEventListener('click', () => openPdf(r.asset, clean(r.title, 200) || 'ملف', act));
+      }
       else if (typeof r.url === 'string' && /^https:\/\//.test(r.url)) act = el('a', { class: 'btn sm', href: r.url, target: '_blank', rel: 'noopener' }, 'فتح');
       return el('li', { 'data-result': r.title || '' }, el('div', {}, el('b', {}, val(r.title || '')), r.note ? [el('br'), el('span', { text: r.note })] : null, msg), act); };
     return el('section', { class: 'pane', id: 'results' }, el('h3', { text: 'النتائج' }),

@@ -400,8 +400,9 @@ you never write a list of titles and asset ids by hand:
    Upload the parts the same way, write `{<part file name>: <asset id>}` to `$D/part-ids.json`, `$W packaged $D/work
    $D/part-ids.json`; delete
    the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile.
-5. Record: the tab gives him the reports first, each result under its section («فتح» for a PDF, «تنزيل» for a Word file),
-   and «حزمة التقديم». The page checks every downloaded file's SHA-256 before it saves it. After step 10 is run again the
+5. Record: the tab gives him the reports first, each result under its section («فتح» shows a PDF inside the page, where
+   «حفظ نسخة» saves it; «تنزيل» for a Word file), and «حزمة التقديم». The page checks every downloaded file's SHA-256 before
+   it saves it. A PDF is read inside the page because a stored file opened in a new tab lacks the page's sign-in and is refused. After step 10 is run again the
    record shows nothing of the run before it until this run's results (`uploaded`) and package (`packaged`) are recorded.
 6. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
 
