@@ -31,8 +31,9 @@ the dossier's document in the desk page (apps/dossier-builder/desk/WORKER.md say
   python3 desk/worker.py updated <work>                             the dossier is up to date with the program (desk/program.json)
   python3 desk/worker.py model   <work> [<stage>]                   the one model made again now (it is, by itself, after checks,
                                                                     Claude's decisions and the reports): the page's dossier screen
-  python3 desk/worker.py choice  <work> <item> write|request|na|have ['<reason>']   his choice for an item still to come (na: his
-                                                                    reason; have: it is in the file — where he says it is)
+  python3 desk/worker.py choice  <work> <item> write|request|na|have ['<reason>' [<at>]]   his choice for an item still to come
+                                                                    (na: his reason; have: it is in the file — where he says it
+                                                                    is; <at>: when he gave it, for a dossier made again; else now)
   python3 desk/worker.py assess  <work>                     the first assessment ready: the work waits for his review
   python3 desk/worker.py assessed <work> ['<note>']         he reviewed it and let the work go on
   python3 desk/worker.py case    <work> ok|wrong ['<what is wrong>']            his word on the case
@@ -688,18 +689,22 @@ def assessed(work, note=None):
     return 0 if ok else 2
 
 
-def choice(work, slot, value, reason=None):
+def choice(work, slot, value, reason=None, at=None):
     """His choice for an item still to come: write (the program writes it), request (asked of its issuer — of him, for his company's
     own), na (not applicable, with his reason), have (it is in what was received: Claude looks for it there and places it; where he
-    says it is, in his words). Kept in the dossier's state; the model applies it."""
+    says it is, in his words). Kept in the dossier's state; the model applies it. Dated now — or, for a dossier made again on
+    another machine, `at`: when it was given first, so that a choice he made before a step ran is not taken for one made after."""
     if value not in CHOICES:
         print('A choice: ' + ', '.join(CHOICES))
+        return 1
+    if at is not None and not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z', at):
+        print('<at>: when it was given, to the second (2026-12-05T22:33:34Z).')
         return 1
     if value == 'na' and not (reason or '').strip():
         print('«غير منطبق» needs his reason.')
         return 1
     st = load(work)
-    st.setdefault('choices', {})[slot] = {'choice': value, 'reason': (reason or '').strip()[:300] or None, 'at': now()}
+    st.setdefault('choices', {})[slot] = {'choice': value, 'reason': (reason or '').strip()[:300] or None, 'at': at or now()}
     event(st, 'question', f'اختيارك للبند {slot.split("@")[0]}: {CHOICES[value]}' + (f' — {reason.strip()}' if (reason or '').strip() else '.'),
           plain_text='وصل اختيارك لبند من القائمة.')
     save(work, st)
@@ -1447,7 +1452,7 @@ def main(argv):
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
             'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
-            'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 4), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
+            'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 5), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
             'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2), 'points': (points, 2, 2), 'answered': (answered, 2, 2),
             'learn': (learn, 1, 1), 'learned': (learned, 2, 2), 'assess': (assess, 1, 1), 'assessed': (assessed, 1, 2)}
     if not argv or argv[0] not in cmds:

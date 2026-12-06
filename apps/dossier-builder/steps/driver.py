@@ -144,6 +144,12 @@ def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def second_of(x):
+    """A time as the program writes it, to the second (UTC): the page's, to the millisecond, cut to its second. None for no time."""
+    m = re.fullmatch(r'(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z', str(x or ''))
+    return m[1] + 'Z' if m else None
+
+
 def read(path, default=None):
     try:
         return json.loads(Path(path).read_text(encoding='utf-8'))
@@ -3172,7 +3178,7 @@ def bundle_of(d, st):
     kw = {'session': ws.get('session'),
           'answers': {q: {k: x[k] for k in ('value', 'applied', 'note') if x.get(k) is not None}
                       for q, x in (ws.get('answers') or {}).items() if isinstance(x, dict)},
-          'choices': {s: {k: c[k] for k in ('choice', 'reason') if c.get(k) is not None}
+          'choices': {s: {k: c[k] for k in ('choice', 'reason', 'at') if c.get(k) is not None}
                       for s, c in (ws.get('choices') or {}).items() if isinstance(c, dict)},
           'assessment': {k: a.get(k) for k in ('state', 'note')} if a else None,
           'notes': {'decide': (ws.get('notes') or {}).get('decide')},
@@ -3466,8 +3472,16 @@ def again(d, b, ptr, j, session, seal, prog, extra):
     write(work / 'intake.json', b['intake'] if isinstance(b.get('intake'), dict) else intake_of(inputs))
     if seal and tool(work, 'seal', seal['stamp'], seal['signature'], seal.get('name') or '', seal.get('title') or '', seal.get('said') or '')[0]:
         seal = None
-    refused = [s for s, c in (kw.get('choices') or {}).items()
-               if worker('choice', work, s, c.get('choice'), *([c['reason']] if c.get('reason') else []))[0]]
+    # his choices, each dated when it was first given: as kept, or — a dossier kept before its choices were dated — as his page
+    # dates the same choice. Dated now, every choice would read as given after steps 8 to 10, and be asked of them again.
+    page = read(d / 'store' / 'runs' / f"{b.get('sheet')}.json") or {}
+    pc = page.get('choices') if isinstance(page.get('choices'), dict) else {}
+    pc = {str(c.get('slot') or k): c for k, c in pc.items() if isinstance(c, dict)}
+    refused = []
+    for s, c in (kw.get('choices') or {}).items():
+        first = second_of(c.get('at')) or (second_of((pc.get(s) or {}).get('at')) if (pc.get(s) or {}).get('choice') == c.get('choice') else None)
+        if worker('choice', work, s, c.get('choice'), *([c.get('reason') or '', first] if first else [c['reason']] if c.get('reason') else []))[0]:
+            refused.append(s)
 
     dec = b.get('decisions') if isinstance(b.get('decisions'), dict) else {}
     tasks = (dec.get('decide') or {}).get('tasks') or {} if isinstance(dec.get('decide'), dict) else {}

@@ -1207,6 +1207,38 @@ def until(cond, seconds):
         time.sleep(0.1)
 
 
+def test_a_dossier_kept_before_his_choices_were_dated_takes_their_dates_from_his_page(whole, tmp_path):
+    """A dossier the program kept before it kept when he gave each choice: made again, each choice is dated as his page dates the
+    same choice — not the time it is made again, which would show what he chose before steps 8 to 10 as given after them (the
+    review would say it is not in the submission files yet, and «حدّث الملف بما أضفت» would ask step 8 for it again)."""
+    import gzip
+    c, got = whole
+    (tmp_path / 'kept.pdf').write_bytes(got['pdf'])
+    b, why = driver.unpack(tmp_path / 'kept.pdf', got['ptr'])
+    assert b and why is None and b['worker']['choices'] and all(x.get('at') for x in b['worker']['choices'].values())
+    for x in b['worker']['choices'].values():                                     # as the program kept a dossier before
+        del x['at']
+    raw = gzip.compress(json.dumps(b, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'), 9, mtime=0)
+    pdf, at = driver.wmod().pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
+    ptr = dict(got['ptr'], asset='d' * 32, sha256=hashlib.sha256(raw).hexdigest(), offset=at, length=len(raw))
+    m = machine(tmp_path / 's-test-1', c, ptr)
+    fetch(m, ptr, pdf)
+    (m / 'seal').mkdir()
+    for k, name in (('stamp', STAMP), ('signature', SIGNATURE)):
+        (m / 'seal' / f'{name}.png').write_bytes(got['images'][k])
+    code, r = restore(m)
+    assert code == 0 and r['then'] == 'restored' and r['steps'] == {str(n): 'done' for n in range(1, 11)}, r
+    page = json.loads((m / 'store' / 'runs' / 's-test-1.json').read_text(encoding='utf-8'))['choices']
+    page = {str(x.get('slot') or k): driver.second_of(x['at']) for k, x in page.items()}
+    ws = driver.wstate(m / 'work')
+    assert {i: x['at'] for i, x in ws['choices'].items()} == {i: page[i] for i in ws['choices']} and len(ws['choices']) == 2
+    assert drv('room', m, 'view')[0] == 0
+    v = json.loads((m / 'views' / 'room.json').read_text(encoding='utf-8'))
+    assert (v.get('since10'), v.get('write')) == (None, None)
+    assert driver.second_of('2026-12-05T22:33:34.074Z') == '2026-12-05T22:33:34Z' and driver.second_of('') is None
+    assert wk('choice', m / 'work', 'M1-01', 'write', '', 'yesterday')[0] == 1                      # a time it cannot read is refused
+
+
 @pytest.fixture(scope='module')
 def kept7(ran):
     """The dossier as it waited for his review of the first assessment, kept: (its folder, the kept file's bytes, the pointer)."""
@@ -1382,6 +1414,12 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     his = lambda s: ({q: [a.get(k) for k in ('value', 'applied', 'note')] for q, a in s['answers'].items()},          # noqa: E731
                      {i: [x.get(k) for k in ('choice', 'reason')] for i, x in s['choices'].items()})
     assert his(ws) == his(was) and got['qid'] in ws['answers'] and set(ws['choices']) == {'M1-01', 'M1-02'}
+    dated = lambda s: {i: x.get('at') for i, x in s['choices'].items()}         # noqa: E731
+    assert dated(ws) == dated(was) and all(dated(was).values())                 # his choices, dated as he gave them — not as made again
+    # the review after it: what he chose before the steps ran is in them, on this machine as before it was replaced
+    there = copy_of(c, tmp_path / 'there')
+    room = lambda x: (drv('room', x, 'view'), json.loads((x / 'views' / 'room.json').read_text(encoding='utf-8')))[1]   # noqa: E731
+    assert [room(x).get(k) for x in (there, m) for k in ('since10', 'write')] == [None] * 4
     built = lambda x: sorted(b['req'] for b in json.loads((x / 'work' / 'built.json').read_text(encoding='utf-8')))  # noqa: E731
     assert built(m) == built(c) == ['M1-15', 'M1-31', 'S-15']
     assert (m / 'said.txt').read_text(encoding='utf-8') == HIS_WORDS
