@@ -256,6 +256,9 @@
     "acceptance_text": {
       "type": "string"
     },
+    "acceptance_text_ar": {
+      "type": "string"
+    },
     "sources": {
       "type": "array",
       "items": {
