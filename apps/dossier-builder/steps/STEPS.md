@@ -95,6 +95,12 @@ made again from what was kept — never `new` under his old requests, as if the 
   `file_path`, with `if_version` once it exists. The page shows the tab only while the record's `of10` is the id of his last
   request for step 10 and step 10 is done — and, while his «حدّث الملف بما أضفت» goes on, the record of the step 10 he pressed
   it in (it then shows how far the press went, not the items: §4d).
+- `reads/<request id>` — a link of his Google Drive to read where it is, for the product sheet or the company sheet (his
+  «اقرأه من مكانه»): `tab`, `link`, `id`, `kind` (folder|file), `name`, `at`, `sent`, `listed`, `files`, `state`
+  (asked|reading|done|failed|withdrawn); `reads/<request id>/listing/0` the link's files as his connector listed them in the
+  page (`files[{id, name, size, path}]`, `gdocs` — Google's own documents —, `more`). The page writes the request, `withdrawn`
+  when he cancels it, and `applied` once it filled the sheet; you write only `reading` with its `say`, the answer
+  (`done.json`) or `failed` with its `why` (§8). The page deletes a product sheet's requests when he cancels the dossier.
 - `kept/<sheet id>` — **yours**: where the dossier's kept file is in the asset store (its asset id, its SHA-256, where the
   record lies in it). Written only with the file `$DRV kept` makes (`$D/kept.json`), never by hand. The page does not read it.
 - The asset store (Artifact `list`, `scope: assets`: every asset with its size and SHA-256, and the bytes used): his
@@ -108,7 +114,8 @@ A comment sent to Claude from the page arrives as a webhook `{event: "comment", 
 «نفّذ الخطوة n (…) — الملف «name» (sheet id).», «أعد الخطوة n …», «اعتمدتُ التقييم الأولي — أكمل الخطوة 7 …»,
 «أرسلتُ إجاباتي — أكمل الخطوة 8 …», «إجاباتي عن أسئلة الخطوة n … محفوظة في الصفحة …», «أضفتُ ملفات لبنود ناقصة — الملف
 «name» (sheet id).», «أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «name» (sheet id).». Whatever the line says, **what he
-asked is what the run document holds**:
+asked is what the run document holds**. One line is not a step and has no run document: «اقرأ من مكانه على Google Drive ما
+يملأ «بيانات المستحضر» — الطلب (rd-…).» (or «بيانات الشركة») — §8.
 
 1. Read the thread (ArtifactComments `read`, `thread_id`). The sheet id is in the line's last brackets. A comment in his own
    words: §6.
@@ -525,7 +532,8 @@ you never write a list of titles and asset ids by hand:
   (`$T call <task> …`, `$T finish <task> '<what changed>'`), then run again the steps after 7 that are done, as §5 says for
   a late answer.
 - «كمل» in the chat (the page could not send the comment): the same as a wake — `get` the run document of the dossier he
-  names (or of the one whose request is not served: `runs`, by `updated`), then §3 from 2.
+  names (or of the one whose request is not served: `runs`, by `updated`), then §3 from 2. And `list` `reads`: a request
+  still `asked` or `reading` is served as §8 says, from its step 1.
 - «ألغِ الملف <name>» in the chat (the page could not send its line, and told him to say this): the dossier is the folder
   under `<your scratchpad>/steps/` whose `steps.json` has that `name` (its `sheet` is the sheet id); none: nothing of it is
   here — say so. `get` its run document: carrying `cancelled`, or gone → §3 `"cancelled"`. Not marked: he has not cancelled
@@ -540,6 +548,10 @@ you never write a list of titles and asset ids by hand:
   assets`). A Drive file comes by its shared link whatever its size, or through his connector up to 10 MB; a larger one
   that is not shared «أي شخص لديه الرابط» does not arrive, and the tab tells him to share it or upload it. An archive over
   1 GiB is not opened here. What arrived is read, and what did not is said with its reason beside the file.
+- A link read where it is (§8): any size, read on his Drive; only the documents that hold the sheet's data come to this
+  machine — by their shared link whatever their size, or through his connector up to 10 MB (a larger one that is not
+  shared «أي شخص لديه الرابط» is not read, and `said` tells him so). Scanned pages are read by a quick OCR, 40 at a call (a
+  few seconds a page); handwriting and stamps are read from the page's picture, and what stays unclear is said in `remarks`.
 - A file added after the reading is read only by a reading made again, which takes back the steps after it (the base
   program reads the whole folder at once); after Claude's decisions (step 7) say so before he asks for it. A file for one
   item still missing does not wait for that: §4b.
@@ -561,3 +573,56 @@ you never write a list of titles and asset ids by hand:
   remarks are the page's and stay in every case.
 - Step 8 run again writes the company's documents again from the start (the base program's build stage keeps nothing of
   its earlier list): minutes of work on a real dossier, said to him before it is done.
+
+## 8. A link read where it is («اقرأه من مكانه» in «بيانات المستحضر» or «بيانات الشركة»)
+His words of 6/12: «اي لينك لفولدر علي الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم قرايته في مكانه و استخلاص البيانات منه و
+المستندات اللي انت هتحتاجها في شغلك نزلها و اشتغل». He pastes a link of his Google Drive (a folder of any size, or one file) in
+one of the two sheets and presses «اقرأه من مكانه»: the page sends the line «اقرأ من مكانه على Google Drive ما يملأ «…» — الطلب
+(rd-…).», then writes `reads/<rid>` and, when his connector listed the link there, `reads/<rid>/listing/0` (§2). Nothing of the
+files comes into the page; «أحضره إلى الصفحة» beside it is the other way, his choice: one file brought into the page and read
+there by «اقرأ الورقة». `R="python3 $APP/steps/sheet_read.py"`, `RD=<your scratchpad>/reads/<rid>` (one folder a request; what
+comes into it is company data, §0).
+1. Read the thread. `get` `reads/<rid>` and `reads/<rid>/listing/0` with `out_dir: $RD` (no listing: a link the page could not
+   list). No request yet — the page sends the line first —: `get` again, up to three times a few seconds apart; still none:
+   answer «لم يُحفظ طلب قراءة الرابط في الصفحة؛ اضغط «اقرأه من مكانه» مرة أخرى.», resolve, stop.
+2. `$R plan $RD` — a head line (`sheet`, `kind`, `state`, `files`, `more`, `here`, `list`) and a line for each file (`id`, `kind`,
+   `size`, `path`, `name`). Exit 2: `withdrawn` — he cancelled it in the page: read nothing, write nothing, reply «أُلغي طلب
+   قراءة الرابط، ولم يُقرأ منه شيء.», resolve; `served` — already answered (a new press of his is a new request): nothing to
+   do; `refused` — not a request the page writes: say why in the thread.
+3. `update` `reads/<rid>` with `{"state": "reading", "say": "…"}` — one line of formal Arabic the page shows under the link,
+   «يقرأ Claude الرابط الآن على Google Drive (N ملفًا).»; say it again as the reading goes (`say` only) when it takes minutes.
+4. `list` not null (the page could not list the link): list it with his connector yourself — `search_files` with `parentId`
+   the link's id, every page of it (`nextPageToken`), each subfolder in turn — and name the files you will read in
+   `$RD/listing.json` (`[{"id", "name", "path"}]`); then `plan` again. A link his connector does not open for you either:
+   `failed` (8).
+5. Choose the documents that hold the sheet's data: `$R prompt $RD` prints what the sheet asks of a paper (the page's own
+   words, the JSON it answers in). For the product: the registration approval or licence, the summary of product
+   characteristics or the leaflet, the composition (3.2.P.1), the manufacturers' licences or GMP certificates, the CPP, the
+   pack's text; for the company: the commercial register, the tax card, the licence, a letterhead, the signatory's
+   authorisation. By their names and folders first; a name that says nothing: its first page. A few documents, the most
+   telling first — never the whole of a large folder.
+6. `$R fetch $RD <id> …` — each by its shared link, whatever its size (`arrived`). `not_by_link` (not shared «أي شخص لديه
+   الرابط»): Google Drive `download_file_content` with its id (10 MB at most), then `$R take $RD <the saved result, or the
+   session's transcript .jsonl>`; a Google document (`refused` … `exportMimeType`): `download_file_content` with
+   `exportMimeType: application/pdf`, then `take` with its id. Larger than 10 MB and not shared: leave it, and `said` says so.
+7. `$R text $RD <id>` — its text page by page into `$RD/text/<id>.txt` (a line «=== page N ===» before each page): the PDF's own
+   text, its scanned pages by a quick OCR (up to 40 a call: `--pages a-b` for the ones you need first; `not_read` lists the
+   scanned pages left, `weak` those still hard to read; the pages read before are kept, so a second call adds to the file),
+   a picture by OCR, a Word or Excel file as one page; an archive (zip, rar, 7z…) is opened into its files, each then read by
+   its own id (`<id>~<n>`, its paper named «archive › file»). Read what matters with `grep -n` and `sed -n` around it — not
+   the whole file into the conversation. A date, a number, a stamp or handwriting the OCR leaves in doubt: `$R look $RD <id>
+   <page>` draws that page as a picture, `$RD/look/<id>-<page>.png` — open it with the Read tool and read it yourself. What you
+   still cannot read stays out of `answer`, and `remarks` says so; never a guess.
+8. Write `$RD/answer.json`: `{"answer": {…}, "papers": [{"id", "pages"}], "said": "…"}` — `answer` in the prompt's JSON shape,
+   only what the documents say (a value no paper gives stays out; `where` the paper and page of each value; `remarks` what is
+   doubtful or missing, in formal Arabic); `papers` the documents read (by id, `pages` as «1-3»); `said` one sentence of
+   formal Arabic for him — what was read, what was not found, no path, address or code. `$R answer $RD $RD/answer.json`:
+   `refused` lists what to correct; `written` names `done.json`. Then `get` `reads/<rid>` again (same `out_dir`): `withdrawn`
+   meanwhile → write nothing, reply as in 2. Else `update` `reads/<rid>` with `file_path: $RD/done.json`. Nothing found, or
+   nothing could be read: `update` with `{"state": "failed", "why": "…"}` — the reason and what he does, in formal Arabic
+   («لم يفتح حساب Google Drive المتصل هذا الرابط؛ تحقّق من مشاركته أو من الحساب ثم اطلب القراءة مرة أخرى.»).
+9. Reply in the thread, formal Arabic, two lines at most — what was filled, what was not found — and resolve; in the chat one
+   Egyptian line. The page fills the empty fields of the sheet that asked, marks those that differ from what he wrote, and
+   lists the papers read; he reviews and saves. A product sheet's link also joins the dossier's files in «الملفات», once:
+   the page does it. `$RD/fetch` may go once the request is served (its literal path): the dossier's step 1 brings its files
+   itself.

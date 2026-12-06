@@ -135,6 +135,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, .btn:focus-vi
 .drive > label { color: var(--soft); }
 .drive .line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .drive .line input { flex: 1 1 220px; width: auto; min-width: 0; }
+.drive .dnow { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+.drive .dnow:has(.msg:empty):has(#drive-stop[hidden]) { display: none; }
 .dpick { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .dpick legend { padding: 0 4px; font-weight: 600; }
 .dpick li { grid-template-columns: auto minmax(0, 1fr); cursor: pointer; }
@@ -412,7 +414,11 @@ body.pv-on { overflow: hidden; }
       <div class="drive" id="drive" hidden>
         <label for="drive-link">أو ضع رابط ملف أو مجلد على Google Drive</label>
         <div class="line"><input type="text" id="drive-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/…">
-          <button type="button" class="btn sm" id="drive-go">أحضره من Drive</button></div>
+          <button type="button" class="btn sm primary" id="drive-read" hidden>اقرأه من مكانه</button>
+          <button type="button" class="btn sm" id="drive-go">أحضره إلى الصفحة</button></div>
+        <p class="hint" id="drive-how"></p>
+        <div class="dnow"><p class="msg" id="drive-msg" role="status" aria-live="polite"></p>
+          <button type="button" class="btn sm" id="drive-stop" hidden>إلغاء الطلب</button></div>
         <fieldset class="dpick" id="drive-pick" hidden><legend>ملفات المجلد</legend><p class="hint" id="drive-pick-h"></p><ul class="files" id="drive-list"></ul>
           <div class="read-acts"><button type="button" class="btn sm" id="drive-take">أحضر المختار</button>
             <button type="button" class="btn sm" id="drive-close">إلغاء</button></div></fieldset>
@@ -650,7 +656,7 @@ Answer with one JSON object of exactly this shape:
     if (r.type === 'area') return String(v || '').trim().slice(0, 2000);
     return clean(v, 200);
   };
-  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], dirty: false, items: [], loading: true, stale: false });
+  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], reads: [], dirty: false, items: [], loading: true, stale: false });
   const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, comments: null, mcp: null, downloads: null,
     files: [], busy: false, pending: null, gen: 0 };
   const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
@@ -768,7 +774,7 @@ Answer with one JSON object of exactly this shape:
   // ------------------------------------------------------------------ his own hand on a sheet
   let draftT = 0;
   const keepDraft = (t) => { clearTimeout(draftT); draftT = setTimeout(() => { const st = S.f[t];
-    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers })); } catch (e) {} }, 400); };
+    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads })); } catch (e) {} }, 400); };
   const dropDraft = (t) => { clearTimeout(draftT); try { localStorage.removeItem(SPECS[t].draft); } catch (e) {} };
   const changed = (t) => { S.f[t].dirty = true; paintState(t); keepDraft(t); };
   const mine = (t, k) => { const st = S.f[t]; st.touched.add(k); delete st.from[k]; delete st.conflicts[k]; paintMarks(t, k);
@@ -813,7 +819,7 @@ Answer with one JSON object of exactly this shape:
       else if (r.type === 'consent' && v && typeof v === 'object') f[r.k] = { given: !!v.given, at: v.at || null };
     }
     Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
-      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], dirty: false });
+      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], reads: readsOf(s.drive_reads), dirty: false });
   }
   // The open dossier is left, for a new sheet (s null) or for a saved one: nothing of it stays on the page (his words of 3/12:
   // «الضغط علي ورقة جديدة لا ينشىء ورقة جديد بل يظل معلوات الملف القديم») — its company sheet, the paper chosen for reading and what that
@@ -827,8 +833,9 @@ Answer with one JSON object of exactly this shape:
       load(t, src); st.id = src.id || null; st.created = src.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t);
     }
     S.R.companyFor = undefined; S.R.msg = {};
-    S.files = []; closePick(); $('#drive-link').value = ''; $('#fl-link').value = ''; say('#read-msg', '', ''); paintRemarks(null); paintFiles();
+    S.files = []; S.rmsg = {}; closePick(); $('#drive-link').value = ''; $('#fl-link').value = ''; say('#read-msg', '', ''); paintRemarks(null); paintFiles();
     paintAll('company'); paintAll('product');
+    serveReads();                                                      // an answer that came while it was closed fills it now
   }
   // What a sheet still lacks of the dossier's basic data is said and marked, and stops neither «حفظ» nor «التالي» (his words of 3/12:
   // «دع امكانيه ان البرنانج يتحرك للامام في التالي حتي لو هناك معلومات نقاصة سوف يتم مليها من التبويبات القادمة»): the base program takes what
@@ -846,10 +853,11 @@ Answer with one JSON object of exactly this shape:
     const btn = $('#' + sp.saveBtn); btn.disabled = true;
     const now = new Date().toISOString(), id = s.id || uid(sp.idp);
     const data = Object.fromEntries(sp.rows.map((r) => [r.k, tidyOf(r, s.form[r.k])]));
-    Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), reading_notes: (s.remarks || []).slice(0, 8), created: s.created || now, updated: now });
+    Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), reading_notes: (s.remarks || []).slice(0, 8), drive_reads: s.reads.slice(-READS_KEPT), created: s.created || now, updated: now });
     try {
       await S.db.doc(sp.coll + '/' + id).set(data);
       s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
+      if (t === 'product') joinLinks();                               // a link read for it is one of the dossier's files once the dossier is there
       const miss = missOf(t);
       miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
       say('#' + sp.msgEl, 'ok', sp.saved + '.' + (miss.length ? ' ' + missWord(t, miss) : ''));
@@ -911,7 +919,7 @@ Answer with one JSON object of exactly this shape:
     const st = S.f[t], s = st.items.find((x) => x.id === id); if (!s || S.dropping || (s.id === st.id && !st.dirty)) return;
     guard(t === 'product' ? TABS : [t], () => {
       if (t === 'product') turnTo(s);                                  // another dossier: its own sheets, and nothing of the one before
-      else { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); paintAll(t); }
+      else { load(t, s); st.id = s.id; st.created = s.created || null; dropDraft(t); say('#' + SPECS[t].msgEl, '', ''); clearNeeds(t); S.rmsg[t] = null; paintAll(t); serveReads(); }
       then(s);
     }, host, before);
   }
@@ -937,9 +945,11 @@ Answer with one JSON object of exactly this shape:
       el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
     const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
     $('#read-off').hidden = !S.ready || !!S.sample;
-    $('#drive').hidden = !S.ready || !S.sample || !S.mcp;                         // a link is fetched with his own Google Drive, then read here
-    $('#drive-go').disabled = !!(S.busy || S.fetching);
-    $('#drive-go').textContent = S.fetching ? 'يُحضر من Drive…' : 'أحضره من Drive';
+    $('#read-off').textContent = S.db ? 'قراءة الأوراق المرفوعة غير متاحة في هذا العرض؛ ضع رابطها على Google Drive واضغط «اقرأه من مكانه»، أو املأ الخانات بنفسك.'
+      : 'قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.';
+    $('#drive-go').disabled = !!(S.busy || S.fetching || S.rsend);              // brought here only at his word: «أحضره إلى الصفحة»
+    $('#drive-go').textContent = S.fetching ? 'يُحضر من Drive…' : 'أحضره إلى الصفحة';
+    paintDrive();
     if (S.pick) limitPick();
   }
   // the files to read, as many as one reading takes: what could not be taken is said
@@ -1114,7 +1124,7 @@ Answer with one JSON object of exactly this shape:
     finally { S.fetching = false; paintFiles(); }
   }
   $('#drive-go').addEventListener('click', () => fromDrive());
-  $('#drive-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fromDrive(); } });
+  $('#drive-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (S.db) readInPlace(); else fromDrive(); } });
   $('#drive-list').addEventListener('change', limitPick);
   $('#drive-close').addEventListener('click', () => { closePick(); say('#read-msg', '', ''); });
   $('#drive-take').addEventListener('click', async () => {
@@ -1125,6 +1135,174 @@ Answer with one JSON object of exactly this shape:
     const gen = S.gen;
     try { await take(list); } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', driveWhy(e)); }
     finally { S.fetching = false; paintFiles(); }
+  });
+
+  // ---- a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم
+  // قرايته في مكانه و استخلاص البيانات منه»): «اقرأه من مكانه» asks Claude — a comment that wakes the session that watches this page, and the
+  // request in the store, reads/<id> — and Claude reads the folder or the file on his Drive, whatever its size, and writes back what fills
+  // the sheet: nothing of the files comes into the page («أحضره إلى الصفحة» is his own choice). The page names and lists the link with his
+  // connector where this view has it: Claude then knows the files at once, and a link of the product sheet joins the dossier's files
+  // (his word «فمش هتحطه تاني»); without it, Claude lists the link itself. The answer fills the sheet the request was made for as a
+  // paper read here does — an empty field takes it, a field he wrote is marked where they differ — and once only (`applied`).
+  // reads/<id>: {tab, link, id, kind, name, sheet, at, sent, listed, files, state: asked | reading | done | failed | withdrawn,
+  //              say (reading), answer (the sheet's reading, as the paper reader's), papers [{name, drive, pages}], said (done), why (failed), applied}
+  // reads/<id>/listing/0: {drive: {id, kind, name}, listed, files [{id, name, size, path}], more, native [names], gdocs [{id, name, mime, path}]}
+  // A sheet keeps its requests (drive_reads [{rid, link, id, kind, name, at, off}]) in its draft, and in the store once it is saved.
+  // What the store and Claude give is set as text only.
+  const READS_KEPT = 10, LIST_BYTES = 200 * 1024;
+  S.reads = {}; S.rmsg = {}; S.applied = new Set(); S.rsend = false; S.joining = false;
+  const readsOf = (v) => (Array.isArray(v) ? v : []).filter((e) => e && typeof e === 'object' && /^rd-[a-z0-9-]{6,40}$/.test(String(e.rid || '')))
+    .map((e) => ({ rid: e.rid, link: clean(e.link, 600), id: clean(e.id, 100), kind: e.kind === 'file' ? 'file' : 'folder', name: clean(e.name, 150) || null,
+      at: clean(e.at, 40), off: !!e.off })).slice(-READS_KEPT);
+  const lastRead = (t) => { const r = S.f[t].reads; return r.length ? r[r.length - 1] : null; };
+  const readOf = (e) => (e && !e.off ? S.reads[e.rid] || null : null);
+  const pendingRead = (t) => { const r = readOf(lastRead(t)); return !!r && (r.state === 'asked' || r.state === 'reading'); };
+  const driveUrl = (v) => (/^https:\/\/(drive|docs)\.google\.com\/[A-Za-z0-9_\-./?=&%]+$/.test(String(v || '')) ? String(v) : null);
+  function keepReads(t) {                     // a sheet's requests outlive a reload: with the saved sheet when it has no unsaved edit, else in its draft
+    const st = S.f[t];
+    if (st.id && !st.dirty && S.db) S.db.doc(SPECS[t].coll + '/' + st.id).update({ drive_reads: st.reads }).catch(() => keepDraft(t));
+    else keepDraft(t);
+  }
+  function noteOf(t) {                        // where the open sheet's last request stands
+    if (S.rmsg[t]) return S.rmsg[t];
+    const e = lastRead(t), r = readOf(e);
+    if (!r) return null;
+    if (r.state === 'asked') return r.sent ? ['run', 'أُرسل الطلب إلى Claude، ولم يبدأ القراءة بعد.'] : ['bad', 'حُفظ طلب قراءة الرابط، ولم يصل إلى Claude من الصفحة. ' + CHAT];
+    if (r.state === 'reading') return ['run', clean(r.say, 400) || 'يقرأ Claude ' + (e.kind === 'file' ? 'الملف' : 'المجلد') + ' من مكانه على Google Drive…'];
+    if (r.state === 'failed') return ['bad', clean(r.why, 500) || 'تعذّرت قراءة الرابط؛ اطلبها مرة أخرى.'];
+    return null;
+  }
+  function paintDrive() {
+    const t = S.tab, on = !!SPECS[t], inPlace = !!S.db, bring = !!(S.mcp && S.sample);
+    $('#drive').hidden = !S.ready || !on || !(inPlace || bring);
+    const go = $('#drive-read');
+    go.hidden = !inPlace; go.disabled = !!(S.rsend || S.busy || S.fetching); go.textContent = S.rsend ? 'يُرسل الطلب…' : 'اقرأه من مكانه';
+    $('#drive-go').hidden = !bring;
+    $('#drive-how').textContent = [inPlace ? '«اقرأه من مكانه»: يقرؤه Claude على Google Drive أيًّا كان حجمه، ولا يُنقل منه شيء إلى هذه الصفحة، ثم تمتلئ الخانات هنا بما يجده.' : '',
+      bring ? '«أحضره إلى الصفحة»: يُنقل الملف إلى هنا (حتى ١٠ ميجابايت)، ثم تضغط «اقرأ الورقة».' : ''].filter(Boolean).join(' ');
+    const m = on ? noteOf(t) : null;
+    say('#drive-msg', m ? m[0] : '', m ? m[1] : '');
+    $('#drive-stop').hidden = !on || !pendingRead(t);
+  }
+  async function readInPlace() {
+    const t = S.tab, st = S.f[t], gen = S.gen;
+    if (!SPECS[t] || S.rsend || S.busy || S.fetching) return;
+    const tell = (k, x) => { if (gen === S.gen) { S.rmsg[t] = k || x ? [k, x] : null; paintDrive(); } };
+    const link = driveLink($('#drive-link').value), url = clean($('#drive-link').value, 600);
+    if (!link) return tell('bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!S.db) return tell('bad', NO_STORE);
+    if (pendingRead(t) && lastRead(t).id === link.id) return tell('', 'طلبتَ قراءة هذا الرابط، وما زال Claude يعمل عليه.');
+    S.rsend = true; paintFiles();
+    try {
+      let kind = link.folder ? 'folder' : 'file', name = null, list = null;
+      if (S.mcp) {                                              // his own connector names the link and lists it, where this view has it
+        try {
+          tell('run', 'يفتح Google Drive الرابط…');
+          let item = null;
+          try { item = await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true }); }
+          catch (e) { if (!link.folder || DRIVE_STOP.includes(e && e.code)) throw e; }          // a folder is listed even when its own name is not given
+          if (gen !== S.gen) return;
+          if (isMap(item)) { name = clean(item.title || item.name, 150) || null; if (item.mimeType === GAPPS + 'folder') kind = 'folder'; }
+          if (kind === 'folder') { tell('run', 'يقرأ Google Drive قائمة ملفات المجلد…'); list = await listDrive(link.id); }
+          else if (isMap(item)) {
+            const mime = String(item.mimeType || ''), native = NATIVE.test(mime), other = !native && mime.startsWith(GAPPS);
+            list = { files: native || other ? [] : [{ id: link.id, name: clean(name, 120) || link.id, size: Number(item.fileSize || item.size) || null, path: null }],
+              native: native || other ? [name || link.id] : [], gdocs: native ? [{ id: link.id, name: name || link.id, mime, path: null }] : [] };
+          }
+        } catch (e) {
+          if (gen !== S.gen) return;
+          if (e && e.code === 'tool_error') return tell('bad', driveWhy(e));      // his Drive does not give this link: nothing is asked of Claude
+          list = null;                                                            // his connector cannot be used in this view: Claude lists the link
+        }
+        if (gen !== S.gen) return;
+        if (list && !list.files.length && !list.gdocs.length) return tell('bad', list.native.length
+          ? 'ما في هذا الرابط لا يُقرأ: لا PDF فيه ولا Word ولا صورة ولا مستند Google.' : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+      }
+      const rid = uid('rd'), what = kind === 'file' ? 'الملف' : 'المجلد';
+      tell('run', 'يُرسل الطلب إلى Claude…');
+      const how = await wake($('#drive-read'), 'اقرأ من مكانه على Google Drive ما يملأ «' + SHEET_AR[t] + '» — الطلب (' + rid + ').', tell);
+      if (how === 'stop' || gen !== S.gen) return;
+      const at = new Date().toISOString();
+      try {
+        if (list) {                                              // the listing apart, so that the requests the page watches stay small
+          const enc = new TextEncoder(), files = [];
+          let room = LIST_BYTES - enc.encode(JSON.stringify(list.gdocs.slice(0, 100))).length;
+          for (const f of list.files) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0) break; files.push(f); }
+          await S.db.doc('reads/' + rid + '/listing/0').set({ drive: { id: link.id, kind, name }, listed: at, files, more: list.files.length - files.length,
+            native: list.native.slice(0, 40), gdocs: list.gdocs.slice(0, 100) });
+        }
+        await S.db.doc('reads/' + rid).set({ tab: t, link: url, id: link.id, kind, name, sheet: st.id || null, at, sent: how === 'sent', listed: !!list,
+          files: list ? list.files.length + list.gdocs.length : null, state: 'asked' });
+      } catch (e) { return tell('bad', 'تعذّر حفظ الطلب في الصفحة (' + errOf(e) + ')؛ اضغط «اقرأه من مكانه» مرة أخرى.'); }
+      if (gen !== S.gen) return;                                 // he opened another dossier meanwhile: the answer fills no other sheet
+      st.reads = [...st.reads, { rid, link: url, id: link.id, kind, name, at, off: false }].slice(-READS_KEPT);
+      keepReads(t); $('#drive-link').value = '';
+      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى Claude: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا بما يجده.'
+        : 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. ' + CHAT);
+      if (t === 'product') joinLinks();
+    } finally { S.rsend = false; paintFiles(); }
+  }
+  function serveReads() {                     // an answer that came for a sheet open here fills it, once
+    for (const t of TABS) {
+      const st = S.f[t];
+      for (const e of st.reads) {
+        const r = readOf(e);
+        if (!r || r.state !== 'done' || r.applied || S.applied.has(e.rid)) continue;
+        S.applied.add(e.rid);
+        let res = null;
+        try { res = apply(t, r.answer); }
+        catch (err) { S.rmsg[t] = ['bad', 'جاء رد Claude على قراءة الرابط بصيغة غير متوقعة؛ اطلب القراءة مرة أخرى.']; continue; }
+        const at = new Date().toISOString();
+        const papers = (Array.isArray(r.papers) ? r.papers : []).filter(isMap).slice(0, 20)
+          .map((p) => Object.assign({ name: clean(p.name, 150) || e.name || 'Google Drive', at }, driveUrl(p.drive) ? { drive: driveUrl(p.drive) } : {}));
+        st.papers = st.papers.concat(papers.length ? papers : [Object.assign({ name: e.name || 'Google Drive', at }, driveUrl(e.link) ? { drive: driveUrl(e.link) } : {})]);
+        paintAll(t); if (t === S.tab) paintRemarks(t);
+        if (res.filled) changed(t);
+        S.db.doc('reads/' + e.rid).update({ applied: at }).catch(() => { /* applied here; another view may apply it too, to the empty fields only */ });
+        const said = [], note = clean(r.said, 500);
+        if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه Claude من الرابط');
+        if (res.differs) said.push('ويختلف ما فيه عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
+        S.rmsg[t] = [said.length ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الرابط بيانات لهذه الخانات.') + (note ? ' ' + note : '')];
+      }
+    }
+    paintDrive();
+  }
+  // a link read for the product sheet is one of the dossier's files too, once the dossier is there (the sheet saved): listed as «الملفات»
+  // lists a link he adds there, and once only (source.joined) — a link he then takes away in «الملفات» stays away
+  async function joinLinks() {
+    const sid = sidNow();
+    if (!sid || !S.db || !S.R.loaded || S.R.stale || S.joining) return;
+    S.joining = true;
+    try {
+      for (const e of S.f.product.reads.slice()) {
+        if (sidNow() !== sid) return;
+        const joined = (srcOf(S.R.runs[sid]).s.joined || []).filter((x) => typeof x === 'string');
+        if (e.off || joined.includes(e.rid)) continue;
+        let got = null;
+        try { const snap = await S.db.doc('reads/' + e.rid + '/listing/0').get(); got = snap && snap.exists ? snap.data() : null; } catch (err) { got = null; }
+        if (!isMap(got) || !Array.isArray(got.files) || sidNow() !== sid) continue;     // not listed here: it joins nothing
+        const { drives, files } = srcOf(S.R.runs[sid]), taken = new Set(files.map((f) => f.id)), enc = new TextEncoder(), now = new Date().toISOString();
+        const mine = got.files.filter((f) => isMap(f) && /^[A-Za-z0-9_-]+$/.test(String(f.id || '')) && !taken.has(f.id))
+          .map((f) => ({ id: f.id, name: clean(f.name, 120) || f.id, size: Number(f.size) || null, path: clean(f.path, 120) || null, from: e.id, at: now })), kept = [];
+        let source = { joined: [...joined, e.rid].slice(-40) };
+        if (!drives.some((x) => x.id === e.id) && mine.length) {        // a link he gave in «الملفات» already stays there as it is
+          let room = FILES_BYTES - files.reduce((a, f) => a + enc.encode(JSON.stringify(f)).length + 1, 0);
+          for (const f of mine) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0 || files.length + kept.length >= FILES_MOST) break; kept.push(f); }
+          const d = { id: e.id, kind: e.kind, name: e.name || null, listed: clean(got.listed, 40) || now, total: mine.length + (+got.more || 0),
+            more: mine.length - kept.length + (+got.more || 0), native: (Array.isArray(got.native) ? got.native : []).map((x) => clean(x, 150)).slice(0, 40) };
+          source = Object.assign(source, { drives: [...drives, d], files: [...files, ...kept], drive: null, drive_id: null, listed: null, total: null, more: null, native: null });
+        }
+        if (!(await saveRun(sid, { source }))) return;
+      }
+    } finally { S.joining = false; }
+  }
+  $('#drive-read').addEventListener('click', () => readInPlace());
+  $('#drive-stop').addEventListener('click', async () => {
+    const t = S.tab, e = lastRead(t);
+    if (!e || !pendingRead(t)) return;
+    e.off = true; keepReads(t);
+    S.rmsg[t] = ['', 'أُلغي طلب قراءة الرابط.']; paintDrive();
+    try { await S.db.doc('reads/' + e.rid).update({ state: 'withdrawn', withdrawn: new Date().toISOString() }); } catch (err) { /* its answer is not applied here */ }
   });
 
   // pdf.js, published beside this page (same origin: its worker may run)
@@ -1711,13 +1889,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (st !== S.ask) { S.ask = st; paintFlow(); }
   }
   // 'sent'; 'chat': not sent from here, to be said in the chat; 'stop': nothing was sent and the message says why — he presses again
-  async function wake(btn, text, key) {
+  async function wake(btn, text, key) {                       // key: the tab's message, or a function that says it where he pressed
+    const tell = typeof key === 'function' ? key : (k, x) => flow(key, k, x);
     if (!S.comments || (S.ask && !canAsk())) return 'chat';      // not known yet: tried, and the answer says
     try { const anchor = await S.comments.anchorFor(btn); await S.comments.sendToClaude({ anchor, text }); return 'sent'; }
     catch (e) {
       const code = e && e.code;
-      if (code === 'consent_required') { flow(key, 'bad', 'لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.'); return 'stop'; }
-      if (code === 'rate_limited') { flow(key, 'bad', 'أُرسل طلب قبل قليل؛ انتظر قليلًا ثم اضغط مرة أخرى.'); return 'stop'; }
+      if (code === 'consent_required') { tell('bad', 'لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.'); return 'stop'; }
+      if (code === 'rate_limited') { tell('bad', 'أُرسل طلب قبل قليل؛ انتظر قليلًا ثم اضغط مرة أخرى.'); return 'stop'; }
       if (['forbidden', 'not_granted', 'capability_disabled', 'capability_removed', 'unavailable'].includes(code)) S.ask = 'off';
       return 'chat';
     }
@@ -1764,7 +1943,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const pane = stepOf(t) ? 'step' : t;
     for (const p of document.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== pane;
     $('main').classList.toggle('full', !SPECS[t]);
-    if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) { say('#read-msg', '', ''); paintRemarks(null); } paintSaved(); }
+    if (SPECS[t]) { $('#read-hint').textContent = SPECS[t].readHint; if (!S.busy) { say('#read-msg', '', ''); paintRemarks(null); } paintSaved(); paintDrive(); if (S.comments) refreshAsk(); }
     paintFlow();
     try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch (e) { /* the address is a convenience */ }
     const b = $('#tab-' + t);
@@ -1945,6 +2124,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       try {
         for (const a of plan.assets) await S.assets.delete(a);
         for (const n of plan.steps) await S.db.doc('runs/' + sid + '/steps/' + n).delete();
+        for (const e of S.f.product.reads) {                      // what Claude was asked to read for its sheet, and the listing it was given
+          await S.db.doc('reads/' + e.rid + '/listing/0').delete(); await S.db.doc('reads/' + e.rid).delete(); }
         await S.db.doc('kept/' + sid).delete();
         await runQueue.then(() => S.db.doc('runs/' + sid).delete());
         await S.db.doc('sheets/' + sid).delete();
@@ -1992,7 +2173,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const files_ = (n) => counted(n, 'ملف واحد', 'ملفان', 'ملفات', 'ملفًا');
   const pages_ = (n) => counted(n, 'صفحة واحدة', 'صفحتان', 'صفحات', 'صفحة');
   async function listDrive(folder) {                           // every file under the folder, its subfolders kept as paths; Google's own documents apart
-    const files = [], native = [], queue = [[folder, '']];
+    const files = [], native = [], gdocs = [], queue = [[folder, '']];
     let calls = 0;
     while (queue.length && files.length <= FILES_MOST && calls < 80) {
       const [id, path] = queue.shift(), seen = new Set();
@@ -2005,13 +2186,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
           if (!f || f.trashed || !/^[A-Za-z0-9_-]+$/.test(f.id || '')) continue;
           const name = clean(f.title || f.name || f.id, 150);
           if (f.mimeType === GAPPS + 'folder') queue.push([f.id, clean(path ? path + '/' + name : name, 200)]);
-          else if (String(f.mimeType || '').startsWith(GAPPS)) native.push(name);
+          else if (String(f.mimeType || '').startsWith(GAPPS)) { native.push(name); if (NATIVE.test(f.mimeType)) gdocs.push({ id: f.id, name, mime: f.mimeType, path: clean(path, 120) || null }); }
           else files.push({ id: f.id, name: clean(name, 120), size: Number(f.fileSize || f.size) || null, path: clean(path, 120) || null });
         }
         token = pl && typeof pl.nextPageToken === 'string' ? pl.nextPageToken : null;
       } while (token && !seen.has(token) && calls < 80);       // a token seen again: that folder is done
     }
-    return { files, native };
+    return { files, native, gdocs };
   }
   // a link added to the dossier's files, or (`again`) one that is there listed anew: what is in it now, beside the files of the other links
   async function addDrive(again) {
@@ -3548,7 +3729,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
   // ------------------------------------------------------------------ start: the sheets at once; the store, Claude and the dossier's steps when they answer
   for (const t of TABS) { build(t); wire(t); }
-  const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers }));
+  const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers, drive_reads: d.reads }));
     Object.assign(S.f[t], { id: d.id || null, created: d.created || null, dirty: true }); return true; };
   const draft = (t) => { try { return JSON.parse(localStorage.getItem(SPECS[t].draft) || 'null'); } catch (e) { return null; } };
   const start = (data) => {
@@ -3561,7 +3742,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   try {
     const hot = window.claude && window.claude.hot;
     if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];
-      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers }]; })));
+      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads }]; })));
     if (hot && typeof hot.ready === 'function') hot.ready(start); else start(hot && hot.data);
   } catch (e) { start(null); }
   (async () => {
@@ -3584,6 +3765,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
       }, () => { clearTimeout(timer); st.loading = false; if (t === S.tab) paintSaved(); settle(); paintFlow(); });
     }
     const timer = setTimeout(() => { if (!S.R.loaded) { S.R.stale = true; paintFlow(); } }, 10000);
+    db.collection('reads').onSnapshot((snap) => {                // what Claude made of the links he asked it to read where they are
+      const was = S.reads;
+      S.reads = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));
+      for (const t of TABS) { const e = lastRead(t), a = e && was[e.rid], b = e && S.reads[e.rid];
+        if (b && b.state !== 'asked' && (!a || a.state !== b.state || a.say !== b.say)) S.rmsg[t] = null; }    // a word of Claude's replaces what the page said
+      serveReads();
+    }, () => { /* the requests stay as they were */ });
     db.collection('runs').onSnapshot((snap) => {                 // where each dossier stands: what he asked, and what he said
       clearTimeout(timer); S.R.loaded = true; S.R.stale = false;
       S.R.runs = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));

@@ -2103,7 +2103,7 @@ def test_a_new_sheet_is_a_new_dossier_and_a_saved_one_brings_its_tabs(make):
     until(pg, "document.querySelectorAll('#tabs button').length === 5")
     pg.click('#tab-s2')
     assert pg.inner_text('#step-h') == 'الخطوة ٢ — المكرر' and pg.get_attribute('#step-state', 'data-state') == 'done'
-    assert pg.evaluate('window.__subs') == 4                               # sheets, companies, runs, and one dossier's steps at a time
+    assert pg.evaluate('window.__subs') == 5                               # sheets, companies, reads, runs, and one dossier's steps at a time
 
 
 # ------------------------------------------------------------------ a new sheet is a new dossier: nothing of the one before stays
@@ -2659,3 +2659,212 @@ def test_the_bar_in_a_view_without_the_store(make):
     assert bare.inner_text('#bar-items') == 'لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.'
     bare.click('#bar-new')
     assert bare.is_hidden('#bar-list') and bare.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
+
+
+# ------------------------------------------------------------------ a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي
+# الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم قرايته في مكانه و استخلاص البيانات منه»): the page asks Claude — a comment, and the request in
+# the store — and fills the sheet with what Claude writes back; nothing of the files comes into the page. Claude's part is played here as
+# STEPS.md §8 has the session write it.
+READ_ANSWER = {'name': 'Examplin', 'dosage_form': 'Film-coated tablet', 'applicant': 'Example Pharma S.A.E.', 'registration': 'imported',
+               'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Example API Co.', 'maker_country': 'India'}],
+               'events': [], 'remarks': ['الموافقة على المصدر الثاني للمادة الفعالة ما زالت مبدئية.'],
+               'where': {'name': {'file': 'Examplin approval.pdf', 'page': 2}, 'applicant': {'file': 'Examplin approval.pdf', 'page': 1}}}
+APPROVAL = [{'name': 'Examplin approval.pdf', 'drive': 'https://drive.google.com/open?id=f1', 'pages': '1-2'}]
+
+
+def reads(pg):
+    """The requests to read a link where it is, by id (each listing is kept apart, under the request)."""
+    return pg.evaluate("Object.fromEntries([...window.__docs.entries()].filter(([p]) => /^reads\\/[^/]+$/.test(p)).map(([p, d]) => [p.slice(6), d]))")
+
+
+def ask_read(pg, link, tone='ok'):
+    pg.fill('#drive-link', link)
+    pg.click('#drive-read')
+    pg.wait_for_selector(f'#drive-msg.{tone}' if tone else '#drive-msg:not(.run):not(:empty)')
+    return pg.inner_text('#drive-msg')
+
+
+def claude(pg, rid, **data):
+    """The session that watches the page, writing what became of the request (STEPS.md §8)."""
+    pg.evaluate('([p, d]) => window.__seed(p, Object.assign({}, window.__docs.get(p), d))', ['reads/' + rid, data])
+
+
+def test_a_drive_link_is_read_where_it_is_and_what_claude_found_fills_the_sheet(make):
+    pg = make()
+    drive(pg, big=True)
+    assert pg.is_visible('#drive-read') and pg.inner_text('#drive-read') == 'اقرأه من مكانه' and pg.inner_text('#drive-go') == 'أحضره إلى الصفحة'
+    how = pg.inner_text('#drive-how')
+    assert 'أيًّا كان حجمه' in how and 'ولا يُنقل منه شيء إلى هذه الصفحة' in how and 'حتى ١٠ ميجابايت' in how
+    assert 'ضع رابط ملف أو مجلد' in ask_read(pg, 'https://example.com/folders/FOLDERmadeup01', 'bad') and not sent(pg) and not reads(pg)
+    msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
+    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا بما يجده.'
+    [rid] = reads(pg)
+    [c] = sent(pg)
+    assert c['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات المستحضر» — الطلب ({rid}).'
+    r = reads(pg)[rid]
+    assert (r['tab'], r['id'], r['kind'], r['name'], r['sheet'], r['state'], r['sent'], r['listed'], r['files']) == (
+        'product', 'FOLDERmadeup01', 'folder', 'Examplin papers', None, 'asked', True, True, 4)
+    assert r['link'] == 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing'
+    got = doc(pg, f'reads/{rid}/listing/0')
+    assert [(f['id'], f['size'], f['path']) for f in got['files']] == [('f1', 2048000, None), ('f2', 40000, None), ('f3', 31 * 1048576, 'Module 1')]
+    assert got['gdocs'] == [{'id': 'g1', 'name': 'notes', 'mime': 'application/vnd.google-apps.document', 'path': None}] and got['more'] == 0
+    assert {x['tool'] for x in pg.evaluate('window.__mcpCalls')} == {'get_file_metadata', 'search_files'}   # listed with his connector, nothing brought
+    pg.wait_for_selector('#drive-stop', state='visible')            # once the store gives the request back as asked
+    assert pg.input_value('#drive-link') == '' and pg.is_visible('#drive-stop') and not pg.query_selector('#files li')
+    assert 'ما زال Claude يعمل عليه' in ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01', '') and len(sent(pg)) == 1
+    claude(pg, rid, state='reading', say='يقرأ Claude ثلاثة مستندات من المجلد (٤٢ صفحة)…')
+    pg.wait_for_selector('#drive-msg.run:has-text("ثلاثة مستندات")')
+    claude(pg, rid, state='done', answer=READ_ANSWER, papers=APPROVAL, said='ولم يجد Claude في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
+    assert pg.inner_text('#drive-msg') == 'مُلئت ٥ خانات مما قرأه Claude من الرابط. راجع الخانات المعلَّمة ثم احفظ. ولم يجد Claude في المجلد سعر المستحضر.'
+    assert pg.input_value('#f-name') == 'Examplin' and pg.input_value('#f-substances-0-maker') == 'Example API Co.'
+    assert 'Examplin approval.pdf' in pg.inner_text('#marks-name') and 'ما زالت مبدئية' in pg.inner_text('#read-notes')
+    assert reads(pg)[rid]['applied'] and pg.is_hidden('#drive-stop') and pg.inner_text('#state') != 'محفوظة'
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    sid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('sheets/'))")[7:]
+    s = doc(pg, 'sheets/' + sid)
+    assert [e['rid'] for e in s['drive_reads']] == [rid] and s['papers'][-1] == dict(s['papers'][-1], name='Examplin approval.pdf', drive=APPROVAL[0]['drive'])
+    # the same link is one of the dossier's files: he does not give it again in «الملفات»
+    until(pg, f"!!(window.__docs.get('runs/{sid}') || {{}}).source")
+    src = doc(pg, 'runs/' + sid)['source']
+    assert [(d['id'], d['kind'], d['name'], d['total'], d['native']) for d in src['drives']] == [('FOLDERmadeup01', 'folder', 'Examplin papers', 3, ['notes'])]
+    assert [(f['id'], f['path'], f['from']) for f in src['files']] == [('f1', None, 'FOLDERmadeup01'), ('f2', None, 'FOLDERmadeup01'), ('f3', 'Module 1', 'FOLDERmadeup01')]
+    assert src['joined'] == [rid] and 'reached' not in doc(pg, 'runs/' + sid)
+    pg.fill('#f-name', '')                                                   # applied once: the request seen again fills nothing again
+    claude(pg, rid, said='ولم يجد Claude في المجلد سعر المستحضر.')
+    pg.wait_for_timeout(150)
+    assert pg.input_value('#f-name') == ''
+
+
+def test_a_link_read_for_a_dossier_joins_its_files_once_and_stays_away_once_he_takes_it_out(make):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
+    at(pg, 'files')
+    drive(pg)
+    pg.click('#tab-product')
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03')
+    [rid] = reads(pg)
+    assert reads(pg)[rid]['sheet'] == SID and [e['rid'] for e in doc(pg, 'sheets/' + SID)['drive_reads']] == [rid]      # kept with the saved sheet
+    until(pg, f"(window.__docs.get('runs/{SID}').source.drives || []).length === 1")
+    src = doc(pg, 'runs/' + SID)['source']
+    assert [(f['id'], f['from']) for f in src['files']] == [('f4', 'FOLDERmadeup03'), ('f1', 'FOLDERmadeup03')] and src['joined'] == [rid]
+    assert doc(pg, 'runs/' + SID)['reached'] == 'files' and pg.inner_text('#state') == 'محفوظة'
+    pg.click('#tab-files')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 2")
+    pg.click('#fl-files [data-undrive="FOLDERmadeup03"]')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 0")
+    pg.click('#tab-product')
+    pg.fill('#f-name', 'Examplin Forte')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    pg.wait_for_timeout(200)
+    src = doc(pg, 'runs/' + SID)['source']
+    assert src['drives'] == [] and src['files'] == [] and src['joined'] == [rid]                 # taken out by him: not brought back by a save
+    # a link he gave in «الملفات» already stays there as it is
+    pg.click('#tab-files')
+    pg.fill('#fl-link', 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    pg.click('#fl-list')
+    until(pg, "document.querySelectorAll('#fl-files li[data-file]').length === 3")
+    pg.click('#tab-product')
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    until(pg, f"window.__docs.get('runs/{SID}').source.joined.length === 2")
+    src = doc(pg, 'runs/' + SID)['source']
+    assert [d['id'] for d in src['drives']] == ['FOLDERmadeup01'] and len(src['files']) == 3
+
+
+def test_an_answer_fills_only_the_sheet_it_was_asked_for(make):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
+    at(pg, 'files')
+    drive(pg)
+    pg.click('#tab-company')
+    msg = ask_read(pg, 'https://drive.google.com/file/d/FILEmadeup0001/view')
+    assert 'يقرأ الملف من مكانه' in msg
+    [rid] = reads(pg)
+    assert sent(pg)[0]['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات الشركة» — الطلب ({rid}).'
+    assert (reads(pg)[rid]['tab'], reads(pg)[rid]['kind'], reads(pg)[rid]['sheet'], reads(pg)[rid]['files']) == ('company', 'file', CID, 1)
+    assert 'joined' not in doc(pg, 'runs/' + SID)['source']                      # a company's papers are not the dossier's files
+    pg.click('#tab-product')
+    pg.click('#new')                                                            # another dossier before the answer came
+    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    claude(pg, rid, state='done', answer={'name_en': 'Example Pharma Egypt', 'tax': '123-456-789', 'where': {'tax': {'file': 'certificate.pdf', 'page': 1}}},
+           papers=[{'name': 'certificate.pdf', 'drive': 'https://drive.google.com/open?id=FILEmadeup0001'}])
+    pg.wait_for_timeout(200)
+    assert pg.input_value('#cf-tax') == '' and not reads(pg)[rid].get('applied') and not pg.inner_text('#drive-msg')
+    pg.click('#saved-list .sv')                                                 # the dossier it was asked for, and its company with it
+    until(pg, "document.querySelectorAll('#tabs button').length === 3")
+    pg.click('#tab-company')
+    until(pg, "document.querySelector('#cf-tax').value === '123-456-789'")
+    assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.'             # a value he wrote stays, and the paper's is shown beside it
+    assert 'Example Pharma Egypt' in pg.inner_text('form[data-t=company]') and reads(pg)[rid]['applied']
+    assert 'مُلئت خانة واحدة مما قرأه Claude من الرابط' in pg.inner_text('#drive-msg') and 'يختلف ما فيه عمّا كتبتَه في خانة واحدة' in pg.inner_text('#drive-msg')
+
+
+def test_a_request_withdrawn_or_failed_is_said_and_where_claude_cannot_be_reached_the_chat_is(make):
+    pg = make(init="window.__canSend = 'no_session';")
+    drive(pg)
+    msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03', 'bad')
+    assert msg == 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. قل لـ Claude في المحادثة: «كمل».' and not sent(pg)
+    [rid] = reads(pg)
+    assert reads(pg)[rid]['sent'] is False and reads(pg)[rid]['state'] == 'asked'
+    until(pg, "!!localStorage.getItem('ebox-sheet-draft')")
+    draft = pg.evaluate("JSON.parse(localStorage.getItem('ebox-sheet-draft'))")
+    assert [e['rid'] for e in draft['reads']] == [rid]                         # an unsaved sheet keeps its request in its draft
+    pg.click('#drive-stop')
+    pg.wait_for_selector('#drive-msg:has-text("أُلغي طلب قراءة الرابط.")')
+    until(pg, f"window.__docs.get('reads/{rid}').state === 'withdrawn'")
+    claude(pg, rid, state='done', answer=READ_ANSWER)                         # an answer to a request he withdrew fills nothing
+    pg.wait_for_timeout(200)
+    assert pg.input_value('#f-name') == '' and pg.is_hidden('#drive-stop')
+    pg.evaluate("window.__canSend = 'available'")
+    pg.click('#tab-product')                                                  # shown again: whether Claude can be asked is looked at again
+    pg.wait_for_timeout(100)
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    rid2 = [r for r in reads(pg) if r != rid][0]
+    claude(pg, rid2, state='failed', why='لا يصل Claude إلى هذا المجلد: شاركه مع حسابك، ثم اطلب القراءة مرة أخرى.')
+    pg.wait_for_selector('#drive-msg.bad:has-text("لا يصل Claude إلى هذا المجلد")')
+    assert pg.is_hidden('#drive-stop') and pg.input_value('#f-name') == ''
+
+
+def test_a_link_his_drive_does_not_give_is_not_asked_and_without_his_connector_claude_lists_it(make):
+    pg = make()
+    drive(pg)
+    msg = ask_read(pg, 'https://drive.google.com/file/d/NOSUCHmade001/view', 'bad')
+    assert 'File not found' in msg and not sent(pg) and not reads(pg)
+    msg = ask_read(pg, 'https://docs.google.com/document/d/GDOCmadeup0001/edit')        # a Google document is read where it is too
+    [rid] = reads(pg)
+    assert doc(pg, f'reads/{rid}/listing/0')['gdocs'][0]['id'] == 'GDOCmadeup0001' and reads(pg)[rid]['files'] == 1
+    bare = make(without=('mcp',))
+    assert bare.is_visible('#drive-read') and bare.is_hidden('#drive-go') and 'حتى ١٠ ميجابايت' not in bare.inner_text('#drive-how')
+    ask_read(bare, 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    [rid] = reads(bare)
+    r = reads(bare)[rid]
+    assert (r['kind'], r['name'], r['listed'], r['files']) == ('folder', None, False, None) and not doc(bare, f'reads/{rid}/listing/0')
+    nostore = make(without=('db',))
+    assert nostore.is_hidden('#drive-read') and nostore.is_visible('#drive-go')       # without the store: only bringing it here, as before
+
+
+def test_cancelling_a_dossier_takes_what_claude_was_asked_to_read_for_it(make):
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
+    at(pg, 'files')
+    drive(pg)
+    pg.click('#tab-product')
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03')
+    [rid] = reads(pg)
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+    assert not reads(pg) and not doc(pg, f'reads/{rid}/listing/0') and not doc(pg, 'sheets/' + SID)
+
+
+@pytest.mark.parametrize('width', [390, 1280])
+def test_the_link_box_on_a_phone_and_in_the_dark(make, width):
+    pg = make(width=width, dark=True)
+    drive(pg)
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01')
+    pg.wait_for_selector('#drive-stop', state='visible')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    for b in ('#drive-read', '#drive-go', '#drive-stop', '#drive-msg'):
+        assert pg.evaluate("""(s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), n = document.querySelector('#drive').getBoundingClientRect();
+            const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.width > 0 && r.left >= n.left - 1 && r.right <= n.right + 1 && !!h && (h === e || e.contains(h)); }""", b), b
+    assert pg.evaluate("getComputedStyle(document.querySelector('#drive-read')).color") != pg.evaluate("getComputedStyle(document.querySelector('#drive-go')).color")
