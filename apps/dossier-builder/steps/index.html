@@ -197,6 +197,29 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
 .tabs button .mk { font-style: normal; font-weight: 700; margin-inline-start: 6px; }
 .tabs button[data-st="needs"]:not([aria-selected="true"]), .tabs button[data-st="failed"]:not([aria-selected="true"]) { background: color-mix(in srgb, var(--accent-ink) 34%, transparent); }
 @media (max-width: 640px) { .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; } .tabs button { flex: none; } }
+/* the program's own bar, on every tab: the dossier that is open, a new one, and every dossier of his (his words of 6/12) */
+.top-in { flex-wrap: wrap; }
+.top-in > .ttl { flex: 1 1 300px; }
+.appbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-inline-start: auto; }
+.bar-now { display: grid; font-size: 12.5px; line-height: 1.4; max-width: 280px; }
+.bar-now > span, .bar-now > small { opacity: .88; }
+.bar-now > small { font-size: 12.5px; }
+.bar-now > b { font-size: 15.5px; overflow-wrap: anywhere; }
+.bar-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.bar-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid color-mix(in srgb, var(--accent-ink) 50%, transparent); border-radius: 10px;
+  padding: 8px 14px; min-height: 44px; cursor: pointer; font-weight: 700; background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--accent-ink); }
+.bar-btn:hover, .bar-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-ink) 28%, transparent); }
+.bar-btn:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.bar-list { max-width: 1180px; margin: 14px auto 0; display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--card); color: var(--ink);
+  box-shadow: 0 10px 28px -14px rgb(0 0 0 / .55); }
+.bar-list-h { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.bar-list h2 { margin: 0; font-size: 17px; }
+.bar-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  max-height: min(60vh, 520px); overflow: auto; }
+.bar-items .sv .now { color: var(--accent); font-weight: 700; }
+/* «تعديلات لم تُحفظ» asked under the bar, where he pressed: on a step's tab the sheets are not shown */
+.top > .ask { max-width: 1180px; margin: 14px auto 0; color: var(--ink); }
+@media (max-width: 640px) { .appbar { margin-inline-start: 0; flex: 1 1 100%; justify-content: space-between; } .bar-now { max-width: none; } }
 /* «التالي»: what hands this tab over to the next */
 .next { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
 .next > p { margin: 0; flex: 1 1 260px; font-weight: 600; }
@@ -361,8 +384,19 @@ body.pv-on { overflow: hidden; }
   <header class="top">
     <div class="top-in">
       <div class="mark" aria-hidden="true">eBOX</div>
-      <div><h1>ملف التسجيل خطوة بخطوة</h1><p>تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
+      <div class="ttl"><h1>ملف التسجيل خطوة بخطوة</h1><p>تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
+      <nav class="appbar" id="bar" aria-label="ملفاتك">
+        <div class="bar-now"><span>الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
+        <div class="bar-acts">
+          <button type="button" class="bar-btn" id="bar-new">ملف جديد</button>
+          <button type="button" class="bar-btn" id="bar-mine" aria-expanded="false" aria-controls="bar-list">ملفاتي<span id="bar-n"></span></button>
+        </div>
+      </nav>
     </div>
+    <section class="bar-list" id="bar-list" hidden aria-labelledby="bar-list-h">
+      <div class="bar-list-h"><h2 id="bar-list-h">ملفاتي</h2><button type="button" class="btn sm" id="bar-close">إغلاق</button></div>
+      <ul class="bar-items" id="bar-items"></ul>
+    </section>
     <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs"></div>
   </header>
   <main>
@@ -1598,6 +1632,62 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return u && (r.of10 === u.of10 || r.of10 === a.id) ? r : null; };      // while the file is built again: the tab stays, and shows how far it went
   const tabsOf = (run) => [...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : [])];
   const flow = (key, kind, text) => { S.R.msg[key] = text ? [kind, text] : null; paintFlow(); };     // a pane's message, kept across its redraws
+
+  // ------------------------------------------------------------------ the program's own bar, on every tab
+  // His words of 6/12: «ليه مافيش بار للتحكم في البرنامج نفسه … بعد ما دخلت في الملف ما فيش أصلًا إمكانية إني أبدأ ملف غيره»: the dossier
+  // open, a new one, and each of his dossiers to open at any time. A dossier he leaves stays as it is: what he asked in it is done all the same.
+  const whereOf = (run) => {                                   // from its run document alone: the steps' records are read for the open one only
+    if (!run) return 'لم يبدأ بعد';
+    const t = ORDER[reachedIdx(run)], n = stepOf(t);
+    return n ? 'الخطوة ' + AR(n) + ' — ' + STEP[n][0] : TAB_NAME[t];
+  };
+  const barOpen = () => !$('#bar-list').hidden;
+  function paintBar() {
+    const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
+    $('#bar-name').textContent = !sid ? 'ملف جديد' : kept ? SPECS.product.title(kept) : nameNow();
+    $('#bar-where').textContent = !sid ? 'لم يُحفظ بعد' : roomRec() ? ROOM_NAME : whereOf(runNow());
+    $('#bar-n').textContent = S.db && !st.loading && st.items.length ? ' (' + AR(st.items.length) + ')' : '';
+    if (barOpen()) paintBarList();
+  }
+  function paintBarList() {
+    const st = S.f.product, sid = sidNow(), box = $('#bar-items'), note = (text) => box.replaceChildren(el('li', { class: 'muted', text }));
+    if (!S.ready) return note('جارٍ تحميل ملفاتك…');
+    if (!S.db) return note('لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.');
+    if (st.loading) return note(st.stale ? 'تعذّر الوصول إلى ملفاتك الآن.' : 'جارٍ تحميل ملفاتك…');
+    if (!st.items.length) return note('لا ملفات محفوظة بعد: يُحفظ هنا كل ملف تبدؤه.');
+    box.replaceChildren(...st.items.map((s) => { const run = S.R.runs[s.id] || null, on = s.id === sid;
+      return el('li', {}, el('button', { type: 'button', class: 'sv' + (on ? ' on' : ''), 'data-bar-open': s.id, 'aria-current': on ? 'true' : null },
+        el('b', { dir: 'auto', text: SPECS.product.title(s) }), SPECS.product.sub(s) ? el('span', { dir: 'auto', text: SPECS.product.sub(s) }) : null,
+        el('span', {}, on ? el('span', { class: 'now', text: 'مفتوح الآن · ' }) : null, on && roomRec() ? ROOM_NAME : whereOf(run)),
+        el('span', { text: 'آخر تحديث ' + when((run && run.updated) || s.updated) }))); }));
+  }
+  function closeBar(focus) {
+    if (!barOpen()) return;
+    $('#bar-list').hidden = true; $('#bar-mine').setAttribute('aria-expanded', 'false');
+    if (focus) $('#bar-mine').focus();
+  }
+  $('#bar-mine').addEventListener('click', () => {
+    if (barOpen()) return closeBar(true);
+    $('#bar-list').hidden = false; $('#bar-mine').setAttribute('aria-expanded', 'true'); paintBarList();
+    ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus();
+  });
+  $('#bar-close').addEventListener('click', () => closeBar(true));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && barOpen()) closeBar(true); });
+  document.addEventListener('click', (e) => { if (barOpen() && !e.target.closest('#bar-list, #bar-mine, #ask')) closeBar(false); });
+  $('#bar-items').addEventListener('click', (e) => {          // another dossier: opened where it stands (the furthest tab it reached)
+    const b = e.target.closest('[data-bar-open]'); if (!b) return;
+    if (b.dataset.barOpen === sidNow() && !S.f.product.dirty) return closeBar(true);
+    openSaved('product', b.dataset.barOpen, () => { closeBar(false); S.R.want = 'last'; settle(); }, null, $('#bar-items'));
+  });
+  $('#bar-new').addEventListener('click', () => {             // a new dossier from any tab: his unsaved edits are asked about first, as «ورقة جديدة» asks
+    closeBar(false);
+    guard(TABS, () => {
+      const had = !!sidNow();
+      turnTo(null); setTab('product');
+      say('#save-msg', 'ok', SPECS.product.fresh + (had ? ' الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.' : ''));
+      $('#sheet-h').scrollIntoView({ block: 'start' });
+    }, null, $('#tabs'));
+  });
   const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
   const NO_STORE = 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.';
   const errOf = (e) => (e && (e.code || e.message)) || 'خطأ';
@@ -1740,7 +1830,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (S.R.lastSid !== undefined || sid) { try { localStorage.setItem('ebox-steps-open', sid || ''); } catch (e) { /* a convenience */ } }
       S.R.lastSid = sid; S.R.confirm = null; S.R.room = { show: 'all', q: '' };
     }
-    watchSteps(); syncCompany();
+    watchSteps(); syncCompany(); paintBar();
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(S.tab) > upto) return setTab(S.R.loaded || !S.db ? ORDER[upto] : 'product');
     if (S.tab === ROOM && !roomRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
@@ -3485,7 +3575,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     paintFlow();
     for (const t of TABS) {
       const st = S.f[t];
-      const timer = setTimeout(() => { if (st.loading) { st.stale = true; if (t === S.tab) paintSaved(); } }, 10000);
+      const timer = setTimeout(() => { if (st.loading) { st.stale = true; if (t === S.tab) paintSaved(); paintBar(); } }, 10000);
       db.collection(SPECS[t].coll).onSnapshot((snap) => {
         clearTimeout(timer); st.loading = false;
         st.items = snap.docs.map((x) => Object.assign({ id: x.id }, x.data())).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));

@@ -2510,3 +2510,152 @@ def test_the_page_keeps_to_formal_arabic_and_names_no_real_product():
     assert not [w for w in words if hashlib.sha256(w.encode('utf-8')).hexdigest()[:16] in real]
     assert '<title>ملف التسجيل خطوة بخطوة</title>' in text.split('\n')[0]
     assert 'alert(' not in text and 'confirm(' not in text and 'innerHTML' not in text
+
+
+# ------------------------------------------------------------------ the program's own bar, on every tab
+# His words of 6/12: «ليه مافيش بار للتحكم في البرنامج نفسه لنفرض عايز ابدا ملف جديد قبل ما انتهي من القديم».
+ROOM_AR = 'مراجعة الملف واستكماله'
+ROOM_LIGHT = {'key': 'room', 'at': '2026-12-06T10:00:00Z', 'of10': 'r-made-10', 'ended10': '2026-12-06T09:59:00Z', 'counts': {}, 'modules': []}
+
+
+def mine():
+    """Two dossiers of his: Examplin in its review after the ten steps, and Otherin at step 3."""
+    seed = seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 11)}, 'room': ROOM_LIGHT})
+    seed['sheets/' + SID2] = dict(SHEET, name='Otherin', applicant='Other Pharma', updated='2026-11-30T08:00:00.000Z')
+    seed['runs/' + SID2] = dict(run_of('s3', 1, 2, 3), sheet=SID2, name='Otherin', updated='2026-11-30T09:00:00.000Z')
+    return seed
+
+
+def bar(pg):
+    return [pg.inner_text('#bar-name'), pg.inner_text('#bar-where')]
+
+
+def listed(pg):
+    return pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((b) => [b.dataset.barOpen, b.getAttribute('aria-current'),"
+                       " [...b.children].map((x) => x.textContent)])")
+
+
+def test_the_bar_names_the_dossier_open_on_every_tab_and_lists_his_dossiers(make):
+    pg = make(seed=mine())
+    at(pg, 's10')
+    assert tabs(pg)[-1] == 'room' and bar(pg) == ['Examplin', ROOM_AR] and pg.text_content('#bar-mine') == 'ملفاتي (٢)'
+    for tab in ('room', 's4', 'files', 'company', 'product'):                 # on every tab, the same bar
+        pg.click('#tab-' + tab)
+        assert pg.is_visible('#bar') and pg.is_visible('#bar-new') and pg.is_visible('#bar-mine'), tab
+    pg.click('#tab-s10')
+    assert pg.is_hidden('#bar-list') and pg.get_attribute('#bar-mine', 'aria-expanded') == 'false'
+    pg.click('#bar-mine')
+    assert pg.is_visible('#bar-list') and pg.get_attribute('#bar-mine', 'aria-expanded') == 'true'
+    rows = listed(pg)
+    assert [r[0] for r in rows] == [SID, SID2]                              # the latest first, as the saved sheets are
+    assert rows[0][1] == 'true' and rows[0][2][0] == 'Examplin' and rows[0][2][-2] == 'مفتوح الآن · ' + ROOM_AR
+    assert rows[1][1] is None and rows[1][2][:3] == ['Otherin', 'Other Pharma', 'الخطوة ٣ — الصفحات المصوّرة']
+    assert rows[1][2][-1].startswith('آخر تحديث ') and pg.evaluate("document.activeElement.dataset.barOpen") == SID
+    pg.keyboard.press('Escape')                                              # closed by Escape, and the focus back on «ملفاتي»
+    assert pg.is_hidden('#bar-list') and pg.evaluate("document.activeElement.id") == 'bar-mine'
+    pg.click('#bar-mine')
+    pg.click('main')                                                         # or by a press anywhere else
+    assert pg.is_hidden('#bar-list')
+    pg.click('#bar-mine')
+    pg.click(f'#bar-items [data-bar-open="{SID}"]')                         # the dossier already open: the list only closes
+    assert pg.is_hidden('#bar-list') and open_tab(pg) == 's10'
+
+
+def test_another_dossier_opens_from_the_bar_where_it_stands_and_the_one_left_stays(make):
+    pg = make(seed=mine())
+    at(pg, 's10')
+    before = pg.evaluate('window.__writes.length')
+    pg.click('#bar-mine')
+    pg.click(f'#bar-items [data-bar-open="{SID2}"]')
+    at(pg, 's3')                                                             # its furthest tab: step 3 of Otherin
+    assert tabs(pg) == ['product', 'company', 'files', 's1', 's2', 's3'] and pg.is_hidden('#bar-list')
+    assert bar(pg) == ['Otherin', 'الخطوة ٣ — الصفحات المصوّرة']
+    pg.click('#tab-product')
+    assert pg.input_value('#f-name') == 'Otherin'
+    pg.click('#bar-mine')
+    rows = listed(pg)
+    assert rows[1][0] == SID2 and rows[1][1] == 'true' and rows[1][2][2] == 'مفتوح الآن · الخطوة ٣ — الصفحات المصوّرة'
+    assert rows[0][2][2] == 'الخطوة ١٠ — التقرير'                           # the one left: as its run says, and nothing of it changed
+    pg.click(f'#bar-items [data-bar-open="{SID}"]')                         # and back to it, at its review
+    at(pg, 's10')
+    until(pg, "document.querySelector('#bar-where').textContent === '%s'" % ROOM_AR)
+    assert tabs(pg)[-1] == 'room' and pg.inner_text('#bar-name') == 'Examplin'
+    assert pg.evaluate('window.__writes.length') == before and sent(pg) == []   # moving between dossiers writes nothing and tells nobody
+
+
+def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
+    pg = make(seed=mine())
+    at(pg, 's10')
+    before = pg.evaluate('window.__writes.length')
+    was = of(pg, SID)
+    pg.click('#bar-new')
+    pg.wait_for_selector('#save-msg.ok')
+    assert tabs(pg) == ['product'] and open_tab(pg) == 'product' and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
+    assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد. الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.'
+    assert bar(pg) == ['ملف جديد', 'لم يُحفظ بعد'] and pg.inner_text('#state') == 'ورقة جديدة'
+    assert of(pg, SID) == was and pg.evaluate('window.__writes.length') == before and sent(pg) == []
+    pg.click('#bar-new')                                                     # nothing was open: a fresh sheet, and nothing said of another
+    assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
+    pg.click('#bar-mine')
+    assert [r[1] for r in listed(pg)] == [None, None]                        # no dossier is open now
+    pg.click(f'#bar-items [data-bar-open="{SID}"]')
+    at(pg, 's10')
+    assert bar(pg) == ['Examplin', ROOM_AR]
+
+
+def test_unsaved_edits_are_asked_about_under_the_bar_before_he_leaves_the_dossier(make):
+    pg = make(seed=mine())
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.fill('#f-name', 'Examplin Forte')
+    pg.click('#tab-s10')
+    assert pg.inner_text('#bar-name') == 'Examplin'                           # the name as saved, not as he types it
+    pg.set_viewport_size({'width': 1280, 'height': 700})
+    pg.click('#bar-new')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert pg.evaluate("!!document.querySelector('#ask').closest('header')") and in_view(pg, '#ask')    # where he pressed, on a step's tab too
+    assert pg.inner_text('#ask-t') == 'في بيانات المستحضر تعديلات لم تُحفظ.' and pg.evaluate("document.activeElement.id") == 'ask-save'
+    assert pg.evaluate("getComputedStyle(document.querySelector('#ask')).color") == 'rgb(24, 35, 31)'   # the page's ink, not the bar's
+    pg.click('#ask-no')                                                      # back to his edits: nothing left, nothing written
+    assert pg.is_hidden('#ask') and open_tab(pg) == 's10' and doc(pg, 'sheets/' + SID)['name'] == 'Examplin'
+    pg.click('#bar-mine')
+    pg.click(f'#bar-items [data-bar-open="{SID2}"]')
+    pg.wait_for_selector('#bar-list #ask:not([hidden])')                     # asked in the list, where he pressed
+    pg.click('#ask-go')                                                      # left without them: the other dossier opens
+    at(pg, 's3')
+    assert bar(pg) == ['Otherin', 'الخطوة ٣ — الصفحات المصوّرة'] and pg.is_hidden('#bar-list')
+    assert doc(pg, 'sheets/' + SID)['name'] == 'Examplin'
+    pg.click('#tab-product')
+    pg.fill('#f-name', 'Otherin Plus')
+    pg.click('#bar-new')
+    pg.click('#ask-save')                                                    # kept first, then the new sheet
+    pg.wait_for_selector('#save-msg.ok')
+    until(pg, "document.querySelector('#f-name').value === ''")
+    assert doc(pg, 'sheets/' + SID2)['name'] == 'Otherin Plus' and bar(pg) == ['ملف جديد', 'لم يُحفظ بعد']
+
+
+@pytest.mark.parametrize('width', [390, 1280])
+def test_the_bar_on_a_phone_and_in_the_dark(make, width):
+    pg = make(width=width, dark=True, seed=mine())
+    at(pg, 's10')
+    pg.click('#bar-mine')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    assert pg.evaluate("getComputedStyle(document.querySelector('#bar-list')).backgroundColor") == 'rgb(24, 32, 29)'
+    boxes = pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((b) => Math.round(b.getBoundingClientRect().left))")
+    assert (len(set(boxes)) == 1) == (width == 390)                         # one column on a phone, side by side on a wide screen
+    for b in ('#bar-new', '#bar-mine'):
+        assert pg.evaluate("(s) => document.querySelector(s).getBoundingClientRect().height", b) >= 44
+    pg.click('#bar-mine')
+    for b in ('#bar-name', '#bar-where', '#bar-new', '#bar-mine'):           # each drawn whole inside the bar, and on top: nothing of it cut off or covered
+        assert pg.evaluate("""(s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), n = document.querySelector('#bar').getBoundingClientRect();
+            const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.top >= n.top && r.bottom <= n.bottom && r.left >= n.left && r.right <= n.right && !!h && (h === e || e.contains(h)); }""", b), b
+
+
+def test_the_bar_in_a_view_without_the_store(make):
+    bare = make(bare=True)
+    assert bar(bare) == ['ملف جديد', 'لم يُحفظ بعد'] and bare.text_content('#bar-mine') == 'ملفاتي'
+    bare.click('#bar-mine')
+    assert bare.inner_text('#bar-items') == 'لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.'
+    bare.click('#bar-new')
+    assert bare.is_hidden('#bar-list') and bare.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
