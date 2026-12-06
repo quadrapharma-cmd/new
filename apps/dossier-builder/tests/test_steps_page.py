@@ -1535,20 +1535,20 @@ def room_record(out, files, of10='r-made-10'):
             'loose': [['خطاب التغطية', 'من الملف الوارد (ص 1)']],
             'modules': [
                 {'m': '1', 'groups': [{'g': 'MODULE 1 — Administrative (NP.CAPP.065 v5, 01/11/2025)', 'items': [
-                    item('M1-01', '1.1.1', 'نموذج الطلب + التعهد', 'missing', by='شركتك', a='يكتبه البرنامج', ch=['request', None]),
-                    item('M1-03', '1.1.3', 'إيصالات الرسوم', 'missing', by='هيئة الدواء المصرية', a='إيصال من الإدارة المالية بهيئة الدواء المصرية.'),
+                    item('M1-01', '1.1.1', 'نموذج الطلب + التعهد', 'missing', by='شركتك', a='يكتبه البرنامج', ch=['request', None], k='company'),
+                    item('M1-03', '1.1.3', 'إيصالات الرسوم', 'missing', by='هيئة الدواء المصرية', a='إيصال من الإدارة المالية بهيئة الدواء المصرية.', k='authority'),
                     item('M1-09', '1.1.9', 'النشرة المقترحة عربي وإنجليزي Word + المرجع', 'issue', i='مهمة: نماذج العبوة بلا نص عربي.', ni=3,
                          o=['من الملف الوارد (ص 46)'], f=[smpc]),
-                    item('M1-17', '1.1.16', 'تقرير التقييم غير المحجوب', 'optional', lv='O', by='جهات أخرى', a='من السلطة المرجعية.'),
+                    item('M1-17', '1.1.16', 'تقرير التقييم غير المحجوب', 'optional', lv='O', by='جهات أخرى', a='من السلطة المرجعية.', k='other'),
                     item('M1-44', '1.0 (eCTD)', 'جدول التتبع', 'auto')]}]},
                 {'m': '3', 'groups': [
                     {'g': 'MODULE 3 — Quality · 3.2.S (per API and per API manufacturer) — required for all dossier types', 'items': [
                         item('S-01@Examplinol (IN)|Example API Co.', '3.2.S.1.1', 'المعلومات العامة', 'present', u='Examplinol (IN)', o=['من الملف الوارد (ص 60)'], f=[s1])]},
                     {'g': 'MODULE 3 — 3.2.P Drug product (one m32p for all FPP manufacturers)', 'items': [
                         item('P-01', '3.2.P.1', 'وصف المستحضر وتركيبه', 'present', f=[p1]),
-                        item('P-05', '3.2.P.5', 'ضبط المستحضر النهائي', 'missing', by='شركتك', a='من الشركة المصنِّعة.')]}]},
+                        item('P-05', '3.2.P.5', 'ضبط المستحضر النهائي', 'missing', by='شركتك', a='من الشركة المصنِّعة.', k='company')]}]},
                 {'m': '5', 'groups': [{'g': 'MODULE 5 — Clinical (generics: partial)', 'items': [
-                    item('M5-04', '5.3.5', 'تقارير الدراسات السريرية', 'waived', a='لا دراسة سريرية لمستحضر مثيل.', ch=['na', 'لا دراسة سريرية لمستحضر مثيل.'])]}]}]}
+                    item('M5-04', '5.3.5', 'تقارير الدراسات السريرية', 'waived', a='لا دراسة سريرية لمستحضر مثيل.', ch=['na', 'لا دراسة سريرية لمستحضر مثيل.'], k='company')]}]}]}
 
 
 def room_page(make, room, out, width=1280, hash=''):
@@ -1591,7 +1591,7 @@ def test_after_the_ten_steps_the_dossier_opens_for_his_review_as_a_tree(make):
     m109 = pg.inner_text('.room-it[data-slot="M1-09"]')
     assert 'عليه ملاحظات' in m109 and 'ملاحظة مهمة: نماذج العبوة بلا نص عربي. — ومعها ملاحظتان أخريان' in m109 and 'مصدره: من الملف الوارد (ص 46)' in m109
     m101 = pg.inner_text('.room-it[data-slot="M1-01"]')
-    assert 'يُصدره: شركتك' in m101 and 'يُستكمل: يكتبه البرنامج' in m101 and 'اختيارك في التقييم الأولي: توفّره أنت' in m101
+    assert 'يُصدره: شركتك' in m101 and 'يُستكمل: يكتبه البرنامج' in m101 and 'اختيارك: نطلبه' in m101
     # «الناقص»: the missing items only, their modules opened; the module with none is hidden
     pg.click('[data-show="missing"]')
     assert sorted(shown_items(pg)) == ['M1-01', 'M1-03', 'P-05'] and pg.is_hidden('.room-mod[data-module="5"]')
@@ -1684,6 +1684,133 @@ def test_the_review_fits_a_phone(make):
     pg.click('.room-it[data-slot="M1-09"] [data-doc]')
     drawn(pg, 1)
     assert pg.evaluate("document.querySelector('dialog.pv').getBoundingClientRect().width <= innerWidth")
+
+
+def room_item(slot):
+    return '.room-it[data-slot="%s"]' % slot
+
+
+def picks(pg, slot):
+    """The choices an item offers him, the one that is his word now marked «*»."""
+    return pg.evaluate("""(s) => [...[...document.querySelectorAll('.room-it')].find((x) => x.dataset.slot === s).querySelectorAll('[data-room-pick]')]
+        .map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''))""", slot)
+
+
+def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_press_sends_them(make, tmp_path):
+    """His words of 6/12: «تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر ليك في المراجعه و اضافه الناقص». An item he can act on takes
+    his choice — «غير منطبق» with its reason, «نطلبه», «نكتبه» (not for what an authority issues), or «موجود في الملف» with where it
+    is — its file when it is missing, and any item a note to Claude. They wait in the page, each said as not sent yet, until one press
+    sends them all; Claude's record then holds them, and his answer to a note shows beside it."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert 'ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه' in pg.inner_text('#room-body .hint')
+    pg.click('.room-mod[data-module="1"] > summary')
+    assert picks(pg, 'M1-01') == ['موجود في الملف', 'نطلبه*', 'نكتبه', 'غير منطبق']        # his word in the first assessment, pressed
+    assert picks(pg, 'M1-03') == ['موجود في الملف', 'نطلبه', 'غير منطبق']                  # the authority issues it: not the program's to write
+    assert picks(pg, 'M1-09') == [] and pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ Claude'
+    assert not pg.query_selector(room_item('M1-09') + ' [data-room-add]') and not pg.query_selector('#room-send')
+    # «غير منطبق»: its reason first, or nothing is kept
+    pg.click(room_item('M1-03') + ' [data-room-pick="na"]')
+    assert pg.evaluate("document.activeElement.classList.contains('why-in')") and picks(pg, 'M1-03')[-1] == 'غير منطبق*'
+    pg.click(room_item('M1-03') + ' [data-room-ok]')
+    assert pg.inner_text(room_item('M1-03') + ' .msg.bad') == 'اكتب السبب أولًا.' and 'choices' not in doc(pg, 'runs/' + SID)
+    pg.fill(room_item('M1-03') + ' input.why-in', '  الرسوم   تُسدَّد عند التقديم.  ')
+    pg.press(room_item('M1-03') + ' input.why-in', 'Enter')                       # Enter keeps it, as «حفظ الاختيار»
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).choices || {})['M1-03']" % SID)
+    c = doc(pg, 'runs/' + SID)['choices']['M1-03']
+    assert (c['slot'], c['choice'], c['reason']) == ('M1-03', 'na', 'الرسوم تُسدَّد عند التقديم.') and c['at']
+    pg.wait_for_selector(room_item('M1-03') + ' .mine-t')
+    assert 'اخترتَ: غير منطبق — الرسوم تُسدَّد عند التقديم. لم يُرسل بعد' in pg.inner_text(room_item('M1-03'))
+    assert not pg.query_selector(room_item('M1-03') + ' input.why-in')
+    # «نكتبه»: kept at once, in place of his earlier word
+    pg.click(room_item('M1-01') + ' [data-room-pick="write"]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).choices || {})['M1-01']" % SID)
+    assert doc(pg, 'runs/' + SID)['choices']['M1-01']['choice'] == 'write' and doc(pg, 'runs/' + SID)['choices']['M1-01']['reason'] is None
+    pg.wait_for_selector(room_item('M1-01') + ' .mine-t')
+    m101 = pg.inner_text(room_item('M1-01'))
+    assert 'اخترتَ: نكتبه لم يُرسل بعد' in m101 and 'اختيارك: نطلبه' not in m101 and picks(pg, 'M1-01')[2] == 'نكتبه*'
+    # «موجود في الملف», then «إلغاء»: nothing kept
+    pg.click('.room-mod[data-module="3"] > summary')
+    pg.click(room_item('P-05') + ' [data-room-pick="have"]')
+    assert pg.get_attribute(room_item('P-05') + ' input.why-in', 'placeholder') == 'أين هو؟ اسم الملف أو صفحاته (اختياري)'
+    pg.fill(room_item('P-05') + ' input.why-in', 'مع شهادة التحليل')
+    pg.click(room_item('P-05') + ' [data-room-no]')
+    assert not pg.query_selector(room_item('P-05') + ' input.why-in') and 'P-05' not in doc(pg, 'runs/' + SID)['choices']
+    # its file: one, for this item, as the files tab keeps it
+    spec = made_pdf(tmp_path / 'fpp-spec.pdf')
+    assert chooser(pg, room_item('P-05') + ' [data-room-add]', spec) is False
+    pg.wait_for_selector(room_item('P-05') + ' li[data-gap]')
+    (fid, e), = gaps_now(pg).items()
+    assert (e['slot'], e['ctd'], e['title'], e['from'], e['name']) == ('P-05', '3.2.P.5', 'ضبط المستحضر النهائي', 'شركتك', 'fpp-spec.pdf')
+    assert stored(pg, fid) == spec.read_bytes() and 'لم يُرسل بعد' in pg.inner_text(room_item('P-05') + ' li[data-gap]')
+    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملف واحد. اضغط «أرسل إلى Claude» حين تنتهي.'
+    # a note on a document in the dossier
+    pg.click(room_item('M1-09') + ' [data-room-note]')
+    assert pg.evaluate('document.activeElement.tagName') == 'TEXTAREA'
+    pg.fill(room_item('M1-09') + ' textarea', 'النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.')
+    pg.click('[data-room-note-ok="M1-09"]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).notes || {})['M1-09']" % SID)
+    n = doc(pg, 'runs/' + SID)['notes']['M1-09']
+    assert (n['slot'], n['text']) == ('M1-09', 'النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.') and n['at']
+    pg.wait_for_selector(room_item('M1-09') + ' .mine-t')
+    assert 'ملاحظتك: النشرة العربية في ملف منفصل؛ ضعها مع هذا البند. لم يُرسل بعد' in pg.inner_text(room_item('M1-09'))
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'عدّل ملاحظتك' and not pg.query_selector(room_item('M1-09') + ' textarea')
+    # one press sends them all
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: اختياران وملاحظة واحدة وملف واحد.'
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    assert [x['text'] for x in sent(pg)] == [f'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).']
+    assert re.fullmatch(r'r[0-9a-z]+', run['review']['id']) and run['supply'] == run['review']      # his file goes with it
+    pg.wait_for_selector('#room-send [data-msg=room].ok')
+    assert pg.inner_text('#room-send') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert pg.inner_text(room_item('M1-03') + ' .mine-t .chip') == 'أُرسل إلى Claude' and 'لم يُرسل' not in pg.inner_text(room_item('M1-03'))
+    assert pg.get_attribute(room_item('P-05') + ' li[data-gap]', 'data-state') == 'sent'
+    # Claude's record: his choices are in it, his file is in its item, his note is answered
+    later = json.loads(json.dumps(room))
+    its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
+    its['M1-03'].update(st='waived', a='الرسوم تُسدَّد عند التقديم.', ch=['na', 'الرسوم تُسدَّد عند التقديم.'], w=1)
+    its['M1-03'].pop('by')
+    its['M1-01'].update(a='بقرارك: يكتبه البرنامج حين يُعاد بناء الملف', ch=['write', None], w=1)
+    answer = 'وجدتُ النشرة العربية في الملف الوارد (ص 50)، وتوضع في هذا البند حين يُعاد بناء الملف.'
+    its['M1-09']['nt'] = ['النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.', answer]
+    its['P-05']['w'] = 1
+    later.update(request=run['review']['id'], since10=3)
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
+        fid: {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 1}}, request=run['review']['id'])])
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    until(pg, "!document.querySelector('#room-send')")                         # nothing waits: the bar is gone, and what it said
+    assert 'تغيّر في الملف بعد بناء حزمة التقديم: ٣ بنود؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى يُعاد بناؤهما.' in pg.inner_text('#room-notes')
+    m103 = pg.inner_text(room_item('M1-03'))
+    assert 'سببك: الرسوم تُسدَّد عند التقديم.' in m103 and 'تغيّر بعد بناء حزمة التقديم، ولم يدخلها بعد.' in m103 and not pg.query_selector(room_item('M1-03') + ' .s .chip')
+    m101 = pg.inner_text(room_item('M1-01'))
+    assert 'اختيارك: نكتبه' in m101 and 'يُستكمل: بقرارك: يكتبه البرنامج حين يُعاد بناء الملف' in m101 and 'اخترتَ' not in m101
+    m109 = pg.inner_text(room_item('M1-09'))
+    assert 'ملاحظتك: النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.' in m109 and 'ردّ Claude: ' + answer in m109 and 'لم يُرسل' not in m109
+    row = room_item('P-05') + ' li[data-gap]'
+    assert pg.get_attribute(row, 'data-state') == 'placed' and 'وُضع في بنده' in pg.inner_text(row) and not pg.query_selector(row + ' [data-ungap]')
+    # his note changed: waits again, Claude's answer to the old one is not shown for it; taken away: said, and sent as well
+    pg.click(room_item('M1-09') + ' [data-room-note]')
+    assert pg.input_value(room_item('M1-09') + ' textarea') == 'النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.'
+    pg.fill(room_item('M1-09') + ' textarea', 'النشرة العربية في الدرايف.')
+    pg.click('[data-room-note-ok="M1-09"]')
+    until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === 'النشرة العربية في الدرايف.'" % SID)
+    pg.wait_for_selector('#room-send')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملاحظة واحدة.' and 'ردّ Claude' not in pg.inner_text(room_item('M1-09'))
+    pg.click(room_item('M1-09') + ' [data-room-note]')
+    pg.click('[data-room-note-del="M1-09"]')
+    until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === ''" % SID)
+    pg.wait_for_selector(room_item('M1-09') + ' .mine-t')
+    assert 'حذفتَ ملاحظتك على هذا البند. لم يُرسل بعد' in pg.inner_text(room_item('M1-09'))
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ Claude'
+    # on a phone, with his lines open, the page does not widen
+    pg.click(room_item('P-05') + ' [data-room-pick="na"]')
+    pg.click(room_item('M1-01') + ' [data-room-note]')
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    assert pg.evaluate("getComputedStyle(document.querySelector('#room-send')).position") == 'sticky'
 
 
 # ------------------------------------------------------------------ the page itself

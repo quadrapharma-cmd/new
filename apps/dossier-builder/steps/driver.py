@@ -38,6 +38,8 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py gaps   <dir> view                           their record for the files tab: <dir>/views/gaps.json
   python3 steps/driver.py room   <dir> view                           the dossier opened for his review after step 10 («مراجعة الملف
                                                                       واستكماله»): <dir>/views/room.json
+  python3 steps/driver.py room   <dir> notes                          his notes on its items that Claude has not answered yet
+  python3 steps/driver.py room   <dir> answer <item> '<answer>'       Claude's answer to his note on an item (formal Arabic)
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -606,6 +608,9 @@ def said(d, run_file):
                 continue
             seen['choices'][slot] = key
             did['choices'] += 1
+    noted = room_take(d, doc)                           # his notes on items of the review: kept for Claude's answer
+    if noted:
+        did['notes'] = noted
     remarks = doc.get('remarks') if isinstance(doc.get('remarks'), dict) else {}
     for n in BY_N:                                      # a remark he emptied in the page is no longer his word
         text = cut(remarks.get(str(n)), 2000)
@@ -718,6 +723,12 @@ def nxt(d):
                                  ensure_ascii=False))
             return 0
     sup = doc.get('supply') if isinstance(doc.get('supply'), dict) else {}
+    rv = doc.get('review') if isinstance(doc.get('review'), dict) else {}
+    if rv.get('id') and rv['id'] != room_state(d).get('request') and step_of(st, 10).get('state') == 'done':
+        rs = room_state(d)                              # what he sent from «مراجعة الملف واستكماله» (STEPS.md §4c)
+        print(json.dumps({'do': 'review', 'request': rv['id'], 'files': bool(sup.get('id') == rv['id'] and sup['id'] != gaps_state(d).get('request')),
+                          'notes': sum(1 for x in rs['notes'].values() if not x.get('answer'))}, ensure_ascii=False))
+        return 0
     if sup.get('id') and sup['id'] != gaps_state(d).get('request'):     # files he sent for items still missing (STEPS.md §4b)
         print(json.dumps({'do': 'gaps', 'request': sup['id']}, ensure_ascii=False))
         return 0
@@ -2604,6 +2615,7 @@ def gaps(d, rest):
 # issues what is missing, his word on it, its first problem, and its documents as the CTD copy (ctd.zip) holds them — each
 # with where its bytes are in that zip, so the page takes one document out of the package it already keeps and shows it.
 ROOM_ORDER = ('missing', 'issue', 'present', 'optional', 'auto', 'waived')
+ROOM_NOTES = 'room-notes.json'                     # his notes on items of the review, and Claude's answers
 ROOM_ITEMS_MOST = 600                              # items named in the record; the rest are counted
 ROOM_FILES_MOST = 12                               # one item's documents named; the rest are counted
 SEV_W = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
@@ -2611,6 +2623,8 @@ ORIGIN_W = {'received': 'من الملف الوارد', 'corrected': 'من ال�
             'product_information': 'معلومات المستحضر، كتبها البرنامج', 'supplied': 'أضفتَه أنت'}
 OBTAIN_W = {'to do': 'يكتبه البرنامج', 'built': 'كتبه البرنامج', 'cannot': 'لا يكتبه البرنامج: يُطلب من مُصدره',
             'later': 'يُكتب لاحقًا', 'ask': 'ينتظر اختيارك'}
+LATE_W = {'write': 'بقرارك: يكتبه البرنامج حين يُعاد بناء الملف', 'request': 'بقرارك: يُطلب من مُصدره',
+          'have': 'قلتَ إنه موجود في الملف', 'na': 'غير منطبق بقرارك'}
 
 
 def zip_places(path):
@@ -2649,8 +2663,10 @@ def room_zip(work):
     return {'key': 'ctd_zip', 'name': o.get('filename') or 'ctd.zip', 'sha256': sha, 'bytes': z.stat().st_size}, zip_places(z), None
 
 
-def room_item(r, docs, parties, placed, places):
-    """One item of the list for the page: its state, who issues it, his word, its first problem, its documents in the zip."""
+def room_item(r, docs, parties, placed, places, after=None, given=None):
+    """One item of the list for the page: its state, who issues it, his word, its first problem, its documents in the zip.
+    `after`: when the package was built (step 10 ended) — his choice given since, or a document of his placed since (`given`:
+    {slot: when}), is in the list now and not yet in the package (`w`)."""
     flags, choice = r.get('flags') or [], r.get('choice') or {}
     state, note = r.get('state'), None
     if state == 'not_applicable':
@@ -2689,10 +2705,18 @@ def room_item(r, docs, parties, placed, places):
           'by': cut(by, 120) if state in ('missing', 'optional') and by else None,
           'i': cut(f"{SEV_W[issues[0]['severity']]}: {issues[0].get('text') or ''}", 300) if issues else None,
           'ni': len(issues) or None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
-          'ch': [choice['choice'], cut(choice.get('reason'), 200) if choice.get('reason') else None] if choice.get('choice') else None,
+          'ch': [choice['choice'], cut(choice.get('reason'), 300) if choice.get('reason') else None] if choice.get('choice') else None,
           'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None}
     if state == 'waived':
         it['a'] = cut(next((x.get('ar') for x in r.get('why') or [] if x.get('source') == 'owner'), '') or '', 300) or None
+    if state in ('missing', 'optional', 'waived'):      # who would give it: the program writes only the company's own
+        it['k'] = (r.get('issuer') or {}).get('kind') or None
+    late = bool(after) and str(choice.get('at') or '') > str(after) and choice.get('choice') in LATE_W
+    if late and state in ('missing', 'optional'):       # his word since the package: what is done with the item now
+        it['a'] = LATE_W[choice['choice']] + (f" ({cut(choice['reason'], 200)})" if choice['choice'] == 'have' and choice.get('reason') else '') + \
+            ('؛ يبحث عنه Claude فيما ورد ويضعه في بنده.' if choice['choice'] == 'have' else '')
+    if late or (after and str((given or {}).get(r['slot']) or '') > str(after)):
+        it['w'] = 1
     return {k: v for k, v in it.items() if v is not None}
 
 
@@ -2704,6 +2728,9 @@ def room_fit(v):
     items = [i for g in groups for i in g['items']]
     for i in items if big() else []:
         i.pop('o', None)
+    for i in items if big() else []:
+        if i.get('nt') and i['nt'][1]:
+            i['nt'][1] = cut(i['nt'][1], 160)
     for i in items if big() else []:
         if len(i.get('f') or []) > 3:
             i['fm'] = i.get('fm', 0) + len(i['f']) - 3
@@ -2739,9 +2766,15 @@ def room_view(d):
     placed = {k: v for k, v in (cz.get('placed') or {}).items() if isinstance(v, list)} if (work / 'ctdzip' / 'ctd.zip').is_file() else {}
     docs = {x['id']: x for x in m.get('documents') or [] if isinstance(x, dict) and x.get('id')}
     parties = {p.get('key'): p.get('name') for p in m.get('parties') or [] if isinstance(p, dict)}
-    mods, counts, na, n = {}, {k: 0 for k in ROOM_ORDER}, 0, 0
+    given = {x.get('item'): x.get('at') for x in read(work / 'supplied.json') or [] if isinstance(x, dict) and x.get('state', 'ready') == 'ready'}
+    rs = room_state(d)
+    mods, counts, na, n, since = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0
     for r in m['requirements']:
-        it = room_item(r, docs, parties, placed, places)
+        it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
+        x = rs['notes'].get(r.get('slot')) if it else None
+        if x:                                           # his note on it, and Claude's answer once given
+            it['nt'] = [cut(x.get('text'), NOTE_MOST), cut(x.get('answer'), ANSWER_MOST) if x.get('answer') else None]
+        since += 1 if it and it.get('w') else 0
         if not it:
             na += 1
             continue
@@ -2754,7 +2787,15 @@ def room_view(d):
     # documents of the dossier that no item of the list holds (the eCTD stage's own list says why): named, not lost
     loose = [[cut(x.get('title'), 160), ORIGIN_W.get(x.get('origin'), '') + (f" (ص {ranges(x['pages'])})" if x.get('pages') else '')]
              for x in docs.values() if not x.get('slot') and (x.get('not_placed') or {}).get('why') == 'unplaced']
+    run = read(d / 'run.json') or {}
+    rv = run.get('review') if isinstance(run.get('review'), dict) else {}
+    sup = run.get('supply') if isinstance(run.get('supply'), dict) else {}
+    if rv.get('id') and not any(not x.get('answer') for x in rs['notes'].values()) and \
+            (sup.get('id') != rv['id'] or gaps_state(d).get('request') == rv['id']):
+        rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
+        room_save(d, rs)
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
+         'request': rs.get('request'), 'since10': since or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
                      for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}
@@ -2764,11 +2805,92 @@ def room_view(d):
     return 0
 
 
+NOTE_MOST = 1000                                   # his note on an item, as the page keeps it
+ANSWER_MOST = 600                                  # Claude's answer to it
+
+
+def room_state(d):
+    """His notes on the items of the review and Claude's answers (<dir>/room-notes.json): `notes` — {slot: {text, at, answer,
+    answered}} — and `request`: his last «أرسل إلى Claude» from the review, answered whole."""
+    r = read(Path(d) / ROOM_NOTES)
+    r = r if isinstance(r, dict) else {}
+    r['notes'] = r['notes'] if isinstance(r.get('notes'), dict) else {}
+    return r
+
+
+def room_save(d, r):
+    write(Path(d) / ROOM_NOTES, r)
+
+
+def room_take(d, doc):
+    """`said`: his notes as the page keeps them (`notes` in the run document: {key: {slot, text, at}}) — one new or changed since
+    is kept with no answer yet; one he took away is gone. → how many are new."""
+    notes = doc.get('notes') if isinstance(doc.get('notes'), dict) else {}
+    now_ = {}
+    for x in notes.values():
+        slot, text = (gap_slot(x.get('slot')), cut(x.get('text'), NOTE_MOST)) if isinstance(x, dict) else (None, '')
+        if slot and text:
+            now_[slot] = (text, x.get('at') if isinstance(x.get('at'), str) else None)
+    rs, new = room_state(d), 0
+    for slot, (text, at) in now_.items():
+        if (rs['notes'].get(slot) or {}).get('text') != text:
+            rs['notes'][slot] = {'text': text, 'at': cut(at, 40) if at else now(), 'answer': None, 'answered': None}
+            new += 1
+    gone = [s for s in rs['notes'] if s not in now_]
+    for s in gone:
+        del rs['notes'][s]
+    if new or gone:
+        room_save(d, rs)
+    return new
+
+
+def room_notes(d):
+    """His notes that wait for Claude's answer, each with its item as the list names it."""
+    d, work, _ = dirs(d)
+    rs = room_state(d)
+    m = read(work / 'model.json') or {}
+    by = {r.get('slot'): r for r in (m.get('requirements') or []) if isinstance(r, dict)} if isinstance(m, dict) else {}
+    cz = read(work / 'ctdzip.json') or {}
+    placed = {k: v for k, v in (cz.get('placed') or {}).items() if isinstance(v, list)} if (work / 'ctdzip' / 'ctd.zip').is_file() else {}
+    out = []
+    for slot, x in rs['notes'].items():
+        if x.get('answer'):
+            continue
+        r = by.get(slot) or {}
+        it = room_item(r, {}, {}, placed, {}) if r.get('slot') else None      # the item as the review names it
+        out.append({'slot': slot, 'ctd': (it or {}).get('c', r.get('ctd') or ''), 'title': (it or {}).get('t') or slot,
+                    'state': (it or {}).get('st') or r.get('state'), 'note': x.get('text'), 'at': x.get('at')})
+    print(json.dumps({'notes': out, 'answered': sum(1 for x in rs['notes'].values() if x.get('answer'))}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def room_answer(d, slot, text):
+    """Claude's answer to his note on an item, formal Arabic: what was done with it, or why it cannot be."""
+    d, _, _ = dirs(d)
+    rs = room_state(d)
+    x = rs['notes'].get(slot)
+    if not x:
+        print(f'REFUSED: {slot}: no note of his on this item (`room <dir> notes` lists those that wait).')
+        return 2
+    text = cut(no_paths((text or '').strip()), ANSWER_MOST)
+    if not re.search(r'[\u0600-\u06FF]', text):
+        print("REFUSED: the answer in formal Arabic: room <dir> answer <item> '<answer>'.")
+        return 2
+    x.update(answer=text, answered=now())
+    room_save(d, rs)
+    print(json.dumps({'slot': slot, 'answered': x['answered'], 'left': sum(1 for y in rs['notes'].values() if not y.get('answer'))}, ensure_ascii=False))
+    return 0
+
+
 def room(d, rest):
-    """`room <dir> view`."""
+    """`room <dir> view | notes | answer <item> '<answer>'`."""
     if rest[:1] == ['view']:
         return room_view(d)
-    print('room <dir> view')
+    if rest[:1] == ['notes']:
+        return room_notes(d)
+    if rest[:1] == ['answer'] and len(rest) == 3:
+        return room_answer(d, rest[1], rest[2])
+    print("room <dir> view | notes | answer <item> '<answer>'")
     return 1
 
 
@@ -2900,7 +3022,7 @@ def bundle_of(d, st):
             'decide_log': text_of(work / 'decide' / 'log.jsonl'), 'asks': asks_of(read(work / 'build_asks.json')), 'worker': kw,
             'assessed': read(d / 'assessed.json'), 'said': text_of(d / 'said.txt'), 'seal': seal, 'build': build_,
             'uploaded': read(d / 'uploaded.json'), 'results': read(d / 'results.json'), 'marks': marks(work),
-            'gaps': read(d / GAPS)}
+            'gaps': read(d / GAPS), **({'room': read(d / ROOM_NOTES)} if (d / ROOM_NOTES).exists() else {})}
 
 
 def keep(d):
@@ -3109,6 +3231,8 @@ def restore(d, sid, session=None, fetched=False):
     need = (b.get('reading') or {}).get('files') or []
     if isinstance(b.get('gaps'), dict) and not (d / GAPS).exists():
         write(d / GAPS, b['gaps'])                      # his files for items still missing: what was given stays given
+    if isinstance(b.get('room'), dict) and not (d / ROOM_NOTES).exists():
+        write(d / ROOM_NOTES, b['room'])                # his notes on items of the review, and what Claude answered
     listed = set(gap_entries(doc))                      # what the page still lists of them: a file removed since is not asked for
     gneed = sorted(k for k, x in gaps_state(d)['entries'].items() if x.get('state') in ('waiting', 'placed') and k in listed
                    and not (x.get('file') and (d / 'gaps' / x['file']).is_file()))

@@ -432,6 +432,80 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     assert driver.room_item(dict(r, flags=[], choice={}), {}, {}, {}, {}) is None
 
 
+def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claudes_answer(ran, tmp_path):
+    """What he gives in «مراجعة الملف واستكماله» (STEPS.md §4c): `said` takes his choices into the list at once and keeps his notes
+    for Claude's answer; `next` says `review` while what he sent is not answered whole — with `files` when his files went with it;
+    `room <dir> notes` lists the notes that wait, `room <dir> answer` answers one (formal Arabic, and only a note of his). The
+    record says who issues each item to come (`k`), his choice made since the package with what is done with the item now and
+    that it is not in the package yet (`w`), each note with its answer, and when what he sent is answered whole (`request`)."""
+    d, w, seen = ran
+    c = copy_of(d, tmp_path / 's-test-1-review')
+
+    def room():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+        return v, {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+
+    def page(**more):
+        doc.update(more)
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        code, out = drv('said', c, c / 'page-run.json')
+        assert code == 0, out
+        return json.loads(out)
+
+    v, items = room()
+    assert 'request' not in v and 'since10' not in v and not any('w' in i or 'nt' in i for i in items.values())
+    assert all(i.get('k') in (None, 'company', 'authority', 'api', 'other') for i in items.values())
+    assert {i.get('k') for i in items.values() if i['st'] == 'missing'} - {None} and not any('k' in i for i in items.values() if i['st'] == 'present')
+    a = next(s for s, i in items.items() if i['st'] == 'missing' and i.get('k') == 'company')
+    b = next(s for s, i in items.items() if i['st'] == 'missing' and s != a)
+    p = next(s for s, i in items.items() if i['st'] == 'present')
+    key = lambda s: re.sub(r'[^A-Za-z0-9_-]', lambda m: '~%x~' % ord(m.group()), s)        # noqa: E731  as the page names it
+    doc = json.loads((c / 'run.json').read_text(encoding='utf-8'))
+    got = page(choices=dict(doc.get('choices') or {}, **{
+                   key(a): {'slot': a, 'choice': 'write', 'reason': None, 'at': '2026-12-05T09:00:00.000Z'},
+                   key(b): {'slot': b, 'choice': 'na', 'reason': 'لا يلزم لهذا المستحضر.', 'at': '2026-12-05T09:00:10.000Z'}}),
+               notes={key(p): {'slot': p, 'text': '  النشرة   العربية في ملف منفصل. ', 'at': '2026-12-05T09:01:00.000Z'},
+                      key(a): {'slot': a, 'text': '', 'at': '2026-12-05T09:01:30.000Z'}},           # one he wrote and took away
+               review={'id': 'rv-1', 'at': '2026-12-05T09:02:00.000Z'})
+    assert (got['choices'], got['notes'], got['refused']) == (2, 1, [])
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-1', 'files': False, 'notes': 1}
+    v, items = room()
+    assert (items[a]['st'], items[a]['ch'], items[a]['a'], items[a]['w']) == ('missing', ['write', None], driver.LATE_W['write'], 1)
+    assert (items[b]['st'], items[b]['ch'], items[b]['w']) == ('waived', ['na', 'لا يلزم لهذا المستحضر.'], 1)
+    assert items[p]['nt'] == ['النشرة العربية في ملف منفصل.', None] and 'nt' not in items[a] and 'w' not in items[p]
+    assert v['since10'] == 2 and 'request' not in v                              # his note waits for its answer
+    # Claude answers his note: only a note of his, only in Arabic, with no path of this machine
+    code, out = drv('room', c, 'notes')
+    assert code == 0 and json.loads(out) == {'notes': [{'slot': p, 'ctd': items[p]['c'], 'title': items[p]['t'], 'state': 'present',
+                                                         'note': 'النشرة العربية في ملف منفصل.', 'at': '2026-12-05T09:01:00.000Z'}], 'answered': 0}
+    assert drv('room', c, 'answer', a, 'تمّ.')[0] == 2 and drv('room', c, 'answer', p, 'Done.')[0] == 2
+    code, out = drv('room', c, 'answer', p, f'وجدتُها في {c}/received/x.pdf، وتوضع في بندها حين يُعاد بناء الملف.')
+    assert code == 0 and json.loads(out)['left'] == 0, out
+    v, items = room()
+    assert items[p]['nt'] == ['النشرة العربية في ملف منفصل.', 'وجدتُها في …/x.pdf، وتوضع في بندها حين يُعاد بناء الملف.']
+    assert v['request'] == 'rv-1' and json.loads(drv('room', c, 'notes')[1]) == {'notes': [], 'answered': 1}
+    assert json.loads(drv('next', c)[1])['do'] is None
+    # his note changed: it waits again, the answer to the old one gone; taken away: gone, and what he sent is answered
+    assert page(notes=dict(doc['notes'], **{key(p): {'slot': p, 'text': 'النشرة العربية في الدرايف.', 'at': '2026-12-05T10:00:00.000Z'}}),
+                review={'id': 'rv-2', 'at': '2026-12-05T10:01:00.000Z'})['notes'] == 1
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-2', 'files': False, 'notes': 1}
+    v, items = room()
+    assert items[p]['nt'] == ['النشرة العربية في الدرايف.', None] and v['request'] == 'rv-1'
+    assert 'notes' not in page(notes=dict(doc['notes'], **{key(p): {'slot': p, 'text': '', 'at': '2026-12-05T10:02:00.000Z'}}),
+                               review={'id': 'rv-3', 'at': '2026-12-05T10:03:00.000Z'})
+    v, items = room()
+    assert 'nt' not in items[p] and v['request'] == 'rv-3' and json.loads(drv('room', c, 'notes')[1]) == {'notes': [], 'answered': 0}
+    # his files went with it: answered once their own record answers them (STEPS.md §4b)
+    page(review={'id': 'rv-4', 'at': '2026-12-05T11:00:00.000Z'}, supply={'id': 'rv-4', 'at': '2026-12-05T11:00:00.000Z'})
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-4', 'files': True, 'notes': 0}
+    v, _ = room()
+    assert v['request'] == 'rv-3'
+    # kept with the dossier
+    assert driver.bundle_of(c, driver.state_of(c))['room'] == json.loads((c / driver.ROOM_NOTES).read_text(encoding='utf-8'))
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with
@@ -1084,6 +1158,10 @@ def kept7(ran):
     return src, pdf, ptr
 
 
+ROOM_NOTE = {'slot': 'M1-09', 'text': 'ملاحظة للتجربة على النشرة.', 'at': '2026-12-04T08:00:00.000Z'}   # as the page keeps it in the run document
+ROOM_ANSWER = 'ردّ للتجربة.'
+
+
 @pytest.fixture(scope='module')
 def whole(ran, tmp_path_factory):
     """The same dossier taken to its end as a session takes his: the company's stamp and signature given with his consent, step
@@ -1150,6 +1228,10 @@ def whole(ran, tmp_path_factory):
     (c / 'parts.json').write_text(json.dumps({Path(f).name: f'{k:032x}' for k, f in enumerate(parts, 5000)}), encoding='utf-8')
     assert wk('packaged', work, c / 'parts.json')[0] == 0
     (c / 'said.txt').write_text(HIS_WORDS, encoding='utf-8')                    # his words from the page's threads (STEPS.md §6)
+    doc['notes'] = {'M1-09': ROOM_NOTE}                                          # a note of his on an item of the review, and Claude's answer
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert json.loads(drv('said', c, c / 'page-run.json')[1])['notes'] == 1
+    assert drv('room', c, 'answer', 'M1-09', ROOM_ANSWER)[0] == 0
     got['views'] = {k: record(c, k) for k in range(1, 11)}
     got['keep'], got['pdf'], got['said'], got['ptr'] = keep_of(c, 'c' * 32)
     return c, got
@@ -1245,6 +1327,8 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     built = lambda x: sorted(b['req'] for b in json.loads((x / 'work' / 'built.json').read_text(encoding='utf-8')))  # noqa: E731
     assert built(m) == built(c) == ['M1-15', 'M1-31', 'S-15']
     assert (m / 'said.txt').read_text(encoding='utf-8') == HIS_WORDS
+    notes = json.loads((m / driver.ROOM_NOTES).read_text(encoding='utf-8'))
+    assert notes == json.loads((c / driver.ROOM_NOTES).read_text(encoding='utf-8')) and notes['notes']['M1-09']['answer'] == ROOM_ANSWER
     seal = json.loads((m / 'work' / 'seal.json').read_text(encoding='utf-8'))
     assert seal['name'] == COMPANY['signer']['name_ar'] and Path(seal['stamp']).read_bytes() == got['images']['stamp']
     # «التقرير» asked again

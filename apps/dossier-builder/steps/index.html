@@ -254,6 +254,12 @@ details.room-grp { margin: 0 12px 12px; }
 .room-docs li { justify-content: space-between; padding: 4px 0; border-top: 1px dashed var(--line); font-size: 13px; }
 .room-docs li small { color: var(--soft); white-space: nowrap; }
 #room-loose ul { padding: 0 14px 10px; }
+.room-acts { margin-top: 4px; }
+.room-acts textarea { flex: 1 1 100%; min-height: 64px; font-size: 14px; background: var(--card); }
+.req-item .s.mine-t { color: var(--warn); }
+.room-it .s .chip { margin-inline-start: 2px; font-size: 11.5px; padding: 1px 8px; }
+.room-gaps { grid-column: 1 / -1; margin: 2px 0 0; }
+.room-gaps li.gap { margin-inline-start: 0; }
 .look { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--paper) 35%, var(--line)); background: var(--paper-soft); }
 .look h3 { color: var(--paper); font-size: 15px; }
 .look p { margin: 0; }
@@ -434,6 +440,7 @@ body.pv-on { overflow: hidden; }
       </div>
       <div class="pane" data-pane="room" hidden>
         <div id="room-body" class="pane"></div>
+        <input type="file" id="room-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند" tabindex="-1">
       </div>
     </section>
 
@@ -2238,10 +2245,19 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const back = keeping(box);
     box.hidden = false; put(box, gapsBox(run, L, ups, G)); back();
   }
-  async function addGaps(list, it) {                           // his files for an item (`it`), or for an item Claude finds (null)
-    const sid = sidNow();
+  async function ungap(id, key) {                              // a file of his for an item, taken away before Claude placed it
+    const sid = sidNow(), run = runNow(), u = isMap(run && run.gaps) ? run.gaps[id] : null;
+    if (!sid || S.R.busy || !isMap(u)) return;
+    S.R.busy = true;
+    try {
+      if (await saveRun(sid, { gaps: { [id]: null } })) { if (S.assets) await dropAssets(Object.assign({}, u, { id })); flow(key, '', ''); refreshUsage(); }
+      else flow(key, 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+  async function addGaps(list, it, key = 'gaps') {             // his files for an item (`it`), or for an item Claude finds (null); `key`: the
+    const sid = sidNow(), shown = () => (key === ROOM ? paintRoom() : paintSource());      // tab he adds them from (the files tab, or the review)
     if (!sid || S.R.busy || !list.length) return;
-    if (!S.assets || !S.db) return flow('gaps', 'bad', UP_OFF);
+    if (!S.assets || !S.db) return flow(key, 'bad', UP_OFF);
     S.R.busy = true; S.R.stopUp = false; S.R.up = null;
     const notes = [], enc = new TextEncoder(); let done = 0;
     try {
@@ -2254,12 +2270,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
         const k = kindOfBytes(new Uint8Array(await f.slice(0, 16).arrayBuffer()), f.name);
         if (!(k[0] === 'pdf' || k[0] === 'word' || (k[0] === 'image' && ['image/png', 'image/jpeg'].includes(k[1])))) { notes.push('«' + name + '»: ' + GAP_KIND); continue; }
         if (have.some((u) => u.name === name && +u.size === f.size && (u.slot || null) === (it ? it.slot : null))) { notes.push('«' + name + '» مرفوع من قبل لهذا البند.'); continue; }
-        if (f.size > GAP_UP_MOST) { notes.push('«' + name + '» أكبر من ' + size(GAP_UP_MOST) + ': لا يكون مستند بند واحد بهذا الحجم؛ ضعه مع ملفات المستحضر في أعلى هذا التبويب.'); continue; }
+        if (f.size > GAP_UP_MOST) { notes.push('«' + name + '» أكبر من ' + size(GAP_UP_MOST) + ': لا يكون مستند بند واحد بهذا الحجم؛ ضعه مع ملفات المستحضر في ' + (key === ROOM ? 'تبويب «الملفات».' : 'أعلى هذا التبويب.')); continue; }
         if (have.length >= GAPS_MOST || enc.encode(JSON.stringify(S.R.runs[sid].gaps || {})).length + 800 + n * 160 > GAPS_BYTES) { notes.push('«' + name + '»: امتلأت قائمة ملفات البنود الناقصة لهذا الملف: أزل منها ما لم يُوضع، ثم أضفه.'); continue; }
         if (room && (need > room.bytes || n > room.files)) { notes.push('«' + name + '» (' + size(f.size) + ') لا تتسع له مساحة الصفحة، والمتاح ' + size(Math.max(0, room.bytes)) + '.'); continue; }
-        S.R.up = { gap: true, i, n: list.length, name, part: 0, parts: n, bytes: f.size }; paintSource();
+        S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: 0, parts: n, bytes: f.size }; shown();
         try {
-          const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, i, n: list.length, name, part: p, parts: of, bytes: f.size }; paintSource(); });
+          const up = await uploadOne(f, (p, of) => { S.R.up = { gap: true, room: key === ROOM, i, n: list.length, name, part: p, parts: of, bytes: f.size }; shown(); });
           const entry = Object.assign({}, up, { slot: it ? String(it.slot) : null }, it ? { ctd: clean(it.ctd, 40) || null, title: clean(it.title, 200) || null, from: clean(it.from, 120) || null } : {});
           if (await saveRun(sid, { gaps: { [up.id]: entry } })) { done++; if (room) { room.bytes -= need; room.files -= assetsOf(up).length; } }
           else { await dropAssets(up); notes.push('«' + name + '»: رُفع ولم يُحفظ في قائمة الملف؛ أعد رفعه.'); }
@@ -2269,7 +2285,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
           if (UP_STOP.includes(code)) break;
         }
       }
-      flow('gaps', notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + '. اضغط «أرسل الملفات إلى Claude» حين تنتهي.' : '', ...notes].filter(Boolean).join(' '));
+      flow(key, notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + (key === ROOM ? '. اضغط «أرسل إلى Claude» حين تنتهي.' : '. اضغط «أرسل الملفات إلى Claude» حين تنتهي.') : '', ...notes].filter(Boolean).join(' '));
     } finally { S.R.busy = false; S.R.up = null; S.R.stopUp = false; refreshUsage(); paintFlow(); }
   }
   function paintSource() {
@@ -2356,15 +2372,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return;
     }
     if (d.gapRedo) return handOver(9, b, 'gaps', true);           // his files placed after the dossier was built go into its outputs
-    if (d.ungap) {
-      const u = isMap(run && run.gaps) ? run.gaps[d.ungap] : null; if (!isMap(u)) return;
-      S.R.busy = true;
-      try {
-        if (await saveRun(sid, { gaps: { [d.ungap]: null } })) { if (S.assets) await dropAssets(Object.assign({}, u, { id: d.ungap })); flow('gaps', '', ''); refreshUsage(); }
-        else flow('gaps', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
-      } finally { S.R.busy = false; paintFlow(); }
-      return;
-    }
+    if (d.ungap) return ungap(d.ungap, 'gaps');
     if (d.unup) {
       const { ups } = srcOf(run), u = ups.find((x) => String(x.id) === d.unup); if (!u) return;
       S.R.busy = true;
@@ -2960,9 +2968,56 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (b) b.addEventListener('click', () => openPdf((msg) => fromZip(parts, f, msg), name, b));
     return el('li', {}, val(name), can ? el('small', { text: size(+f[5] || 0) }) : null, b);
   }
-  function roomItem(it, parts) {
-    const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [];
+  // his word on each item (his words of 6/12: «اضافه الناقص»): his choice, as in the first assessment — «موجود في الملف» (and where it is),
+  // «نطلبه»، «نكتبه» (never an authority's paper nor a substance maker's), «غير منطبق» with his reason; the file of an item still missing (as
+  // in the files tab: one file an item); a note of his to Claude on any item. Each is kept in the page as he gives it and goes to Claude with
+  // one press («أرسل إلى Claude»: run.review = {id, at}, and run.supply with it when files go); Claude's record then says what became of each
+  const ROOM_PICK = { have: 'موجود في الملف', request: 'نطلبه', write: 'نكتبه', na: 'غير منطبق' };
+  const roomPicks = (it) => ['have', 'request', 'write', 'na'].filter((k) => !(k === 'write' && ['authority', 'api'].includes(it.k)));
+  const roomCan = (it) => it.st === 'missing' || it.st === 'optional' || (it.st === 'waived' && Array.isArray(it.ch) && it.ch[0] === 'na');
+  const sameChoice = (c, ch) => Array.isArray(ch) && c.choice === ch[0] && (clean(c.reason, 300) || null) === (ch[1] || null);
+  const choiceIn = (run, s) => { const c = isMap(run.choices) ? run.choices[slotKey(s)] : null; return isMap(c) && ROOM_PICK[c.choice] ? c : null; };
+  const noteIn = (run, s) => { const x = isMap(run.notes) ? run.notes[slotKey(s)] : null; return isMap(x) ? x : null; };
+  const reviewAt = (run) => (isMap(run.review) && typeof run.review.at === 'string' ? run.review.at : '');
+  // his word on an item that Claude's record does not hold yet: [['c' his choice | 'n' his note, 'unsent' (given after his last send) | 'sent']]
+  function roomWait(it, run) {
+    const at = reviewAt(run), c = choiceIn(run, it.s), n = noteIn(run, it.s), out = [];
+    if (c && !sameChoice(c, it.ch)) out.push(['c', String(c.at || '') > at ? 'unsent' : 'sent']);
+    if (n && clean(n.text, 1000) !== (Array.isArray(it.nt) ? it.nt[0] || '' : '')) out.push(['n', String(n.at || '') > at ? 'unsent' : 'sent']);
+    return out;
+  }
+  const WAIT_W = { unsent: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى Claude'] };      // as his files are marked
+  const waitChip = (st) => [' ', el('span', { class: 'chip ' + WAIT_W[st][0], text: WAIT_W[st][1] })];     // a space first: read as a word of its own
+  function roomItem(it, parts, run, G) {
+    const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [], sid = sidNow();
     const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
+    const c = choiceIn(run, it.s), n = noteIn(run, it.s), wait = new Map(roomWait(it, run)), mine = n ? clean(n.text, 1000) : '';
+    const ups = gapsOf(run).filter((u) => (u.slot || null) === it.s);
+    const ask = isMap(S.R.room.ask) && S.R.room.ask.s === it.s ? S.R.room.ask : null, editing = S.R.room.note === it.s;
+    let acts = null;
+    if (S.db && sid) {                                         // what he can do on it: his choice, its file, a note of his
+      const can = !S.R.busy, on = ask ? ask.c : c ? c.choice : Array.isArray(it.ch) ? it.ch[0] : null, kids = [];
+      if (roomCan(it)) kids.push(el('div', { class: 'choose', role: 'group', 'aria-label': 'اختيارك لهذا البند' }, roomPicks(it).map((k) =>
+        el('button', { type: 'button', class: 'opt', 'data-room-pick': k, 'data-slot': it.s, 'aria-pressed': String(on === k), disabled: !can || null }, ROOM_PICK[k]))));
+      if (it.st === 'missing' || it.st === 'optional') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, disabled: !can || !S.assets || null,
+        'aria-label': 'أضف ملف ' + (it.t || it.s) }, 'أضف ملفه'));
+      kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-note': it.s, 'aria-expanded': String(editing), disabled: !can || null }, mine ? 'عدّل ملاحظتك' : 'ملاحظة لـ Claude'));
+      if (ask) {
+        const dk = sid + ':rc:' + it.s, was = c && c.choice === ask.c ? c.reason || '' : Array.isArray(it.ch) && it.ch[0] === ask.c ? it.ch[1] || '' : '';
+        kids.push(typed('input', dk, { type: 'text', class: 'why-in', maxlength: 300, placeholder: ask.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو؟ اسم الملف أو صفحاته (اختياري)',
+          'aria-label': (ask.c === 'na' ? 'سبب عدم الانطباق' : 'أين هو') + ' — ' + (it.t || it.s) }, was),
+          el('button', { type: 'button', class: 'btn sm', 'data-room-ok': it.s, disabled: !can || null }, 'حفظ الاختيار'),
+          el('button', { type: 'button', class: 'btn sm', 'data-room-no': it.s }, 'إلغاء'),
+          ask.bad ? el('span', { class: 'msg bad', text: 'اكتب السبب أولًا.' }) : null);
+      }
+      if (editing) kids.push(typed('textarea', sid + ':rn:' + it.s, { maxlength: 1000, 'aria-label': 'ملاحظتك لـ Claude على البند ' + [it.c, it.t].filter(Boolean).join(' '),
+        placeholder: 'ملاحظتك لـ Claude على هذا البند: ما تراه في مستنده، أو أين تجده، أو ما تريده فيه.' }, mine),
+        el('button', { type: 'button', class: 'btn sm', 'data-room-note-ok': it.s, disabled: !can || null }, 'حفظ الملاحظة'),
+        mine ? el('button', { type: 'button', class: 'btn sm', 'data-room-note-del': it.s, disabled: !can || null }, 'احذف الملاحظة') : null,
+        el('button', { type: 'button', class: 'btn sm', 'data-room-note-no': it.s }, 'إلغاء'));
+      acts = el('div', { class: 'acts room-acts' }, kids);
+    }
+    const answer = Array.isArray(it.nt) && it.nt[0] === mine ? it.nt[1] : null;
     return el('li', { class: 'req-item room-it', 'data-slot': it.s, 'data-st': it.st, 'data-find': findable([it.c, it.t, it.s, it.u, it.by].filter(Boolean).join(' ')) },
       el('span', { class: 't' }, it.c ? [el('bdi', { class: 'code', dir: 'ltr', text: it.c }), ' '] : null, val(it.t || it.s), it.u ? [' — ', val(it.u)] : null),
       el('span', { class: 'chip ' + tone, text: word }),
@@ -2971,14 +3026,31 @@ Write the one sheet they give together, as the documents stand at the latest dat
       it.i ? line('bad-t', 'ملاحظة ', val(it.i), it.ni > 1 ? ' — ومعها ' + counted(it.ni - 1, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظةً أخرى') : null) : null,
       it.n ? line('', it.n) : null,
       Array.isArray(it.o) && it.o.length ? line('', 'مصدره: ' + it.o.join('؛ ')) : null,
-      Array.isArray(it.ch) && it.ch[0] && it.st !== 'waived' ? line('', 'اختيارك في التقييم الأولي: ' + (CHOICE_AR[it.ch[0]] || it.ch[0]), it.ch[1] ? ['، ', val(it.ch[1])] : null) : null,
+      wait.has('c') ? line('mine-t', 'اخترتَ: ' + ROOM_PICK[c.choice], c.reason ? [' — ', val(c.reason)] : null, waitChip(wait.get('c')))
+        : Array.isArray(it.ch) && it.ch[0] && it.st !== 'waived' ? line('', 'اختيارك: ' + (ROOM_PICK[it.ch[0]] || it.ch[0]), it.ch[1] ? ['، ', val(it.ch[1])] : null) : null,
+      it.w ? line('warn-t', 'تغيّر بعد بناء حزمة التقديم، ولم يدخلها بعد.') : null,
+      mine ? line(wait.has('n') ? 'mine-t' : '', 'ملاحظتك: ', val(mine), wait.has('n') ? waitChip(wait.get('n')) : null)
+        : wait.has('n') ? line('mine-t', 'حذفتَ ملاحظتك على هذا البند.', waitChip(wait.get('n'))) : null,
+      mine && !wait.has('n') ? line('', answer ? ['ردّ Claude: ', val(answer)] : 'وصلت ملاحظتك إلى Claude، ولم يردّ عليها بعد.') : null,
       docs.length ? el('ul', { class: 'ilinks room-docs' }, docs.map((f) => roomDoc(f, parts))) : null,
-      it.fm ? line('', 'ومستندات أخرى في هذا البند لم تُعرض هنا: ' + AR(it.fm)) : null);
+      it.fm ? line('', 'ومستندات أخرى في هذا البند لم تُعرض هنا: ' + AR(it.fm)) : null,
+      ups.length ? el('ul', { class: 'files room-gaps' }, ups.map((u) => gapRow(u, run, G, true))) : null,
+      acts);
   }
   const itemsOf = (x) => (Array.isArray(x.items) ? x.items.filter((it) => isMap(it) && it.s && ROOM_ST[it.st]) : []);
+  const allItems = (rec) => (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap).flatMap((m) => (Array.isArray(m.groups) ? m.groups : []).filter(isMap).flatMap(itemsOf));
+  function roomPending(run, rec, G) {                          // {c, n, f}: his choices, notes and files not sent yet; sent: those on their way
+    const out = { c: 0, n: 0, f: 0, sent: 0 };
+    for (const it of allItems(rec)) for (const [k, st] of roomWait(it, run)) { if (st === 'unsent') out[k]++; else out.sent++; }
+    for (const u of gapsOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
+    return out;
+  }
   function paintRoom() {
     const box = $('#room-body'), sid = sidNow(), rec = roomRec(), loading = !!S.db && !S.R.stepsLoaded, parts = rec ? roomParts(rec) : null;
-    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db]);
+    const run = runNow() || {}, G = gapRec();
+    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null,
+      gapsOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
+      S.R.msg.room || null, S.ask, S.ready, !!S.assets, S.R.rev]);
     if (sig === S.R.roomSig && box.firstChild) return roomFilter();
     S.R.roomSig = sig;
     const back = keeping(box), counts = rec && isMap(rec.counts) ? rec.counts : {}, miss = +counts.missing || 0;
@@ -2990,13 +3062,15 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return;
     }
     const mods = (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap);
-    kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.' }),
+    kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.'
+      + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
       el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
         el('b', { text: AR(+counts[k]) }), ROOM_ST[k][0]))));
     const notes = [];
     if (!parts) notes.push(rec.zip_note || 'حزمة التقديم في الصفحة ليست حزمة هذا التشغيل: تُفتح المستندات بعد أن تُرفع حزمته.');
     if (+rec.na > 0) notes.push('وبنود لا يطلبها جدول الهيئة لهذه الحالة ولا مستند لها في الملف: ' + AR(+rec.na) + '، لا تُعرض هنا.');
     if (+rec.more > 0) notes.push('وبنود أخرى لم تتسع لها الصفحة: ' + AR(+rec.more) + '؛ وهي كلها في التقرير.');
+    if (+rec.since10 > 0) notes.push('تغيّر في الملف بعد بناء حزمة التقديم: ' + items_(+rec.since10) + '؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى يُعاد بناؤهما.');
     if (notes.length) kids.push(el('ul', { class: 'alerts', id: 'room-notes' }, notes.map((t) => el('li', { class: 'note', text: t }))));
     const q = el('input', { type: 'text', id: 'room-q', 'data-keep': 'room:q', dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': 'ابحث في البنود',
       placeholder: 'ابحث برقم البند أو باسمه أو بمُصدره' });
@@ -3011,7 +3085,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const groups = (Array.isArray(m.groups) ? m.groups : []).filter(isMap), all = groups.flatMap(itemsOf), k = String(m.m || '');
       if (!all.length) return null;
       const by = Object.keys(ROOM_ST).filter((s) => s === 'missing' || s === 'issue').map((s) => [s, all.filter((it) => it.st === s).length]).filter((x) => x[1]);
-      const list = (its) => el('ul', { class: 'req-items' }, its.map((it) => roomItem(it, parts)));
+      const list = (its) => el('ul', { class: 'req-items' }, its.map((it) => roomItem(it, parts, run, G)));
       return fold(el('details', { class: 'grp room-mod', 'data-module': k },
         el('summary', {}, el('span', { text: (k ? 'Module ' + k : 'بنود أخرى') + (MODULE_AR[k] ? ' — ' + MODULE_AR[k] : '') }),
           el('small', { text: counted(all.length, 'بند واحد', 'بندان', 'بنود', 'بندًا') + by.map(([s, n]) => ' · ' + ROOM_ST[s][0] + ' ' + AR(n)).join('') })),
@@ -3022,9 +3096,27 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const loose = Array.isArray(rec.loose) ? rec.loose.filter(Array.isArray) : [];
     if (loose.length) kids.push(fold(el('details', { class: 'tbl', id: 'room-loose' }, el('summary', {}, el('span', { text: 'مستندات في الملف لا يضمها بند' }), el('small', { text: counted(loose.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
       el('ul', { class: 'ilinks room-docs' }, loose.map((x) => el('li', {}, val(clean(x[0], 160)), x[1] ? el('small', { text: x[1] }) : null)))), sid + ':room:loose', false));
+    kids.push(roomSendBox(run, rec, G));
     put(box, kids);
     roomFilter();
     back();
+  }
+  // one press sends to Claude all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
+  function roomSendBox(run, rec, G) {
+    if (!S.db || !sidNow()) return null;
+    const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f, rv = isMap(run.review) && run.review.id ? run.review : null;
+    const what = [p.c ? counted(p.c, 'اختيار واحد', 'اختياران', 'اختيارات', 'اختيارًا') : '', p.n ? counted(p.n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظةً') : '',
+      p.f ? files_(p.f) : ''].filter(Boolean).join(' و');
+    const waits = !unsent && !!rv && rv.id !== rec.request, m = S.R.msg.room;
+    const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once Claude answered
+    const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
+    if (!unsent && !waits && !msg && !up) return null;
+    const text = unsent ? 'لم يُرسل إلى Claude بعد: ' + what + '.' : waits && !said ? 'أُرسل ما أضفتَه إلى Claude ' + when(rv.at) + '، ويحدّث هذا التبويب بنفسه.' : '';
+    return el('div', { class: 'next stick', id: 'room-send' }, text ? el('p', {}, text) : null,
+      unsent ? el('div', { class: 'acts' }, nextBtn({ 'data-room-send': '1' }, 'أرسل إلى Claude')) : null,
+      waits && !said && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة Claude بهذه الصفحة: ' + CHAT }) : null,
+      unsent && S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «أرسل إلى Claude» ' + CHAT }) : null,
+      up, msg ? el('p', { class: 'msg ' + msg[0], role: 'status', 'data-msg': ROOM, text: msg[1] }) : null);
   }
   // what he looks for: the items of one state, or those whose number, name or issuer holds what he typed — the modules and groups that
   // hold them open, the others are hidden; nothing is drawn again
@@ -3048,6 +3140,90 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const said = $('#room-shown');
     if (said) said.textContent = !on ? '' : shown ? 'المعروض: ' + AR(shown) + ' من ' + counted(all, 'بند واحد', 'بندين', 'بنود', 'بندًا') + '.' : 'لا بند يطابق ما اخترتَه.';
   }
+
+  // what he presses in the review: his choice on an item (the line of its reason, or of where it is, first), its file, his note, his send
+  const keptField = (key) => [...$('#room-body').querySelectorAll('[data-keep]')].find((x) => x.getAttribute('data-keep') === key) || null;
+  async function roomSave(patch, bad) {
+    const sid = sidNow();
+    if (!sid || S.R.busy) return false;
+    if (!S.db) { flow(ROOM, 'bad', NO_STORE); return false; }
+    S.R.busy = true;
+    try {
+      if (await saveRun(sid, patch)) { S.R.msg.room = null; return true; }
+      S.R.msg.room = ['bad', bad];
+      return false;
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+  async function roomChoice(it, choice, reason) {
+    const sid = sidNow();
+    if (await roomSave({ choices: { [slotKey(it.s)]: { slot: it.s, choice, reason: reason || null, at: new Date().toISOString() } } }, 'تعذّر حفظ اختيارك الآن. أعد المحاولة.')) {
+      S.R.room.ask = null; delete S.R.drafts[sid + ':rc:' + it.s]; S.R.rev++; paintFlow();
+    }
+  }
+  async function roomSend(b) {
+    const sid = sidNow(), run = runNow() || {};
+    if (!sid || S.R.busy) return;
+    if (!S.db) return flow(ROOM, 'bad', NO_STORE);
+    S.R.busy = true; b.disabled = true;
+    try {
+      const how = await wake(b, 'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
+      if (how === 'stop') return;
+      const at = new Date().toISOString(), id = rid(), files = gapsOf(run).some((u) => gapOf(u, run, gapRec())[0] === 'new');
+      if (!(await saveRun(sid, Object.assign({ review: { id, at } }, files ? { supply: { id, at } } : {})))) return flow(ROOM, 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');
+      S.R.msg.room = sentWord(how);
+    } finally { S.R.busy = false; paintFlow(); }
+  }
+  $('[data-pane="room"]').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || b.disabled) return;
+    const d = b.dataset, sid = sidNow(), run = runNow() || {}, rec = roomRec();
+    if (d.stopUp) { S.R.stopUp = true; return paintRoom(); }            // the one press taken while an upload goes on
+    if (!sid || !rec || S.R.busy) return;
+    const item = (s) => allItems(rec).find((x) => x.s === s) || null;
+    const focusOn = (key) => { const x = keptField(key); if (x) x.focus(); };
+    if (d.roomPick) {
+      const it = item(d.slot); if (!it) return;
+      if (d.roomPick === 'na' || d.roomPick === 'have') { S.R.room.ask = { s: it.s, c: d.roomPick }; S.R.room.note = null; S.R.rev++; paintRoom(); return focusOn(sid + ':rc:' + it.s); }
+      const c = choiceIn(run, it.s), now = c ? c.choice : Array.isArray(it.ch) ? it.ch[0] : null;
+      if (now === d.roomPick && !S.R.room.ask) return;                // already his word on it
+      return roomChoice(it, d.roomPick, '');
+    }
+    if (d.roomNo !== undefined) { S.R.room.ask = null; delete S.R.drafts[sid + ':rc:' + d.roomNo]; S.R.rev++; return paintRoom(); }
+    if (d.roomOk !== undefined) {
+      const ask = S.R.room.ask, it = item(d.roomOk); if (!isMap(ask) || !it) return;
+      const f = keptField(sid + ':rc:' + it.s), reason = clean(f ? f.value : S.R.drafts[sid + ':rc:' + it.s] || '', 300);
+      if (ask.c === 'na' && !reason) { ask.bad = true; S.R.rev++; paintRoom(); return focusOn(sid + ':rc:' + it.s); }
+      return roomChoice(it, ask.c, reason);
+    }
+    if (d.roomAdd !== undefined) {                                     // the picker for this item's file (one)
+      const it = item(d.roomAdd); if (!it) return;
+      S.R.roomFor = it; const p = $('#room-pick'); p.value = ''; return p.click();
+    }
+    if (d.roomNote !== undefined) {
+      S.R.room.note = S.R.room.note === d.roomNote ? null : d.roomNote; S.R.room.ask = null; S.R.rev++; paintRoom();
+      return S.R.room.note ? focusOn(sid + ':rn:' + d.roomNote) : null;
+    }
+    if (d.roomNoteNo !== undefined) { S.R.room.note = null; delete S.R.drafts[sid + ':rn:' + d.roomNoteNo]; S.R.rev++; return paintRoom(); }
+    if (d.roomNoteOk !== undefined || d.roomNoteDel !== undefined) {
+      const s = d.roomNoteOk !== undefined ? d.roomNoteOk : d.roomNoteDel, key = sid + ':rn:' + s, f = keptField(key);
+      const text = d.roomNoteDel !== undefined ? '' : clean(f ? f.value : S.R.drafts[key] || '', 1000), was = noteIn(run, s);
+      if (!text && !(was && clean(was.text, 1000))) { S.R.room.note = null; delete S.R.drafts[key]; S.R.rev++; return paintRoom(); }   // nothing to keep, nothing to take away
+      if (await roomSave({ notes: { [slotKey(s)]: { slot: s, text, at: new Date().toISOString() } } }, 'تعذّر حفظ ملاحظتك الآن. أعد المحاولة.')) {
+        S.R.room.note = null; delete S.R.drafts[key]; S.R.rev++; paintFlow();
+      }
+      return;
+    }
+    if (d.ungap) return ungap(d.ungap, ROOM);
+    if (d.roomSend) return roomSend(b);
+  });
+  $('[data-pane="room"]').addEventListener('keydown', (e) => {        // Enter in the line of his reason: as «حفظ الاختيار»
+    if (e.key !== 'Enter' || e.isComposing || !(e.target instanceof HTMLInputElement) || !e.target.matches('.room-it input.why-in')) return;
+    const ok = e.target.closest('.room-it').querySelector('[data-room-ok]');
+    if (ok && !ok.disabled) { e.preventDefault(); ok.click(); }
+  });
+  $('#room-pick').addEventListener('change', (e) => {
+    const list = [...e.target.files], it = S.R.roomFor || null; e.target.value = ''; S.R.roomFor = null;
+    if (it && list.length) addGaps(list.slice(0, 1), { slot: it.s, ctd: it.c, title: it.t, from: it.by }, ROOM);
+  });
 
   // ---- «التالي» in a step's tab, and what he presses in it
   function stepNext(n, st, rec, run) {
