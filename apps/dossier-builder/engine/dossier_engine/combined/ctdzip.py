@@ -67,8 +67,16 @@ def profile_of(env, E):
 
 
 def place(slots, docs, E):
-    """{slot_id: [files]} and the documents no item takes."""
-    subst = {(s or {}).get('substance', name).lower(): name for name, s in (E.get('substances') or {}).items()}
+    """{slot_id: [files]} and the documents no item takes. A substance made by two makers is two items of each 3.2.S heading, one
+    for each maker: a document goes to its own maker's (the sequence names both the substance and the maker on each of its
+    documents, ectd.py). Found by the substance's name alone, the later maker's item took both makers' documents and the first
+    maker's stayed empty (a real dossier, 6/12)."""
+    subs, manuf = E.get('substances') or {}, E.get('manufacturer', '')
+    key = lambda sub, mk: ((sub or '').strip().lower(), (mk or '').strip().lower())          # noqa: E731
+    both = {key((s or {}).get('substance', name), (s or {}).get('manufacturer') or manuf): name for name, s in subs.items()}
+    alone = {}                                                  # a substance of one maker: found by its name alone
+    for name, s in subs.items():
+        alone.setdefault(key((s or {}).get('substance', name), '')[0], []).append(name)
     files, unplaced = {}, []
     for d in docs:
         node = d.node
@@ -77,7 +85,8 @@ def place(slots, docs, E):
             node = node.rsplit('.', 1)[0]
             cands = [s for s in slots if node in s.ectd]
         if any(s.item for s in cands):
-            name = subst.get((d.substance or '').lower())
+            k = key(d.substance, d.manufacturer)
+            name = both.get(k) or (alone[k[0]][0] if len(alone.get(k[0]) or []) == 1 else None)
             per = [s for s in cands if s.item and s.item['name'] == name]
             cands = per or [s for s in cands if not s.item]
         if not cands:
