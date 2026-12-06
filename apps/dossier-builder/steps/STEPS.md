@@ -159,7 +159,8 @@ asked is what the run document holds**. One line is not a step and has no run do
        wake that follows is `"new"`, and `said` gives the new dossier his choices and remarks as the page kept them (his
        answers when their questions are asked again).
      - `"restored"` — the dossier stands on this machine as it was kept: `steps` (each step's state), `made_again`.
-       Send again the records under `records`. `differs`: steps whose work is not what was kept — say which, in the
+       Send again the records under `records` — a review record (`room`) among them with no `zip` and a `zip_note` «من تشغيل
+       سابق» waits: step 10's files are served again first (§5 step 10, 6). `differs`: steps whose work is not what was kept — say which, in the
        chat. `extra`: files in his folder that are no part of the reading; they were set aside (`$D/received-not-read`)
        and are read only when he asks for the reading again — tell him in the thread. `later`: answers of his whose
        question is not asked now (as `said` counts them). `program_changed`: the program was updated since the dossier
@@ -515,10 +516,17 @@ you never write a list of titles and asset ids by hand:
    record shows nothing of the run before it until this run's results (`uploaded`) and package (`packaged`) are recorded.
 6. The review: `$DRV room $D view`, then `set` (`doc_id: room`, §2). It gives his page the tab «١١ مراجعة الملف واستكماله»:
    every item of the list under its module and group — its state, who issues what is missing and how it is had, his word on
-   it, its first problem — and its documents in the CTD copy, which the page opens from the package's parts it already
-   keeps (it reads only the parts that hold a document, and checks it against the zip's own size and CRC-32). A document
-   opens only from the package of this very run: until `packaged`, or with no room for the CTD copy, the record says why
-   and names the documents. Made again, and sent again, whenever step 9 or 10 is run again (after `packaged`).
+   it, its problems (all of them, up to 20 of 300 characters each; fewer and shorter only when the record would not fit) —
+   and its documents in the CTD copy. «اعرضه» on an item puts it in front of him — beside the list on a wide screen, in the
+   list's place on a phone («رجوع إلى البنود» brings the list back): its document page by page (several: he picks which),
+   all its problems, what he does in it, and «السابق»/«التالي» through the items the list shows (its filter holds). The
+   page reads a document from the package's parts it already keeps (only the parts that hold it, checked against the zip's
+   own size and CRC-32). A document opens only from the package of this very run: until `packaged`, or with no room for the
+   CTD copy, the record says why and names the documents. Made again, and sent again, whenever step 9 or 10 is run again
+   (after `packaged`). A record with no `zip` whose `zip_note` says «من تشغيل سابق» — step 10 was made again on this machine
+   (a restore, §3), so the package his page holds is an earlier build's: serve step 10's files again at once, items 1–4
+   (results, `uploaded`, the package, `packaged`, the old assets deleted as it prints), then this item again. It is the
+   step-10 request already served, not a new one; tell him in the chat that his documents were sent again and why.
    Each item he can act on there takes his choice, its file and a note to Claude; his «أرسل إلى Claude» is §4c, his «حدّث
    الملف بما أضفت» §4d.
 7. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
@@ -564,8 +572,9 @@ you never write a list of titles and asset ids by hand:
   a machine that was replaced makes it again by itself (§3 step 2). Say what that costs when it happens, and never more
   than it does: the program's steps run again (the minutes they took), while Claude's decisions and the documents he wrote
   are put back as they were, not thought out again; what was done since the last keep is done again; a letter the program
-  generates is dated the day it is made again; a result made again is not, byte for byte, the file his page holds — the
-  page's files stay as they are, and when step 10 is served anew the ones that changed take their place. Step 8 and the
+  generates is dated the day it is made again; a result made again is not, byte for byte, the file his page holds — so when
+  step 10 was made again its files are served again (§5 step 10, 6: the review opens its documents only from this run's
+  package), and the ones that changed take the place of the page's. Step 8 and the
   steps after it come back as his requests to serve again when a document was supplied from outside the files that were
   read, when the list was changed beside the driver, or when the company's stamp cannot be brought back as it was. And the
   dossier is not made again at all — `lost`, his «أعد القراءة» — when nothing was kept, when his files are not the files

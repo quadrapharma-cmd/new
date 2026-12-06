@@ -432,6 +432,42 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     assert driver.room_item(dict(r, flags=[], choice={}), {}, {}, {}, {}) is None
 
 
+def test_an_items_problems_are_all_given_and_cut_short_only_when_the_record_would_not_fit():
+    """His words of 6/12 (the review, «الصفحة ديه اهم صفحة»): every problem of an item is in front of him, not its first alone —
+    the most serious first, each up to ROOM_PROB_CUT characters, ROOM_PROBS_MOST of them; one problem is `i` alone. A record too
+    big for the page's store keeps six of each, shorter, then the first one only."""
+    sev = ['minor', 'critical', 'major'] + ['minor'] * 30
+    r = {'slot': 'M1-09', 'ctd': '1.1.9', 'title': {'ar': 'النشرة'}, 'state': 'issue', 'documents': [],
+         'issues': [{'severity': s, 'text': f'ملاحظة رقم {n} ' + 'ب' * 400} for n, s in enumerate(sev)] + [{'severity': 'major', 'text': 'حُلّت', 'resolved': True}]}
+    it = driver.room_item(r, {}, {}, {}, {})
+    assert it['ni'] == len(sev) and len(it['ii']) == driver.ROOM_PROBS_MOST and it['i'] == it['ii'][0]
+    assert [x.split(':')[0] for x in it['ii'][:3]] == ['حرجة', 'مهمة', 'شكلية'] and it['ii'][0].startswith('حرجة: ملاحظة رقم 1 ')
+    assert all(len(x) <= driver.ROOM_PROB_CUT for x in it['ii']) and not any('حُلّت' in x for x in it['ii'])
+    one = driver.room_item(dict(r, issues=r['issues'][1:2]), {}, {}, {}, {})
+    assert one['i'].startswith('حرجة: ') and one['ni'] == 1 and 'ii' not in one
+    many = lambda k: {'modules': [{'m': '1', 'groups': [{'g': 'g', 'items': [dict(it, s=f'X-{n}') for n in range(k)]}]}]}      # noqa: E731
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode('utf-8'))      # noqa: E731
+    v = driver.room_fit(many(10))
+    assert all(len(i['ii']) == driver.ROOM_PROBS_MOST for i in v['modules'][0]['groups'][0]['items'])
+    v = driver.room_fit(many(40))                                                 # too big whole: six of each, shorter
+    its = v['modules'][0]['groups'][0]['items']
+    assert size(v) <= driver.MOST_BYTES and len(its) == 40 and all(len(i['ii']) == 6 and all(len(x) <= 160 for x in i['ii']) for i in its)
+    v = driver.room_fit(many(120))                                                # still too big: the first only, every item kept
+    its = v['modules'][0]['groups'][0]['items']
+    assert size(v) <= driver.MOST_BYTES and len(its) == 120 and not any('ii' in i for i in its) and all(i['i'] and i['ni'] == len(sev) for i in its)
+
+
+def test_every_document_of_an_item_is_named_for_the_review_so_each_opens_there():
+    """An item of many documents (eighteen in a real stability item): each is named with its place in the CTD copy, so each opens
+    in the review; past ROOM_FILES_MOST they are counted (`fm`)."""
+    places = {f'Examplin/m3/32p/stability-{n:02d}.pdf': [1000 * n, 10, 8, n, 20] for n in range(45)}
+    r = {'slot': 'P-10', 'ctd': '3.2.P.8', 'title': {'ar': 'الثبات'}, 'state': 'present', 'documents': []}
+    it = driver.room_item(r, {}, {}, {'P-10': list(places)[:18]}, places)
+    assert len(it['f']) == 18 and 'fm' not in it and it['f'][17] == ['stability-17', 17000, 10, 8, 17, 20]
+    it = driver.room_item(r, {}, {}, {'P-10': list(places)}, places)
+    assert len(it['f']) == driver.ROOM_FILES_MOST == 40 and it['fm'] == 5
+
+
 def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claudes_answer(ran, tmp_path):
     """What he gives in «مراجعة الملف واستكماله» (STEPS.md §4c): `said` takes his choices into the list at once and keeps his notes
     for Claude's answer; `next` says `review` while what he sent is not answered whole — with `files` when his files went with it;

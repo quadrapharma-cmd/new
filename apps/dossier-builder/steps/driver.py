@@ -2781,7 +2781,9 @@ def gaps(d, rest):
 ROOM_ORDER = ('missing', 'issue', 'present', 'optional', 'auto', 'waived')
 ROOM_NOTES = 'room-notes.json'                     # his notes on items of the review, and Claude's answers
 ROOM_ITEMS_MOST = 600                              # items named in the record; the rest are counted
-ROOM_FILES_MOST = 12                               # one item's documents named; the rest are counted
+ROOM_FILES_MOST = 40                               # one item's documents named (each opens in the review); the rest are counted
+ROOM_PROBS_MOST = 20                               # one item's problems, each said whole up to ROOM_PROB_CUT characters
+ROOM_PROB_CUT = 300
 SEV_W = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
 ORIGIN_W = {'received': 'من الملف الوارد', 'corrected': 'من الملف الوارد، وصُحِّحت نسخته', 'written': 'كتبه البرنامج',
             'product_information': 'معلومات المستحضر، كتبها البرنامج', 'supplied': 'أضفتَه أنت'}
@@ -2828,7 +2830,8 @@ def room_zip(work):
 
 
 def room_item(r, docs, parties, placed, places, after=None, given=None):
-    """One item of the list for the page: its state, who issues it, his word, its first problem, its documents in the zip.
+    """One item of the list for the page: its state, who issues it, his word, its problems (the first in `i`, all of them in `ii`
+    when there are more), its documents in the zip.
     `after`: when the package was built (step 10 ended) — his choice given since, or a document of his placed since (`given`:
     {slot: when}), is in the list now and not yet in the package (`w`)."""
     flags, choice = r.get('flags') or [], r.get('choice') or {}
@@ -2867,8 +2870,9 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
     it = {'s': r['slot'], 'c': r.get('ctd') or '', 't': cut(title.get('ar') or title.get('en') or r['slot'], 200),
           'u': cut(r.get('substance'), 80) if r.get('substance') else None, 'st': state, 'lv': r.get('level'),
           'by': cut(by, 120) if state in ('missing', 'optional') and by else None,
-          'i': cut(f"{SEV_W[issues[0]['severity']]}: {issues[0].get('text') or ''}", 300) if issues else None,
-          'ni': len(issues) or None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
+          'i': cut(f"{SEV_W[issues[0]['severity']]}: {issues[0].get('text') or ''}", ROOM_PROB_CUT) if issues else None,
+          'ni': len(issues) or None,
+          'ii': [cut(f"{SEV_W[x['severity']]}: {x.get('text') or ''}", ROOM_PROB_CUT) for x in issues[:ROOM_PROBS_MOST]] if len(issues) > 1 else None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
           'ch': [choice['choice'], cut(choice.get('reason'), 300) if choice.get('reason') else None] if choice.get('choice') else None,
           'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None,
           # a document of the CTD folder, or a file of his: a file of his may take its place («استبدل مستنده»)
@@ -2887,13 +2891,16 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
 
 
 def room_fit(v):
-    """A record the page's store takes: what each item came from first, then documents past the third, then items, are left out
-    and counted."""
+    """A record the page's store takes: what each item came from first, then its problems past the sixth (and each cut shorter),
+    then documents past the third, then the problems past the first, then items, are left out and counted."""
     big = lambda: len(json.dumps(v, ensure_ascii=False).encode('utf-8')) > MOST_BYTES       # noqa: E731
     groups = [g for m in v['modules'] for g in m['groups']]
     items = [i for g in groups for i in g['items']]
     for i in items if big() else []:
         i.pop('o', None)
+    for i in items if big() else []:
+        if i.get('ii'):
+            i['ii'] = [cut(x, 160) for x in i['ii'][:6]]
     for i in items if big() else []:
         if i.get('nt') and i['nt'][1]:
             i['nt'][1] = cut(i['nt'][1], 160)
@@ -2901,6 +2908,8 @@ def room_fit(v):
         if len(i.get('f') or []) > 3:
             i['fm'] = i.get('fm', 0) + len(i['f']) - 3
             i['f'] = i['f'][:3]
+    for i in items if big() else []:
+        i.pop('ii', None)
     if big():
         v.pop('loose', None)
     while big() and any(g['items'] for g in groups):

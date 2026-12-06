@@ -1391,15 +1391,15 @@ def made_pages(n):
     return buf.getvalue()
 
 
-INK = """(n) => { const c = document.querySelector('dialog.pv .pv-p[data-page="' + n + '"] canvas'); if (!c || !c.width) return 0;
+INK = """([n, root]) => { const c = document.querySelector(root + ' .pv-p[data-page="' + n + '"] canvas'); if (!c || !c.width) return 0;
   const px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let ink = 0;
   for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 0 && px[i] < 100) ink++; return ink; }"""
 
 
-def drawn(pg, n, timeout=8000):
-    """Page n of the open PDF is drawn: its canvas shows ink."""
+def drawn(pg, n, timeout=8000, root='dialog.pv'):
+    """Page n of the open PDF is drawn: its canvas shows ink — in the viewer's dialog, or where `root` says (the review's own)."""
     end = time.time() + timeout / 1000
-    while pg.evaluate(INK, n) < 500:
+    while pg.evaluate(INK, [n, root]) < 500:
         assert time.time() < end, 'page %d never drawn' % n
         pg.wait_for_timeout(40)
 
@@ -1621,14 +1621,16 @@ def test_after_the_ten_steps_the_dossier_opens_for_his_review_as_a_tree(make):
     clean(pg)
 
 
-def test_a_document_of_the_dossier_is_opened_from_the_package_the_page_keeps(make):
-    """Each document of the CTD copy opens in the page's own viewer: only the parts of the package that hold it are read, as far as it
-    goes, and it is checked (its size and CRC-32, as the zip gives them) before it shows — deflated or stored, across two parts or in
-    one. A part that does not come whole is said, and nothing wrong is shown; nor does a document open from another run's package."""
+def test_a_document_of_the_dossier_is_shown_beside_the_list_from_the_package_the_page_keeps(make):
+    """Each document of the CTD copy is shown beside the list, page by page (his words of 6/12: «عايزها تعرض المستند»): only the parts
+    of the package that hold it are read, as far as it goes, and it is checked (its size and CRC-32, as the zip gives them) before it
+    shows — deflated or stored, across two parts or in one. A part that does not come whole is said, and nothing wrong is shown; nor
+    does a document show from another run's package: the item says why."""
     out, files, pdfs = ctd_copy()
     room = room_record(out, files)
     pg = room_page(make, room, out, hash='#room')
     at(pg, 'room')                                                          # the address names the tab: it opens there once its record is in
+    assert 'اضغط «اعرضه» أمام أي بند في القائمة' in pg.inner_text('#room-front')    # beside the list from the first, waiting for an item
     pg.click('.room-mod[data-module="1"] > summary')
     smpc = 'Examplin/m1/eg/1.1.9 SmPC (English).pdf'
     f = files[smpc]
@@ -1636,22 +1638,18 @@ def test_a_document_of_the_dossier_is_opened_from_the_package_the_page_keeps(mak
     assert len(need) >= 2                                                   # this document runs across parts
     SEEN.clear()
     pg.click('.room-it[data-slot="M1-09"] [data-doc]')
-    pg.wait_for_selector('dialog.pv[open]')
-    drawn(pg, 1)
-    assert pg.inner_text('dialog.pv .pv-n') == '٣ صفحات' and pg.inner_text('dialog.pv .pv-h b') == '1.1.9 SmPC (English)'
-    assert SEEN == need                                                     # those parts only, each once
-    pg.click('dialog.pv [data-keep]')
+    drawn(pg, 1, root='#room-front')
+    assert pg.inner_text('#room-front .pv-n') == '٣ صفحات' and pg.inner_text('#room-front .pv-h b') == '1.1.9 SmPC (English)'
+    assert SEEN == need and not pg.query_selector('dialog.pv')               # those parts only, each once; in the page, not over it
+    pg.click('#room-front [data-keep="room:keep"]')
     until(pg, 'window.__saved.length === 1')
     assert pg.evaluate('window.__saved[0]') == {'filename': '1.1.9 SmPC (English).pdf', 'size': len(pdfs[smpc]), 'sha256': hashlib.sha256(pdfs[smpc]).hexdigest(),
                                                 'type': 'application/pdf'}
-    pg.click('dialog.pv [data-shut]')
     pg.click('.room-mod[data-module="3"] > summary')
     for slot, pages in (('P-01', 'صفحتان'), ('S-01@Examplinol (IN)|Example API Co.', '٥ صفحات')):        # stored; deflated
         pg.click(f'.room-it[data-slot="{slot}"] [data-doc]')
-        drawn(pg, 1)
-        assert pg.inner_text('dialog.pv .pv-n') == pages
-        pg.click('dialog.pv [data-shut]')
-        until(pg, "!document.querySelector('dialog.pv')")
+        until(pg, "(document.querySelector('#room-front .pv-n') || {}).textContent === '%s'" % pages)
+        drawn(pg, 1, root='#room-front')
     # a part spoiled in the store: said, and no page of it shown (a page of its own: what an earlier page read is not read again)
     s1 = files['Examplin/m3/32s/3.2.S.1 General information.pdf']
     i = (s1[1] + s1[2] // 2) // PART
@@ -1663,28 +1661,135 @@ def test_a_document_of_the_dossier_is_opened_from_the_package_the_page_keeps(mak
     at(other, 'room')
     other.click('.room-mod[data-module="3"] > summary')
     other.click('.room-it[data-slot="S-01@Examplinol (IN)|Example API Co."] [data-doc]')
-    other.wait_for_selector('dialog.pv .msg.bad')
-    assert other.inner_text('dialog.pv .msg.bad') == 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
-    assert not other.query_selector('dialog.pv canvas') and other.is_disabled('dialog.pv [data-keep]')
-    # another run's package in the page: the documents are named and do not open, and the record says why
-    late = dict(room, zip=dict(room['zip'], sha256='0' * 64), zip_note='نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.')
-    third = room_page(make, late, out, hash='#room')
+    other.wait_for_selector('#room-front .msg.bad')
+    assert other.inner_text('#room-front .msg.bad') == 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
+    assert not other.query_selector('#room-front canvas') and other.is_disabled('#room-front [data-keep="room:keep"]')
+    # another run's package in the page: the documents are named and do not show, and the record says why — beside the item too
+    note = 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'
+    third = room_page(make, dict(room, zip=dict(room['zip'], sha256='0' * 64), zip_note=note), out, hash='#room')
     at(third, 'room')
     assert 'نسخة CTD في الصفحة من تشغيل سابق' in third.inner_text('#room-notes') and not third.query_selector('[data-doc]')
     third.click('.room-mod[data-module="1"] > summary')
     assert '1.1.9 SmPC (English)' in third.inner_text('.room-it[data-slot="M1-09"]')
+    third.click('.room-it[data-slot="M1-09"] .room-acts [data-room-at]')
+    assert third.inner_text('#room-front [data-why]') == '«1.1.9 SmPC (English)»: ' + note and not third.query_selector('#room-front .room-pv')
+
+
+def test_the_item_in_front_of_him_has_all_its_problems_what_he_does_in_it_and_the_items_before_and_after_it(make):
+    """His words of 6/12: «الشجرة اللي في الاخر ضعيفة جدا عايزها تعرض المستند و تديني كنترول ازيد جدا عليها … الصفحة ديه اهم صفحة».
+    On a wide screen the list and the item he chose stand side by side: its state, all its problems (the most serious first), what he
+    does in it (its controls move there from its row), its documents one at a time, page by page; «السابق» and «التالي» go through
+    the items the list shows, in its order, opening their module. His word saved draws the pane again without bringing the document
+    again; leaving the tab lets the document go, and coming back shows it again."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    m109 = next(i for m in room['modules'] for g in m['groups'] for i in g['items'] if i['s'] == 'M1-09')
+    m109['ii'] = ['مهمة: نماذج العبوة بلا نص عربي.', 'مهمة: لا يذكر الملخص درجة حرارة الحفظ.', 'شكلية: رقم الإصدار غير مكتوب.']
+    m109['f'] = [m109['f'][0], files['Examplin/m3/32p/3.2.P.1 Description and composition.pdf']]
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="1"] > summary')
+    row = '#room-tree .room-it[data-slot="M1-09"]'
+    assert pg.query_selector(row + ' [data-room-note]')                     # before he chooses it, its controls are in its row
+    pg.click(row + ' .room-acts [data-room-at]')
+    drawn(pg, 1, root='#room-front')
+    assert pg.evaluate('document.activeElement.id') == 'room-front-h' and pg.inner_text('#room-front-h') == '1.1.9 النشرة المقترحة عربي وإنجليزي Word + المرجع'
+    probs = pg.evaluate("[...document.querySelectorAll('#room-front .room-probs li')].map((x) => [x.textContent, x.className])")
+    assert probs == [['مهمة: نماذج العبوة بلا نص عربي.', 'bad-t'], ['مهمة: لا يذكر الملخص درجة حرارة الحفظ.', 'bad-t'], ['شكلية: رقم الإصدار غير مكتوب.', '']]
+    assert 'ملاحظاته (٣)' in pg.inner_text('#room-front .room-probs') and pg.inner_text('#room-pos') == 'البند ٣ من ٩'
+    assert pg.get_attribute(row, 'aria-current') == 'true' and not pg.query_selector(row + ' [data-room-note]')
+    assert pg.query_selector('#room-front [data-room-note="M1-09"]') and pg.is_disabled('#room-front [data-step="next"]') is False
+    assert 'معروض في اللوحة المجاورة' in pg.inner_text(row) and pg.is_hidden('#room-front [data-room-back]')     # a wide screen: both in sight
+    box = lambda s: pg.evaluate("(s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.right]; }", s)   # noqa: E731
+    assert box('#room-front')[1] <= box('#room-tree')[0] + 1                # side by side: the list at the start (right), the item beside it
+    # its two documents, one at a time
+    pg.click('#room-front .room-doc [data-room-doc="1"]')
+    until(pg, "(document.querySelector('#room-front .pv-n') || {}).textContent === 'صفحتان'")
+    drawn(pg, 1, root='#room-front')
+    assert pg.get_attribute('#room-front .room-doc [data-room-doc="1"]', 'aria-pressed') == 'true'
+    assert pg.evaluate("document.activeElement.dataset.keep") == 'room:doc:1'        # his place kept across the pane drawn again
+    # his note saved in front of him: the pane is drawn again, the document stays as it is — nothing is brought again
+    pg.evaluate("document.querySelector('#room-front .room-pv').__kept = 1")
+    SEEN.clear()
+    pg.click('#room-front [data-room-note="M1-09"]')
+    pg.fill('#room-front textarea', 'النص العربي في الملحق الثاني.')
+    pg.click('#room-front [data-room-note-ok="M1-09"]')
+    until(pg, "document.querySelector('#room-front') && document.querySelector('#room-front').textContent.includes('ملاحظتك: النص العربي في الملحق الثاني.')")
+    assert pg.evaluate("document.querySelector('#room-front .room-pv').__kept") == 1 and SEEN == []
+    drawn(pg, 1, root='#room-front')
+    # «التالي»: the next item of the list — one with no document says so
+    pg.click('#room-front [data-step="next"]')
+    assert pg.inner_text('#room-pos') == 'البند ٤ من ٩' and pg.inner_text('#room-front-h') == '1.1.16 تقرير التقييم غير المحجوب'
+    assert 'لا مستند لهذا البند في الملف بعد.' in pg.inner_text('#room-front') and not pg.query_selector('#room-front .room-pv')
+    assert pg.query_selector('#room-front [data-room-pick="request"][data-slot="M1-17"]')        # his choice on it, in front of him
+    assert pg.evaluate("document.activeElement.dataset.keep") == 'room:next'
+    # what the list shows: «الناقص» — the item in front is not among them; «التالي» takes the first after it, opening its module
+    pg.click('[data-show="missing"]')
+    assert pg.inner_text('#room-pos') == 'لا تعرض القائمة هذا البند الآن.'
+    pg.click('#room-front [data-step="next"]')
+    assert pg.inner_text('#room-pos') == 'البند ٣ من ٣ مما تعرضه القائمة' and pg.inner_text('#room-front-h') == '3.2.P.5 ضبط المستحضر النهائي'
+    assert pg.evaluate("document.querySelector('.room-mod[data-module=\"3\"]').open") and pg.is_disabled('#room-front [data-step="next"]')
+    pg.click('#room-front [data-step="prev"]')
+    assert pg.inner_text('#room-pos') == 'البند ٢ من ٣ مما تعرضه القائمة' and pg.inner_text('#room-front-h') == '1.1.3 إيصالات الرسوم'
+    # leaving the tab lets the document go; back, it shows again
+    pg.click('[data-show="all"]')
+    pg.click(row + ' [data-doc]')
+    drawn(pg, 1, root='#room-front')
+    pg.click('#tab-s10')
+    assert pg.evaluate("[...document.querySelectorAll('.room-pv canvas')].every((c) => c.width === 0)")
+    pg.click('#tab-room')
+    drawn(pg, 1, root='#room-front')
+    assert pg.inner_text('#room-front-h') == '1.1.9 النشرة المقترحة عربي وإنجليزي Word + المرجع'
+    clean(pg)
+
+
+def test_an_item_of_many_documents_gives_them_in_a_list_to_pick_from(make):
+    """An item of many documents (eighteen in a real stability item): past six they are a list to pick from — which one of how
+    many — and the one he picks is shown, his place kept in the list; those the record could not name are counted."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    m109 = next(i for m in room['modules'] for g in m['groups'] for i in g['items'] if i['s'] == 'M1-09')
+    paths = sorted(files)
+    m109['f'] = [[f'دراسة الثبات {j + 1}'] + files[paths[j % 3]][1:] for j in range(8)]
+    m109['fm'] = 3
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="1"] > summary')
+    pg.click('#room-tree .room-it[data-slot="M1-09"] .room-acts [data-room-at]')
+    drawn(pg, 1, root='#room-front')
+    assert pg.inner_text('#room-front .room-which').startswith('المستند ١ من ٨ في هذا البند')
+    names = pg.evaluate("[...document.querySelectorAll('#room-docs option')].map((o) => o.textContent)")
+    assert names == [f'دراسة الثبات {j + 1}' for j in range(8)] and not pg.query_selector('#room-front .room-doc .choose')
+    assert pg.get_attribute('#room-front .room-pv', 'data-viewing') == 'دراسة الثبات 1'
+    assert 'ومستندات أخرى في هذا البند لم تُعرض هنا: ٣؛ وهي كلها في حزمة التقديم.' in pg.inner_text('#room-front')
+    pg.focus('#room-docs')
+    pg.select_option('#room-docs', '5')
+    until(pg, "(document.querySelector('#room-front .room-pv') || {dataset: {}}).dataset.viewing === 'دراسة الثبات 6'")
+    drawn(pg, 1, root='#room-front')
+    assert pg.inner_text('#room-front .room-which').startswith('المستند ٦ من ٨ في هذا البند')
+    assert pg.evaluate("document.activeElement.id") == 'room-docs' and pg.input_value('#room-docs') == '5'
+    clean(pg)
 
 
 def test_the_review_fits_a_phone(make):
+    """On a phone the list and the item take turns: «اعرضه» shows the item in the list's place, «رجوع إلى البنود» brings the list back
+    at that item, with its controls in its row again."""
     out, files, _ = ctd_copy()
     pg = room_page(make, room_record(out, files), out, width=390, hash='#room')
     at(pg, 'room')
+    assert not pg.query_selector('#room-front')                             # the list alone until an item is shown
     for m in ('1', '3', '5'):
         pg.click(f'.room-mod[data-module="{m}"] > summary')
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     pg.click('.room-it[data-slot="M1-09"] [data-doc]')
-    drawn(pg, 1)
-    assert pg.evaluate("document.querySelector('dialog.pv').getBoundingClientRect().width <= innerWidth")
+    drawn(pg, 1, root='#room-front')
+    assert pg.is_hidden('#room-tree') and pg.is_visible('#room-front [data-room-back]')
+    assert pg.evaluate("document.querySelector('#room-front').getBoundingClientRect().width <= innerWidth && document.documentElement.scrollWidth <= innerWidth")
+    pg.click('#room-front [data-step="next"]')
+    assert pg.inner_text('#room-pos') == 'البند ٤ من ٩' and pg.is_hidden('#room-tree')
+    pg.click('#room-front [data-room-back]')
+    assert pg.is_visible('#room-tree') and not pg.query_selector('#room-front')
+    assert pg.evaluate("document.activeElement.closest('.room-it').dataset.slot") == 'M1-17' and pg.query_selector('#room-tree .room-it[data-slot="M1-17"] [data-room-pick]')
 
 
 def room_item(slot):
