@@ -117,6 +117,10 @@ def test_plan_says_what_is_asked_and_lists_the_files_of_the_link(tmp_path):
     assert code == 2 and head['then'] == 'refused'
     code, [head], _ = tool('plan', request(tmp_path / 'bare', listing=False))       # a link the page could not list: listed here
     assert code == 0 and head['files'] == 0 and 'search_files' in head['list']
+    code, [head, *_], _ = tool('plan', request(tmp_path / 'co', tab='company', dossier='p-20261207-made01', company='Example  Biologicals Ltd.', role='holder'))
+    assert code == 0 and (head['sheet_ar'], head['for']) == ('بيانات الشركة', {'company': 'Example Biologicals Ltd.', 'role': 'holder'})   # whose data
+    code, [head, *_], _ = tool('plan', request(tmp_path / 'co2', tab='company'))
+    assert code == 0 and 'for' not in head                                          # a link of his own for the company sheet: its company
 
 
 def test_the_documents_chosen_come_by_their_shared_link_whatever_their_size_and_a_private_one_by_his_connector(tmp_path, drive):

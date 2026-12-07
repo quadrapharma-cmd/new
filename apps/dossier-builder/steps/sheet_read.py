@@ -109,6 +109,8 @@ def plan(d):
     st = req.get('state')
     head = {'request': rid, 'sheet': req.get('tab'), 'sheet_ar': SHEET_AR.get(req.get('tab')), 'kind': req.get('kind'), 'link': req.get('id'),
             'state': st, 'listed': bool(listing)}
+    if req.get('tab') == 'company' and req.get('dossier'):    # the company a dossier is made in the name of: its applicant, else its holder
+        head['for'] = {'company': clean(req.get('company'), 200) or None, 'role': req.get('role') if req.get('role') in ('applicant', 'holder') else None}
     if req.get('tab') not in PROMPTS or not DRIVE_ID.fullmatch(str(req.get('id') or '')):
         return say(dict(head, then='refused', why='not a request of the page (its sheet or its link is not one the page writes)'), 2)
     if st == 'withdrawn':

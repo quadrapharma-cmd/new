@@ -47,6 +47,10 @@ $APP/mac/requirements.txt`; `tesseract --list-langs` lists `ara` and `eng`; `ocr
 `soffice --version` answer (`desk/setup.sh` installs them); `python3 -c "import fastapi, httpx, multipart"` answers (the review
 at step 9 needs them). One missing and not installable: `driver fail` on the step that needs it, and say why.
 
+«المطلوب منك تجهيزه» at the start of a file is a table inside the page, made from the packs: after any change to a pack (its
+requirements, their specifications, its Arabic in `acceptance.ar.yaml`), `python3 $APP/steps/needs.py write` and publish the page
+again; `needs.py check` (and tests/test_steps_needs.py) fails while the page's table is not the one the packs give.
+
 The scratchpad does not outlive the container, so what makes a dossier again is kept in his private page as the work goes
 (§3, «Keeping»). When `$D` is gone and he had handed over past the reading, `page` says `"lost"` (§3 step 2): the dossier is
 made again from what was kept — never `new` under his old requests, as if the steps he saw were still there.
@@ -573,6 +577,10 @@ you never write a list of titles and asset ids by hand:
    (a restore, §3), so the package his page holds is an earlier build's: serve step 10's files again at once, items 1–4
    (results, `uploaded`, the package, `packaged`, the old assets deleted as it prints), then this item again. It is the
    step-10 request already served, not a new one; tell him in the chat that his documents were sent again and why.
+   «راجعتُه» on each item is his own mark of what he went through (`seen` in the run document, with what the item was when
+   he marked it — its state, its problems, its documents' CRC-32): a count at the top («راجعتَ … من …»), the filter «لم
+   تراجعه», and «راجعتُه، والتالي» in front of him; an item that changed since he marked it (the file built again) says so
+   and is not counted. It is never sent to you, and you never write it.
    Each item he can act on there takes his choice, its file and a note to Claude; his «أرسل إلى Claude» is §4c, his «حدّث
    الملف بما أضفت» §4d.
 7. Reply (what is ready, what is still missing and from whom — the record's table), notify, end your turn.
@@ -640,10 +648,11 @@ comes into it is company data, §0).
 1. Read the thread. `get` `reads/<rid>` and `reads/<rid>/listing/0` with `out_dir: $RD` (no listing: a link the page could not
    list). No request yet — the page sends the line first —: `get` again, up to three times a few seconds apart; still none:
    answer «لم يُحفظ طلب قراءة الرابط في الصفحة؛ اضغط «اقرأه من مكانه» مرة أخرى.», resolve, stop.
-2. `$R plan $RD` — a head line (`sheet`, `kind`, `state`, `files`, `more`, `here`, `list`) and a line for each file (`id`, `kind`,
-   `size`, `path`, `name`). Exit 2: `withdrawn` — he cancelled it in the page: read nothing, write nothing, reply «أُلغي طلب
-   قراءة الرابط، ولم يُقرأ منه شيء.», resolve; `served` — already answered (a new press of his is a new request): nothing to
-   do; `refused` — not a request the page writes: say why in the thread.
+2. `$R plan $RD` — a head line (`sheet`, `kind`, `state`, `files`, `more`, `here`, `list`, and `for` in a company request made
+   from the product's own link) and a line for each file (`id`, `kind`, `size`, `path`, `name`). Exit 2: `withdrawn` — he
+   cancelled it in the page: read nothing, write nothing, reply «أُلغي طلب قراءة الرابط، ولم يُقرأ منه شيء.», resolve; `served` —
+   already answered (a new press of his is a new request): nothing to do; `refused` — not a request the page writes: say why in
+   the thread.
 3. `update` `reads/<rid>` with `{"state": "reading", "say": "…"}` — one line of formal Arabic the page shows under the link,
    «يقرأ Claude الرابط الآن على Google Drive (N ملفًا).»; say it again as the reading goes (`say` only) when it takes minutes.
 4. `list` not null (the page could not list the link): list it with his connector yourself — `search_files` with `parentId`
@@ -656,6 +665,15 @@ comes into it is company data, §0).
    pack's text; for the company: the commercial register, the tax card, the licence, a letterhead, the signatory's
    authorisation. By their names and folders first; a name that says nothing: its first page. A few documents, the most
    telling first — never the whole of a large folder.
+   A company request with `for` (his choice of 7/12: «الشركة صاحبة اللقاح: Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها
+   صفحة الشركة»): the company sheet asks, by «اقرأ بيانات الشركة من رابط المستحضر», for the link its product sheet was read
+   from, and `for` names the company the dossier is made in the name of — its applicant (`role` `applicant`), else its holder
+   (`holder`); `company` null: the holder the product's papers name. Read THAT company's data, from the maker's own papers in
+   the product's folder: its manufacturing licence or GMP certificate, the CPP (its name and address as the authority wrote
+   them), a cover letter on its letterhead (address, telephone, e-mail, the signatory and his title), a power of attorney.
+   Another company in the folder (an importer, a distributor, a testing laboratory) is not this sheet's; a field its papers
+   do not give stays out, and `remarks` says what is missing (a commercial register or tax card of a company abroad is
+   rarely in a product's folder).
 6. `$R fetch $RD <id> …` — each by its shared link, whatever its size (`arrived`). `not_by_link` (not shared «أي شخص لديه
    الرابط»): Google Drive `download_file_content` with its id (10 MB at most), then `$R take $RD <the saved result, or the
    session's transcript .jsonl>`; a Google document (`refused` … `exportMimeType`): `download_file_content` with

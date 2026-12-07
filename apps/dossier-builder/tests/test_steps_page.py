@@ -267,7 +267,7 @@ def until(pg, js, timeout=8000):
 def clean(pg):
     """Nothing of the program's insides is ever shown to him: an absent part is absent, not the word for it. And no id is given twice."""
     shown = pg.evaluate("[...document.querySelectorAll('header, main')].map((x) => x.textContent).join(' ')")
-    found = re.search(r'\b(null|undefined|NaN)\b|\[object ', shown)
+    found = re.search(r'(?<![A-Za-z0-9_])(null|undefined|NaN)(?![A-Za-z0-9_])|\[object ', shown)   # glued to Arabic too: \b does not part them
     assert not found, shown[max(0, found.start() - 80):found.end() + 40]
     twice = pg.evaluate("(() => { const seen = new Set(), twice = new Set(); for (const x of document.querySelectorAll('[id]')) { if (seen.has(x.id)) twice.add(x.id); seen.add(x.id); } return [...twice]; })()")
     assert not twice, twice                                               # a control is found by its id: one element for each
@@ -1566,9 +1566,9 @@ def room_record(out, files, of10='r-made-10'):
                     item('M5-04', '5.3.5', 'تقارير الدراسات السريرية', 'waived', a='لا دراسة سريرية لمستحضر مثيل.', ch=['na', 'لا دراسة سريرية لمستحضر مثيل.'], k='company')]}]}]}
 
 
-def room_page(make, room, out, width=1280, hash=''):
+def room_page(make, room, out, width=1280, hash='', **run):
     rec = record(10, tables=[], numbers=[], alerts=[], files=[], package={'verdict': 'not_ready', 'why': 'ينقص ثلاثة بنود.', 'out_of_room': [], 'outputs': [out]})
-    return make(width=width, hash=hash, seed=seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 10)}, 10: rec, 'room': room}))
+    return make(width=width, hash=hash, seed=seeded(run_of('s10', *range(1, 11), **run), {**{n: record(n) for n in range(1, 10)}, 10: rec, 'room': room}))
 
 
 def shown_items(pg):
@@ -1952,6 +1952,62 @@ def test_the_review_fits_a_phone(make):
 
 def room_item(slot):
     return '.room-it[data-slot="%s"]' % slot
+
+
+def test_in_the_review_he_marks_each_item_he_went_through_and_sees_how_far_he_went(make, tmp_path):
+    """«راجعتُه» on each item of the review (his words of 6/12: «تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر ليك في المراجعه»): kept at
+    once in his dossier's record with what the item was when he marked it, counted at the top, and «لم تراجعه» shows only the items he
+    has not reviewed. In front of him, «راجعتُه، والتالي» marks it and puts the next item the list shows in front. Pressed again, the
+    mark is taken back. An item whose documents changed since he marked it (the file built again) says so, and is not counted."""
+    import copy
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert pg.inner_text('#room-seen') == 'راجعتَ ٠ من ٩ بنود. اضغط «راجعتُه» على كل بند تنتهي منه، ويُحفظ لك هنا.'
+    pg.click('.room-mod[data-module="1"] > summary')
+    pg.click(room_item('M1-09') + ' [data-room-seen]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).seen || {})['M1-09']" % SID)
+    m = doc(pg, 'runs/' + SID)['seen']['M1-09']
+    assert m['slot'] == 'M1-09' and len(m['fp']) == 8 and int(m['fp'], 16) >= 0 and m['at']
+    pg.wait_for_selector(room_item('M1-09') + ' .chip.seen')
+    assert pg.get_attribute(room_item('M1-09') + ' [data-room-seen]', 'aria-pressed') == 'true'
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-seen]') == '✓ راجعتُه' and pg.inner_text(room_item('M1-09') + ' .chip.seen') == 'راجعتَه'
+    assert pg.inner_text('#room-seen') == 'راجعتَ ١ من ٩ بنود.' and pg.evaluate("document.activeElement.dataset.roomSeen") == 'M1-09'
+    assert 'لم يُرسل بعد' not in pg.inner_text(room_item('M1-09')) and not pg.query_selector('#room-send')    # his own mark: nothing to send
+    # «لم تراجعه»: the items he has not reviewed
+    pg.click('[data-show="unseen"]')
+    assert pg.is_hidden(room_item('M1-09')) and pg.is_visible(room_item('M1-01'))
+    assert pg.inner_text('#room-shown') == 'المعروض: ٨ من ٩ بنود.'
+    # in front of him: «راجعتُه، والتالي» marks it and puts the next item the list shows in front
+    pg.click(room_item('M1-03') + ' [data-room-at]')
+    pg.wait_for_selector('#room-front [data-room-seen-next="M1-03"]')
+    pg.click('#room-front [data-room-seen-next="M1-03"]')
+    until(pg, "!!((window.__docs.get('runs/%s') || {}).seen || {})['M1-03']" % SID)
+    pg.wait_for_function("(document.querySelector('#room-front .room-on') || {dataset: {}}).dataset.slot === 'M1-17'")
+    assert pg.inner_text('#room-seen') == 'راجعتَ ٢ من ٩ بنود.' and pg.is_hidden(room_item('M1-03'))
+    # pressed again: taken back
+    pg.click('[data-show="all"]')
+    pg.click(room_item('M1-03') + ' [data-room-seen]')
+    until(pg, "!((window.__docs.get('runs/%s') || {}).seen || {})['M1-03']" % SID)
+    pg.wait_for_function("document.querySelector('#room-seen').innerText === 'راجعتَ ١ من ٩ بنود.'")
+    assert pg.get_attribute(room_item('M1-03') + ' [data-room-seen]', 'aria-pressed') == 'false' and not pg.query_selector(room_item('M1-03') + ' .chip.seen')
+    # the file built again: the document of M1-09 is not the one he reviewed (another CRC-32), the other items as they were
+    seen = doc(pg, 'runs/' + SID)['seen']
+    room2 = copy.deepcopy(room)
+    it = next(x for g in room2['modules'][0]['groups'] for x in g['items'] if x['s'] == 'M1-09')
+    it['f'] = [list(it['f'][0][:4]) + [it['f'][0][4] ^ 1] + list(it['f'][0][5:])]
+    pg2 = room_page(make, room2, out, hash='#room', seen=seen)
+    at(pg2, 'room')
+    pg2.click('.room-mod[data-module="1"] > summary')
+    assert 'تغيّر بعد أن راجعتَه؛ راجِعه مرة أخرى.' in pg2.inner_text(room_item('M1-09'))
+    assert pg2.get_attribute(room_item('M1-09') + ' [data-room-seen]', 'aria-pressed') == 'false'
+    assert pg2.inner_text('#room-seen') == 'راجعتَ ٠ من ٩ بنود؛ وتغيّر بعد مراجعتك: بند واحد.'
+    pg2.click('[data-show="unseen"]')
+    assert pg2.is_visible(room_item('M1-09'))                   # changed: shown again among those he has not reviewed
+    pg3 = room_page(make, room, out, hash='#room', seen=seen)   # the same record: his mark holds
+    at(pg3, 'room')
+    assert pg3.inner_text('#room-seen') == 'راجعتَ ١ من ٩ بنود.'
 
 
 def picks(pg, slot):
@@ -3063,6 +3119,86 @@ def test_an_answer_fills_only_the_sheet_it_was_asked_for(make):
     assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.'             # a value he wrote stays, and the paper's is shown beside it
     assert 'Example Pharma Egypt' in pg.inner_text('form[data-t=company]') and reads(pg)[rid]['applied']
     assert 'مُلئت خانة واحدة مما قرأه Claude من الرابط' in pg.inner_text('#drive-msg') and 'يختلف ما فيه عمّا كتبتَه في خانة واحدة' in pg.inner_text('#drive-msg')
+
+
+CO_RID, CO_LINK = 'rd-20261207-made01', 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing'
+
+
+def co_offered(make):
+    """A dossier without a company whose product sheet was read from a Drive link, on its company sheet."""
+    kept = dict(SHEET, applicant='', holder='Example Biologicals Ltd.',
+                drive_reads=[{'rid': CO_RID, 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers', 'at': '2026-12-06T23:23:01.139Z', 'off': False}])
+    run = run_of('company', source=EMPTY)
+    run.pop('company')
+    pg = make(seed={**seeded(run), 'sheets/' + SID: kept,
+                    'reads/' + CO_RID: {'tab': 'product', 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers', 'sheet': None,
+                                        'at': '2026-12-06T23:23:01.139Z', 'sent': True, 'listed': True, 'files': 4, 'state': 'done', 'answer': READ_ANSWER,
+                                        'applied': '2026-12-06T23:44:07.468Z'}})
+    at(pg, 'company')
+    drive(pg)
+    pg.wait_for_selector('#co-read:not([hidden])')
+    return pg
+
+
+def co_asked(pg):
+    pg.click('#co-read [data-coread]')
+    until(pg, "[...window.__docs.keys()].filter((p) => /^reads\\/[^/]+$/.test(p)).length === 2")
+    [rid] = [r for r in reads(pg) if r != CO_RID]
+    return rid
+
+
+def test_a_dossier_read_from_a_drive_link_offers_the_same_link_for_its_company(make):
+    """His choice of 7/12, a vaccine made in its maker's name: «Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة». While the
+    dossier has no company, the company sheet offers the link the product sheet was read from, read where it is for the dossier's applicant,
+    else its holder; Claude's answer fills the sheet; «التالي» saves it, links it and shows the files from the top."""
+    pg = co_offered(make)
+    top = pg.inner_text('#co-read')
+    assert 'قُرئت بيانات المستحضر من «Examplin papers» على Google Drive' in top and 'صاحب الترخيص «Example Biologicals Ltd.»' in top
+    bar = pg.inner_text('#next-company')
+    assert bar.startswith('اقرأ بيانات الشركة من رابط المستحضر، أو اختر شركة محفوظة، أو املأ بياناتها في الورقة. ولك أن تضغط «التالي» وتكملها لاحقًا.')
+    assert pg.query_selector('#next-company [data-coread]') and pg.query_selector(f'#next-company [data-company="{CID}"]')      # the saved ones stay offered
+    rid = co_asked(pg)
+    r = reads(pg)[rid]
+    assert (r['tab'], r['link'], r['id'], r['kind'], r['sheet'], r['state'], r['dossier'], r['company'], r['role']) == (
+        'company', CO_LINK, 'FOLDERmadeup01', 'folder', None, 'asked', SID, 'Example Biologicals Ltd.', 'holder')
+    assert sent(pg)[-1]['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات الشركة» — الطلب ({rid}).'
+    pg.wait_for_selector('#co-read .msg.ok:has-text("أُرسل إلى Claude")')
+    assert not pg.query_selector('#co-read [data-coread]') and not pg.query_selector('#next-company [data-coread]')      # asked once
+    assert pg.is_visible('#co-read [data-costop]') and pg.inner_text('#drive-msg') == '' and pg.is_hidden('#drive-stop')   # said once, where he asked
+    claude(pg, rid, state='reading', say='يقرأ Claude الرابط الآن على Google Drive (٤ ملفات).')
+    pg.wait_for_selector('#co-read .msg.run:has-text("يقرأ Claude الرابط الآن")')
+    claude(pg, rid, state='done', answer={'name_en': 'Example Biologicals Ltd.', 'address_en': 'Plot 1, Example Road, Example City, India',
+                                          'license': 'Manufacturing licence No. 0000 (made up)',
+                                          'where': {'name_en': {'file': 'licence.pdf', 'page': 1}, 'address_en': {'file': 'licence.pdf', 'page': 1}}},
+           papers=[{'name': 'licence.pdf', 'drive': 'https://drive.google.com/open?id=f3'}], said='ولم يجد Claude في المجلد الختم ولا التوقيع.')
+    until(pg, "document.querySelector('#cf-name_en').value === 'Example Biologicals Ltd.'")
+    assert pg.input_value('#cf-address_en') == 'Plot 1, Example Road, Example City, India' and reads(pg)[rid]['applied']
+    pg.wait_for_selector('#co-read .msg.ok:has-text("مُلئت ٣ خانات مما قرأه Claude من الرابط")')
+    assert not pg.query_selector('#co-read [data-costop]') and pg.inner_text('#drive-msg') == ''
+    pg.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    cid = doc(pg, 'runs/' + SID)['company']
+    assert cid != CID and doc(pg, 'companies/' + cid)['name_en'] == 'Example Biologicals Ltd.' and doc(pg, 'runs/' + SID)['reached'] == 'files'
+    assert doc(pg, 'companies/' + CID) == COMPANY                                       # the saved one is as it was
+    assert pg.evaluate('window.scrollY') == 0                                           # the files are seen from the top
+    pg.click('#tab-company')
+    assert pg.is_hidden('#co-read')                                                     # the company is the dossier's now
+    clean(pg)
+
+
+def test_a_company_read_from_the_product_link_is_withdrawn_where_it_was_asked(make):
+    pg = co_offered(make)
+    rid = co_asked(pg)
+    pg.click('#co-read [data-costop]')
+    until(pg, f"(window.__docs.get('reads/{rid}') || {{}}).state === 'withdrawn'")
+    pg.wait_for_selector('#co-read [data-coread]')                                     # offered again
+    pg.wait_for_timeout(300)                                                           # the store's word of the withdrawal has come back
+    assert pg.inner_text('#drive-msg') == 'أُلغي طلب قراءة الرابط.' and pg.is_hidden('#drive-stop')
+    claude(pg, rid, state='done', answer={'name_en': 'Example Biologicals Ltd.'})      # an answer after he withdrew it is not applied
+    pg.wait_for_timeout(300)
+    assert pg.input_value('#cf-name_en') == '' and not reads(pg)[rid].get('applied')
+    clean(pg)
 
 
 def test_a_request_withdrawn_or_failed_is_said_and_where_claude_cannot_be_reached_the_chat_is(make):
