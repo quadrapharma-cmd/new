@@ -26,6 +26,7 @@ Writes model.json in the work folder and the report report/model-report.{html,pd
 import argparse
 import contextlib
 import datetime
+import hashlib
 import io
 import json
 import re
@@ -632,7 +633,79 @@ def open_issue(i):
     return i['severity'] in ('critical', 'major', 'minor') and not i.get('resolved')
 
 
-def document_issues(docs, findings, facts):
+# His order of 7/12: «لو فيه ملاحظات … ادام انت اللي عامل المستند بناءا علي القواعد عدلها». The documents the program makes — its
+# product information, its corrected copies, what step 8 wrote — are checked by the same rules and reviewer before the report, and
+# each note left on their items is settled: corrected for real, handed to whoever holds the data, or asked of him (steps/driver.py
+# `room <dir> own | settle`, dossier.json `settled`). A note of the rules on the program's own document goes only when the rule no
+# longer finds it: Claude cannot settle it as corrected.
+OWN = ('product_information', 'corrected', 'written')
+HOW = ('corrected', 'not_carried', 'handed', 'asked')
+HOW_AR = {'corrected': 'صُحِّحت في نسخة البرنامج', 'not_carried': 'لا تنتقل إلى نسخة البرنامج',
+          'handed': 'طُلب استكمالها ممن يصدر بياناتها', 'asked': 'سؤال لك في الصفحة'}
+RULED = ('technical', 'conflict', 'expired', 'review')         # the notes of the rules and of the reviewer, not Claude's own
+
+
+def note_key(i, ours):
+    """A note's key, the same in every model of the dossier: its kind, its rule or question, its words, and whether it is on what the
+    program made — the same words on an original and on the program's copy are two notes."""
+    raw = '|'.join(str(i.get(k) or '') for k in ('kind', 'rule', 'question', 'text')) + f'|{int(bool(ours))}'
+    return hashlib.sha1(raw.encode('utf-8')).hexdigest()[:10]
+
+
+def settled_as(i, settled, ours):
+    """Claude's word on this note, if it is one this note may take; else None."""
+    s = (settled or {}).get(i.get('key'))
+    return s if isinstance(s, dict) and s.get('how') in may_settle(i, ours) else None
+
+
+def settle(i, settled, ours):
+    """A note Claude settled in its own check: what became of it, in place of the note."""
+    s = settled_as(i, settled, ours)
+    if s and not i.get('resolved'):
+        i['settled'] = {k: s[k] for k in ('how', 'why', 'at') if s.get(k)}
+        i['resolved'] = f"{HOW_AR[s['how']]}: {s.get('why') or ''}".rstrip(': ')
+
+
+def may_settle(i, ours):
+    """How a note may be settled. On the program's own document a note of the rules is handed or asked (else the document is
+    corrected until the rule no longer finds it); Claude's own note may also say what it corrected; a note on an original beside it
+    may also not pass into the program's version."""
+    if not ours:
+        return HOW
+    if i.get('kind') in RULED or (i.get('kind') == 'finding' and i.get('by') != 'claude'):
+        return ('handed', 'asked')
+    return ('corrected', 'handed', 'asked')
+
+
+def own_notes(m, settled=None):
+    """The open notes of every item that holds a document the program made — on that document, on the originals beside it, the
+    reviewer's question on the item — once each (by key), those on the program's own documents first, then by severity."""
+    docs = {d['id']: d for d in m.get('documents') or [] if isinstance(d, dict) and d.get('id')}
+    settled = settled if isinstance(settled, dict) else {}
+    out = {}
+    for r in m.get('requirements') or []:
+        mine = [docs[x] for x in r.get('documents') or [] if x in docs]
+        if not any(d.get('origin') in OWN for d in mine):
+            continue
+        for i in r.get('issues') or []:
+            d = docs.get(i.get('doc')) if i.get('doc') else None
+            ours = d is None or d.get('origin') in OWN
+            if i.get('kind') == 'to_sign' or not i.get('key') or not open_issue(i) or settled_as(i, settled, ours):
+                continue
+            x = out.get(i['key'])
+            if not x:
+                x = out[i['key']] = {'key': i['key'], 'kind': i['kind'], 'severity': i['severity'], 'ours': ours,
+                                     'may': list(may_settle(i, ours)), 'text': i.get('text'),
+                                     **{k: i[k] for k in ('rule', 'question', 'by', 'action', 'fact', 'value') if i.get(k)},
+                                     'items': [], 'documents': []}
+            if r['slot'] not in x['items']:
+                x['items'].append(r['slot'])
+            if d and d['id'] not in x['documents']:
+                x['documents'].append(d['id'])
+    return sorted(out.values(), key=lambda x: (not x['ours'], SEV.index(x['severity'])))       # else in the list's order
+
+
+def document_issues(docs, findings, facts, settled=None):
     """Each document's own problems — a draft to sign, its technical check, an end of validity passed, the findings on its pages,
     a value another document states otherwise — and which of them a correction of the copy handed in has settled. A document
     outside the authority's list carries its problems too."""
@@ -681,6 +754,9 @@ def document_issues(docs, findings, facts):
                 if old and (old == i.get('value') or old in (i.get('text') or '')):
                     i['resolved'] = f'صُحِّح «{old}» إلى «{new}» في النسخة المقدَّمة.'
                     break
+        for i in iss:                                          # and what Claude's own check settled
+            i['key'] = note_key(i, d.get('origin') in OWN)
+            settle(i, settled, d.get('origin') in OWN)
         d['issues'] = iss
         d['worst'] = worst(i['severity'] for i in iss if open_issue(i))
 
@@ -714,7 +790,7 @@ def program_writes(req):
     return True, None
 
 
-def requirements_of(board, docs, review, lib, rv, bd, authority=None):
+def requirements_of(board, docs, review, lib, rv, bd, authority=None, settled=None):
     by_slot = defaultdict(list)
     for d in docs:
         if d.get('slot'):
@@ -732,10 +808,13 @@ def requirements_of(board, docs, review, lib, rv, bd, authority=None):
         mine = by_slot.get(x['slot_id'], [])
         issues = [{**i, 'doc': d['id']} for d in mine for i in d['issues']]
         if mine:
+            ours = any(d.get('origin') in OWN for d in mine)
             for f in review:
                 if not f['missing'] and x['slot_id'] in f['items']:
-                    issues.append({'kind': 'review', 'severity': f['severity'], 'text': f['text'], 'question': f['question'],
-                                   'dept': f['dept']})
+                    i = {'kind': 'review', 'severity': f['severity'], 'text': f['text'], 'question': f['question'], 'dept': f['dept']}
+                    i['key'] = note_key(i, ours)
+                    settle(i, settled, ours)
+                    issues.append(i)
         if x['level'] in ('NA', 'NR'):
             state = 'not_applicable'
         elif x.get('status') == 'auto' and not mine:
@@ -1120,9 +1199,10 @@ def build(work, country=None, at=None):
         rv, review = review_of(w, slots)
         lib = Library()
         bd = w.load('build.json', {}) or {}
-        document_issues(docs, findings, facts)
+        settled = (w.load('dossier.json', {}) or {}).get('settled')
+        document_issues(docs, findings, facts, settled)
         au = made['pk'].authority.get('name') if isinstance(made['pk'].authority.get('name'), dict) else {}
-        reqs = requirements_of(board, docs, review, lib, rv, bd, au.get('ar') or au.get('en'))
+        reqs = requirements_of(board, docs, review, lib, rv, bd, au.get('ar') or au.get('en'), settled)
         st_desk = json.loads((w.root / 'desk' / 'state.json').read_text(encoding='utf-8')) if (w.root / 'desk' / 'state.json').exists() else {}
         apply_choices(reqs, st_desk)
         triage(reqs)
@@ -1444,7 +1524,8 @@ def report(work, model=None):
 
 
 # ------------------------------------------------------------------------------------------------------------- the page's view
-AT_AR = {'checks': 'قائمة أولى قبل قرارات الحالة', 'decide': 'بعد قرارات الحالة', 'report': 'بعد البناء والمراجعة'}
+AT_AR = {'checks': 'قائمة أولى قبل قرارات الحالة', 'decide': 'بعد قرارات الحالة', 'ectd': 'بعد الملف الإلكتروني ومراجعته، قبل التقرير',
+         'report': 'بعد البناء والمراجعة'}
 
 
 def page_view(m, at=None):
@@ -1509,7 +1590,7 @@ def main(argv=None):
     ap.add_argument('work')
     ap.add_argument('--country')
     ap.add_argument('--no-report', action='store_true')
-    ap.add_argument('--at', help='the stage the model follows (checks, decide, report): said with it in the page')
+    ap.add_argument('--at', help='the stage the model follows (checks, decide, ectd, report): said with it in the page')
     a = ap.parse_args(argv)
     m = build(a.work, a.country, a.at)
     files = None if a.no_report else report(a.work, m)

@@ -91,6 +91,37 @@ def copy_of(src, to):
     return to
 
 
+def own_check(d, seen=None):
+    """The program's own check before step 10, as a session makes it (STEPS.md §5): every open note on an item that holds what the
+    program made is settled — an original's note or Claude's own as corrected in the program's version, a note of the rules on the
+    program's own document handed to its maker (made-up words). `seen`: the words the driver refuses, tried first."""
+    code, out = drv('room', d, 'own')
+    assert code == 0, out
+    notes = json.loads(out)['open']
+    if seen is not None and notes:
+        n = notes[0]
+        ruled = next((x for x in notes if 'corrected' not in x['may']), None)
+        seen['own_said'] = {
+            'unknown': drv('room', d, 'settle', json.dumps({'key': '0' * 10, 'how': 'handed', 'why': 'تجربة.'})),
+            'not_arabic': drv('room', d, 'settle', json.dumps({'key': n['key'], 'how': n['may'][0], 'why': 'corrected it.'})),
+            'one_option': drv('room', d, 'settle', json.dumps({'key': n['key'], 'how': 'asked', 'why': 'سؤال للتجربة.', 'item': 'بند للتجربة',
+                                                                 'value': 'أ', 'options': [{'value': 'أ', 'where': '2.2'}]}, ensure_ascii=False)),
+            'ruled_corrected': drv('room', d, 'settle', json.dumps({'key': ruled['key'], 'how': 'corrected', 'why': 'قيل إنها صُحِّحت.'},
+                                                                   ensure_ascii=False)) if ruled else None,
+            'twice': drv('room', d, 'settle', json.dumps([{'key': n['key'], 'how': 'handed', 'why': 'تجربة.', 'item': 'بند', 'who': 'المصنّع'}] * 2,
+                                                         ensure_ascii=False))}
+    words = [{'key': n['key'], 'how': 'corrected', 'why': 'صُحِّحت في نسخة البرنامج (تجربة).'} if 'corrected' in n['may'] else
+             {'key': n['key'], 'how': 'handed', 'why': 'بيانات لدى الشركة المصنّعة (تجربة).', 'item': f"استكمال للتجربة: {n['key']}",
+              'who': 'الشركة المصنّعة'} for n in notes]
+    if words:
+        code, out = drv('room', d, 'settle', json.dumps(words, ensure_ascii=False))
+        assert code == 0, out
+        assert json.loads(out) == {'settled': [w['key'] for w in words], 'left': 0}
+        code, out = drv('room', d, 'own')
+        assert code == 0 and json.loads(out)['open'] == [], out
+    return notes
+
+
 @pytest.fixture(scope='module')
 def ran(tmp_path_factory):
     d = tmp_path_factory.mktemp('steps') / 's-test-1'
@@ -166,6 +197,9 @@ def ran(tmp_path_factory):
     seen['views'][8] = record(d, 8)
     for n in (9, 10):
         seen['next'][n] = ask(d, doc, n)
+        if n == 10:                                                 # the program's own check of what it made, first (his order of 7/12)
+            seen['own_refused'] = drv('run', d, 10)
+            seen['own'] = own_check(d, seen)
         code, out = drv('run', d, n)
         assert code == 0, out
         seen['views'][n] = record(d, n)
@@ -392,6 +426,42 @@ def test_a_step_run_again_says_its_own_lines_while_it_runs(tmp_path):
                                                                         'المستندات 11 · الصفحات المطابقة لأصلها 42 من 42']
     (desk / 'assemble.live').unlink()                                           # a dossier from before the live lines: its log
     assert driver.live_lines(d / 'work', ['assemble'])[-1] == 'المستندات 11 · الصفحات المطابقة لأصلها 42 من 42'
+
+
+def test_what_the_program_made_is_checked_before_the_report(ran):
+    """His order of 7/12: «لو فيه ملاحظات مع اني المفروض ميطلعش ادام انت اللي عامل المستند بناءا علي القواعد عدلها». Step 10 waits
+    while a note is open on an item that holds what the program made; `room own` lists each once with how it may be settled; a
+    word the note cannot take is refused and nothing is kept; Claude's word is kept (a note handed to its maker joins the company's
+    list) and the model made with the report says it in the note's place."""
+    d, w, seen = ran
+    code, out = seen['own_refused']
+    assert code == 2 and 'notes are open on the items that hold what the program made' in out and 'room <dir> own' in out
+    own = seen['own']
+    assert own and all(re.fullmatch(r'[0-9a-f]{10}', n['key']) and set(n['may']) <= {'corrected', 'not_carried', 'handed', 'asked'}
+                       and n['items'] and all(re.search(r'\[[^\]]+\]$', i) for i in n['items']) for n in own)
+    assert [n['ours'] for n in own] == sorted((n['ours'] for n in own), reverse=True)      # the program's own documents first
+    assert all(n['may'] == ['handed', 'asked'] for n in own if n['ours'] and (n['kind'] != 'finding' or n.get('by') != 'claude'))
+    said = seen['own_said']
+    assert said['unknown'][0] == 2 and 'not an open note' in said['unknown'][1]
+    assert said['not_arabic'][0] == 2 and '«why» in formal Arabic' in said['not_arabic'][1]
+    assert said['one_option'][0] == 2 and ('«options»' in said['one_option'][1] or '«how» is one of' in said['one_option'][1])
+    assert said['ruled_corrected'] is None or (said['ruled_corrected'][0] == 2 and 'goes only when the document is corrected' in said['ruled_corrected'][1])
+    assert said['twice'][0] == 2 and 'settled twice' in said['twice'][1]
+    dec = json.loads((w.root / 'dossier.json').read_text(encoding='utf-8'))
+    settled = dec['settled']
+    assert set(settled) == {n['key'] for n in own}                        # what was refused left nothing behind
+    assert all(x['by'] == 'claude' and x['how'] in ('corrected', 'handed') and x['why'] and x['at'] and x['note'] for x in settled.values())
+    handed = [x['gap'] for x in settled.values() if x['how'] == 'handed']
+    assert all(g in dec['report']['company_gaps'] for g in handed) and all(g[2] == 'الشركة المصنّعة' for g in handed)
+    # the model made with the report: each note settled, said in its place; nothing left for the check
+    m = json.loads((w.root / 'model.json').read_text(encoding='utf-8'))
+    assert m['made']['stage'] == 'report'
+    notes = [i for r in m['requirements'] for i in r['issues'] if i.get('key') in settled]
+    assert notes and all(i.get('settled', {}).get('how') == settled[i['key']]['how'] and i['resolved'] for i in notes)
+    code, out = drv('room', d, 'own')
+    assert code == 0 and json.loads(out) == {'open': [], 'settled': len(settled)}
+    summary = json.dumps(json.loads((d / 'summary.json').read_text(encoding='utf-8')), ensure_ascii=False)
+    assert all(g[0] in summary for g in handed)                            # what is asked of its maker, in the results
 
 
 def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypatch):
@@ -1506,6 +1576,8 @@ def whole(ran, tmp_path_factory):
     assert drv('close', c, 8)[0] == 0
     for k in (9, 10):
         ask(c, doc, k)
+        if k == 10:
+            own_check(c)
         code, out = drv('run', c, k)
         assert code == 0, out
     files = [f for call in json.loads(drv('results', c)[1])['upload'] for f in call]
@@ -2513,6 +2585,8 @@ def test_his_edits_of_documents_in_the_review_reach_the_file_and_come_back_on_an
     # the file built again with them: the sequence, ctd.zip; the record says them done
     for k in (9, 10):
         ask(c, doc, k)
+        if k == 10:
+            own_check(c)
         code, out = drv('run', c, k)
         assert code == 0, out
     e, cz = (json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
@@ -2616,6 +2690,8 @@ def test_a_file_he_adds_beside_an_items_documents_is_placed_beside_them_and_come
     # the file built again: each beside its item's own documents, under his file's name
     for k in (9, 10):
         ask(c, doc, k)
+        if k == 10:
+            own_check(c)
         code, out = drv('run', c, k)
         assert code == 0, out
 

@@ -81,7 +81,8 @@ PARTY_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
           'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model', 'assessment')
-MODEL_AFTER = ('checks', 'report')          # the one model (desk/model.py) made again after these stages, and after Claude's decisions
+MODEL_AFTER = ('checks', 'ectd', 'report')  # the one model (desk/model.py) made again after these stages, and after Claude's decisions
+# (after 'ectd': the program's own check of what it made, before the report — steps/driver.py `room <dir> own`)
 CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق', 'have': 'موجود في الملف'}   # his choice for an item still to come
 ASSESS_NEED = 'راجع التقييم الأولي واعتمده: بعده يكتب البرنامج ما ينقص ويطلب ما يلزم من الجهات.'
 GROUPS = ('reports', 'outputs', 'country', 'written', 'pi', 'review')      # the page's sections of results, in its order
@@ -642,7 +643,7 @@ def refresh_model(w, st, at, report=False):
 def model(work, at=None):
     """The model made again now (after his choice on an item or his word on the case, or any change): `model <work> [<stage>]`."""
     st = load(work)
-    ok = refresh_model(Path(work).resolve(), st, at or next((s for s in ('report', 'decide', 'checks') if st['stages'].get(s) == 'done'), 'checks'),
+    ok = refresh_model(Path(work).resolve(), st, at or next((s for s in ('report', 'ectd', 'decide', 'checks') if st['stages'].get(s) == 'done'), 'checks'),
                        report=st['stages'].get('report') == 'done')
     save(work, st)
     return 0 if ok else 2

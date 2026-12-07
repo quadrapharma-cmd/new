@@ -43,6 +43,9 @@ here. This driver calls them as they are, keeps which step is reached, and write
                                                                       واستكماله»): <dir>/views/room.json
   python3 steps/driver.py room   <dir> notes                          his notes on its items that Claude has not answered yet
   python3 steps/driver.py room   <dir> answer <item> '<answer>'       Claude's answer to his note on an item (formal Arabic)
+  python3 steps/driver.py room   <dir> own                            after step 9: the notes left on the items that hold what the
+                                                                      program made (step 10 waits until each is settled)
+  python3 steps/driver.py room   <dir> settle '<json>'                Claude's word on them: corrected, not_carried, handed, asked
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -466,6 +469,12 @@ def run(d, n):
     if no:
         print(f'REFUSED: {no}')
         return 2
+    if n == 10:                                         # his order of 7/12: what the program made is checked before the report
+        left, why = own_left(work)
+        if left is None or left:
+            print('REFUSED: ' + (why or f'{len(left)} notes are open on the items that hold what the program made: `room <dir> own` '
+                                         'lists them; each is corrected for real or settled (`room <dir> settle`) first (STEPS.md §5 step 10).'))
+            return 2
     was = step_of(st, n)
     if was.get('state') == 'running' and alive(was.get('pid')):
         print(f'REFUSED: step {n} is still running on this dossier (its record when it ends); two runs would write over each other.')
@@ -3522,8 +3531,147 @@ def room_edits_list(d):
     return 0
 
 
+# ------------------------------------------------------------------------- the program's own check of what it made (7/12)
+# His words: «لو فيه ملاحظات مع اني المفروض ميطلعش ادام انت اللي عامل المستند بناءا علي القواعد عدلها». After step 9 the model
+# (desk/model.py) holds every note the rules and the reviewer left on the items that hold what the program made; step 10 waits until
+# each is corrected for real or settled here: `corrected` / `not_carried` (said where), `handed` (a row of the company's list of what
+# is missing, for whoever holds the data) or `asked` (a question with its choices in his page) — in dossier.json `settled`.
+SETTLE_WHY = 400
+
+
+def mmod():
+    """The model (desk/model.py): its own list of the open notes on what the program made."""
+    if str(WORKER.parent) not in sys.path:
+        sys.path.insert(0, str(WORKER.parent))
+    import model as m
+    return m
+
+
+def own_left(work):
+    """The open notes on the items that hold what the program made, from the model made after step 9, less those settled since:
+    (notes, None), or (None, why they cannot be told)."""
+    work = Path(work)
+    m = read(work / 'model.json')
+    if not isinstance(m, dict) or not isinstance(m.get('requirements'), list):
+        return None, 'no model of this dossier: it is made after step 9 (`$W model $D/work ectd`).'
+    if (m.get('made') or {}).get('stage') not in ('ectd', 'report') or any(
+            isinstance(x, dict) and x.get('what') == 'model' for x in wstate(work).get('errors_own') or []):
+        return None, 'the model after step 9 was not made: `$W model $D/work ectd` (its fault, if it fails, is the program\'s).'
+    return mmod().own_notes(m, (read(work / 'dossier.json') or {}).get('settled')), None
+
+
+def room_own(d):
+    """`room <dir> own`: the open notes on what the program made, each with its items, its documents and how it may be settled."""
+    d, work, _ = dirs(d)
+    left, why = own_left(work)
+    if left is None:
+        print(f'REFUSED: {why}')
+        return 2
+    m = read(work / 'model.json') or {}
+    docs = {x.get('id'): x for x in m.get('documents') or [] if isinstance(x, dict)}
+    reqs = {r.get('slot'): r for r in m.get('requirements') or [] if isinstance(r, dict)}
+
+    def item(slot):
+        r = reqs.get(slot) or {}
+        t = r.get('title') or {}
+        return f"{r.get('ctd') or ''} {t.get('ar') or t.get('en') or ''}".strip() + f' [{slot}]'
+
+    def doc(i):
+        x = docs.get(i) or {}
+        return f"{i} {x.get('title') or ''} ({x.get('origin')}{', ص ' + ranges(x['pages']) if x.get('pages') else ''}): {x.get('file') or ''}"
+
+    out = [{**{k: v for k, v in n.items() if k not in ('items', 'documents')}, 'items': [item(x) for x in n['items']],
+            'documents': [doc(x) for x in n['documents']]} for n in left]
+    print(json.dumps({'open': out, 'settled': len((read(work / 'dossier.json') or {}).get('settled') or {})}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def store_of(work):
+    """The decisions file as the decide tool writes it (combined/decide/store.py): its own checks, its company list and questions."""
+    if str(ENGINE) not in sys.path:
+        sys.path.insert(0, str(ENGINE))
+    from dossier_engine.combined.common import Work
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.store import Store, glossary
+    return Store(Work(work), None), ToolError, glossary
+
+
+def room_settle(d, raw):
+    """`room <dir> settle '<json>'` (one object or a list; `@<file>` for a long one): Claude's word on notes `own` lists — {key, how,
+    why}; `handed` adds {item, who}, `asked` adds {item, value, options: [{value, where}, …]}. Every one is checked before any is kept."""
+    d, work, _ = dirs(d)
+    try:
+        got = json.loads(Path(raw[1:]).read_text(encoding='utf-8') if raw.startswith('@') else raw)
+    except (OSError, ValueError) as e:
+        print(f'REFUSED: not JSON ({e}).')
+        return 2
+    got = got if isinstance(got, list) else [got]
+    left, why = own_left(work)
+    if left is None:
+        print(f'REFUSED: {why}')
+        return 2
+    by = {n['key']: n for n in left}
+    reqs = {r.get('slot'): r for r in (read(work / 'model.json') or {}).get('requirements') or [] if isinstance(r, dict)}
+    plan = []
+    for a in got:
+        n = by.get(a.get('key')) if isinstance(a, dict) else None
+        if not n:
+            print(f"REFUSED: {a.get('key') if isinstance(a, dict) else a!r}: not an open note of `room <dir> own` (settled already, "
+                  'or not on an item that holds what the program made).')
+            return 2
+        key, how = n['key'], a.get('how')
+        if how not in n['may']:
+            print(f"REFUSED: {key}: «how» is one of {', '.join(n['may'])} for this note"
+                  + (' — a note of the rules on what the program made goes only when the document is corrected and the rule no '
+                     'longer finds it (then steps 8 and 9 again).' if 'corrected' not in n['may'] else '.'))
+            return 2
+        t = {}
+        for k, most in (('why', SETTLE_WHY),) + ((('item', 300), ('who', 100)) if how == 'handed' else
+                                                 (('item', 200), ('value', 400)) if how == 'asked' else ()):
+            v = a.get(k)
+            if not isinstance(v, str) or not v.strip():
+                print(f'REFUSED: {key}: «{k}» is missing.')
+                return 2
+            t[k] = cut(no_paths(v), most)
+            if k in ('why', 'item') and not re.search(r'[\u0600-\u06FF]', t[k]):     # (a party's name may be in Latin letters)
+                print(f'REFUSED: {key}: «{k}» in formal Arabic.')
+                return 2
+        if how == 'asked':
+            opts = a.get('options')
+            if not isinstance(opts, list) or not 2 <= len(opts) <= 6 or not all(
+                    isinstance(o, dict) and isinstance(o.get('value'), str) and o['value'].strip() for o in opts):
+                print(f'REFUSED: {key}: «options» are the values the pages give, 2 to 6: [{{"value": …, "where": …}}, …].')
+                return 2
+            t['options'] = [{'value': cut(o['value'], 300), 'where': cut(o.get('where') or '', 200)} for o in opts]
+        if how == 'handed':
+            r = reqs.get(n['items'][0]) or {}
+            title = r.get('title') or {}
+            t['where'] = cut(f"{r.get('ctd') or ''} {title.get('ar') or title.get('en') or ''}", 300) or n['items'][0]
+        plan.append((n, how, t))
+    if len({n['key'] for n, _, _ in plan}) < len(plan):
+        print('REFUSED: one note settled twice in the same call.')
+        return 2
+    store, ToolError, glossary = store_of(work)
+    try:
+        for n, how, t in plan:
+            if how == 'handed':
+                store.gap({'item': t['item'], 'where': t['where'], 'who': t['who']})
+            elif how == 'asked':
+                store.to_confirm({'item': t['item'], 'value': t['value'], 'why': t['why'], 'options': t['options']})
+            store.d.setdefault('settled', {})[n['key']] = glossary({
+                'how': how, 'why': t['why'], 'note': cut(n.get('text'), 600), 'at': now(), 'by': 'claude',
+                **({'gap': [t['item'], t['where'], t['who']]} if how == 'handed' else {}),
+                **({'question': t['item']} if how == 'asked' else {})})
+        store.save()
+    except ToolError as e:
+        print(f'REFUSED: {e}')
+        return 2
+    print(json.dumps({'settled': [n['key'] for n, _, _ in plan], 'left': len(left) - len(plan)}, ensure_ascii=False))
+    return 0
+
+
 def room(d, rest):
-    """`room <dir> view | notes | answer <item> '<answer>' | edits`."""
+    """`room <dir> view | notes | answer <item> '<answer>' | edits | own | settle '<json>'`."""
     if rest[:1] == ['view']:
         return room_view(d)
     if rest[:1] == ['notes']:
@@ -3532,7 +3680,11 @@ def room(d, rest):
         return room_answer(d, rest[1], rest[2])
     if rest[:1] == ['edits']:
         return room_edits_list(d)
-    print("room <dir> view | notes | answer <item> '<answer>' | edits")
+    if rest[:1] == ['own']:
+        return room_own(d)
+    if rest[:1] == ['settle'] and len(rest) == 2:
+        return room_settle(d, rest[1])
+    print("room <dir> view | notes | answer <item> '<answer>' | edits | own | settle '<json>'")
     return 1
 
 

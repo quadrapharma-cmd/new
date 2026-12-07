@@ -530,6 +530,26 @@ ends with «HIS FILES TO WRITE IT FROM» — read them too; their facts count as
   again (the tool does not write after `finish`), your answer files sent again, his choice with them; then the steps after 8
   that are done, in order, and say so in the thread.
 
+**Before step 10 — the program's own check** (his order of 7/12: «لو فيه ملاحظات … ادام انت اللي عامل المستند بناءا علي القواعد
+عدلها»). `$DRV run $D 10` is refused while a note is open on an item that holds what the program made (its product information,
+a corrected copy, what step 8 wrote): on that document, on the originals beside it, or the reviewer's question on the item.
+`$DRV room $D own` lists them once each, those on the program's own documents first, each with its documents (their files under
+`$D/work`) and `may`: how it may be settled. Read each with the pages it names. Then, for each:
+- **Correct it for real** wherever the pages settle it — the product information (`$T call pi …`), a corrected copy (`$T call pi
+  correct_in_pdf …`: it deletes only), a written document (`$B brief <item>`, then `$B write` again) — then steps 8 and 9 again as
+  step 8 says (the calls of the run before sent again with `$B`), and `own` again. A note of the rules on what the program made
+  goes only when the rule no longer finds it, never by a word.
+- `$DRV room $D settle '<json>'` (a list for several; `@<file>` for a long one) — `{"key", "how", "why"}`, `why` in formal Arabic:
+  `corrected` (Claude's own note, or an original's note whose correction the program's version carries: what, and where);
+  `not_carried` (an original's note whose matter is not in the program's version: why); `handed` (data only the manufacturer or
+  another party holds — an in-use study, a value 3.2.P.1 states otherwise: add `"item"`, what is asked of them, and `"who"`; it
+  joins the company's list of what is missing); `asked` (a choice only he makes — two readings of a sentence, a presentation one
+  document names and another does not: add `"item"`, `"value"` as it stands and `"options"` `[{"value","where"}, …]`, 2 to 6: a
+  question with its choices in his page). Never invent a value: what the pages cannot settle is handed or asked.
+- A note that is false (the rules or the reviewer wrong about this dossier) is a fault of the program: `driver fail`, §0.
+
+`own` empty → step 10. In the chat, one Egyptian line: how many notes were corrected, handed to whom, and asked of him.
+
 **Step 10 — التقرير.** `$DRV run $D 10` (the Arabic reports, Word and PDF, and `$D/summary.json` with every result); record
 (the tab says the results are being uploaded). Then the results, into his page — the driver pairs each file with its result,
 you never write a list of titles and asset ids by hand:

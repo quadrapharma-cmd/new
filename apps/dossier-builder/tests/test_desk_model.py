@@ -381,3 +381,58 @@ def test_a_shelf_life_of_a_process_material_is_not_the_products():
     assert read('6.3 Shelf life: 24 months from the date of manufacture.') == [24, 24]
     assert read('Shelf life of the finished product: 24 months.') == [24]
     assert read('The stability data support a shelf life of 24 months for the vaccine.') == [24]
+
+
+def test_the_programs_own_check_of_what_it_made_lists_each_note_once_and_takes_claudes_word():
+    """His order of 7/12 («ادام انت اللي عامل المستند بناءا علي القواعد عدلها»): every open note of an item that holds what the program
+    made is listed once, those on its own documents first; a note of the rules on its own document is only handed to whoever holds
+    the data or asked of him (it goes for real when the rule no longer finds it); Claude's word on a note settles it in every model
+    made after; the same words on the original and on the program's copy are two notes; a signature waited for is no note."""
+    sys.path.insert(0, str(APP / 'desk'))
+    import model as M
+    docs = [{'id': 'D001', 'origin': 'received', 'pages': [3]}, {'id': 'D002', 'origin': 'corrected', 'pages': [4]},
+            {'id': 'D003', 'origin': 'written', 'written': {'to_sign': True}}, {'id': 'D004', 'origin': 'received', 'pages': [9]}]
+    sign = '«Example salt» مكتوب «0.01 %» في مواضع، و«≤ 0.01 %» في 3.2.P.1.'
+    findings = [{'rule': 'limit_sign', 'severity': 'minor', 'text': sign, 'action': None, 'by': 'program', 'pages': [3, 4],
+                 'documents': ['D001', 'D002']},
+                {'rule': 'reviewer', 'severity': 'major', 'text': 'ملاحظة للتجربة على العبوات.', 'action': 'يُراجع.', 'by': 'claude',
+                 'pages': [4], 'documents': ['D002']},
+                {'rule': 'units', 'severity': 'critical', 'text': 'ملاحظة على بند لا يحمل ما صنعه البرنامج.', 'action': None,
+                 'by': 'program', 'pages': [9], 'documents': ['D004']}]
+    question = {'kind': 'review', 'severity': 'minor', 'text': 'سؤال المراجع للتجربة.', 'question': 'XX-01', 'dept': 'quality'}
+
+    def model(settled=None):
+        ds = [dict(d) for d in docs]
+        M.document_issues(ds, [dict(f) for f in findings], [], settled)
+        q = dict(question, key=M.note_key(question, True))
+        M.settle(q, settled, True)
+        by = {d['id']: d for d in ds}
+        reqs = [{'slot': slot, 'documents': ids, 'issues': [{**i, 'doc': x} for x in ids for i in by[x]['issues']] + extra}
+                for slot, ids, extra in (('A', ['D001', 'D002'], []), ('B', ['D003'], [q]), ('C', ['D004'], []))]
+        return {'documents': ds, 'requirements': reqs}
+
+    m = model()
+    own = M.own_notes(m)
+    assert [(n['kind'], n['ours'], n['severity'], n['items']) for n in own] == [
+        ('finding', True, 'major', ['A']), ('finding', True, 'minor', ['A']), ('review', True, 'minor', ['B']),
+        ('finding', False, 'minor', ['A'])]
+    by = {(n['ours'], n.get('rule') or n.get('question')): n for n in own}
+    assert by[(True, 'reviewer')]['may'] == ['corrected', 'handed', 'asked']           # Claude's own note may say what it corrected
+    assert by[(True, 'limit_sign')]['may'] == by[(True, 'XX-01')]['may'] == ['handed', 'asked']     # the rules' and the reviewer's: not
+    assert by[(False, 'limit_sign')]['may'] == list(M.HOW) and by[(False, 'limit_sign')]['documents'] == ['D001']
+    assert by[(True, 'limit_sign')]['key'] != by[(False, 'limit_sign')]['key'] and by[(True, 'limit_sign')]['documents'] == ['D002']
+    assert by[(True, 'limit_sign')]['key'] == M.own_notes(model())[1]['key']        # the same key in every model of the dossier
+    # Claude's word: the note settled, said in its place, in the model made after, and gone from the check
+    word = {by[(True, 'reviewer')]['key']: {'how': 'corrected', 'why': 'صُحِّحت العبوات في 2.2 من 3.2.P.7.', 'at': '2026-12-07T10:00:00Z'},
+            by[(True, 'XX-01')]['key']: {'how': 'handed', 'why': 'بيانات لدى المصنّع.'},
+            by[(False, 'limit_sign')]['key']: {'how': 'nonsense', 'why': 'لا يُقبل.'},
+            by[(True, 'limit_sign')]['key']: {'how': 'corrected', 'why': 'قيل إنها صُحِّحت.'}}    # a word a note of the rules does not take
+    m2 = model(word)
+    left = M.own_notes(m2)
+    assert [(n['ours'], n.get('rule') or n.get('question')) for n in left] == [(True, 'limit_sign'), (False, 'limit_sign')]
+    held = next(i for r in m2['requirements'] for i in r['issues'] if i.get('rule') == 'reviewer')
+    assert held['resolved'].startswith(M.HOW_AR['corrected']) and 'صُحِّحت العبوات' in held['resolved'] and held['settled']['how'] == 'corrected'
+    q2 = next(i for i in m2['requirements'][1]['issues'] if i['kind'] == 'review')
+    assert q2['resolved'].startswith(M.HOW_AR['handed']) and not M.open_issue(q2)
+    assert [n['key'] for n in M.own_notes(m, word)] == [n['key'] for n in left]      # the word read before the model is made again
+    assert not colloquial(' '.join(M.HOW_AR.values()))
