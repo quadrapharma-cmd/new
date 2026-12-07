@@ -8,6 +8,8 @@ How the program cuts:
     there. Other modules: the deepest heading of a chain (5.3 → 5.3.1 → 5.3.1.1), filed at its document's level (5.3.1); a
     heading that goes back in the CTD order inside a block is a line of the text, not a new document;
   · a page without a heading (or without text) joins the document before it;
+  · one document a path: pages placed under a path another document has join that document (a module's table of contents
+    met in two blocks is one document), so that nothing is written over another document in the CTD folder;
   · table-of-contents pages: at the start of a module they are the module's table of contents (1.0, 2.1, 3.1, 4.1, 5.1); at the
     start of a drug substance, the product or the appendices they are left out (their lines are in 3.1) — unless they name
     several drug substances, which makes them Module 3's own (3.1); a page in the middle of a document listing three or more
@@ -334,7 +336,7 @@ class Planner:
                 if re.search(r'3\.2\.\s?P\b', self.own(p)) and re.search(r'3\.2\.\s?A\b', self.own(p)):
                     names.add('product and appendices')
             if len(names) >= 2:
-                did = self.new_doc('3.1', N.TOC['3'][0] + ' ' + N.TOC['3'][1], 'Module 3/3.1 Table of contents of Module 3.pdf')
+                did = self.doc_at('Module 3/3.1 Table of contents of Module 3.pdf', '3.1', N.TOC['3'][0] + ' ' + N.TOC['3'][1])
                 self.put(did, s)
             else:
                 why = {'3.2.P': "table of contents of 3.2.P (the same lines are in Module 3's table of contents, 3.1)",
@@ -416,6 +418,21 @@ class Planner:
             path, title = f'Module 3/{leaf}.pdf', leaf
         did = self.doc_at(path, leaf, title, note)
         self.put(did, pg)
+
+    def one_doc_a_path(self):
+        """One document a path: a document made under a path another one already has (an annexure or a summary met twice) gives
+        its pages to the first one — written apart, one would be written over the other in the CTD folder."""
+        first = {}
+        for did, d in list(self.docs.items()):
+            k = first.setdefault(d['path'], did)
+            if k == did:
+                continue
+            for p, x in list(self.assign.items()):
+                if x == did:
+                    self.assign[p] = k
+            if d['note'] and d['note'] not in self.docs[k]['note']:
+                self.docs[k]['note'] = (self.docs[k]['note'] + ' ' + d['note']).strip()
+            del self.docs[did]
 
     def doc_at(self, path, ctd, title, note=''):
         for did, d in self.docs.items():
@@ -508,7 +525,7 @@ class Planner:
             path = {'1': 'Module 1 - EU layout as received (for reference)/1.0 Module 1 table of contents.pdf',
                     '2': 'Module 2/2.1 CTD table of contents (Modules 2-5).pdf', '4': 'Module 4/4.1 Table of contents of Module 4.pdf',
                     '5': 'Module 5/5.1 Table of contents of Module 5.pdf'}[mod]
-            did = self.new_doc(key, f'{key} {title}', path)
+            did = self.doc_at(path, key, f'{key} {title}')      # the same module's table of contents in two blocks: one document
             self.put(did, lead)
         pages = [p for p in pages if p not in lead]
         cur_key, cur_doc = None, None
@@ -701,6 +718,7 @@ class Planner:
         order = sorted(self.blocks, key=lambda b: 0 if self.kind(b) in ('3S', '3P') else 1)   # substances and product first: the
         for b in order:                                                                         # annexures and 2.3.S need their names
             self.plan_block(b)
+        self.one_doc_a_path()
         self.cut_large(limit)
         for p in self.dropped:
             self.assign.pop(p, None)

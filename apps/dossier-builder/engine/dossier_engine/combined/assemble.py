@@ -1,10 +1,13 @@
 """Stage 5 — the CTD folder, every page checked against its source.
 
 Each document of plan.json becomes its own PDF: its pages copied unchanged from the parts after the OCR, its title, one bookmark
-with the title, the bookmarks pane open. The pages left out go together into one PDF «not for submission», and the Word files
-received are kept beside it under the name their content calls for. Then every page is checked, as the hand-built dossier was:
+with the title, the bookmarks pane open. One file a path: documents of a plan that share a path (a plan made before the split
+kept one document a path) are joined first, their pages in order — written apart, one would be written over the other and its
+pages lost (`joined`). The pages left out go together into one PDF «not for submission», and the Word files received are kept
+beside it under the name their content calls for. Then every page is checked, as the hand-built dossier was:
   1. each document has the pages the plan gives it, in that order — each page's pictures compared, byte for byte, with the page
-     of the combined file it came from (its copy before the text layer);
+     of the combined file it came from (its copy before the text layer); pictures whose bytes differ are compared again with
+     their generic compression undone (Flate, LZW …): a picture the OCR wrote again without loss is the same picture;
   2. the text layer did not change how a page looks: every page of each part drawn at 20 dpi beside the same page before the
      OCR (the share of pixels that differ by more than 48 of 255);
   3. how many pages of each document can be searched (30 characters or more).
@@ -67,7 +70,18 @@ def write(path, pages, title, page_of):
     return path.stat().st_size
 
 
-def images(pg):
+def picture_bytes(x, decoded=False):
+    """A picture's bytes as stored, or (`decoded`) with its generic compression undone; a picture's own coding (JPEG, JPEG 2000,
+    JBIG2, CCITT) is never undone, so those are compared as stored."""
+    if decoded:
+        try:
+            return x.read_bytes()
+        except pikepdf.PdfError:
+            pass
+    return x.read_raw_bytes()
+
+
+def images(pg, decoded=False):
     """The page's pictures, by their bytes (the text layer adds a form of its own: pictures inside forms are taken too)."""
     got = []
 
@@ -77,11 +91,35 @@ def images(pg):
         for k in sorted(res.XObject.keys()):
             x = res.XObject[k]
             if x.get('/Subtype') == '/Image':
-                got.append(hashlib.sha256(x.read_raw_bytes()).hexdigest()[:16])
+                got.append(hashlib.sha256(picture_bytes(x, decoded)).hexdigest()[:16])
             elif x.get('/Subtype') == '/Form':
                 walk(x.get('/Resources'), depth + 1)
     walk(pg.obj.get('/Resources'))
     return sorted(got)
+
+
+def same_pictures(a, b):
+    """Two pages carry the same pictures: byte for byte, or once their generic compression is undone."""
+    return images(a) == images(b) or images(a, True) == images(b, True)
+
+
+def one_file_a_path(docs):
+    """The plan's documents, one a path: a document under a path an earlier one has joins it (its pages after the first one's,
+    in order). Returns the paths joined."""
+    at, keep, joined = {}, [], []
+    for d in docs:
+        o = at.get(d['path'])
+        if o is None:
+            at[d['path']] = d
+            keep.append(d)
+            continue
+        o['pages'] = sorted(set(o['pages']) | set(d['pages']))
+        if d.get('note') and d['note'] not in (o.get('note') or ''):
+            o['note'] = ((o.get('note') or '') + ' ' + d['note']).strip()
+        if d['path'] not in joined:
+            joined.append(d['path'])
+    docs[:] = keep
+    return joined
 
 
 def look(part, tmp):
@@ -116,6 +154,9 @@ def run(work, check=True):
         shutil.rmtree(out)
     page_of = Pages(parts)
     total = 0
+    joined = one_file_a_path(plan['docs'])
+    if joined:
+        say(f'جُمعت في مستند واحد صفحاتُ مستندات وردت تحت اسم واحد: {len(joined)}')
     say(f'كتابة {len(plan["docs"])} مستندًا في {out}')
     for d in plan['docs']:
         d['bytes'] = write(out / d['path'], d['pages'], d['title'], page_of)
@@ -134,7 +175,7 @@ def run(work, check=True):
         for f in words:
             shutil.copyfile(f['path'], aside / 'Word files received' / f['keep_as'])
     page_of.close()
-    res = {'folder': str(out), 'docs': len(plan['docs']), 'bytes': total, 'left_out_pages': len(gone)}
+    res = {'folder': str(out), 'docs': len(plan['docs']), 'bytes': total, 'left_out_pages': len(gone), 'joined': joined}
     if check:
         say('مطابقة كل صفحة بأصلها')
         before = Pages(parts, 'raw')
@@ -146,7 +187,7 @@ def run(work, check=True):
                 pdf.close()
                 continue
             for i, n in enumerate(d['pages']):
-                if images(pdf.pages[i]) != images(before(n)):
+                if not same_pictures(pdf.pages[i], before(n)):
                     bad.append({'doc': d['path'], 'what': 'page', 'index': i + 1, 'source': n})
                 checked += 1
             pdf.close()

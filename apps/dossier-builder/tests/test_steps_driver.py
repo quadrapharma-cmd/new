@@ -341,6 +341,22 @@ def test_an_item_he_says_does_not_apply_is_named_in_the_tabs(ran, tmp_path):
     assert nine()['غير منطبقة بقرارك'] == 1 and nine()['بنود مطلوبة ناقصة'] == 0
 
 
+def test_documents_joined_at_the_assembly_are_named_in_its_tab(tmp_path):
+    """Documents of a plan under one path are joined by the assembly (assembled.json `joined`): step 5's tab says so once, each
+    by its file name, beside «every page matches its source»; it says nothing of it when none were joined. Made-up record."""
+    (tmp_path / 'plan.json').write_text(json.dumps({'docs': []}), encoding='utf-8')
+    a = {'docs': 3, 'pages_checked': 5, 'wrong': [], 'searchable': 5, 'pages_in_docs': 5, 'bytes': 1000}
+    (tmp_path / 'assembled.json').write_text(json.dumps(a), encoding='utf-8')
+    notes = lambda v: [x['text'] for x in v['alerts'] if x['tone'] == 'note']      # noqa: E731
+    assert not notes(driver.v_assemble(tmp_path))
+    a['joined'] = ['Module 5/5.1 Table of contents of Module 5.pdf']
+    (tmp_path / 'assembled.json').write_text(json.dumps(a), encoding='utf-8')
+    v = driver.v_assemble(tmp_path)
+    assert notes(v) == ['وردت مستندات تحت اسم واحد فجُمعت صفحاتها في مستند واحد، ولم يُكتب مستند فوق آخر: '
+                        '5.1 Table of contents of Module 5.']
+    assert v['alerts'][0]['tone'] == 'ok'
+
+
 def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypatch):
     """«مراجعة الملف واستكماله» (`room <dir> view`): once step 10 is done, every item of the list under its module and group with
     its state — one the list does not ask for in this case but the dossier gives stays, as present — and each document of the

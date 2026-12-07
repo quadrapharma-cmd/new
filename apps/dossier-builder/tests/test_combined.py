@@ -397,6 +397,91 @@ def test_a_group_page_with_its_own_text_opens_the_groups_first_document(tmp_path
     assert 3 not in {r['page'] for r in removed}
 
 
+def test_a_modules_table_of_contents_met_twice_is_one_document_and_nothing_is_written_over(tmp_path):
+    """His dossier of 7/12: a table of contents of a module in the combined file and again in a table-of-contents
+    template he sent beside it made two documents under one path, and the assembly wrote one over the other — the folder lost
+    pages (the page check said so). Now the split makes them one document, and a plan made before that (two documents under one
+    path) is joined by the assembly before anything is written. Made-up dossier."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / 'm5.pdf'), pagesize=A4)
+    combined_fixture.text_page(c, ['5.1 Table of Contents of Module 5', '5.2 Tabular listing of all clinical studies ........ 2',
+                                   '5.3 Clinical study reports ........ 3', '5.3.1 Reports of biopharmaceutic studies ........ 3',
+                                   '5.4 Literature references ........ 4'])
+    combined_fixture.text_page(c, ['5.2 Tabular listing of all clinical studies',
+                                   'One made-up bioequivalence study of zentorine 10 mg tablets in 24 healthy volunteers.'])
+    combined_fixture.text_page(c, ['Table of Contents - Module 5 (template)', '5.1 Table of contents of Module 5',
+                                   '5.2 Tabular listing of all clinical studies', '5.3 Clinical study reports',
+                                   '5.3.1 Reports of biopharmaceutic studies', '5.4 Literature references'])
+    c.save()
+    pdf = pikepdf.open(tmp_path / 'm5.pdf', allow_overwriting_input=True)
+    with pdf.open_outline() as ol:
+        ol.root.append(pikepdf.OutlineItem('MODULE V', 0))
+        ol.root.append(pikepdf.OutlineItem('MODULE V', 2))
+    (tmp_path / 'received').mkdir()
+    pdf.save(tmp_path / 'received' / 'Combined dossier.pdf')
+    w = Work(tmp_path / 'work')
+    read.run(tmp_path / 'received', w)
+    repeats.run(w)
+    ocr.run(w)
+    docs, _ = split.run(w)
+    paths = [d['path'] for d in docs]
+    assert len(paths) == len(set(paths))                                   # one document a path
+    toc = [d for d in docs if d['ctd'] == '5.1']
+    assert len(toc) == 1 and toc[0]['pages'] == [1, 3]
+    # a plan made before the split kept one document a path: the same table of contents as two documents under one path
+    plan = w.load('plan.json')
+    one = next(d for d in plan['docs'] if d['ctd'] == '5.1')
+    plan['docs'] = [d for d in plan['docs'] if d is not one] + [dict(one, pages=[1]), dict(one, pages=[3])]
+    w.save('plan.json', plan)
+    res = assemble.run(w)
+    assert res['joined'] == [one['path']] and res['wrong'] == []
+    with pikepdf.open(Path(res['folder']) / one['path']) as f:
+        assert len(f.pages) == 2                                           # both pages, nothing written over
+    after = w.load('plan.json')['docs']
+    assert [d['pages'] for d in after if d['path'] == one['path']] == [[1, 3]]
+    assert res['docs'] == len(after) == len(docs)
+
+
+def test_a_picture_written_again_without_loss_is_the_same_picture():
+    """His dossier of 7/12: 35 pages were said to differ from their source after the assembly while they looked the
+    same — the OCR had written some small pictures again, compressed anew or compressed where they were not, without loss. The
+    check now compares such pictures once their compression is undone; a changed picture, or a JPEG coded again, still differs."""
+    import io
+    import zlib
+    from PIL import Image as PILImage
+    pixels = bytes([10, 20, 30, 40, 50, 60])                               # two pixels, RGB
+
+    held = []                                                              # each page's PDF stays open while it is compared
+
+    def page(data, filt=None):
+        pdf = pikepdf.new()
+        held.append(pdf)
+        pdf.add_blank_page(page_size=(100, 100))
+        im = pikepdf.Stream(pdf, data)
+        im.Type, im.Subtype, im.Width, im.Height = pikepdf.Name.XObject, pikepdf.Name.Image, 2, 1
+        im.ColorSpace, im.BitsPerComponent = pikepdf.Name.DeviceRGB, 8
+        if filt is not None:
+            im.Filter = filt
+        pdf.pages[0].Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=im))
+        return pdf.pages[0]
+    flate_ = pikepdf.Name.FlateDecode
+    raw = page(pixels)
+    flate = page(zlib.compress(pixels, 9), flate_)
+    flate1 = page(zlib.compress(pixels, 1), flate_)
+    changed = page(zlib.compress(bytes([10, 20, 30, 40, 50, 61])), flate_)
+    assert assemble.images(raw) != assemble.images(flate)                  # the bytes as stored differ …
+    assert assemble.same_pictures(raw, flate) and assemble.same_pictures(flate, flate1)   # … the picture is the same
+    assert not assemble.same_pictures(raw, changed)                        # a pixel changed: it differs
+
+    def jpeg(q):
+        buf = io.BytesIO()
+        PILImage.new('RGB', (2, 1), (10, 20, 30)).save(buf, 'JPEG', quality=q)
+        return buf.getvalue()
+    j1, j2, j1b = (page(jpeg(q), pikepdf.Name.DCTDecode) for q in (95, 40, 95))
+    assert assemble.same_pictures(j1, j1b) and not assemble.same_pictures(j1, j2)   # a JPEG coded again is never «the same»
+
+
 def test_his_edits_in_the_review_reach_the_sequence_ctd_zip_and_ebox(work):
     """His own edits in the review (page_edits.json, «مراجعة الملف واستكماله»): a document's page taken out and another turned, a
     document taken out of its item, and pages moved beside another item's own — in the sequence (valid as before), in ctd.zip,

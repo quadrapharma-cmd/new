@@ -1738,6 +1738,10 @@ def v_assemble(work):
     wrong = a.get('wrong') or []
     alerts = [{'tone': 'bad', 'text': f'صفحات تخالف أصلها بعد التجميع: {len(wrong)} — يراجعها Claude قبل أن يكمل.'}] if wrong else \
         [{'tone': 'ok', 'text': 'كل صفحة في مجلدات الملف مطابقة لأصلها في الورق الوارد.'}]
+    joined = [cut(re.sub(r'\.pdf$', '', str(p).split('/')[-1], flags=re.I), 120) for p in a.get('joined') or []]
+    if joined:
+        alerts.append({'tone': 'note', 'text': 'وردت مستندات تحت اسم واحد فجُمعت صفحاتها في مستند واحد، ولم يُكتب مستند فوق آخر: '
+                       + '، '.join(joined) + '.'})
     tables = [table('صفحات تخالف أصلها', ['الصفحة'], [[cut(json.dumps(x, ensure_ascii=False))] for x in wrong])] if wrong else []
     return {'headline': f"بُنيت مجلدات الملف: {cnt(a.get('docs', 0), 'مستند')}، "
                         + (f"و{cnt(len(wrong), 'صفحة')} تخالف أصلها." if wrong
