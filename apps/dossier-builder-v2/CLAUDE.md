@@ -30,7 +30,7 @@ change (the stop hook checks that nothing is left uncommitted or unpushed).
 ## What exists — Part 1 (done, tested, shown to him)
 | # | Part | Where |
 |---|---|---|
-| 1a | **The knowledge in code**: 9 authorities, 120 sources (60 with a copy kept), 349 requirements (EDA M1–M5, ICH M2–M5, EU, GCC, US and a general M1), 226 EDA review questions, 90 EDA variations, 21 document types with their validity, 11 countries, 8 eCTD tables. Every record rests on a registered source. | `knowledge/`, `core/` |
+| 1a | **The knowledge in code**: 9 authorities, 120 sources (60 with a copy kept), 349 requirements (EDA M1–M5, ICH M2–M5, EU, GCC, US and a general M1), 227 EDA review questions, 90 EDA variations, 21 document types with their validity, 11 countries, 8 eCTD tables. Every record rests on a registered source. | `knowledge/`, `core/` |
 | 1b | **The library**: browse and search everything in Arabic and English, in the browser (claude.ai artifact) and on the desktop (offline zip); every citation opens its source document at its page; one search box looks through the knowledge and inside the documents' text (Arabic finds English: `knowledge/vocab/glossary.yaml`). | `library/`, `core/search.js` |
 | 1c | **Every record checked against its source**: quotes word for word, places (sections, pages, annexes) exist, CTD numbers exist, each variation's class read from the guideline. Last run (14/11, after Persian ی ک ہ fold as Arabic): verified 413 · located 736 · nothing-to-check 103 · no-copy 276; nothing `partly` or `not-found` (the tests fail on those). EDA's sources checked on EDA's website on 14/11/2026. | `tools/verify-sources.mjs`, `knowledge/checks/` |
 

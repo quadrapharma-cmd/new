@@ -1,6 +1,6 @@
 """Bring the library's reviewed citations into the program's EDA review questions (rulepacks/eda.review.v1).
 
-The library («المكتبة», apps/dossier-builder-v2/knowledge) took these 226 questions over and checked every citation against its
+The library («المكتبة», apps/dossier-builder-v2/knowledge) took these questions over (226; 227 since 7/12, IN-Q6B-01 for a biological) and checked every citation against its
 source, word for word: GL.CADC.002 version 3 is in force (its sections moved: §6.5.x became §5.6.x), several sections and quotes
 were corrected, and a few questions now rest on EDA's own guideline instead of a WHO checklist. This writes each question's
 `source` from the library's first citation (the other citations, when there are several, are named in its section), changing only

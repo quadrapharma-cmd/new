@@ -155,7 +155,7 @@
     ar: حزمة معرفة المُقيِّم — إدارات هيئة الدواء المصرية + الطبقة الدولية
   status: provisional
   file: review/eg-eda.yaml
-  count: 226
+  count: 227
   cite:
     - src: eda-np-capp-065-v5
     - src: eda-np-capp-040-v1

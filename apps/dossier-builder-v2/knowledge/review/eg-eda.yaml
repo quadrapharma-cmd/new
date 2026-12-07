@@ -9867,6 +9867,7 @@
   area: quality
   layer: intl
   ctd: 3.2.P.5.6 · 3.2.S.4.5
+  applies: not biological
   title:
     en: Specification justified with the Q6A decision trees
     ar: تبرير المواصفة بأشجار قرار Q6A
@@ -9904,6 +9905,56 @@
   anchor_cite:
     - src: ich-q6a
       at: 'decision trees #1–#8'
+- id: EG-EDA/IN-Q6B-01
+  kind: rule
+  authority: EG-EDA
+  set: eg-eda-review
+  area: quality
+  layer: intl
+  ctd: 3.2.P.5.6 · 3.2.S.4.5
+  applies: biological
+  title:
+    en: Specification of a biological justified (ICH Q6B, WHO recommendations)
+    ar: تبرير مواصفة المستحضر الحيوي (ICH Q6B، توصيات منظمة الصحة العالمية)
+  question:
+    en: >-
+      Are the acceptance criteria justified against the batch data (the lots used in the non-clinical and clinical studies and the
+      consistency lots), the stability data and the product's own requirements: ICH Q6B for a biotechnological or biological product,
+      the WHO recommendations or the pharmacopoeial monograph for a vaccine?
+    ar: >-
+      هل معايير القبول مبرَّرة في ضوء بيانات التشغيلات (التشغيلات المستخدمة في الدراسات غير السريرية والسريرية وتشغيلات الاتساق) وبيانات
+      الثبات ومتطلبات المستحضر نفسه: ICH Q6B للمستحضر التقني الحيوي أو الحيوي، وتوصيات منظمة الصحة العالمية أو الدراسة الدستورية للقاح؟
+  severity: minor
+  auto:
+    kind: text
+    min_hits: 2
+  deficiency:
+    en: >-
+      The justification of specifications should refer to the batch data (clinical and consistency lots) and the stability data, and to
+      ICH Q6B or, for a vaccine, the WHO recommendations or the pharmacopoeial monograph for each test and acceptance criterion.
+    ar: >-
+      يجب أن يستند تبرير المواصفات إلى بيانات التشغيلات (تشغيلات الدراسات السريرية وتشغيلات الاتساق) وبيانات الثبات، وإلى ICH Q6B أو،
+      للقاح، إلى توصيات منظمة الصحة العالمية أو الدراسة الدستورية لكل اختبار ومعيار قبول.
+  action:
+    type: generate
+    target: justification
+  evidence:
+    slots:
+      - EG-EDA/P-13
+      - EG-EDA/S-11
+    keywords:
+      - Q6B
+      - WHO
+      - TRS
+      - monograph
+      - Ph. Eur
+      - batch
+      - consistency
+      - clinical lot
+  cite:
+    - src: eda-np-capp-040-v1
+      at: 3.2.P.5.6
+      quote: Absence of justification for some test
 - id: EG-EDA/IN-Q14-01
   kind: rule
   authority: EG-EDA

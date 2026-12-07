@@ -28,7 +28,7 @@ test('nothing was lost from the old program: every set holds what the old packs 
   assert.equal(count('gcc-m1'), 31);
   assert.equal(count('us-fda-m1'), 111);
   assert.equal(count('intl-m1'), 19);
-  assert.equal(count('eg-eda-review'), 226);
+  assert.equal(count('eg-eda-review'), 227);
   assert.equal(count('eg-eda-variations'), 90);
   assert.equal(count('eg-eda-doctypes'), 21);
   assert.equal(data.countries.items.length, 11);
