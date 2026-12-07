@@ -2888,9 +2888,14 @@ def zip_places(path):
     return out
 
 
+ROOM_FROM_SEQ = 'لم تتسع الصفحة لنسخة CTD، فتُفتح مستنداتها من تسلسل eCTD 3.2.2 بنصّها؛ وما ليس فيه بنصّه لا يُفتح هنا.'
+
+
 def room_zip(work):
     """The CTD copy as the page keeps it: (its record for the page, {name: place}) — or (None, {}), and why not, when the zip is
-    not the one in the page's package (not uploaded, out of the store's room, or made again since)."""
+    not the one in the page's package (not uploaded, out of the store's room, or made again since). A dossier whose CTD copy
+    the store had no room for (a vaccine's of 844 MB, 7/12): its documents open from the package's eCTD 3.2.2 sequence
+    (`room_seq`), his word of 7/12."""
     z = Path(work) / 'ctdzip' / 'ctd.zip'
     if not z.is_file():
         return None, {}, 'لم تُكتب نسخة CTD لهذا الملف.'
@@ -2900,11 +2905,32 @@ def room_zip(work):
     if not o:
         late = pk.get('out_of_room') if isinstance(pk.get('out_of_room'), list) else []
         ctd = {t for k, t, _ in wmod().PACKAGE if k == 'ctd_zip'}       # the package names an output that did not fit by its title
-        return None, {}, ('لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' if ctd & set(map(str, late))
-                          else 'لم تُرفع حزمة التقديم إلى الصفحة بعد.')
+        if not ctd & set(map(str, late)):
+            return None, {}, 'لم تُرفع حزمة التقديم إلى الصفحة بعد.'
+        return room_seq(work, pk, z) or (None, {}, 'لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.')
     if o.get('sha256') != sha:
         return None, {}, 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'
     return {'key': 'ctd_zip', 'name': o.get('filename') or 'ctd.zip', 'sha256': sha, 'bytes': z.stat().st_size}, zip_places(z), None
+
+
+def room_seq(work, pk, z):
+    """The CTD copy's documents where the package's eCTD 3.2.2 sequence holds them: (the sequence's record for the page, {a
+    document's name in the CTD copy: its place in the sequence's zip}, why) — or None when the page holds no sequence of this run.
+    A document has a place only where the sequence's file it was copied from (the CTD copy's `from`) has its very bytes — the same
+    CRC-32 and size, which the page checks again — so no document opens as another's (two leaves on one file, 7/12)."""
+    w = Path(work)
+    f = Path(str(((read(w / 'report.json') or {}).get('deliver') or {}).get('zip') or ''))
+    o = next((x for x in pk.get('outputs') or [] if isinstance(x, dict) and x.get('key') == 'zip'), None)
+    if not o or not f.is_file() or o.get('sha256') != sha_of(f):
+        return None
+    seq = {n.split('/', 1)[1]: at for n, at in zip_places(f).items() if '/' in n}     # the zip's first folder is the sequence's
+    came = (read(w / 'ctdzip.json') or {}).get('from') or {}
+    places = {}
+    for name, at in zip_places(z).items():
+        hit = seq.get(str(came.get(name) or ''))
+        if hit and hit[3:5] == at[3:5]:
+            places[name] = hit
+    return {'key': 'zip', 'name': o.get('filename') or f.name, 'sha256': o['sha256'], 'bytes': f.stat().st_size}, places, ROOM_FROM_SEQ
 
 
 def own_words(t):

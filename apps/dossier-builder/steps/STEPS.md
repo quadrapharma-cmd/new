@@ -546,7 +546,9 @@ you never write a list of titles and asset ids by hand:
    output zip (the CTD copy, the eCTD 3.2.2 sequence, eCTD 4.0) into parts and prints `upload`, `out_of_room` and `replaces`.
    Upload the parts the same way, write `{<part file name>: <asset id>}` to `$D/part-ids.json`, `$W packaged $D/work
    $D/part-ids.json`; delete
-   the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile.
+   the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile — it
+   takes up to 500 MiB a file: a larger one stays in the session, and the chat says so (his Drive takes no more than 10 MB a file
+   from here, 7/12).
 5. Record: the tab gives him the reports first, each result under its section («فتح» shows a PDF inside the page, where
    «حفظ نسخة» saves it; «تنزيل» for a Word file), and «حزمة التقديم». The page checks every downloaded file's SHA-256 before
    it saves it. A package's parts come three at once while the page shows how much has come; a part that stops coming in
@@ -574,8 +576,11 @@ you never write a list of titles and asset ids by hand:
    page reads a document from the package's parts it already keeps: only its own bytes where the store answers a request for
    some bytes of a file, else the parts that hold it read on to their end (the next documents in them then open at once);
    checked against the zip's own size and CRC-32. A document had is kept for the visit, and the next item's first document
-   is made ready while he reads one. A document opens only from the package of this very run: until `packaged`, or with no room for the
-   CTD copy, the record says why and names the documents. Made again, and sent again, whenever step 9 or 10 is run again
+   is made ready while he reads one. A document opens only from the package of this very run: until `packaged` the record says why
+   and names the documents. With no room in the store for the CTD copy (a large dossier's: a vaccine's was 844 MB), its documents
+   open from the package's eCTD 3.2.2 sequence (his word of 7/12) — each from the very file it was copied from, only where that file
+   has its bytes (CRC-32 and size) — and the record says so; with no sequence of this run either, it says why and names them. Made
+   again, and sent again, whenever step 9 or 10 is run again
    (after `packaged`). A record with no `zip` whose `zip_note` says «من تشغيل سابق» — step 10 was made again on this machine
    (a restore, §3), so the package his page holds is an earlier build's: serve step 10's files again at once, items 1–4
    (results, `uploaded`, the package, `packaged`, the old assets deleted as it prints), then this item again. It is the

@@ -3427,7 +3427,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // the package's parts of the very CTD copy the record names; none while the page holds another run's package
   const roomParts = (rec) => { const z = isMap(rec.zip) ? rec.zip : null, r10 = recOf(STEPS_N);
     const outs = r10 && isMap(r10.package) && Array.isArray(r10.package.outputs) ? r10.package.outputs : [];
-    const o = z && outs.find((x) => isMap(x) && x.key === 'ctd_zip' && x.sha256 === z.sha256);
+    const want = z && z.key === 'zip' ? 'zip' : 'ctd_zip';           // the CTD copy, or the eCTD 3.2.2 sequence when the store had no room for it
+    const o = z && outs.find((x) => isMap(x) && x.key === want && x.sha256 === z.sha256);
     return o && Array.isArray(o.parts) && o.parts.length && o.parts.every((p) => isMap(p) && /^[0-9a-f]{32}$/.test(p.asset || '') && p.offset >= 0 && p.length > 0) ? o.parts : null; };
   let crcT = null;
   function crc32(b) {
@@ -4002,6 +4003,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     const notes = [];
     if (!parts) notes.push(rec.zip_note || 'حزمة التقديم في الصفحة ليست حزمة هذا التشغيل: تُفتح المستندات بعد أن تُرفع حزمته.');
+    else if (rec.zip_note) notes.push(rec.zip_note);              // its documents open from the eCTD 3.2.2 sequence, and why
     if (+rec.na > 0) notes.push('وبنود لا يطلبها جدول الهيئة لهذه الحالة ولا مستند لها في الملف: ' + AR(+rec.na) + '، لا تُعرض هنا.');
     if (+rec.more > 0) notes.push('وبنود أخرى لم تتسع لها الصفحة: ' + AR(+rec.more) + '؛ وهي كلها في التقرير.');
     if (+rec.since10 > 0) notes.push('تغيّر في الملف بعد بناء حزمة التقديم: ' + items_(+rec.since10) + '؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى تضغط «' + UPD + '» في أسفل الصفحة.');

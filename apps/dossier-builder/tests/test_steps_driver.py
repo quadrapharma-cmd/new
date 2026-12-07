@@ -462,9 +462,9 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     pk = next(o for o in json.loads(wsf.read_text(encoding='utf-8'))['package']['outputs'] if o['key'] == 'ctd_zip')
     assert len(pk['parts']) > 2 and pk['sha256'] == v['zip']['sha256']
 
-    def take(at, n):                                                              # as the page does: only the parts that hold it
+    def take(at, n, parts=None):                                                  # as the page does: only the parts that hold it
         got, start = b'', 0
-        for p in pk['parts']:
+        for p in parts or pk['parts']:
             lo, hi = max(at, start), min(at + n, start + p['length'])
             if lo < hi:
                 body = store[p['asset']][p['offset']:p['offset'] + p['length']]
@@ -485,6 +485,44 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
                 assert data[:5] == b'%PDF-'
                 across += at // 40000 != (at + n - 1) // 40000
     assert across                                                                 # at least one ran across two parts
+    # no room in the store for the CTD copy, its eCTD 3.2.2 sequence in the package (a vaccine's, his word of 7/12): the documents
+    # open from the sequence, each from the very file it was copied from — the same bytes as in the CTD copy
+    whole_state, czf = wsf.read_text(encoding='utf-8'), work / 'ctdzip.json'
+    whole_cz = czf.read_text(encoding='utf-8')
+    ws = json.loads(whole_state)
+    ws['package']['outputs'] = [o for o in ws['package']['outputs'] if o['key'] == 'zip']
+    ws['package']['out_of_room'] = [t for k, t, _ in driver.wmod().PACKAGE if k != 'zip']
+    wsf.write_text(json.dumps(ws, ensure_ascii=False), encoding='utf-8')
+    v, items = room()
+    sq = ws['package']['outputs'][0]
+    assert v['zip'] == {'key': 'zip', 'name': '0000.zip', 'sha256': sq['sha256'], 'bytes': sq['bytes']} and v['zip_note'] == driver.ROOM_FROM_SEQ
+    opened = 0
+    with zipfile.ZipFile(z) as zf:
+        for i in (i for i in items if i.get('f')):
+            for f, full in zip(i['f'], placed[i['s']]):
+                assert len(f) == 6
+                name, at, n, method, crc, size = f
+                data = take(at, n, sq['parts'])
+                data = zlib.decompress(data, -15) if method == 8 else data
+                assert len(data) == size and zlib.crc32(data) == crc and data == zf.read(full)
+                opened += 1
+    assert opened == sum(len(x) for x in placed.values())
+    # a document whose file in the sequence is not its very bytes (two leaves on one file): named, does not open; the rest do
+    cz, zp = json.loads(whole_cz), driver.zip_places(z)
+    a = next(iter(cz['from']))
+    b = next(p for p in cz['from'] if zp[p][3:5] != zp[a][3:5] and cz['from'][p] != cz['from'][a])
+    cz['from'][a] = cz['from'][b]
+    czf.write_text(json.dumps(cz, ensure_ascii=False), encoding='utf-8')
+    v, items = room()
+    got = {p: f for i in items for f, p in zip(i.get('f') or [], placed.get(i['s']) or [])}
+    assert len(got[a]) == 1 and len(got[b]) == 6 and sum(len(f) == 1 for f in got.values()) == 1
+    # the sequence in the page is an earlier run's: named, none opens, and why
+    ws['package']['outputs'][0]['sha256'] = '0' * 64
+    wsf.write_text(json.dumps(ws, ensure_ascii=False), encoding='utf-8')
+    v, items = room()
+    assert 'zip' not in v and v['zip_note'] == 'لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.'
+    wsf.write_text(whole_state, encoding='utf-8')
+    czf.write_text(whole_cz, encoding='utf-8')
     # a package of an earlier run: named, none opens
     ws = json.loads(wsf.read_text(encoding='utf-8'))
     next(o for o in ws['package']['outputs'] if o['key'] == 'ctd_zip')['sha256'] = '0' * 64

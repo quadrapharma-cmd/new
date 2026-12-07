@@ -1687,6 +1687,23 @@ def test_a_document_of_the_dossier_is_shown_beside_the_list_from_the_package_the
     assert '1.1.9 SmPC (English)' in third.inner_text('.room-it[data-slot="M1-09"]')
     third.click('.room-it[data-slot="M1-09"] .room-acts [data-room-at]')
     assert third.inner_text('#room-front [data-why]') == '«1.1.9 SmPC (English)»: ' + note and not third.query_selector('#room-front .room-pv')
+    # no room in the store for the CTD copy (a vaccine's, his word of 7/12): the documents open from the package's eCTD 3.2.2 sequence,
+    # and the record says so; a record that reads the sequence while the page holds no sequence opens nothing
+    spoiled[p['offset'] + (s1[1] + s1[2] // 2) % PART] ^= 0xFF                 # the part whole again
+    BLOBS[p['asset']] = bytes(spoiled)
+    seq_note = 'لم تتسع الصفحة لنسخة CTD، فتُفتح مستنداتها من تسلسل eCTD 3.2.2 بنصّها؛ وما ليس فيه بنصّه لا يُفتح هنا.'
+    by_seq = dict(room, zip=dict(room['zip'], key='zip', name='0000.zip'), zip_note=seq_note)
+    fourth = room_page(make, by_seq, dict(out, key='zip', title='تسلسل eCTD 3.2.2', filename='0000.zip'), hash='#room')
+    at(fourth, 'room')
+    assert seq_note in fourth.inner_text('#room-notes')
+    fourth.click('.room-mod[data-module="3"] > summary')
+    for slot, pages in (('P-01', 'صفحتان'), ('S-01@Examplinol (IN)|Example API Co.', '٥ صفحات')):
+        fourth.click(f'.room-it[data-slot="{slot}"] [data-doc]')
+        until(fourth, "(document.querySelector('#room-front .pv-n') || {}).textContent === '%s'" % pages)
+        drawn(fourth, 1, root='#room-front')
+    fifth = room_page(make, by_seq, out, hash='#room')
+    at(fifth, 'room')
+    assert seq_note in fifth.inner_text('#room-notes') and not fifth.query_selector('[data-doc]')
 
 
 def test_a_document_comes_by_its_own_bytes_is_kept_and_the_next_is_made_ready(make):
