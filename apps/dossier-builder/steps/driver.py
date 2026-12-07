@@ -1576,16 +1576,26 @@ def num(label, value, tone=None):
     return {'label': label, 'value': value, **({'tone': tone} if tone else {})}
 
 
-def live_lines(work, stages):
-    """What the program said in these stages, as the worker reads it (no time, no folder of this machine)."""
+def live_lines(work, stages, since=None):
+    """What the program said in these stages, as the worker reads it (no time, no folder of this machine). Of a stage's two
+    files the newer is read — its live lines while it runs, its log once it ended (a tie: the log, written last) — and, with
+    `since` (when this run of the step began), only a file written since then: a step run again keeps the log of the run before
+    it until each of its stages ends, and that run's lines are not this one's."""
     w, out = wmod(), []
+    try:
+        t0 = datetime.datetime.strptime(since, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc).timestamp() \
+            if since else None
+    except (TypeError, ValueError):
+        t0 = None
     for s in stages:
-        for ext in ('.log', '.live'):
-            p = Path(work) / 'desk' / (s + ext)
-            if p.exists():
-                text = p.read_text(encoding='utf-8', errors='replace').split('\n--- stderr ---')[0]
-                out += [t for _, t in w.lines_of(text, Path(work))]
-                break
+        have = [p for p in (Path(work) / 'desk' / (s + '.log'), Path(work) / 'desk' / (s + '.live')) if p.exists()]
+        if not have:
+            continue
+        p = max(have, key=lambda q: q.stat().st_mtime_ns)
+        if t0 is not None and p.stat().st_mtime < t0:
+            continue
+        text = p.read_text(encoding='utf-8', errors='replace').split('\n--- stderr ---')[0]
+        out += [t for _, t in w.lines_of(text, Path(work))]
     return [cut(no_paths(x), 300) for x in out if not x.startswith('— ')][-14:]
 
 
@@ -2030,7 +2040,7 @@ def view(d, n, quiet=False):
          'headline': (ws.get('notes') or {}).get(stages[-1]) or '', 'numbers': [], 'tables': [], 'alerts': []}
     brought = n == 1 and bool(step.get('fetching'))     # his files are being brought: the reading itself has not begun
     if v['state'] in ('running', 'failed') and n != 7 and not brought:
-        v['said'] = live_lines(work, stages)
+        v['said'] = live_lines(work, stages, step.get('started'))
     if v['state'] == 'failed':
         v['fault'] = step.get('fault') or 'تعذّرت هذه الخطوة.'
         v['headline'] = v['fault']

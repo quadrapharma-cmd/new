@@ -357,6 +357,43 @@ def test_documents_joined_at_the_assembly_are_named_in_its_tab(tmp_path):
     assert v['alerts'][0]['tone'] == 'ok'
 
 
+def test_a_step_run_again_says_its_own_lines_while_it_runs(tmp_path):
+    """His «أعد الخطوة n»: while the step runs again, its record says what this run says — the stage's live lines — never the
+    last lines of the run before it, whose log stays until this run ends (the tab said «يعمل الآن» with the old result). A stage
+    of the step not begun yet in this run says nothing; once a stage ends, its log is read, without the program's error stream.
+    Made-up lines."""
+    d = tmp_path / 's-test-again'
+    desk = d / 'work' / 'desk'
+    desk.mkdir(parents=True)
+    iso = lambda t: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))      # noqa: E731
+    at = lambda p, t: os.utime(p, (t, t))                                     # noqa: E731
+    before, began = 1_800_000_000, 1_800_000_600                               # the run before, and this run ten minutes later
+    old = '10:00:00 — المرحلة «assemble»\n10:00:01 كتابة 12 مستندًا\n10:03:00 المستندات 12 · الصفحات المطابقة لأصلها 40 من 42\n'
+    for ext, t in (('.live', before + 180), ('.log', before + 181)):
+        (desk / ('assemble' + ext)).write_text(old, encoding='utf-8')
+        at(desk / ('assemble' + ext), t)
+    (desk / 'assemble.live').write_text('10:10:00 — المرحلة «assemble»\n10:10:01 كتابة 11 مستندًا\n10:10:02 مطابقة كل صفحة بأصلها\n',
+                                        encoding='utf-8')
+    at(desk / 'assemble.live', began + 2)
+    (d / 'steps.json').write_text(json.dumps({'steps': {'5': {'state': 'running', 'started': iso(began), 'pid': os.getpid()}}}),
+                                  encoding='utf-8')
+    assert driver.view(d, 5, quiet=True) == 0
+    rec = json.loads((d / 'views' / '5.json').read_text(encoding='utf-8'))
+    assert rec['said'] == ['كتابة 11 مستندًا', 'مطابقة كل صفحة بأصلها'] and rec['headline'] == 'يعمل الآن: مطابقة كل صفحة بأصلها'
+    for s, t in (('fix', began + 5), ('build', before + 400)):                 # two stages: the second not begun in this run
+        (desk / (s + '.log')).write_text(f'10:00:00 قالت المرحلة {s}\n', encoding='utf-8')
+        at(desk / (s + '.log'), t)
+    assert driver.live_lines(d / 'work', ['fix', 'build'], iso(began)) == ['قالت المرحلة fix']
+    live = (desk / 'assemble.live').read_text(encoding='utf-8')                # the run ended: its log is the newer
+    (desk / 'assemble.log').write_text(live + '10:13:00 المستندات 11 · الصفحات المطابقة لأصلها 42 من 42\n'
+                                       '\n--- stderr ---\nwarning: a tool said something\n', encoding='utf-8')
+    at(desk / 'assemble.log', began + 200)
+    assert driver.live_lines(d / 'work', ['assemble'], iso(began)) == ['كتابة 11 مستندًا', 'مطابقة كل صفحة بأصلها',
+                                                                        'المستندات 11 · الصفحات المطابقة لأصلها 42 من 42']
+    (desk / 'assemble.live').unlink()                                           # a dossier from before the live lines: its log
+    assert driver.live_lines(d / 'work', ['assemble'])[-1] == 'المستندات 11 · الصفحات المطابقة لأصلها 42 من 42'
+
+
 def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypatch):
     """«مراجعة الملف واستكماله» (`room <dir> view`): once step 10 is done, every item of the list under its module and group with
     its state — one the list does not ask for in this case but the dossier gives stays, as present — and each document of the
