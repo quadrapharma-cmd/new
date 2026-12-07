@@ -2898,7 +2898,9 @@ def room_zip(work):
     pk = (wstate(work).get('package') or {}) if isinstance(wstate(work).get('package'), dict) else {}
     o = next((x for x in pk.get('outputs') or [] if isinstance(x, dict) and x.get('key') == 'ctd_zip'), None)
     if not o:
-        return None, {}, ('لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' if 'ctd_zip' in str(pk.get('out_of_room'))
+        late = pk.get('out_of_room') if isinstance(pk.get('out_of_room'), list) else []
+        ctd = {t for k, t, _ in wmod().PACKAGE if k == 'ctd_zip'}       # the package names an output that did not fit by its title
+        return None, {}, ('لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' if ctd & set(map(str, late))
                           else 'لم تُرفع حزمة التقديم إلى الصفحة بعد.')
     if o.get('sha256') != sha:
         return None, {}, 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'

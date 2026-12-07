@@ -432,6 +432,20 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     held = [i for i in items if i.get('f')]
     assert held and {i['s'] for i in held} == set(placed) and all(len(f) == 1 for i in held for f in i['f'])   # named, none opens
     assert any(i['n'] == 'لا يطلبه جدول الهيئة لهذه الحالة، ويبقى في الملف لأنه قُدِّم.' for i in held if i.get('n'))
+    # a package without the CTD copy, which the store had no room for (as a large dossier's is): the record says so, not that
+    # nothing was uploaded — the package names what did not fit by its title, as the page shows it
+    dl = json.loads((work / 'report.json').read_text(encoding='utf-8'))['deliver']
+    other = min(Path(dl[k]).stat().st_size for k in ('zip', 'ectd40_zip'))       # room for the smallest other output only
+    assert other < z.stat().st_size, 'this test needs an output smaller than the CTD copy'
+    code, out = wk('package', work, driver.wmod().ROOM_KEEP + other)
+    assert code == 0, out
+    tight = json.loads(out[out.find('{'):])
+    assert tight['out_of_room'][0] == 'ملف CTD للتقديم (ctd.zip)' and tight['upload']
+    (c / 'tight.json').write_text(json.dumps({Path(f).name: f'{n:032x}' for n, f in enumerate(tight['upload'], 9000)}), encoding='utf-8')
+    assert wk('packaged', work, c / 'tight.json')[0] == 0
+    v, items = room()
+    assert v['zip_note'] == 'لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' and 'zip' not in v
+    assert [i.get('f') for i in items if i.get('f')] == [i.get('f') for i in held] and all(len(f) == 1 for i in held for f in i['f'])
     # the package in the page, its zip cut small, so that documents run across its parts
     monkeypatch.setenv('EBOX_PART_MOST', '40000')
     code, out = wk('package', work)
