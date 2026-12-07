@@ -1373,24 +1373,58 @@ def pdf_part(raw, part_name, label):
     return bytes(out), at
 
 
+def sha_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def is_asset(v):
+    return bool(re.fullmatch(r'[0-9a-f]{32}', str(v or '')))
+
+
 def package(work, room=None):
     """The submission package for the page: each output zip cut into parts of PART_MOST bytes, each part a PDF (`pdf_part`) in
-    desk/package/, with the zip's and each part's SHA-256 and where each part's bytes are in its PDF (package.json). `room`: the
-    asset store's free bytes — an output that would leave less than ROOM_KEEP is left out, and said. Prints the parts to upload,
-    in order, and the previous package's assets (deleted once the new one is recorded)."""
+    desk/package/, with the zip's and each part's SHA-256 and where each part's bytes are in its PDF (package.json). An output
+    the recorded package already holds with these very bytes keeps its parts in the store (`kept`: nothing to upload again).
+    The recorded parts of every other output are an earlier run's: the record stops naming them at once (so they are never
+    counted twice), and they are printed under `delete`, to delete before the upload — their room is the new package's (an
+    earlier package left a large dossier no room for its new one: the vaccine's of 7/12). `room`: the asset store's free bytes —
+    an output that would leave less than ROOM_KEEP is left out, and said. Prints the parts to upload, in order."""
     w = Path(work)
     dl = (read(w / 'report.json') or {}).get('deliver') or {}
     d = w / 'desk' / 'package'
     for f in d.glob('*.pdf') if d.exists() else []:
         f.unlink()
     d.mkdir(parents=True, exist_ok=True)
-    left = int(room) - ROOM_KEEP if room not in (None, '') else None
+    st = load(work)
+    had = st.get('package') if isinstance(st.get('package'), dict) else {}
+    was = [o for o in had.get('outputs') or [] if isinstance(o, dict)]
+    files = {k: Path(dl[k]) for k, _, _ in PACKAGE if dl.get(k) and Path(dl[k]).is_file()}
+    shas = {}
+    same = {}
+    for o in was:
+        k, parts = o.get('key'), o.get('parts')
+        if k in files and isinstance(parts, list) and parts and all(isinstance(x, dict) and is_asset(x.get('asset')) for x in parts):
+            if k not in shas:
+                shas[k] = sha_file(files[k])
+            if o.get('sha256') == shas[k]:
+                same[k] = o
+    gone = [x for o in was if same.get(o.get('key')) is not o for x in o.get('parts') or [] if isinstance(x, dict) and is_asset(x.get('asset'))]
+    left = int(room) + sum(int(x.get('length') or 0) for x in gone) - ROOM_KEEP if room not in (None, '') else None
     plan, out_of_room = [], []
     for key, title, note in PACKAGE:
-        f = Path(dl[key]) if dl.get(key) else None
-        if not f or not f.exists():
+        f = files.get(key)
+        if not f:
             continue
         size = f.stat().st_size
+        if key in same:
+            o = same[key]
+            plan.append({'key': key, 'title': title, 'note': note, 'filename': f.name, 'bytes': size, 'sha256': o['sha256'],
+                         'parts': [{k: x.get(k) for k in ('asset', 'offset', 'length', 'sha256')} for x in o['parts']]})
+            continue
         if left is not None and size > left:
             out_of_room.append(title)
             continue
@@ -1406,41 +1440,53 @@ def package(work, room=None):
                 parts.append({'file': name, 'offset': at, 'length': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
         plan.append({'key': key, 'title': title, 'note': note, 'filename': f.name, 'bytes': size, 'sha256': h.hexdigest(), 'parts': parts})
     write(d / 'package.json', {'outputs': plan, 'out_of_room': out_of_room})
-    old = [x['asset'] for o in (load(work).get('package') or {}).get('outputs') or [] for x in o.get('parts') or [] if x.get('asset')]
-    print(json.dumps({'upload': [str(d / x['file']) for o in plan for x in o['parts']], 'bytes': sum(o['bytes'] for o in plan),
-                      'out_of_room': out_of_room, 'replaces': old}, ensure_ascii=False, indent=1))
+    if gone:
+        st['package'] = {**had, 'outputs': [o for o in was if same.get(o.get('key')) is o]} if same else None
+        save(work, st)
+    print(json.dumps({'upload': [str(d / x['file']) for o in plan for x in o['parts'] if x.get('file')],
+                      'bytes': sum(o['bytes'] for o in plan if o['key'] not in same), 'out_of_room': out_of_room,
+                      'kept': [o['title'] for o in plan if o['key'] in same], 'delete': [x['asset'] for x in gone]},
+                     ensure_ascii=False, indent=1))
     return 0
 
 
 def packaged(work, file):
-    """The parts uploaded — `file`: a JSON object, each part's file name (as `package` printed it) → its asset id — recorded as the
-    page's «حزمة التقديم», with the review's readiness. The part files are removed (the store has them); prints the previous
-    package's assets that nothing points at any more, to delete."""
+    """The parts uploaded — `file`: a JSON object, each part's file name (as `package` printed it) → its asset id (`{}` when it
+    printed none to upload) — recorded with the parts it kept as the page's «حزمة التقديم», with the review's readiness and what
+    the store had no room for (when it had room for none, that alone). The part files are removed (the store has them); prints
+    the previous package's assets that nothing points at any more, to delete."""
     w = Path(work)
     d = w / 'desk' / 'package'
     plan = read(d / 'package.json')
-    if not plan or not plan.get('outputs'):
+    if not plan or not (plan.get('outputs') or plan.get('out_of_room')):
         print('No package here: `package` first.')
         return 1
-    ids = read(Path(file)) or {}
-    lost = [x['file'] for o in plan['outputs'] for x in o['parts'] if not re.fullmatch(r'[0-9a-f]{32}', str(ids.get(x['file']) or ''))]
+    ids = read(Path(file))
+    ids = ids if isinstance(ids, dict) else {}
+    lost = [str(x.get('file')) for o in plan['outputs'] for x in o['parts'] if not is_asset(x.get('asset')) and not is_asset(ids.get(x.get('file')))]
     if lost:
         print('Not uploaded (no asset id): ' + ', '.join(lost))
         return 1
     st = load(work)
     old = {x['asset'] for o in (st.get('package') or {}).get('outputs') or [] for x in o.get('parts') or [] if x.get('asset')}
     rv = read(w / 'review.json') or {}
+    late = plan.get('out_of_room') or []
     st['package'] = {'at': now(), 'verdict': rv.get('verdict'), 'why': ((rv.get('why') or {}).get('ar') or '')[:300],
-                     'out_of_room': plan.get('out_of_room') or [],
+                     'out_of_room': late,
                      'outputs': [{**{k: o[k] for k in ('key', 'title', 'note', 'filename', 'bytes', 'sha256')},
-                                  'parts': [{'asset': ids[x['file']], 'offset': x['offset'], 'length': x['length'], 'sha256': x['sha256']}
-                                            for x in o['parts']]} for o in plan['outputs']]}
-    event(st, 'result', 'حزمة التقديم في الصفحة: ' + '، '.join(o['title'] for o in plan['outputs']) + '.',
-          plain_text='حزمة التقديم في الصفحة.')
+                                  'parts': [{'asset': x['asset'] if is_asset(x.get('asset')) else ids[x['file']], 'offset': x['offset'],
+                                             'length': x['length'], 'sha256': x['sha256']} for x in o['parts']]} for o in plan['outputs']]}
+    if plan['outputs']:
+        event(st, 'result', 'حزمة التقديم في الصفحة: ' + '، '.join(o['title'] for o in plan['outputs']) + '.',
+              plain_text='حزمة التقديم في الصفحة.')
+    else:
+        event(st, 'result', 'لم تتسع مساحة الصفحة لشيء من حزمة التقديم: ' + '، '.join(late) + '.',
+              plain_text='لم تتسع مساحة الصفحة لحزمة التقديم.')
     save(work, st)
     for o in plan['outputs']:
         for x in o['parts']:
-            (d / x['file']).unlink(missing_ok=True)
+            if x.get('file'):
+                (d / x['file']).unlink(missing_ok=True)
     new = {x['asset'] for o in st['package']['outputs'] for x in o['parts']}
     print(json.dumps({'delete': sorted(old - new)}, indent=1))
     return 0

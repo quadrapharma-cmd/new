@@ -3362,16 +3362,18 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   function packageBox(rec) {
     const pk = rec.package;
-    if (!isMap(pk) || !Array.isArray(pk.outputs) || !pk.outputs.length) return null;
+    if (!isMap(pk)) return null;
+    const outs = Array.isArray(pk.outputs) ? pk.outputs.filter(isMap) : [], late = Array.isArray(pk.out_of_room) ? pk.out_of_room.filter((t) => typeof t === 'string' && t) : [];
+    if (!outs.length && !late.length) return null;                      // none in the store and none said: there is no package yet
     return el('section', { class: 'pane', id: 'package' },
       el('div', { class: 'sheet-h' }, el('h3', { text: 'حزمة التقديم' }), pk.verdict ? el('span', { class: 'chip ' + (pk.verdict === 'ready' ? 'ready' : pk.verdict === 'not_ready' ? 'bad' : 'mine'), text: VERDICT_AR[pk.verdict] || '' }) : null),
-      el('p', { class: 'hint', text: pk.verdict === 'ready' ? 'الملف جاهز للتقديم. نزّل ما تقدّمه منها.' : 'نسخة عمل من هذا التشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }),
-      el('ul', { class: 'files' }, pk.outputs.filter(isMap).map((o) => { const msg = el('p', { class: 'msg', role: 'status' }), name = safeName(o.filename, (o.key || 'output') + '.zip');
+      el('p', { class: 'hint', text: pk.verdict === 'ready' ? 'الملف جاهز للتقديم.' + (outs.length ? ' نزّل ما تقدّمه منها.' : '') : 'نسخة عمل من هذا التشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }),
+      outs.length ? el('ul', { class: 'files' }, outs.map((o) => { const msg = el('p', { class: 'msg', role: 'status' }), name = safeName(o.filename, (o.key || 'output') + '.zip');
         const b = el('button', { type: 'button', class: 'btn sm', 'data-output': o.key || '' }, 'تنزيل');
         b.addEventListener('click', () => saveParts(name, Array.isArray(o.parts) ? o.parts : [], 'application/zip', b, msg));
-        return el('li', {}, el('div', {}, el('b', { text: o.title || name }), el('br'), el('span', { text: (o.note ? o.note + ' — ' : '') + size(+o.bytes || 0) }), msg), S.downloads ? b : null); })),
-      S.downloads ? null : el('p', { class: 'hint', text: 'التنزيل غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }),
-      Array.isArray(pk.out_of_room) && pk.out_of_room.length ? el('p', { class: 'hint', text: 'لم تتسع مساحة الصفحة لـ: ' + pk.out_of_room.join('، ') + '؛ اطلبها من Claude في المحادثة.' }) : null);
+        return el('li', {}, el('div', {}, el('b', { text: o.title || name }), el('br'), el('span', { text: (o.note ? o.note + ' — ' : '') + size(+o.bytes || 0) }), msg), S.downloads ? b : null); })) : null,
+      S.downloads || !outs.length ? null : el('p', { class: 'hint', text: 'التنزيل غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }),
+      late.length ? el('p', { class: 'hint', 'data-late': '', text: 'لم تتسع مساحة الصفحة لـ: ' + late.join('، ') + '؛ اطلبها من Claude في المحادثة.' }) : null);
   }
   const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
     ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];

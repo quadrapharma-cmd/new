@@ -535,19 +535,36 @@ def test_the_submission_package_in_parts(run, tmp_path):
     """His words of 29/11: «حزمة التقديم الأول». The three output zips — over the page's 20 MiB, and a zip is not a type its store
     takes — go to the page in parts, each a PDF that carries its part as an attachment; put together they are the zip byte for
     byte. Recorded, they are the page's «حزمة التقديم» in the order he submits (what the authority receives today first) with the
-    review's readiness; a package that replaces another says the earlier one's assets to delete; one that does not fit the store's
-    room is left out and said. The outputs are no longer among the results. Made-up dossier."""
+    review's readiness. Made again, an output of the same bytes keeps its parts in the page, and the earlier run's parts of the
+    others are deleted before the upload, their room counted for the new ones (his vaccine's of 7/12: its earlier package left
+    the new one no room); one that does not fit the store's room is left out and said — when none fits, that alone. The outputs
+    are no longer among the results. Made-up dossier."""
+    import zipfile
     from pypdf import PdfReader
     _, w, _, _ = run
     work = tmp_path / 'w'
     shutil.copytree(w.root, work)
     env = dict(os.environ, EBOX_PART_MOST='7000')
+    rp = work / 'report.json'                                                       # this test makes its zips again: copies of its own
+    rep = json.loads(rp.read_text(encoding='utf-8'))
+    for k in ('ctd_zip', 'zip', 'ectd40_zip'):
+        if rep['deliver'].get(k):
+            own = tmp_path / 'outputs' / k / Path(rep['deliver'][k]).name
+            own.parent.mkdir(parents=True)
+            shutil.copy2(rep['deliver'][k], own)
+            rep['deliver'][k] = str(own)
+    rp.write_text(json.dumps(rep, ensure_ascii=False), encoding='utf-8')
 
     def pack(*more):
         p = subprocess.run([sys.executable, str(WORKER), 'package', str(work), *map(str, more)], capture_output=True, text=True,
                            timeout=900, env=env)
         assert p.returncode == 0, p.stdout + p.stderr
-        return json.loads(p.stdout)
+        return json.loads(p.stdout[p.stdout.index('{'):])                          # after `patch:` when the record changed
+
+    def made_again(*keys):
+        for k in keys:
+            with zipfile.ZipFile(dl[k], 'a') as zf:
+                zf.comment = f'made again {k} {zf.comment.decode()}'.encode()
 
     out = pack()
     plan = json.loads((work / 'desk' / 'package' / 'package.json').read_text(encoding='utf-8'))['outputs']
@@ -564,7 +581,8 @@ def test_the_submission_package_in_parts(run, tmp_path):
             assert list(PdfReader(str(f)).attachments.values())[0][0] == raw          # a PDF whose attachment is the part
             whole += raw
         assert whole == Path(dl[o['key']]).read_bytes() and hashlib.sha256(whole).hexdigest() == o['sha256']
-    assert out['upload'] == [str(work / 'desk' / 'package' / x['file']) for o in plan for x in o['parts']] and out['replaces'] == []
+    assert out['upload'] == [str(work / 'desk' / 'package' / x['file']) for o in plan for x in o['parts']]
+    assert out['delete'] == [] and out['kept'] == [] and out['bytes'] == sum(o['bytes'] for o in plan)
     ids = {x['file']: hashlib.md5(x['file'].encode()).hexdigest() for o in plan for x in o['parts']}
     (tmp_path / 'ids.json').write_text(json.dumps(dict(list(ids.items())[:-1])), encoding='utf-8')
     code, msg = wk('packaged', work, tmp_path / 'ids.json')
@@ -579,14 +597,43 @@ def test_the_submission_package_in_parts(run, tmp_path):
     assert all(x['asset'] == ids[y['file']] and (x['offset'], x['length'], x['sha256']) == (y['offset'], y['length'], y['sha256'])
                for o, q in zip(pk['outputs'], plan) for x, y in zip(o['parts'], q['parts']))
     assert not list((work / 'desk' / 'package').glob('*.pdf'))                     # the store has them now
-    again = pack()                                                                  # the dossier run again: a new package
-    assert sorted(again['replaces']) == sorted(ids.values())
-    (tmp_path / 'ids2.json').write_text(json.dumps({Path(f).name: hashlib.md5(('2' + f).encode()).hexdigest() for f in again['upload']}),
+    # the dossier run again, its sequence made anew: the CTD copy and eCTD 4.0, the same bytes, keep their parts in the page; the
+    # earlier sequence's are an earlier run's — no longer the record's, to delete before the upload
+    was = {o['key']: [x['asset'] for x in o['parts']] for o in pk['outputs']}
+    made_again('zip')
+    again = pack()
+    assert again['kept'] == [o['title'] for o in plan if o['key'] != 'zip'] and sorted(again['delete']) == sorted(was['zip'])
+    assert again['upload'] and all(Path(f).name.startswith('zip-') for f in again['upload'])
+    assert again['bytes'] == Path(dl['zip']).stat().st_size
+    assert [o['key'] for o in patch(work)['package']['outputs']] == ['ctd_zip', 'ectd40_zip']
+    twice = pack()                                                                  # said once: never deleted or counted twice
+    assert twice['delete'] == [] and twice['kept'] == again['kept'] and twice['upload'] == again['upload']
+    (tmp_path / 'ids2.json').write_text(json.dumps({Path(f).name: hashlib.md5(('2' + f).encode()).hexdigest() for f in twice['upload']}),
                                         encoding='utf-8')
     code, msg = wk('packaged', work, tmp_path / 'ids2.json')
-    assert code == 0 and sorted(json.loads(msg[msg.index('{'):])['delete']) == sorted(ids.values())
-    tight = pack(64 * 1048576 + plan[0]['bytes'] + 10)                              # room for the first only
-    assert tight['out_of_room'] == ['تسلسل eCTD 3.2.2', 'تسلسل eCTD 4.0'] and len(tight['upload']) == len(plan[0]['parts'])
+    assert code == 0 and json.loads(msg[msg.index('{'):])['delete'] == []
+    pk2 = patch(work)['package']
+    assert [o['key'] for o in pk2['outputs']] == [o['key'] for o in plan] and pk2['out_of_room'] == []
+    for o in pk2['outputs']:
+        got = [x['asset'] for x in o['parts']]
+        assert got == was[o['key']] if o['key'] != 'zip' else not set(got) & set(was['zip'])
+        assert o['sha256'] == hashlib.sha256(Path(dl[o['key']]).read_bytes()).hexdigest() and o['bytes'] == Path(dl[o['key']]).stat().st_size
+    # all three made anew, and room for one: what the earlier parts hold is counted, as they are deleted first
+    made_again('ctd_zip', 'zip', 'ectd40_zip')
+    held = sum(x['length'] for o in pk2['outputs'] for x in o['parts'])
+    tight = pack(64 * 1048576 + Path(dl['ctd_zip']).stat().st_size + 10 - held)    # with what they hold, room for the first only
+    assert tight['out_of_room'] == ['تسلسل eCTD 3.2.2', 'تسلسل eCTD 4.0'] and tight['kept'] == []
+    assert tight['upload'] and all(Path(f).name.startswith('ctd_zip-') for f in tight['upload'])
+    assert sorted(tight['delete']) == sorted(x['asset'] for o in pk2['outputs'] for x in o['parts']) and patch(work)['package'] is None
+    # no room for any: the record says so, and nothing else
+    none_fit = pack(1)
+    assert none_fit['upload'] == [] and none_fit['delete'] == [] and none_fit['out_of_room'] == [o['title'] for o in plan]
+    (tmp_path / 'none.json').write_text('{}', encoding='utf-8')
+    code, msg = wk('packaged', work, tmp_path / 'none.json')
+    assert code == 0 and json.loads(msg[msg.index('{'):])['delete'] == []
+    pk3 = patch(work)['package']
+    assert pk3['outputs'] == [] and pk3['out_of_room'] == none_fit['out_of_room'] and pk3['verdict'] == rv['verdict']
+    assert patch(work)['events'][-1]['text'] == 'لم تتسع مساحة الصفحة لشيء من حزمة التقديم: ' + '، '.join(none_fit['out_of_room']) + '.'
     code, out = wk('summary', work)
     handed = json.loads(out[out.index('{'):])
     assert not [x for x in handed['upload'] if x['group'] == 'outputs']             # in the package, not among the results

@@ -543,12 +543,15 @@ you never write a list of titles and asset ids by hand:
    again with their lines) and `delete` (assets of an earlier run that no result points at any more: Artifact `delete`, `url`,
    `path` = the id). REFUSED = a line names a file that is no result's, or a size that is not the file's: nothing is kept.
 4. The submission package: Artifact `list`, `scope: assets` («X of Y bytes used»); `$W package $D/work <Y − X>` cuts each
-   output zip (the CTD copy, the eCTD 3.2.2 sequence, eCTD 4.0) into parts and prints `upload`, `out_of_room` and `replaces`.
-   Upload the parts the same way, write `{<part file name>: <asset id>}` to `$D/part-ids.json`, `$W packaged $D/work
-   $D/part-ids.json`; delete
-   the assets it prints under `delete`. An output `out_of_room`: the record says so; send the file here with SendUserFile — it
-   takes up to 500 MiB a file: a larger one stays in the session, and the chat says so (his Drive takes no more than 10 MB a file
-   from here, 7/12).
+   output zip (the CTD copy, the eCTD 3.2.2 sequence, eCTD 4.0) into parts and prints `upload`, `out_of_room`, `kept` and
+   `delete`. `kept`: an output whose very bytes the page's package already holds — its parts stay there, nothing is uploaded
+   again. `delete`: the parts of an earlier run's package — the record no longer names them, and their room is counted for the
+   new one (the vaccine's earlier package left its new one no room, 7/12): delete each at once, before the upload. Upload the
+   parts the same way, write `{<part file name>: <asset id>}` to `$D/part-ids.json` (`{}` when there is nothing to upload),
+   `$W packaged $D/work $D/part-ids.json`; delete the assets it prints under `delete`. An output `out_of_room`: the record says
+   so (when none has room, that alone); send the file here with SendUserFile — it takes up to 400 MiB a file: a larger one
+   stays in the session and the chat says so, or, when he asks for it (7/12), goes in parts, each a zip of whole entries under
+   400 MiB, together every entry of the file (his Drive takes no more than 10 MB a file from here, 7/12).
 5. Record: the tab gives him the reports first, each result under its section («فتح» shows a PDF inside the page, where
    «حفظ نسخة» saves it; «تنزيل» for a Word file), and «حزمة التقديم». The page checks every downloaded file's SHA-256 before
    it saves it. A package's parts come three at once while the page shows how much has come; a part that stops coming in

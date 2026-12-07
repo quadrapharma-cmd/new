@@ -1299,6 +1299,23 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
     until(pg, "[...document.querySelectorAll('#results .msg')].some((m) => m.textContent === 'لم يُحفظ.')")
 
 
+def test_a_package_the_store_had_no_room_for_says_so(make):
+    """His vaccine's of 7/12: a package none of whose outputs had room in the page's store — the tab says which, to ask Claude
+    for them, and offers nothing to download."""
+    late = ['ملف CTD للتقديم (ctd.zip)', 'تسلسل eCTD 3.2.2', 'تسلسل eCTD 4.0']
+    rec = record(10, headline='اكتمل التقرير بالعربية، Word و PDF، ومعه حزمة التسليم.', tables=[], numbers=[], alerts=[],
+                 files=[{'title': 'تقرير الملف (PDF)', 'asset': 'b' * 32, 'group': 'reports'}],
+                 package={'verdict': 'ready', 'why': '', 'outputs': [], 'out_of_room': late})
+    done = {n: record(n) for n in range(1, 10)}
+    pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**done, 10: rec}))
+    at(pg, 's10')
+    box = pg.inner_text('#package')
+    assert 'حزمة التقديم' in box and 'الملف جاهز للتقديم.' in box and 'نزّل' not in box and 'التنزيل غير متاح' not in box
+    assert pg.inner_text('#package [data-late]') == 'لم تتسع مساحة الصفحة لـ: ' + '، '.join(late) + '؛ اطلبها من Claude في المحادثة.'
+    assert not pg.query_selector('#package ul') and not pg.query_selector('#package [data-output]')
+    assert pg.query_selector('#results [data-result="تقرير الملف (PDF)"]')
+
+
 # a package of about 100 MB comes from the store in parts of 19 MB. On his computer it said «يُجمع الملف» and nothing more («لا يحدث أي شيء»)
 def big_package():
     """A made-up package of three parts of 1 MiB each, so the page shows how much has come; each part in its carrying PDF in the store."""

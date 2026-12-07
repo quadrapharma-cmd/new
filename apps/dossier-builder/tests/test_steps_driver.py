@@ -440,8 +440,12 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     code, out = wk('package', work, driver.wmod().ROOM_KEEP + other)
     assert code == 0, out
     tight = json.loads(out[out.find('{'):])
-    assert tight['out_of_room'][0] == 'ملف CTD للتقديم (ctd.zip)' and tight['upload']
-    (c / 'tight.json').write_text(json.dumps({Path(f).name: f'{n:032x}' for n, f in enumerate(tight['upload'], 9000)}), encoding='utf-8')
+    assert tight['out_of_room'][0] == 'ملف CTD للتقديم (ctd.zip)' and tight['upload'] and tight['delete'] == tight['kept'] == []
+    fit = [t for k, t, _ in driver.wmod().PACKAGE if t not in tight['out_of_room']]
+    assert len(fit) == 1
+    tight_ids = {Path(f).name: f'{n:032x}' for n, f in enumerate(tight['upload'], 9000)}
+    in_store = {tight_ids[Path(f).name]: Path(f).read_bytes() for f in tight['upload']}   # what the store holds of it
+    (c / 'tight.json').write_text(json.dumps(tight_ids), encoding='utf-8')
     assert wk('packaged', work, c / 'tight.json')[0] == 0
     v, items = room()
     assert v['zip_note'] == 'لم تتسع مساحة الصفحة لنسخة CTD، فلا تُفتح مستنداتها هنا.' and 'zip' not in v
@@ -450,12 +454,14 @@ def test_the_dossier_opens_for_his_review_after_step_ten(ran, tmp_path, monkeypa
     monkeypatch.setenv('EBOX_PART_MOST', '40000')
     code, out = wk('package', work)
     assert code == 0, out
-    parts = json.loads(out[out.find('{'):])['upload']
+    second = json.loads(out[out.find('{'):])
+    assert second['kept'] == fit and second['delete'] == []                       # the output already in the page, the same bytes: kept
+    parts = second['upload']
     kept = {Path(f).name: Path(f).read_bytes() for f in parts}
     ids = {name: f'{n:032x}' for n, name in enumerate(kept, 7000)}
     (c / 'parts.json').write_text(json.dumps(ids), encoding='utf-8')
     assert wk('packaged', work, c / 'parts.json')[0] == 0
-    store = {ids[name]: body for name, body in kept.items()}
+    store = {**in_store, **{ids[name]: body for name, body in kept.items()}}
     v, items = room()
     assert v['zip'] == {'key': 'ctd_zip', 'name': 'ctd.zip', 'sha256': hashlib.sha256(z.read_bytes()).hexdigest(), 'bytes': z.stat().st_size}
     assert 'zip_note' not in v
@@ -910,6 +916,16 @@ def test_the_results_and_the_package_reach_the_report_tab(ran, tmp_path):
     shown2 = {f['title']: f['asset'] for f in v2['files']}
     assert len(shown2) == len(up) and set(new.values()) <= set(shown2.values()) and not set(got['delete']) & set(shown2.values())
     assert 'package' not in v2 and any('تُرفع حزمة التقديم' in a['text'] for a in v2['alerts'])     # the package of the run before it is not this run's
+    # this run's package: an output of the very bytes the page holds keeps its parts there; the earlier run's parts of the others
+    # are deleted before the upload (the vaccine's of 7/12: its earlier package left no room for the new one)
+    code, out = wk('package', c / 'work')
+    assert code == 0, out
+    p2 = json.loads(out[out.find('{'):])
+    dl2 = json.loads((c / 'work' / 'report.json').read_text(encoding='utf-8'))['deliver']
+    same = [o['key'] for o in outs if hashlib.sha256(Path(dl2[o['key']]).read_bytes()).hexdigest() == o['sha256']]
+    assert p2['kept'] == [o['title'] for o in outs if o['key'] in same] and len(same) < len(outs)
+    assert sorted(p2['delete']) == sorted(x['asset'] for o in outs if o['key'] not in same for x in o['parts'])
+    assert 'package' not in record(c, 10)
 
 
 def test_his_sheet_changed_before_the_decisions_is_his_word(tmp_path):
