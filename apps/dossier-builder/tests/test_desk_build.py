@@ -387,6 +387,7 @@ def test_what_the_program_writes_is_not_judged_by_the_kind_rule_and_has_a_title(
         'gaps': [], 'sources': {'structure': 'BP 2022 monograph, page 3'}}), encoding='utf-8')
     code, out = bt(w.root, 'write', 'S-02', '@' + str(answers))
     assert code == 0, out
+    assert 'to be signed' not in out                                                 # a CTD section: signed by no one
     rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
     for n, x in enumerate(rec['items'], 1):
         if x['state'] == 'to do':
@@ -394,6 +395,13 @@ def test_what_the_program_writes_is_not_judged_by_the_kind_rule_and_has_a_title(
     code, out = bt(w.root, 'finish')
     assert code == 0, out
     s02 = next(x for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')) if x['req'] == 'S-02')
+    # his vaccine's 3.2.S.4.5, written by the program, went into the sequence with «DRAFT — unsigned» on every page (7/12): the
+    # mark is only on what waits for the company's signature
+    from docx import Document
+    from dossier_engine.generate.docx_kit import DRAFT
+    head = [q.text for sec in Document(s02['docx']).sections for q in sec.header.paragraphs]
+    assert not s02['sign'] and not any(DRAFT in t for t in head), head
+    assert DRAFT not in subprocess.run(['pdftotext', s02['pdf'], '-'], capture_output=True, text=True).stdout
     with pikepdf.open(s02['pdf']) as pdf:
         assert str(pdf.docinfo.get('/Title', '')).startswith('Structure')                       # its title, in its properties
     m = ebox.make(w)

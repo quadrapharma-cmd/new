@@ -362,3 +362,22 @@ def test_the_assessment_waits_for_his_review_and_his_word_on_its_items(built, tm
     assert req['M1-15']['tri']['word'] == 'make' and req['M1-15']['tri']['note'].startswith('بقرارك')
     assert req['M1-01']['tri']['word'] == 'provide' and req['M1-01']['tri']['from']['kind'] == 'company'
     assert m['assessment']['state'] == 'done' and s['model']['assessment']['state'] == 'done'
+
+
+def test_a_shelf_life_of_a_process_material_is_not_the_products():
+    """His vaccine (7/12): «Although 0.02 % Thiomersal saline solution was found to be stable till the end of 8th month, the shelf
+    life of 4 month shall be assigned…» (3.2.P.3.5, 2.3.P) was read as the product's shelf life, against its 24 months — a
+    conflict that is not one, on the product information the program wrote. The subject of the sentence decides: a saline, a
+    buffer, a bulk, an intermediate is not the product. Made-up sentences."""
+    sys.path.insert(0, str(APP / 'desk'))
+    import model as M
+    read = lambda text: [M.months(m.group(1), m.group(2)) for rx in M.FACTS[0][2][:2] for m in rx.finditer(M.norm(text))  # noqa: E731
+                         if not M.of_a_material(M.norm(text), m)]
+    assert read('The stability of the saline was studied for 8 months. Although 0.02 % Thiomersal saline solution was found to be '
+                'stable till the end of 8th month, - but the shelf life of 4 month shall be assigned to it.') == []
+    assert read('A shelf life of 6 months is assigned to the final bulk.') == []
+    assert read('The Bulk Example Vaccine has a shelf life of 36 months when stored at 2-8 C.') == []
+    assert read('The phosphate buffer has a shelf life of 1 month.') == []
+    assert read('6.3 Shelf life: 24 months from the date of manufacture.') == [24, 24]
+    assert read('Shelf life of the finished product: 24 months.') == [24]
+    assert read('The stability data support a shelf life of 24 months for the vaccine.') == [24]

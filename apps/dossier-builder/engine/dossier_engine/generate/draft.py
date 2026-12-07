@@ -442,10 +442,12 @@ def _lang_of(entry, lang):
     return lang if lang in ('en', 'ar') else ('ar' if entry.get('lang') == 'ar' else 'en')
 
 
-def render(entry, answers, ctx, out, lang=None, title=None):
+def render(entry, answers, ctx, out, lang=None, title=None, draft=True):
+    """draft: the «DRAFT — unsigned» mark at the head of every page — for a document that waits for a signature and a stamp; a
+    technical document of the dossier (a CTD section) is signed by no one and goes into the sequence without it."""
     lang = _lang_of(entry, lang)
     ar = lang == 'ar'
-    d = new_doc(draft=True)
+    d = new_doc(draft=draft)
     t = title or ctx['requirement']['title']
     para(d, t.get('ar') if ar else t.get('en'), ar=ar, bold=True, size=15)
     head = f"{ctx['requirement']['ctd']} · {ctx['requirement']['id']} · {ctx.get('date')}"

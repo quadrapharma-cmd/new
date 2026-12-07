@@ -142,3 +142,28 @@ def test_reliance_route_abbreviates_and_adds_reliance_questions(seeded):
     assert any(f['dept'] == 'reliance' for f in fs)
     assert all(f['severity'] != 'critical' or f['payload'].get('abbreviated') is None for f in fs if f['dept'] == 'quality' and not f['question_id'].startswith('MISSING-'))
     assert r['run']['clock']['track'] == 'c2_track_c'
+
+
+def test_a_biological_is_asked_the_biologicals_specification_question_not_q6a():
+    """His vaccine's 3.2.S.4.5 and 3.2.P.5.6 (7/12) were each asked to justify the specification with the ICH Q6A decision trees —
+    a guideline for chemical substances. A biological is asked IN-Q6B-01 (ICH Q6B, the WHO recommendations or the monograph for
+    a vaccine) on the same items; a chemical product still IN-Q6A-01. Made-up profiles."""
+    from dossier_engine import expr
+    from dossier_engine.profile import Profile
+    p = rpack.load()
+
+    def asked(prof):                                        # as the review run asks them (review/run.py run_review)
+        env, out = {**prof.env(), 'reliance': False, 'strictness': 'international'}, set()
+        for q in p.questions:
+            try:
+                if expr.evaluate(q.get('applies', 'true'), env):
+                    out.add(q['id'])
+            except expr.ExprError:
+                continue
+        return out
+    chemical, vaccine = asked(Profile()), asked(Profile(biological=True, dossier_kind='innovator'))
+    assert 'IN-Q6A-01' in chemical and 'IN-Q6B-01' not in chemical
+    assert 'IN-Q6B-01' in vaccine and 'IN-Q6A-01' not in vaccine
+    q6b = p.by_id['IN-Q6B-01']
+    assert q6b['evidence']['slots'] == p.by_id['IN-Q6A-01']['evidence']['slots'] and p.scope(q6b) == 'core'
+    assert 'Q6A' not in q6b['question']['en'] + q6b['deficiency']['en']

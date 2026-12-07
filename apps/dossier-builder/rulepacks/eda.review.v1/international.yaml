@@ -84,6 +84,7 @@
   dept: quality
   layer: intl
   ctd: "3.2.P.5.6 · 3.2.S.4.5"
+  applies: "not biological"        # ICH Q6A covers chemical substances and their products: a biological is asked IN-Q6B-01 (7/12)
   title: {en: "Specification justified with the Q6A decision trees", ar: "تبرير المواصفة بأشجار قرار Q6A"}
   question: {en: "Are the acceptance criteria justified against the batch data, the stability data and the ICH Q6A decision trees (tests that may be omitted or performed periodically)?", ar: "هل معايير القبول مبرَّرة في ضوء بيانات التشغيلات والثبات وأشجار قرار ICH Q6A (الاختبارات التي يمكن حذفها أو إجراؤها دورياً)؟"}
   severity: minor
@@ -93,6 +94,20 @@
   action: {type: generate, target: justification}
   source: {code: NP.CAPP.040 v1/2022, section: "3.2.P.5.6", quote: "Absence of justification for some test"}
   anchor: {code: ICH Q6A, section: "decision trees #1–#8"}
+- id: IN-Q6B-01
+  dept: quality
+  layer: intl
+  ctd: "3.2.P.5.6 · 3.2.S.4.5"
+  applies: "biological"
+  title: {en: "Specification of a biological justified (ICH Q6B, WHO recommendations)", ar: "تبرير مواصفة المستحضر الحيوي (ICH Q6B، توصيات منظمة الصحة العالمية)"}
+  question: {en: "Are the acceptance criteria justified against the batch data (the lots used in the non-clinical and clinical studies and the consistency lots), the stability data and the product's own requirements: ICH Q6B for a biotechnological or biological product, the WHO recommendations or the pharmacopoeial monograph for a vaccine?", ar: "هل معايير القبول مبرَّرة في ضوء بيانات التشغيلات (التشغيلات المستخدمة في الدراسات غير السريرية والسريرية وتشغيلات الاتساق) وبيانات الثبات ومتطلبات المستحضر نفسه: ICH Q6B للمستحضر التقني الحيوي أو الحيوي، وتوصيات منظمة الصحة العالمية أو الدراسة الدستورية للقاح؟"}
+  severity: minor
+  evidence: {slots: [P-13, S-11], keywords: ["Q6B", "WHO", "TRS", "monograph", "Ph. Eur", "batch", "consistency", "clinical lot"]}
+  auto: {kind: text, min_hits: 2}
+  deficiency: {en: "The justification of specifications should refer to the batch data (clinical and consistency lots) and the stability data, and to ICH Q6B or, for a vaccine, the WHO recommendations or the pharmacopoeial monograph for each test and acceptance criterion.", ar: "يجب أن يستند تبرير المواصفات إلى بيانات التشغيلات (تشغيلات الدراسات السريرية وتشغيلات الاتساق) وبيانات الثبات، وإلى ICH Q6B أو، للقاح، إلى توصيات منظمة الصحة العالمية أو الدراسة الدستورية لكل اختبار ومعيار قبول."}
+  action: {type: generate, target: justification}
+  source: {code: NP.CAPP.040 v1/2022, section: "3.2.P.5.6", quote: "Absence of justification for some test"}
+  anchor: {code: ICH Q6B, section: "4.1–4.3 (justification of the specification); WHO TRS product-specific recommendations"}
 - id: IN-Q14-01
   dept: quality
   layer: intl

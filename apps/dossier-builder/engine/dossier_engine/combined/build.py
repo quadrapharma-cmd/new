@@ -526,8 +526,10 @@ def cmd_write(w, item, answers):
         filled, how, ctx = draft.compute(st, rec['dossier'], slot, answers=answers, use_ai=False)
     name = f"{it['req']}-{_slug(it['title'].get('en'))}" + (f"-{_slug(it['substance'])}" if it.get('substance') else '')
     out = w.root / 'built' / f'{name}.docx'
-    draft.render(entry, filled, ctx, out)
     sign = entry.get('kind') in ('declaration', 'letter', 'statement', 'commitment', 'form', 'certificate') or bool(entry.get('letterhead'))
+    # the draft mark only on what waits for the company's signature: a technical section (3.2.S.4.5 …) is signed by no one, and
+    # went into his vaccine's sequence with «DRAFT — unsigned» on every page (7/12)
+    draft.render(entry, filled, ctx, out, draft=sign)
     gaps = [g for g in filled.get('gaps') or [] if g]
     seal, signed = seal_of(w), False
     if sign and seal and not gaps and draft.GAP not in json.dumps(filled.get('sections') or {}, ensure_ascii=False):

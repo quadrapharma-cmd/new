@@ -119,6 +119,36 @@ FACTS = (
       re.compile(r'(?:يحفظ|تحفظ|يخزن|تخزن)[^.؛]{0,60}?(?:أقل\s+من|لا\s+تزيد\s+عن|لا\s+تزيد\s+على|لا\s+تتجاوز|دون|تحت)\s*[.,]?\s*(\d{1,2})')),
      None, ('3.2.S', '2.3.S')),
 )
+# Whose shelf life or storage a sentence states: a material of the process (a saline, a buffer, a medium, an intermediate, the bulk
+# …) or the product. His vaccine (7/12): «Although 0.02 % Thiomersal saline solution was found to be stable till the end of 8th
+# month, the shelf life of 4 month shall be assigned…» (3.2.P.3.5 and 2.3.P) was read as the vaccine's shelf life, against its
+# 24 months: a conflict that is not one, on the product information the program wrote. The subject is the material or the
+# product named last before the period in the sentence (in it, too), else the first one named after it.
+MATERIAL = re.compile(r'\b(?:(?:intermediate|bulk)\s+products?|bulk\s+(?:[A-Za-z-]+\s+){0,2}vaccines?|final\s+bulk|'
+                      r'saline|buffers?|media|medium|reagents?|intermediates?|bulks?|concentrates?|(?:master|working)\s+seed|'
+                      r'seed\s+lots?|harvests?|cultures?|stock\s+solutions?|standard\s+solutions?|reference\s+(?:standards?|solutions?)|'
+                      r'working\s+standards?|mobile\s+phases?|diluents?|adjuvants?|toxoids?|antigens?|cell\s+banks?|resins?|columns?|'
+                      r'excipients?|raw\s+materials?|starting\s+materials?|drug\s+substances?|active\s+substances?)\b'
+                      r'|المحلول\s+الملحي|محلول\s+ملحي|المادة\s+الوسيطة|المنتج\s+السائب|المادة\s+الخام|المادة\s+الفعالة', re.I)
+PRODUCT_WORD = re.compile(r'\b(?:vaccines?|products?|finished|formulations?|tablets?|capsules?|injections?|suspensions?|syrups?|'
+                          r'vials?|ampou?les?|creams?|ointments?|drops|powders?|emulsions?|sachets?|infusions?|solutions?\s+for)\b'
+                          r'|المستحضر|اللقاح|المنتج\s+النهائي|الدواء', re.I)
+SENTENCE_END = re.compile(r'(?<!\d)[.;!?؛]|[.;!?](?!\d)')       # «0.02 %» is a number, not the end of a sentence
+
+
+def of_a_material(t, m):
+    """A shelf life or a storage condition read at match `m` of text `t` that a material of the process has, not the product."""
+    start = max((e.end() for e in SENTENCE_END.finditer(t, max(0, m.start() - 400), m.start())), default=max(0, m.start() - 400))
+    nxt = SENTENCE_END.search(t, m.end())
+    end = min(nxt.start() if nxt else len(t), m.end() + 200)
+    named = [(x.start(), bool(MATERIAL.fullmatch(x.group(0)))) for x in re.finditer(f'{MATERIAL.pattern}|{PRODUCT_WORD.pattern}',
+                                                                                     t[start:m.end()], re.I)]
+    if named:
+        return named[-1][1]
+    after = re.search(f'{MATERIAL.pattern}|{PRODUCT_WORD.pattern}', t[m.end():end], re.I)
+    return bool(after and MATERIAL.fullmatch(after.group(0)))
+
+
 # the documents that state the composition of the unit: the quantity of each component is read in them and compared with 3.2.P.1
 IDENTITY = ('1.3', '1.2.1', '1.2.8', '2.2', '2.3', '3.2.P.1')
 READ_PAGES = 12                 # a document is read for its kind, number, issuer and dates on its first pages, as extract.read_text does
@@ -404,6 +434,8 @@ def facts_of(w, docs, page, texts):
                 t = norm(t)
                 for rx in pats:
                     for m in rx.finditer(t):
+                        if key in ('shelf_life', 'storage') and of_a_material(t, m):
+                            continue                                         # a saline's, a bulk's: not the product's
                         if key == 'storage':
                             v = int(m.group(1))
                             shown[(key, v)] = f'لا تزيد على {v}° م'
