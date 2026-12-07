@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """eBOX step by step: his Drive files fetched by their shared link, for the reading (STEPS.md §4).
 
-  python3 steps/drive_link.py <dir> [--for <sheet id>]
+  python3 steps/drive_link.py <dir> [--for <sheet id>] [--reads <scratchpad>/reads]
 
 The driver (`inputs <dir> plan`) says which of his Drive files are not on this machine yet. A file on Google Drive that is
 shared «أي شخص لديه الرابط» is given by its link to anyone who has it, whatever its size, and nothing of it passes through the
@@ -12,9 +12,14 @@ upload it from his computer there).
 Each file lands as <dir>/fetch/<file id>.bin only when the transfer ended whole and what came is a file, not a web page; one
 that did not come leaves <file id>.nolink, so that `plan` sends it to the connector. Prints one line a file — its id, its size,
 what happened — and never a file's name or content. The driver itself reaches no network: this is the one place that does, and
-only this host (the environment must allow it; a refusal is said, never gone around)."""
+only this host (the environment must allow it; a refusal is said, never gone around).
+
+`--reads`: a file a reading of his link already brought to this machine (STEPS.md §8, <reads>/<request id>/fetch/<file id>.bin —
+his words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة») is taken from there, not downloaded again: the same
+Drive file (its id), of the size his Drive lists now, and a file, not a web page. Linked where the disk allows it, else copied."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +30,24 @@ import driver  # noqa: E402
 
 URL = os.environ.get('EBOX_DRIVE_LINK') or 'https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t'
 MOST_SECONDS = 1800
+
+
+def from_reads(e, fetch, reads):
+    """One file as a reading of the link brought it: (True, its size) or (False, None) when no reading has it as his Drive lists it."""
+    out = fetch / (e['id'] + '.bin')
+    for src in sorted(Path(reads).glob('rd-*/fetch/' + e['id'] + '.bin')):
+        if not src.is_file() or (e['size'] is not None and src.stat().st_size != e['size']) or driver.looks_html(src, e['name']):
+            continue
+        part = fetch / (e['id'] + '.part')
+        part.unlink(missing_ok=True)
+        try:
+            os.link(src, part)
+        except OSError:
+            shutil.copyfile(src, part)
+        os.replace(part, out)
+        (fetch / (e['id'] + '.nolink')).unlink(missing_ok=True)
+        return True, out.stat().st_size
+    return False, None
 
 
 def fetch_one(e, fetch):
@@ -54,11 +77,10 @@ def fetch_one(e, fetch):
 
 
 def main(argv):
-    words = [a for a in argv if a != '--for']
-    sid = argv[argv.index('--for') + 1] if '--for' in argv and argv.index('--for') + 1 < len(argv) else None
-    if sid in words:
-        words.remove(sid)
-    if len(words) != 1:
+    opt = lambda k: argv[argv.index(k) + 1] if k in argv and argv.index(k) + 1 < len(argv) else None      # noqa: E731
+    sid, reads = opt('--for'), opt('--reads')
+    words = [a for i, a in enumerate(argv) if a not in ('--for', '--reads') and (i == 0 or argv[i - 1] not in ('--for', '--reads'))]
+    if len(words) != 1 or (reads is not None and not Path(reads).is_dir()):
         print(__doc__)
         return 1
     d = Path(words[0]).resolve()
@@ -69,12 +91,17 @@ def main(argv):
     fetch = d / 'fetch'
     fetch.mkdir(parents=True, exist_ok=True)
     todo = [e for e in driver.source_of(run, fetch)[1] if e['via'] == 'drive' and not e.get('refused') and driver.in_fetch(fetch, e)]
-    came = 0
+    came = kept = 0
     for e in todo:
+        ok, what = from_reads(e, fetch, reads) if reads else (False, None)
+        if ok:
+            kept += 1
+            print(e['id'], e['size'], f'from the reading: {what} bytes')
+            continue
         ok, what = fetch_one(e, fetch)
         came += ok
         print(e['id'], e['size'], f'arrived: {what} bytes' + ('' if e['size'] in (None, what) else ' (its size changed since it was listed)') if ok else what)
-    print(json.dumps({'tried': len(todo), 'arrived': came, 'left': len(todo) - came}))
+    print(json.dumps(dict({'tried': len(todo)}, **({'from_reads': kept} if reads else {}), arrived=came, left=len(todo) - came - kept)))
     return 0
 
 

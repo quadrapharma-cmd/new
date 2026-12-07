@@ -143,8 +143,8 @@ asked is what the run document holds**. One line is not a step and has no run do
      one line, `then`:
      - `"read"` — Artifact `read` with the `url`, `path: <asset>`, `out_dir: <out_dir>` (the kept file).
      - `"inputs"` — bring his files as §4 brings them, with `--for <sheet id>` at the end of each call (`$DRV inputs $D
-       plan --for <sheet id>`, `python3 $APP/steps/drive_link.py $D --for <sheet id>`, `… take … --for <sheet id>`, `…
-       place --for <sheet id>`): there is no step to mark yet, so no record is sent meanwhile. `need` is the whole
+       plan --for <sheet id>`, `python3 $APP/steps/drive_link.py $D --reads <…>/reads --for <sheet id>`, `… take …
+       --for <sheet id>`, `… place --for <sheet id>`): there is no step to mark yet, so no record is sent meanwhile. `need` is the whole
        reading (each file's name and size) and `missing` what is not there yet; a file that stands under another name
        than the reading had it is put back where it was by `restore` itself. When `seal` is not null, Artifact `read` its
        two assets into `seal.dir`, as they come. When `gaps` is not null (files he added for items still missing that were
@@ -270,8 +270,11 @@ dossier keeps about five times its size once worked, and up to eight times for a
    `{"ready": true, "placed": true}`: his files already stand for this request — `$DRV run $D 1` (§5).
 2. `assets.ids` — each one: Artifact `read` with the `url`, `path: <asset id>`, `out_dir: <assets.out_dir>`, the file left
    under the name it is saved with. One the store does not have is left: `place` says so in words he can act on.
-3. `drive` not empty — `python3 $APP/steps/drive_link.py $D`: every Drive file is tried by its shared link first, whatever
-   its size (a line a file: its id, its size, what happened; never a name). Then `plan` again; each file still listed says `how`:
+3. `drive` not empty — `python3 $APP/steps/drive_link.py $D --reads <your scratchpad>/reads`: a file a reading of his link
+   already brought to this machine (§8: the product sheet read from the same folder) is taken from there, the same Drive file
+   of the size his Drive lists now, and never downloaded again (`from the reading`; his words of 7/12: «لازم اول قرايه بياناتها
+   تتسجل عندك و تستخدمها طول الرحلة»); every other Drive file is tried by its shared link first, whatever its size (a line a
+   file: its id, its size, what happened; never a name). Then `plan` again; each file still listed says `how`:
    - `"connector"` — not shared by link, and of a size his connector gives (10 MB): `download_file_content` with the
      file's id, then `$DRV inputs $D take <file>` — the file your tools saved the result to (a large result is saved, not
      shown); for a result that came back inside the conversation, this session's transcript (the newest `.jsonl` under
@@ -645,11 +648,15 @@ one of the two sheets and presses «اقرأه من مكانه»: the page sends
 files comes into the page; «أحضره إلى الصفحة» beside it is the other way, his choice: one file brought into the page and read
 there by «اقرأ الورقة». `R="python3 $APP/steps/sheet_read.py"`, `RD=<your scratchpad>/reads/<rid>` (one folder a request; what
 comes into it is company data, §0).
+His words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة». The product sheet's link is read **once for the whole
+dossier**: the same answer gives the product's data and the data of the company the dossier is made in the name of (the page fills
+the company sheet with it by itself), and what you brought and read for it stays in `$RD` for the dossier's step 1 (§4 step 3).
 1. Read the thread. `get` `reads/<rid>` and `reads/<rid>/listing/0` with `out_dir: $RD` (no listing: a link the page could not
    list). No request yet — the page sends the line first —: `get` again, up to three times a few seconds apart; still none:
    answer «لم يُحفظ طلب قراءة الرابط في الصفحة؛ اضغط «اقرأه من مكانه» مرة أخرى.», resolve, stop.
-2. `$R plan $RD` — a head line (`sheet`, `kind`, `state`, `files`, `more`, `here`, `list`, and `for` in a company request made
-   from the product's own link) and a line for each file (`id`, `kind`, `size`, `path`, `name`). Exit 2: `withdrawn` — he
+2. `$R plan $RD` — a head line (`sheet`, `kind`, `state`, `files`, `more`, `here`, `list`; `also: company` in a product request,
+   whose answer carries the company's data too; `for` in a company request made from the product's own link) and a line for each
+   file (`id`, `kind`, `size`, `path`, `name`). Exit 2: `withdrawn` — he
    cancelled it in the page: read nothing, write nothing, reply «أُلغي طلب قراءة الرابط، ولم يُقرأ منه شيء.», resolve; `served` —
    already answered (a new press of his is a new request): nothing to do; `refused` — not a request the page writes: say why in
    the thread.
@@ -665,12 +672,14 @@ comes into it is company data, §0).
    pack's text; for the company: the commercial register, the tax card, the licence, a letterhead, the signatory's
    authorisation. By their names and folders first; a name that says nothing: its first page. A few documents, the most
    telling first — never the whole of a large folder.
-   A company request with `for` (his choice of 7/12: «الشركة صاحبة اللقاح: Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها
-   صفحة الشركة»): the company sheet asks, by «اقرأ بيانات الشركة من رابط المستحضر», for the link its product sheet was read
-   from, and `for` names the company the dossier is made in the name of — its applicant (`role` `applicant`), else its holder
-   (`holder`); `company` null: the holder the product's papers name. Read THAT company's data, from the maker's own papers in
-   the product's folder: its manufacturing licence or GMP certificate, the CPP (its name and address as the authority wrote
-   them), a cover letter on its letterhead (address, telephone, e-mail, the signatory and his title), a power of attorney.
+   **A product request reads the company too** (`also: company`; `prompt` prints the company sheet's words after the
+   product's): the company the dossier is made in the name of — the applicant you found, else the holder (his choice of 7/12:
+   «الشركة صاحبة اللقاح: Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة»). An older dossier's company sheet
+   asks it by itself, by «اقرأ بيانات الشركة من رابط المستحضر»: a company request with `for`, the company — its applicant
+   (`role` `applicant`), else its holder (`holder`); `company` null: the holder the product's papers name. Either way, read
+   THAT company's data from the maker's own papers in the product's folder: its manufacturing licence or GMP certificate, the
+   CPP (its name and address as the authority wrote them), a cover letter on its letterhead (address, telephone, e-mail, the
+   signatory and his title), a power of attorney.
    Another company in the folder (an importer, a distributor, a testing laboratory) is not this sheet's; a field its papers
    do not give stays out, and `remarks` says what is missing (a commercial register or tax card of a company abroad is
    rarely in a product's folder).
@@ -688,7 +697,9 @@ comes into it is company data, §0).
    still cannot read stays out of `answer`, and `remarks` says so; never a guess.
 8. Write `$RD/answer.json`: `{"answer": {…}, "papers": [{"id", "pages"}], "said": "…"}` — `answer` in the prompt's JSON shape,
    only what the documents say (a value no paper gives stays out; `where` the paper and page of each value; `remarks` what is
-   doubtful or missing, in formal Arabic); `papers` the documents read (by id, `pages` as «1-3»); `said` one sentence of
+   doubtful or missing, in formal Arabic); a product request adds `"company"`: the company's data in the company sheet's
+   shape, read the same way (its own `where` and `remarks`), or null when none of its papers is in the folder (`answer`
+   refuses a product answer without it); `papers` the documents read for both (by id, `pages` as «1-3»); `said` one sentence of
    formal Arabic for him — what was read, what was not found, no path, address or code. `$R answer $RD $RD/answer.json`:
    `refused` lists what to correct; `written` names `done.json`. Then `get` `reads/<rid>` again (same `out_dir`): `withdrawn`
    meanwhile → write nothing, reply as in 2. Else `update` `reads/<rid>` with `file_path: $RD/done.json`. Nothing found, or
@@ -696,6 +707,8 @@ comes into it is company data, §0).
    («لم يفتح حساب Google Drive المتصل هذا الرابط؛ تحقّق من مشاركته أو من الحساب ثم اطلب القراءة مرة أخرى.»).
 9. Reply in the thread, formal Arabic, two lines at most — what was filled, what was not found — and resolve; in the chat one
    Egyptian line. The page fills the empty fields of the sheet that asked, marks those that differ from what he wrote, and
-   lists the papers read; he reviews and saves. A product sheet's link also joins the dossier's files in «الملفات», once:
-   the page does it. `$RD/fetch` may go once the request is served (its literal path): the dossier's step 1 brings its files
-   itself.
+   lists the papers read; he reviews and saves. A product request's `company` fills the company sheet by itself, once, while
+   the dossier has no company and that sheet is a new one left blank (the box above it says where it came from, with its
+   remarks); he reviews it and saves it. A product sheet's link also joins the dossier's files in «الملفات», once: the page
+   does it. **Keep `$RD`** (`fetch`, `text`): it is the dossier's first reading, and its step 1 takes the files from there
+   (§4 step 3, `--reads`) instead of downloading them again.

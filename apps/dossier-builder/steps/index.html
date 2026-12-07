@@ -725,7 +725,8 @@ Answer with one JSON object of exactly this shape:
     if (r.type === 'area') return String(v || '').trim().slice(0, 2000);
     return clean(v, 200);
   };
-  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], reads: [], dirty: false, items: [], loading: true, stale: false });
+  const fresh = (t) => ({ form: blank(t), from: {}, conflicts: {}, touched: new Set(), id: null, created: null, papers: [], remarks: [], reads: [], co: null, dirty: false, items: [],
+    loading: true, stale: false });
   const S = { tab: 'product', f: Object.fromEntries(TABS.map((t) => [t, fresh(t)])), ready: false, db: null, sample: null, assets: null, comments: null, mcp: null, downloads: null,
     files: [], busy: false, pending: null, gen: 0 };
   const ids = (t, k, f) => SPECS[t].pfx + (f == null ? 'f-' + k : 'f-' + k + '-' + f);
@@ -841,10 +842,10 @@ Answer with one JSON object of exactly this shape:
   }
 
   // ------------------------------------------------------------------ his own hand on a sheet
-  let draftT = 0;
-  const keepDraft = (t) => { clearTimeout(draftT); draftT = setTimeout(() => { const st = S.f[t];
-    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads })); } catch (e) {} }, 400); };
-  const dropDraft = (t) => { clearTimeout(draftT); try { localStorage.removeItem(SPECS[t].draft); } catch (e) {} };
+  const draftT = {};                          // a timer for each sheet: both may change at once (the product's link read fills the company's too)
+  const keepDraft = (t) => { clearTimeout(draftT[t]); draftT[t] = setTimeout(() => { const st = S.f[t];
+    try { localStorage.setItem(SPECS[t].draft, JSON.stringify({ form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads, co: st.co })); } catch (e) {} }, 400); };
+  const dropDraft = (t) => { clearTimeout(draftT[t]); try { localStorage.removeItem(SPECS[t].draft); } catch (e) {} };
   const changed = (t) => { S.f[t].dirty = true; paintState(t); keepDraft(t); };
   const mine = (t, k) => { const st = S.f[t]; st.touched.add(k); delete st.from[k]; delete st.conflicts[k]; paintMarks(t, k);
     $('#' + SPECS[t].pfx + 'row-' + k).classList.remove('need'); changed(t); };
@@ -888,7 +889,7 @@ Answer with one JSON object of exactly this shape:
       else if (r.type === 'consent' && v && typeof v === 'object') f[r.k] = { given: !!v.given, at: v.at || null };
     }
     Object.assign(st, { form: f, from: (s.from_paper && typeof s.from_paper === 'object') ? s.from_paper : {}, conflicts: {}, touched: new Set(),
-      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], reads: readsOf(s.drive_reads), dirty: false });
+      papers: Array.isArray(s.papers) ? s.papers : [], remarks: Array.isArray(s.reading_notes) ? s.reading_notes : [], reads: readsOf(s.drive_reads), co: null, dirty: false });
   }
   // The open dossier is left, for a new sheet (s null) or for a saved one: nothing of it stays on the page (his words of 3/12:
   // «الضغط علي ورقة جديدة لا ينشىء ورقة جديد بل يظل معلوات الملف القديم») — its company sheet, the paper chosen for reading and what that
@@ -925,7 +926,7 @@ Answer with one JSON object of exactly this shape:
     Object.assign(data, { from_paper: s.from, papers: s.papers.slice(-20), reading_notes: (s.remarks || []).slice(0, 8), drive_reads: s.reads.slice(-READS_KEPT), created: s.created || now, updated: now });
     try {
       await S.db.doc(sp.coll + '/' + id).set(data);
-      s.id = id; s.created = data.created; s.dirty = false; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
+      s.id = id; s.created = data.created; s.dirty = false; s.co = null; dropDraft(t); paintState(t); if (t === S.tab) paintSaved();
       if (t === 'product') joinLinks();                               // a link read for it is one of the dossier's files once the dossier is there
       const miss = missOf(t);
       miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
@@ -1214,12 +1215,14 @@ Answer with one JSON object of exactly this shape:
   // (his word «فمش هتحطه تاني»); without it, Claude lists the link itself. The answer fills the sheet the request was made for as a
   // paper read here does — an empty field takes it, a field he wrote is marked where they differ — and once only (`applied`).
   // reads/<id>: {tab, link, id, kind, name, sheet, at, sent, listed, files, state: asked | reading | done | failed | withdrawn,
-  //              say (reading), answer (the sheet's reading, as the paper reader's), papers [{name, drive, pages}], said (done), why (failed), applied}
+  //              say (reading), answer (the sheet's reading, as the paper reader's), papers [{name, drive, pages}], said (done), why (failed), applied,
+  //              and for the product sheet company (what the same papers give of the company the dossier is made in the name of, in the company
+  //              sheet's shape; null when they hold none of its papers) and co_applied}
   // reads/<id>/listing/0: {drive: {id, kind, name}, listed, files [{id, name, size, path}], more, native [names], gdocs [{id, name, mime, path}]}
   // A sheet keeps its requests (drive_reads [{rid, link, id, kind, name, at, off}]) in its draft, and in the store once it is saved.
   // What the store and Claude give is set as text only.
   const READS_KEPT = 10, LIST_BYTES = 200 * 1024;
-  S.reads = {}; S.rmsg = {}; S.applied = new Set(); S.rsend = false; S.joining = false;
+  S.reads = {}; S.rmsg = {}; S.applied = new Set(); S.coApplied = new Set(); S.rsend = false; S.joining = false;
   const readsOf = (v) => (Array.isArray(v) ? v : []).filter((e) => e && typeof e === 'object' && /^rd-[a-z0-9-]{6,40}$/.test(String(e.rid || '')))
     .map((e) => ({ rid: e.rid, link: clean(e.link, 600), id: clean(e.id, 100), kind: e.kind === 'file' ? 'file' : 'folder', name: clean(e.name, 150) || null,
       at: clean(e.at, 40), off: !!e.off })).slice(-READS_KEPT);
@@ -1308,7 +1311,8 @@ Answer with one JSON object of exactly this shape:
       if (gen !== S.gen) return;                                 // he opened another dossier meanwhile: the answer fills no other sheet
       st.reads = [...st.reads, { rid, link: url, id: link.id, kind, name, at, off: false }].slice(-READS_KEPT);
       keepReads(t); $('#drive-link').value = '';
-      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى Claude: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا بما يجده.'
+      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى Claude: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا'
+        + (t === 'product' ? ' وفي «بيانات الشركة»' : '') + ' بما يجده.'
         : 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. ' + CHAT);
       if (t === 'product') joinLinks();
     } finally { S.rsend = false; paintFiles(); }
@@ -1330,12 +1334,16 @@ Answer with one JSON object of exactly this shape:
         paintAll(t); if (t === S.tab) paintRemarks(t);
         if (res.filled) changed(t);
         S.db.doc('reads/' + e.rid).update({ applied: at }).catch(() => { /* applied here; another view may apply it too, to the empty fields only */ });
+        if (t === 'product') serveCompany();
+        const co = t === 'product' && S.f.company.co === e.rid ? coName(r.company) : null;        // the company sheet filled from the same reading
         const said = [], note = clean(r.said, 500);
         if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه Claude من الرابط');
         if (res.differs) said.push('ويختلف ما فيه عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
-        S.rmsg[t] = [said.length ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الرابط بيانات لهذه الخانات.') + (note ? ' ' + note : '')];
+        S.rmsg[t] = [said.length || co !== null ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الرابط بيانات لهذه الخانات.')
+          + (co !== null ? ' ومنه مُلئت «بيانات الشركة»' + (co ? ' ببيانات «' + co + '»' : '') + ' لتراجعها.' : '') + (note ? ' ' + note : '')];
       }
     }
+    serveCompany();                           // a reading answered before: its company part, once the company sheet is free for it
     paintDrive();
   }
   // a link read for the product sheet is one of the dossier's files too, once the dossier is there (the sheet saved): listed as «الملفات»
@@ -1379,7 +1387,7 @@ Answer with one JSON object of exactly this shape:
     const sid = sidNow(), c = S.f.company, run = runNow();
     if (!sid || !S.db || c.id || c.dirty || !blankSheet('company') || pendingRead('company') || (run && run.company)) return null;
     const e = [...S.f.product.reads].reverse().find((x) => !x.off && (readOf(x) || {}).state === 'done' && driveLink(x.link));
-    if (!e) return null;
+    if (!e || readOf(e).company !== undefined) return null;          // read with the product already: its company part fills the sheet (serveCompany)
     const kept = S.f.product.items.find((x) => x.id === sid) || {}, applicant = clean(kept.applicant, 200), holder = clean(kept.holder, 200);
     return { e, who: applicant || holder, role: applicant ? 'applicant' : holder ? 'holder' : '' };
   }
@@ -1392,9 +1400,20 @@ Answer with one JSON object of exactly this shape:
   }
   function paintCoRead() {                     // true while the box speaks for the sheet's request (the side panel then says nothing of it)
     const box = $('#co-read'), o = S.tab === 'company' ? coReadOffer() : null, w = o ? null : coReadNow(), stop = !!w && pendingRead('company');
-    const sig = o ? JSON.stringify([o.e.rid, o.e.name, o.who, o.role, !!(S.rsend || S.busy || S.fetching)]) : w ? JSON.stringify([w, stop]) : '';
+    const d = o || w ? null : coShown(), rem = d && Array.isArray(d.remarks) ? d.remarks.map((x) => clean(x, 300)).filter(Boolean).slice(0, 8) : [];
+    const sig = o ? JSON.stringify([o.e.rid, o.e.name, o.who, o.role, !!(S.rsend || S.busy || S.fetching)]) : w ? JSON.stringify([w, stop])
+      : d ? JSON.stringify([d.none, d.folder, d.name, d.filled, rem]) : '';
     if (box.dataset.sig === sig) return !!w;
     box.dataset.sig = sig;
+    if (d) {
+      box.replaceChildren(...[el('h3', { text: 'بيانات الشركة من رابط المستحضر' }),
+        d.none ? el('p', {}, 'لم يجد Claude في «', el('bdi', { text: d.folder }), '» أوراقَ الشركة التي يُقدَّم الملف باسمها. املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
+          : el('p', { class: 'msg ok' }, 'ملأ Claude هذه الورقة مما وجده في «', el('bdi', { text: d.folder }), '» حين قرأه أول مرة: ',
+            counted(d.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة'), d.name ? [' من بيانات «', el('bdi', { text: d.name }), '»'] : '', '. راجع الخانات المعلَّمة ثم احفظ.'),
+        rem.length ? el('ul', { class: 'remarks', 'aria-label': 'ملاحظات القراءة' }, rem.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x })))) : null].filter(Boolean));
+      box.hidden = false;
+      return false;
+    }
     if (w) {
       box.replaceChildren(...[el('h3', { text: 'بيانات الشركة من رابط المستحضر' }), el('p', { class: 'msg ' + w[0], text: w[1] }),
         stop ? el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-costop': '1' }, 'إلغاء الطلب')) : null].filter(Boolean));
@@ -1410,6 +1429,45 @@ Answer with one JSON object of exactly this shape:
       el('p', { class: 'hint', text: 'أو افتح شركة من «الشركات المحفوظة»، أو املأ الورقة بنفسك.' }));
     box.hidden = false;
     return false;
+  }
+  // the product's link read once gives the company's data too (his words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول
+  // الرحلة»): what the same papers give of the company the dossier is made in the name of (reads/<id>.company, in the company sheet's own
+  // shape) fills the company sheet by itself — no button, no second request — once (`co_applied`), while the dossier has no company and
+  // the company sheet is a new one left blank. He reviews it and saves it as any sheet; the box above the sheet says where it came from.
+  const coPart = (r) => (r && isMap(r.company) ? r.company : null);
+  const coName = (co) => (isMap(co) ? clean(co.name_en, 150) || clean(co.name_ar, 150) : '');
+  const coHas = (co) => !!co && Object.entries(co).some(([k, v]) => k !== 'where' && k !== 'remarks' && (isMap(v) ? Object.values(v).some((x) => clean(x)) : !!clean(v)));
+  function coFromRead() {                     // the product sheet's last reading Claude answered
+    const e = [...S.f.product.reads].reverse().find((x) => (readOf(x) || {}).state === 'done');
+    return e ? { e, r: readOf(e) } : null;
+  }
+  function serveCompany() {
+    const got = coFromRead(), c = S.f.company, run = runNow(), co = got && coPart(got.r);
+    if (!coHas(co) || got.r.co_applied || S.coApplied.has(got.e.rid)) return;
+    if (S.db && (!S.R.loaded || S.R.stale || c.loading)) return;             // whether the dossier has a company is known first
+    if (c.id || c.dirty || !blankSheet('company') || pendingRead('company') || (run && run.company)) return;
+    S.coApplied.add(got.e.rid);
+    try { apply('company', co); } catch (err) { return; }
+    const at = new Date().toISOString(), w = isMap(co.where) ? co.where : {};
+    const names = new Set(Object.values(w).map((x) => (isMap(x) ? clean(x.file, 150) : '')).filter(Boolean));
+    const papers = (Array.isArray(got.r.papers) ? got.r.papers : []).filter((x) => isMap(x) && names.has(clean(x.name, 150))).slice(0, 20)
+      .map((x) => Object.assign({ name: clean(x.name, 150), at }, driveUrl(x.drive) ? { drive: driveUrl(x.drive) } : {}));
+    c.papers = c.papers.concat(papers.length ? papers : [Object.assign({ name: got.e.name || 'Google Drive', at }, driveUrl(got.e.link) ? { drive: driveUrl(got.e.link) } : {})]);
+    c.co = got.e.rid;
+    if (S.db) S.db.doc('reads/' + got.e.rid).update({ co_applied: at }).catch(() => { /* applied here; another view applies it to a blank sheet only */ });
+    paintAll('company');                      // its remarks are said in the box above the sheet
+    changed('company');
+  }
+  function coShown() {                        // what the box above the company sheet says of the product's first reading, or null
+    const c = S.f.company, run = runNow();
+    if (S.tab !== 'company') return null;
+    if (c.co && (!c.id || c.dirty)) {          // the sheet it filled, until he saves it
+      const e = S.f.product.reads.find((x) => x.rid === c.co), co = coPart(S.reads[c.co]) || {};
+      return { folder: (e && e.name) || 'Google Drive', name: coName(co), filled: SPECS.company.rows.filter((x) => c.from[x.k]).length, remarks: co.remarks };
+    }
+    const got = coFromRead();
+    if (!got || got.r.company === undefined || c.id || c.dirty || !blankSheet('company') || (run && run.company) || coHas(coPart(got.r))) return null;
+    return { none: true, folder: got.e.name || 'Google Drive', remarks: (coPart(got.r) || {}).remarks };      // none of the company's papers was there
   }
   function coRead() {                          // his press: the same link, read where it is for this sheet (as «اقرأه من مكانه» with it)
     const o = coReadOffer();
@@ -2137,7 +2195,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (S.R.lastSid !== undefined || sid) { try { localStorage.setItem('ebox-steps-open', sid || ''); } catch (e) { /* a convenience */ } }
       S.R.lastSid = sid; S.R.confirm = null; S.R.room = { show: 'all', q: '', at: null, doc: 0, front: false }; closeFront();
     }
-    watchSteps(); syncCompany(); paintBar();
+    watchSteps(); syncCompany(); serveCompany(); paintBar();
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(S.tab) > upto) return setTab(S.R.loaded || !S.db ? ORDER[upto] : 'product');
     if (S.tab === ROOM && !roomRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
@@ -4550,7 +4608,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // ------------------------------------------------------------------ start: the sheets at once; the store, Claude and the dossier's steps when they answer
   for (const t of TABS) { build(t); wire(t); }
   const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers, drive_reads: d.reads }));
-    Object.assign(S.f[t], { id: d.id || null, created: d.created || null, dirty: true }); return true; };
+    Object.assign(S.f[t], { id: d.id || null, created: d.created || null, co: /^rd-[a-z0-9-]{6,40}$/.test(String(d.co || '')) ? d.co : null, dirty: true }); return true; };
   const draft = (t) => { try { return JSON.parse(localStorage.getItem(SPECS[t].draft) || 'null'); } catch (e) { return null; } };
   const start = (data) => {
     for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
@@ -4562,7 +4620,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   try {
     const hot = window.claude && window.claude.hot;
     if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];
-      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads }]; })));
+      return [t, { form: st.form, from: st.from, id: st.id, created: st.created, papers: st.papers, reads: st.reads, co: st.co }]; })));
     if (hot && typeof hot.ready === 'function') hot.ready(start); else start(hot && hot.data);
   } catch (e) { start(null); }
   (async () => {

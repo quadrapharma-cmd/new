@@ -6,7 +6,9 @@ His words of 6/12: «اي لينك لفولدر علي الدرايف ما يت�
 watches the page, and the request in the page's store (reads/<request id>, and the link's files as his connector listed them,
 reads/<request id>/listing/0). The session reads the link where it is: it chooses the documents that hold the sheet's data, brings
 those alone to this machine (by the shared link, whatever their size; else by his connector), reads them page by page, and writes
-back what fills the sheet. Nothing of the files goes into the page.
+back what fills the sheet. Nothing of the files goes into the page. A product sheet's link is read once for the whole dossier (his
+words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة»): the same answer carries the data of the company the
+dossier is made in the name of, which fills the company sheet by itself, and what was brought stays for the dossier's step 1.
 
   python3 steps/sheet_read.py plan   <dir>                                what is asked: the sheet, the link, its files, where it stands
   python3 steps/sheet_read.py fetch  <dir> <file id> […]                  the chosen documents by their shared link, into <dir>/fetch
@@ -17,7 +19,8 @@ back what fills the sheet. Nothing of the files goes into the page.
                                                                           OCR); an archive opened into its files, each read by its id (<id>~<n>)
   python3 steps/sheet_read.py look   <dir> <file id> <page>               that page as a picture, <dir>/look/<file id>-<page>.png: a date, a
                                                                           number or a stamp the OCR left in doubt, read by the session itself
-  python3 steps/sheet_read.py prompt <dir>                                what the sheet asks of a paper: the page's own words
+  python3 steps/sheet_read.py prompt <dir>                                what the sheet asks of a paper: the page's own words (the
+                                                                          product's, then the company's for its `company`)
   python3 steps/sheet_read.py answer <dir> <answer.json>                  Claude's answer checked, and <dir>/done.json for the store
 
 <dir> is one folder a request, <scratchpad>/reads/<request id>: ArtifactData `get` of `reads/<request id>` and of
@@ -50,6 +53,14 @@ SHEET_AR = {'product': 'بيانات المستحضر', 'company': 'بيانات
 MOST_OCR = 40                              # scanned pages read by OCR in one call; `--pages` for the others
 MOST_DONE = 200 * 1024                     # what is written back stays well inside a document of the store (256 KiB)
 ARABIC = re.compile(r'[؀-ۿ]')
+CO_ALSO = '''THE COMPANY
+The same documents also give the data of the company this dossier is made in the name of: the applicant you named above, or the
+holder when the documents name no applicant. Answer it too, as "company" beside the sheet's answer, in the shape of the company data
+sheet below, from that company's own papers among the documents: its manufacturing licence or GMP certificate, the certificate of
+pharmaceutical product, a letter on its letterhead, a power of attorney it signed. The papers of another company (an importer, a
+distributor, a laboratory) are not its own. Give null for what its papers do not state, and "company": null when none of its papers
+is among the documents.
+'''
 
 
 def say(obj, code=0):
@@ -109,6 +120,8 @@ def plan(d):
     st = req.get('state')
     head = {'request': rid, 'sheet': req.get('tab'), 'sheet_ar': SHEET_AR.get(req.get('tab')), 'kind': req.get('kind'), 'link': req.get('id'),
             'state': st, 'listed': bool(listing)}
+    if req.get('tab') == 'product':                           # the same answer carries the company's data: the company sheet fills by itself
+        head['also'] = 'company'
     if req.get('tab') == 'company' and req.get('dossier'):    # the company a dossier is made in the name of: its applicant, else its holder
         head['for'] = {'company': clean(req.get('company'), 200) or None, 'role': req.get('role') if req.get('role') in ('applicant', 'holder') else None}
     if req.get('tab') not in PROMPTS or not DRIVE_ID.fullmatch(str(req.get('id') or '')):
@@ -430,6 +443,8 @@ def prompt(d):
     if not p:
         return say({'error': 'the page has no prompt for this sheet'}, 1)
     print(p)
+    if req.get('tab') == 'product':
+        print('\n' + CO_ALSO + '\n' + prompt_of('company'))
     return 0
 
 
@@ -437,10 +452,36 @@ def clean(v, most):
     return re.sub(r'\s+', ' ', str(v or '')).strip()[:most]
 
 
+def has(v):
+    """A value the sheet takes: some text, alone or in a list or a group."""
+    if isinstance(v, dict):
+        return any(has(x) for x in v.values())
+    if isinstance(v, list):
+        return any(has(x) for x in v)
+    return bool(clean(v, 10))
+
+
+def problems(a, keys, name):
+    """What is wrong in one sheet's answer, against the keys its prompt names."""
+    bad, pre = [], '' if name == 'answer' else name + '.'
+    unknown = sorted(set(a) - keys)
+    if unknown:
+        bad.append(f'{name}: keys the sheet does not ask for: {unknown}')
+    where = a.get('where', {})
+    if not isinstance(where, dict) or any(k not in keys or not isinstance(v, dict) or not isinstance(v.get('file'), str)
+                                          or not (v.get('page') is None or isinstance(v.get('page'), int)) for k, v in where.items()):
+        bad.append(pre + 'where: {key: {"file": its name, "page": a number or null}} for keys the sheet asks for')
+    rem = a.get('remarks', [])
+    if not isinstance(rem, list) or any(not isinstance(x, str) or not ARABIC.search(x) for x in rem):
+        bad.append(pre + 'remarks: short sentences in formal Arabic')
+    return bad
+
+
 def answer(d, path):
-    """Claude's answer for the sheet, checked: {"answer": {…the prompt's keys…}, "papers": [{"id", "pages"}], "said": "…"}. Each
-    paper is a file of this link, named as the link names it, with its Drive address; `said` is one sentence of formal Arabic for
-    him (what was read, what was not found). Writes <dir>/done.json — ArtifactData `update` of reads/<id> with that file."""
+    """Claude's answer for the sheet, checked: {"answer": {…the prompt's keys…}, "papers": [{"id", "pages"}], "said": "…"}, and for
+    the product sheet "company": {…the company sheet's keys…} or null — the same papers read once for the whole dossier. Each paper is
+    a file of this link, named as the link names it, with its Drive address; `said` is one sentence of formal Arabic for him (what was
+    read, what was not found). Writes <dir>/done.json — ArtifactData `update` of reads/<id> with that file."""
     rid, req, listing = request_of(d)
     if rid is None:
         return say({'error': req}, 1)
@@ -450,22 +491,23 @@ def answer(d, path):
         got = json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError, ValueError) as e:
         return say({'refused': f'not JSON: {e}'}, 2)
+    if not isinstance(got, dict):
+        return say({'refused': ['one JSON object: {"answer", "papers", "said"}']}, 2)
     bad = []
-    a = got.get('answer') if isinstance(got, dict) else None
-    keys = keys_of(prompt_of(req.get('tab')) or '')
+    a = got.get('answer')
     if not isinstance(a, dict):
         bad.append('answer: one JSON object, as the sheet asks')
         a = {}
-    unknown = sorted(set(a) - keys)
-    if unknown:
-        bad.append(f'answer: keys the sheet does not ask for: {unknown}')
-    where = a.get('where', {})
-    if not isinstance(where, dict) or any(k not in keys or not isinstance(v, dict) or not isinstance(v.get('file'), str)
-                                          or not (v.get('page') is None or isinstance(v.get('page'), int)) for k, v in where.items()):
-        bad.append('where: {key: {"file": its name, "page": a number or null}} for keys the sheet asks for')
-    rem = a.get('remarks', [])
-    if not isinstance(rem, list) or any(not isinstance(x, str) or not ARABIC.search(x) for x in rem):
-        bad.append('remarks: short sentences in formal Arabic')
+    bad += problems(a, keys_of(prompt_of(req.get('tab')) or ''), 'answer')
+    co = got.get('company')
+    if req.get('tab') == 'product':
+        if 'company' not in got or not (co is None or isinstance(co, dict)):
+            bad.append('company: the data of the company the dossier is made in the name of, in the company sheet\'s shape, from the same '
+                       'papers (`prompt` prints it after the product\'s), or null when none of its papers is there')
+        elif co is not None:
+            bad += problems(co, keys_of(prompt_of('company') or ''), 'company')
+    elif 'company' in got:
+        bad.append('company: only a product sheet\'s request carries the company\'s data beside its answer')
     files = files_of(req, listing, d)
     papers = []
     for p in got.get('papers') if isinstance(got.get('papers'), list) else []:
@@ -475,20 +517,26 @@ def answer(d, path):
             continue
         papers.append({'name': f['name'][:150], 'drive': f'https://drive.google.com/open?id={f.get("of") or f["id"]}',
                        'pages': clean(p.get('pages'), 40) or None})
-    said = clean(got.get('said'), 500) if isinstance(got, dict) else ''
+    said = clean(got.get('said'), 500)
     if not said or not ARABIC.search(said) or re.search(r'https?:|[/\\]|\b[a-z_]+\(', said):
         bad.append('said: one sentence of formal Arabic for him — what was read, what was not found — no address, path or code')
-    filled = [k for k, v in a.items() if k not in ('where', 'remarks', 'events') and v not in (None, '', [], {})]
-    if not filled and not papers:
+    filled = [k for k, v in a.items() if k not in ('where', 'remarks', 'events') and has(v)]
+    co_filled = [k for k, v in (co or {}).items() if k not in ('where', 'remarks') and has(v)] if isinstance(co, dict) else []
+    if not filled and not co_filled and not papers:
         bad.append('nothing found and no paper read: write `failed` with the reason instead')
     if bad:
         return say({'refused': bad}, 2)
     done = {'state': 'done', 'answer': a, 'papers': papers, 'said': said, 'done': now()}
+    if req.get('tab') == 'product':
+        done['company'] = co
     raw = json.dumps(done, ensure_ascii=False)
     if len(raw.encode('utf-8')) > MOST_DONE:
         return say({'refused': f'too long for the store ({len(raw.encode("utf-8"))} bytes): shorten the remarks and the events'}, 2)
     (Path(d) / 'done.json').write_text(raw, encoding='utf-8')
-    return say({'written': str(Path(d) / 'done.json'), 'filled': filled, 'papers': len(papers), 'then': f'ArtifactData update reads/{rid} file_path done.json'})
+    out = {'written': str(Path(d) / 'done.json'), 'filled': filled, 'papers': len(papers), 'then': f'ArtifactData update reads/{rid} file_path done.json'}
+    if req.get('tab') == 'product':
+        out['company'] = co_filled
+    return say(out)
 
 
 def main(argv):

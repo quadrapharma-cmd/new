@@ -105,7 +105,7 @@ def test_plan_says_what_is_asked_and_lists_the_files_of_the_link(tmp_path):
     code, [head, *rows], _ = tool('plan', d)
     assert code == 0 and (head['request'], head['sheet'], head['sheet_ar'], head['kind'], head['state'], head['then']) == (
         RID, 'product', 'بيانات المستحضر', 'folder', 'asked', 'read')
-    assert head['files'] == 8 and head['listed'] and head['list'] is None and head['here'] == []
+    assert head['files'] == 8 and head['listed'] and head['list'] is None and head['here'] == [] and head['also'] == 'company'   # read once for both sheets
     assert [(r['path'], r['name']) for r in rows] == [(None, 'carton.png'), (None, 'composition.docx'), (None, 'Examplin approval.pdf'), (None, 'notes'),
                                                       (None, 'papers.zip'), (None, 'price letter.pdf'), ('Module 1', 'leaflet.pdf'),
                                                       ('Module 1', 'licence scan.pdf')]
@@ -119,6 +119,7 @@ def test_plan_says_what_is_asked_and_lists_the_files_of_the_link(tmp_path):
     assert code == 0 and head['files'] == 0 and 'search_files' in head['list']
     code, [head, *_], _ = tool('plan', request(tmp_path / 'co', tab='company', dossier='p-20261207-made01', company='Example  Biologicals Ltd.', role='holder'))
     assert code == 0 and (head['sheet_ar'], head['for']) == ('بيانات الشركة', {'company': 'Example Biologicals Ltd.', 'role': 'holder'})   # whose data
+    assert 'also' not in head
     code, [head, *_], _ = tool('plan', request(tmp_path / 'co2', tab='company'))
     assert code == 0 and 'for' not in head                                          # a link of his own for the company sheet: its company
 
@@ -190,12 +191,20 @@ def test_a_photo_and_a_scanned_page_are_read_by_ocr(tmp_path):
     assert 'read its text' in tool('look', d, F['word'], 1)[1][0]['error']
 
 
+OMIT = object()
+CO = {'name_en': 'Example Biologicals Ltd.', 'address_en': 'Plot 1, Example Road, Example City', 'license': 'Manufacturing licence No. 0000 (made up)',
+      'signer': {'name_ar': None, 'name_en': None, 'title_ar': None, 'title_en': None}, 'cr': None,
+      'remarks': ['لا سجل تجاري ولا بطاقة ضريبية في المجلد.'], 'where': {'name_en': {'file': 'Examplin approval.pdf', 'page': 2}}}
+
+
 def answer_file(tmp_path, **over):
     a = {'answer': {'name': 'Examplin', 'applicant': 'Example Pharma S.A.E.', 'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': None, 'maker_country': None}],
                     'events': [{'date': '2026-01-10', 'what': 'registration licence issued, final', 'file': 'Examplin approval.pdf', 'page': 1}],
                     'remarks': ['لا تذكر الأوراق مصدر المادة الفعالة.'], 'where': {'name': {'file': 'Examplin approval.pdf', 'page': 1}}},
-         'papers': [{'id': F['approval'], 'pages': '1-3'}, {'id': F['word']}], 'said': 'قرأ Claude مستندين من المجلد، ولم يجد فيهما مصدر المادة الفعالة.'}
+         'company': None, 'papers': [{'id': F['approval'], 'pages': '1-3'}, {'id': F['word']}],
+         'said': 'قرأ Claude مستندين من المجلد، ولم يجد فيهما مصدر المادة الفعالة.'}
     a.update(over)
+    a = {k: v for k, v in a.items() if v is not OMIT}
     p = tmp_path / 'answer.json'
     p.write_text(json.dumps(a, ensure_ascii=False), encoding='utf-8')
     return p
@@ -209,18 +218,32 @@ def test_the_answer_is_checked_and_written_for_the_page(tmp_path):
     assert done['state'] == 'done' and done['answer']['name'] == 'Examplin' and done['said'].startswith('قرأ Claude')
     assert done['papers'] == [{'name': 'Examplin approval.pdf', 'drive': f"https://drive.google.com/open?id={F['approval']}", 'pages': '1-3'},
                               {'name': 'composition.docx', 'drive': f"https://drive.google.com/open?id={F['word']}", 'pages': None}]
+    assert done['company'] is None and r['company'] == []                     # none of the company's papers in the folder
+    code, [r], _ = tool('answer', d, answer_file(tmp_path, company=CO))       # his words of 7/12: the first reading gives the company's data too
+    done = json.loads((d / 'done.json').read_text(encoding='utf-8'))
+    assert code == 0 and r['company'] == ['name_en', 'address_en', 'license'] and done['company'] == CO and done['answer']['name'] == 'Examplin'
+    code, [r], _ = tool('answer', d, answer_file(tmp_path, answer={}, papers=[], company=CO))
+    assert code == 0 and r['filled'] == [] and r['company'] == ['name_en', 'address_en', 'license']     # the company alone is something found
     for over, word in ((dict(answer={'trade_name': 'Examplin'}), 'keys the sheet does not ask for'),
                        (dict(papers=[{'id': '1not-of-this-link_zzzzzz'}]), 'not a file of this link'),
                        (dict(said='Read 2 files.'), 'formal Arabic'), (dict(said='قرأ Claude الملف /tmp/x.pdf'), 'no address'),
                        (dict(answer={'name': 'Examplin', 'remarks': ['no source']}), 'remarks'),
                        (dict(answer={'name': 'Examplin', 'where': {'name': {'file': 'a.pdf', 'page': '1'}}}), 'where'),
-                       (dict(answer={}, papers=[]), 'write `failed`')):
+                       (dict(answer={}, papers=[]), 'write `failed`'),
+                       (dict(company=OMIT), 'company: the data of the company'), (dict(company=['Example']), 'company: the data of the company'),
+                       (dict(company=dict(CO, substances=[])), 'company: keys the sheet does not ask for'),
+                       (dict(company=dict(CO, remarks=['no register'])), 'company.remarks'),
+                       (dict(company=dict(CO, where={'name': {'file': 'a.pdf', 'page': 1}})), 'company.where')):
         code, [r], _ = tool('answer', d, answer_file(tmp_path, **over))
         assert code == 2 and any(word in x for x in r['refused']), (over, r)
     company = request(tmp_path / 'company', tab='company')
     code, [r], _ = tool('answer', company, answer_file(tmp_path, answer={'name_en': 'Example Pharma S.A.E.', 'phone': '+20 2 0000 0000',
-                                                                        'signer': {'name_ar': 'فلان الفلاني', 'name_en': '', 'title_ar': 'المدير العام', 'title_en': ''}}))
-    assert code == 0 and r['filled'] == ['name_en', 'phone', 'signer']
+                                                                        'signer': {'name_ar': 'فلان الفلاني', 'name_en': '', 'title_ar': 'المدير العام', 'title_en': ''}},
+                                                       company=OMIT))
+    assert code == 0 and r['filled'] == ['name_en', 'phone', 'signer'] and 'company' not in r
+    assert 'company' not in json.loads((company / 'done.json').read_text(encoding='utf-8'))
+    code, [r], _ = tool('answer', company, answer_file(tmp_path, answer={'name_en': 'Example Pharma S.A.E.'}, company=CO))
+    assert code == 2 and any('only a product sheet' in x for x in r['refused'])
     code, [r], _ = tool('answer', request(tmp_path / 'gone', state='withdrawn'), answer_file(tmp_path))
     assert code == 2 and 'withdrawn' in r['refused']
 
@@ -266,6 +289,8 @@ def test_an_archive_of_the_link_is_opened_and_each_of_its_files_is_read_and_name
 
 def test_the_prompt_is_the_pages_own(tmp_path):
     code, _, out = tool('prompt', request(tmp_path))
-    assert code == 0 and out.strip() == sheet_read.prompt_of('product').strip() and '"substances"' in out
+    product, _, co = out.partition('\nTHE COMPANY\n')
+    assert code == 0 and product.strip() == sheet_read.prompt_of('product').strip() and '"substances"' in product
+    assert 'the applicant you named above' in co and co.strip().endswith(sheet_read.prompt_of('company').strip()) and '"signer"' in co
     code, _, out = tool('prompt', request(tmp_path / 'c', tab='company'))
     assert '"signer"' in out and '"substances"' not in out

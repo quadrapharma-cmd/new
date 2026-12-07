@@ -3019,7 +3019,7 @@ def test_a_drive_link_is_read_where_it_is_and_what_claude_found_fills_the_sheet(
     assert 'أيًّا كان حجمه' in how and 'ولا يُنقل منه شيء إلى هذه الصفحة' in how and 'حتى ١٠ ميجابايت' in how
     assert 'ضع رابط ملف أو مجلد' in ask_read(pg, 'https://example.com/folders/FOLDERmadeup01', 'bad') and not sent(pg) and not reads(pg)
     msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
-    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا بما يجده.'
+    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
     [rid] = reads(pg)
     [c] = sent(pg)
     assert c['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات المستحضر» — الطلب ({rid}).'
@@ -3119,6 +3119,105 @@ def test_an_answer_fills_only_the_sheet_it_was_asked_for(make):
     assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.'             # a value he wrote stays, and the paper's is shown beside it
     assert 'Example Pharma Egypt' in pg.inner_text('form[data-t=company]') and reads(pg)[rid]['applied']
     assert 'مُلئت خانة واحدة مما قرأه Claude من الرابط' in pg.inner_text('#drive-msg') and 'يختلف ما فيه عمّا كتبتَه في خانة واحدة' in pg.inner_text('#drive-msg')
+
+
+CO_ANSWER = {'name_en': 'Example Biologicals Ltd.', 'address_en': 'Plot 1, Example Road, Example City, India', 'license': 'Manufacturing licence No. 0000 (made up)',
+             'cr': None, 'tax': None, 'signer': {'name_ar': None, 'name_en': None, 'title_ar': None, 'title_en': None},
+             'remarks': ['لا سجل تجاري ولا بطاقة ضريبية في المجلد.', 'شهادة GMP في المجلد انتهت صلاحيتها.'],
+             'where': {'name_en': {'file': 'licence.pdf', 'page': 1}, 'address_en': {'file': 'licence.pdf', 'page': 1}, 'license': {'file': 'licence.pdf', 'page': 2}}}
+LICENCE = {'name': 'licence.pdf', 'drive': 'https://drive.google.com/open?id=f3', 'pages': '1-2'}
+
+
+def test_the_first_reading_of_the_products_link_fills_the_company_sheet_too(make):
+    """His words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة». The product sheet's link is read once: Claude's
+    answer carries the data of the company the dossier is made in the name of, and the company sheet fills by itself with it — no
+    button, no second request — once; the box above it says where it came from, with its remarks, until he saves it."""
+    pg = make()
+    drive(pg)
+    msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
+    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
+    [rid] = reads(pg)
+    claude(pg, rid, state='done', answer=dict(READ_ANSWER, applicant='', holder='Example Biologicals Ltd.'), company=CO_ANSWER,
+           papers=APPROVAL + [LICENCE], said='ولم يجد Claude في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
+    assert pg.inner_text('#drive-msg') == ('مُلئت ٥ خانات مما قرأه Claude من الرابط. راجع الخانات المعلَّمة ثم احفظ. '
+                                           'ومنه مُلئت «بيانات الشركة» ببيانات «Example Biologicals Ltd.» لتراجعها. ولم يجد Claude في المجلد سعر المستحضر.')
+    r = reads(pg)[rid]
+    assert r['applied'] and r['co_applied']
+    until(pg, "JSON.parse(localStorage.getItem('ebox-company-draft') || '{}').co === %s" % json.dumps(rid))    # kept as his unsaved sheet is
+    pg.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    pg.click('#next-product button[data-next]')
+    at(pg, 'company')
+    assert pg.input_value('#cf-name_en') == 'Example Biologicals Ltd.' and pg.input_value('#cf-license') == 'Manufacturing licence No. 0000 (made up)'
+    assert pg.input_value('#cf-address_en') == 'Plot 1, Example Road, Example City, India' and pg.input_value('#cf-cr') == ''
+    assert 'licence.pdf' in pg.inner_text('#cmarks-license') and pg.inner_text('#cstate') == 'ورقة جديدة لم تُحفظ'
+    top = pg.inner_text('#co-read')
+    assert ('ملأ Claude هذه الورقة مما وجده في «Examplin papers» حين قرأه أول مرة: ٣ خانات من بيانات «Example Biologicals Ltd.». '
+            'راجع الخانات المعلَّمة ثم احفظ.') in top
+    assert 'لا سجل تجاري ولا بطاقة ضريبية في المجلد.' in top and 'شهادة GMP في المجلد انتهت صلاحيتها.' in top
+    assert not pg.query_selector('[data-coread]') and len(sent(pg)) == 1 and len(reads(pg)) == 1          # nothing asked of Claude again
+    pg.click('#next-company button[data-next]')
+    at(pg, 'files')
+    sid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('sheets/'))")[7:]
+    cid = doc(pg, 'runs/' + sid)['company']
+    c = doc(pg, 'companies/' + cid)
+    assert c['name_en'] == 'Example Biologicals Ltd.' and c['reading_notes'] == CO_ANSWER['remarks']
+    assert [(p['name'], p['drive']) for p in c['papers']] == [('licence.pdf', LICENCE['drive'])]          # the paper its data came from
+    pg.click('#tab-company')
+    assert pg.is_hidden('#co-read')                                                     # saved: the sheet speaks for itself
+    pg.fill('#cf-name_en', '')                                                           # applied once: the reading seen again fills nothing again
+    claude(pg, rid, said='ولم يجد Claude في المجلد سعر المستحضر.')
+    pg.wait_for_timeout(200)
+    assert pg.input_value('#cf-name_en') == ''
+    clean(pg)
+
+
+def test_the_company_found_by_the_first_reading_waits_for_a_free_sheet_and_never_takes_the_dossiers_own(make):
+    """A dossier that has its company keeps it: the company part is not applied over it. A dossier without one takes it when its
+    company sheet is a new one left blank — here after he set aside the saved company he had opened. And a reading that found none
+    of the company's papers says so above the sheet, with nothing offered to read again."""
+    pg = make(seed=seeded(run_of('files', source=EMPTY)))
+    at(pg, 'files')
+    drive(pg)
+    pg.click('#tab-product')
+    ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03')
+    [rid] = reads(pg)
+    claude(pg, rid, state='done', answer=dict(READ_ANSWER, holder='Example Biologicals Ltd.'), company=CO_ANSWER, papers=[LICENCE], said='ولم يجد Claude في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
+    assert 'بيانات الشركة' not in pg.inner_text('#drive-msg') and not reads(pg)[rid].get('co_applied')
+    pg.click('#tab-company')
+    assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.' and pg.is_hidden('#co-read')      # the dossier's own company, as it was
+    assert doc(pg, 'companies/' + CID) == COMPANY
+
+    asked_read = {'tab': 'product', 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers', 'sheet': SID,
+                  'at': '2026-12-07T09:00:00.000Z', 'sent': True, 'listed': True, 'files': 4, 'state': 'asked'}
+    kept = dict(SHEET, drive_reads=[{'rid': CO_RID, 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers',
+                                     'at': '2026-12-07T09:00:00.000Z', 'off': False}])
+    pg2 = make(seed={**seeded(dict(run_of('company', source=EMPTY), company=None)), 'sheets/' + SID: kept, 'reads/' + CO_RID: asked_read})
+    at(pg2, 'company')
+    pg2.click(f'#next-company [data-company="{CID}"]')                                   # he opens a saved company while Claude reads
+    until(pg2, "document.querySelector('#cf-name_en').value === 'Example Pharma S.A.E.'")
+    claude(pg2, CO_RID, state='done', answer=READ_ANSWER, company=CO_ANSWER, papers=[LICENCE], applied='2026-12-07T09:30:00.000Z')
+    pg2.wait_for_timeout(300)
+    assert not reads(pg2)[CO_RID].get('co_applied') and pg2.input_value('#cf-name_en') == 'Example Pharma S.A.E.' and pg2.is_hidden('#co-read')
+    pg2.click('#cnew')                                                                   # then sets it aside for a new sheet: the reading's company fills it
+    until(pg2, "document.querySelector('#cf-name_en').value === 'Example Biologicals Ltd.'")
+    assert reads(pg2)[CO_RID]['co_applied'] and 'مما وجده في «Examplin papers»' in pg2.inner_text('#co-read')
+    assert doc(pg2, 'companies/' + CID) == COMPANY
+    clean(pg2)
+
+    pg3 = make(seed={**seeded(dict(run_of('company', source=EMPTY), company=None)),
+                     'sheets/' + SID: dict(SHEET, drive_reads=[{'rid': CO_RID, 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers',
+                                                                'at': '2026-12-07T09:00:00.000Z', 'off': False}]),
+                     'reads/' + CO_RID: {'tab': 'product', 'link': CO_LINK, 'id': 'FOLDERmadeup01', 'kind': 'folder', 'name': 'Examplin papers', 'sheet': SID,
+                                         'at': '2026-12-07T09:00:00.000Z', 'sent': True, 'listed': True, 'files': 4, 'state': 'done', 'answer': READ_ANSWER,
+                                         'company': None, 'papers': APPROVAL, 'applied': '2026-12-07T09:30:00.000Z'}})
+    at(pg3, 'company')
+    pg3.wait_for_selector('#co-read:not([hidden])')
+    assert pg3.inner_text('#co-read').endswith('لم يجد Claude في «Examplin papers» أوراقَ الشركة التي يُقدَّم الملف باسمها. '
+                                               'املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
+    assert not pg3.query_selector('[data-coread]') and pg3.input_value('#cf-name_en') == ''
+    clean(pg3)
 
 
 CO_RID, CO_LINK = 'rd-20261207-made01', 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing'

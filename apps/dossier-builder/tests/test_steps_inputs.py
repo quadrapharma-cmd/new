@@ -450,6 +450,40 @@ def test_a_drive_file_changed_since_it_was_brought_is_brought_again(drive, tmp_p
         shared.pop(F['twin'], None)
 
 
+def test_a_file_his_first_reading_brought_is_not_downloaded_again(drive, tmp_path):
+    """His words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة». The product sheet's link was read where it is
+    (STEPS.md §8), and the documents chosen for it came to this machine then: step 1 takes those from the reading — the same Drive
+    file, of the size his Drive lists now, and a file, not a web page — and brings only the others by their link."""
+    url, shared = drive
+    one, two, three = pdf_of(['The approval, as the reading brought it']), pdf_of(['A leaflet']), pdf_of(['A licence as it is now'], ['page 2'])
+    d, _, _, _ = dossier(tmp_path, {'drives': [{'id': FOLDER, 'kind': 'folder', 'name': 'x', 'more': 0}], 'uploads': [], 'files': [
+        {'id': F['one'], 'name': 'approval.pdf', 'size': len(one), 'path': None, 'from': FOLDER, 'at': AT},
+        {'id': F['twin'], 'name': 'leaflet.pdf', 'size': len(two), 'path': None, 'from': FOLDER, 'at': AT},
+        {'id': F['bare'], 'name': 'licence.pdf', 'size': len(three), 'path': None, 'from': FOLDER, 'at': AT}]})
+    reads = tmp_path / 'reads'
+    for rid, fid, raw in (('rd-20261207-made01', F['one'], one), ('rd-20261207-made01', F['twin'], SIGN_IN),    # a sign-in page is no file of his
+                          ('rd-20261207-made02', F['bare'], pdf_of(['The licence before he changed it']))):          # nor one he changed since
+        (reads / rid / 'fetch').mkdir(parents=True, exist_ok=True)
+        (reads / rid / 'fetch' / f'{fid}.bin').write_bytes(raw)
+    shared.update({F['twin']: two, F['bare']: three})                         # the approval is not shared by link: it can only come from the reading
+    try:
+        assert inp(d, 'plan')[1]['there'] == 0
+        code, lines, last = by_link(url, d, '--reads', reads)
+        assert code == 0 and last == {'tried': 3, 'from_reads': 1, 'arrived': 2, 'left': 0}
+        assert f"{F['one']} {len(one)} from the reading: {len(one)} bytes" in lines
+        got = d / 'fetch' / f"{F['one']}.bin"
+        assert got.read_bytes() == one and got.stat().st_ino == (reads / 'rd-20261207-made01' / 'fetch' / f"{F['one']}.bin").stat().st_ino   # no second copy
+        assert (d / 'fetch' / f"{F['twin']}.bin").read_bytes() == two and (d / 'fetch' / f"{F['bare']}.bin").read_bytes() == three
+        assert inp(d, 'plan')[1]['ready'] is True and inp(d, 'place')[1]['placed'] == 3
+        assert drv('run', d, 1)[0] == 0 and {x['id']: x.get('pages') for x in record(d, 1)['inputs']} == {F['one']: 1, F['twin']: 1, F['bare']: 2}
+        assert (reads / 'rd-20261207-made01' / 'fetch' / f"{F['one']}.bin").read_bytes() == one          # the reading keeps its own
+        p = subprocess.run([sys.executable, str(LINK), str(d), '--reads', str(tmp_path / 'nowhere')], capture_output=True, text=True, timeout=60)
+        assert p.returncode == 1 and '--reads' in p.stdout                                              # a folder that is not there is said
+    finally:
+        shared.pop(F['twin'], None)
+        shared.pop(F['bare'], None)
+
+
 def test_a_dossier_made_again_brings_his_files_as_every_reading_does(drive, tmp_path):
     """The session's machine was replaced after he handed over past the reading. `restore` asks for his files, and the session
     brings them as it brings them for any reading — an upload as the store gives it, a Drive file by its shared link or out of
