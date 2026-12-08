@@ -2081,6 +2081,128 @@ def test_a_file_he_adds_for_a_missing_item_goes_into_its_item_and_comes_back(who
     assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
 
 
+def test_the_files_of_a_drive_folder_he_links_in_the_review_go_to_the_items_still_missing(whole, tmp_path):
+    """His words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف لتحديث النواقص». The files of the Google Drive links he gives in the
+    review (the run document's `gap_drive`) go with his send as the files he adds there do, each to the item Claude finds for it:
+    brought by its shared link first (steps/drive_link.py --gaps), else out of his connector's result (`gaps got`), then read and
+    given to its item, or refused with the reason. One that did not come is said with what to do; listed again («حدّث القائمة») and
+    sent, it is tried anew, its shared link too — once for that listing. A file listed after his send waits for the next one."""
+    import base64
+    import http.server
+    import threading
+    from test_steps_inputs import Shared, by_link
+
+    class Link(Shared):
+        files = {}
+
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Link)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{srv.server_address[1]}/download?id={{id}}&export=download'
+    try:
+        c0, _ = whole
+        c = copy_of(c0, tmp_path / 's-test-1')
+        work = c / 'work'
+        opens = list(driver.open_items(work))
+        folder = '1made-up-gap-folder_' + 'y' * 12
+        F = {k: f'1made-up-gap_{k}_' + 'x' * 12 for k in ('cert', 'memo', 'hidden', 'big', 'late')}
+        raw = {'cert': pdf_bytes('Certificate of suitability', 'A made-up certificate for a made-up substance, valid until 2029.'),
+               'memo': pdf_bytes('Internal memo', 'A made-up note that is no document of the dossier.'),
+               'hidden': pdf_bytes('Letter of access', 'A made-up letter of access, shared with his own account only.'),
+               'big': pdf_bytes('Batch analyses', 'A made-up scan, listed larger than his connector gives.'),
+               'late': pdf_bytes('Added to the folder after the send')}
+        size = {**{k: len(v) for k, v in raw.items()}, 'big': 12 * 1048576}
+        files = [{'id': F[k], 'name': f'{k}.pdf', 'size': size[k], 'path': 'Module 1' if k == 'cert' else None, 'from': folder,
+                  'at': LATE_AT if k == 'late' else GAP_AT} for k in F]
+        doc = held(c)
+        doc.update(gap_drive={'drives': [{'id': folder, 'kind': 'folder', 'name': 'Made-up papers', 'listed': GAP_AT, 'total': 5, 'more': 0,
+                                          'native': []}], 'files': files}, supply={'id': 'g-d1', 'at': SENT_AT})        # «أرسل إلى Claude»
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        assert drv('said', c, c / 'page-run.json')[0] == 0
+        assert json.loads(drv('next', c)[1]) == {'do': 'gaps', 'request': 'g-d1'}
+        code, plan = gaps_of(c, 'plan')
+        assert code == 0 and plan['files'] == 4 and plan['assets']['ids'] == [] and plan['ready'] is False, plan
+        assert plan['drive'] == [{'id': F[k], 'bytes': size[k], 'how': 'link'} for k in ('cert', 'memo', 'hidden', 'big')]
+        # by the shared link first: two are shared, two are not (Google's sign-in page is never taken for the file)
+        Link.files.update({F['cert']: raw['cert'], F['memo']: raw['memo']})
+        code, lines, end = by_link(url, c, '--gaps')
+        assert code == 0 and end == {'tried': 4, 'arrived': 2, 'left': 2}, (lines, end)
+        assert not any(n in ' '.join(lines) for n in ('cert.pdf', 'memo.pdf', 'Made-up papers'))      # ids and sizes only
+        fetch = c / 'gaps' / 'fetch'
+        assert (fetch / (F['cert'] + '.bin')).read_bytes() == raw['cert'] and (fetch / (F['hidden'] + '.nolink')).is_file()
+        code, plan = gaps_of(c, 'plan')
+        assert plan['drive'] == [{'id': F['hidden'], 'bytes': size['hidden'], 'how': 'connector'}, {'id': F['big'], 'bytes': size['big'], 'how': 'none'}]
+        assert plan['ready'] is False
+        # his connector gives the one not shared by link; one that is not of his send is refused
+        saved = tmp_path / 'mcp-Google_Drive-download_file_content-1.txt'
+        saved.write_text(json.dumps({'content': base64.b64encode(raw['hidden']).decode(), 'id': F['hidden'], 'mimeType': 'application/pdf',
+                                     'title': 'hidden.pdf'}), encoding='utf-8')
+        assert gaps_of(c, 'got', saved) == (0, {'took': [{'id': F['hidden'], 'bytes': size['hidden'], 'as_listed': True}], 'refused': [], 'left': [F['big']]})
+        blob = tmp_path / 'late.pdf'
+        blob.write_bytes(raw['late'])
+        code, out = gaps_of(c, 'got', blob, F['late'])
+        assert code == 2 and out['took'] == [] and 'not a Drive file of this dossier' in out['refused'][0]
+        assert not (fetch / (F['late'] + '.bin')).exists()
+        code, plan = gaps_of(c, 'plan')
+        assert plan['drive'] == [{'id': F['big'], 'bytes': size['big'], 'how': 'none'}] and plan['ready'] is True
+        code, took = gaps_of(c, 'take')
+        by = {x['id']: x for x in took['took']}
+        assert code == 0 and set(by) == {F['cert'], F['memo'], F['hidden']} and all(x['asked'] is None for x in by.values()), took
+        assert all(Path(x['look']).is_file() and x['pages'] == 1 and x['kind'] == 'pdf' for x in by.values())
+        assert took['not'] == [{'id': F['big'], 'name': 'big.pdf', 'why': driver.GAP_THERE[driver.NOT_THERE['big']]}]
+        code, out = gaps_of(c, 'give', F['cert'], opens[0], '--seen', 'A made-up certificate of suitability, valid until 2029.')
+        assert code == 0 and out['state'] == 'placed', out
+        code, out = gaps_of(c, 'give', F['hidden'], opens[1], '--seen', 'A made-up letter of access.')
+        assert code == 0 and out['state'] == 'placed', out
+        assert gaps_of(c, 'refuse', F['memo'], NOT_HIS)[0] == 0
+        sup = json.loads((work / 'supplied.json').read_text(encoding='utf-8'))
+        assert [(x['item'], x['name']) for x in sup] == [(opens[0], 'cert.pdf'), (opens[1], 'hidden.pdf')]
+        v = gap_record(c)
+        assert {k: x['state'] for k, x in v['entries'].items()} == {F['cert']: 'placed', F['memo']: 'refused', F['hidden']: 'placed', F['big']: 'missing'}
+        assert v['entries'][F['big']]['note'] == driver.GAP_THERE[driver.NOT_THERE['big']] and v['entries'][F['big']]['at'] == GAP_AT
+        assert 'أي شخص لديه الرابط' in v['entries'][F['big']]['note'] and 'حدّث القائمة' in v['entries'][F['big']]['note']
+        assert v['request'] == 'g-d1' and json.loads(drv('next', c)[1])['do'] is None
+        # he shares it by link, lists the folder again («حدّث القائمة»: the one that did not come is listed anew) and sends again
+        doc = held(c)
+        doc['gap_drive']['files'][3]['at'] = '2026-12-04T09:12:00.000Z'
+        doc['supply'] = {'id': 'g-d2', 'at': '2026-12-04T09:15:00.000Z'}
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        assert drv('said', c, c / 'page-run.json')[0] == 0
+        assert json.loads(drv('next', c)[1]) == {'do': 'gaps', 'request': 'g-d2'}
+        v = gap_record(c)                                                       # not answered yet: shown as sent
+        assert v['request'] == 'g-d1' and 'state' not in v['entries'][F['big']] and v['entries'][F['big']]['at'] == '2026-12-04T09:12:00.000Z'
+        code, plan = gaps_of(c, 'plan')
+        assert plan['files'] == 2 and plan['drive'] == [{'id': F['big'], 'bytes': size['big'], 'how': 'link'}, {'id': F['late'], 'bytes': size['late'], 'how': 'link'}]
+        Link.files[F['big']] = raw['big']                                       # the late one is still not shared
+        code, lines, end = by_link(url, c, '--gaps')
+        assert code == 0 and end == {'tried': 2, 'arrived': 1, 'left': 1}, (lines, end)
+        assert 'its size changed since it was listed' in next(l for l in lines if l.startswith(F['big']))
+        code, plan = gaps_of(c, 'plan')                                         # tried once for that listing: not again by link
+        assert plan['drive'] == [{'id': F['late'], 'bytes': size['late'], 'how': 'connector'}]
+        assert gaps_of(c, 'got', blob, F['late'])[1]['took'] == [{'id': F['late'], 'bytes': size['late'], 'as_listed': True}]
+        code, took = gaps_of(c, 'take')
+        assert {x['id'] for x in took['took']} == {F['big'], F['late']} and took['not'] == [], took
+        code, out = gaps_of(c, 'give', F['big'], opens[2], '--seen', 'Made-up batch analyses.')
+        assert code == 0 and out['state'] == 'placed', out
+        assert gaps_of(c, 'refuse', F['late'], NOT_HIS)[0] == 0
+        v = gap_record(c)
+        assert {k: x['state'] for k, x in v['entries'].items()} == {F['cert']: 'placed', F['memo']: 'refused', F['hidden']: 'placed',
+                                                                     F['big']: 'placed', F['late']: 'refused'}
+        assert v['request'] == 'g-d2' and json.loads(drv('next', c)[1])['do'] is None
+        log = json.loads((c / 'build-calls.json').read_text(encoding='utf-8'))
+        shas = {driver.sha_of(c / 'received' / n) for n in RECEIVED} | set(driver.gap_files(c))
+        assert driver.calls_ok(work, log, shas) == (True, None)
+        # a link he removes: what went into the dossier stays; what did not is gone from here, its link to be tried anew
+        doc = held(c)
+        doc['gap_drive']['files'] = [f for f in doc['gap_drive']['files'] if f['id'] in (F['cert'], F['hidden'], F['big'])]
+        (fetch / (F['late'] + '.nolink')).write_text('not shared by link\n', encoding='utf-8')
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        assert drv('said', c, c / 'page-run.json')[0] == 0
+        v = gap_record(c)
+        assert set(v['entries']) == {F['cert'], F['hidden'], F['big']} and not (fetch / (F['late'] + '.nolink')).exists()
+    finally:
+        srv.shutdown()
+
+
 def pages_pdf(*pages):
     """A made-up PDF of several pages, each with its own lines: one file holding several documents."""
     import io

@@ -681,7 +681,7 @@
   ctd: "BE-BTIF"
   title: {en: "Bioequivalence summary tables completed", ar: "استيفاء جداول ملخص التكافؤ الحيوي"}
   question: {en: "Are the bioequivalence summary tables (Tables 1-17: submission summary, study summaries, statistical summary, method validation per analyte, dissolution for all strengths, formulation of all strengths, demographics, adverse events, reanalysis, study and product information, drop-outs, standard curve/QC, reanalysis SOPs, fed meal composition) completed, one per study where required?", ar: "هل استُوفيت جداول ملخص التكافؤ الحيوي (الجداول 1-17: ملخص التقديم، وملخصات الدراسات، والملخص الإحصائي، والتحقق من الطريقة لكل مادة محللة، والانحلال لجميع التركيزات، وتركيبة جميع التركيزات، والبيانات الديموغرافية، والأحداث الضارة، وإعادة التحليل، ومعلومات الدراسة والمنتج، والمنسحبون، ومنحنى المعايرة/مراقبة الجودة، وإجراءات إعادة التحليل، وتركيب وجبة دراسة التغذية)، بجدول لكل دراسة عند الاقتضاء؟"}
-  applies: "true"
+  applies: "not biological"        # the BE summary tables of GL.CAPP.024 are a generic's bioequivalence study: a biological original is not one, and a biosimilar's comparability is asked by GL.Bioinn.005 — a vaccine, 8/12
   severity: minor
   evidence:
     slots: [M5-02, M5-04]

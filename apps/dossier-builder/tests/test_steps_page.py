@@ -1583,9 +1583,9 @@ def room_record(out, files, of10='r-made-10'):
                     item('M5-04', '5.3.5', 'تقارير الدراسات السريرية', 'waived', a='لا دراسة سريرية لمستحضر مثيل.', ch=['na', 'لا دراسة سريرية لمستحضر مثيل.'], k='company')]}]}]}
 
 
-def room_page(make, room, out, width=1280, hash='', **run):
+def room_page(make, room, out, width=1280, hash='', without=(), **run):
     rec = record(10, tables=[], numbers=[], alerts=[], files=[], package={'verdict': 'not_ready', 'why': 'ينقص ثلاثة بنود.', 'out_of_room': [], 'outputs': [out]})
-    return make(width=width, hash=hash, seed=seeded(run_of('s10', *range(1, 11), **run), {**{n: record(n) for n in range(1, 10)}, 10: rec, 'room': room}))
+    return make(width=width, hash=hash, without=without, seed=seeded(run_of('s10', *range(1, 11), **run), {**{n: record(n) for n in range(1, 10)}, 10: rec, 'room': room}))
 
 
 def shown_items(pg):
@@ -2083,7 +2083,7 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     room = room_record(out, files)
     pg = room_page(make, room, out, hash='#room')
     at(pg, 'room')
-    assert 'ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه' in pg.inner_text('#room-body .hint')
+    assert 'ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه' in pg.inner_text('#room-body > .hint')          # the tab's own word, not a box's in it
     pg.click('.room-mod[data-module="1"] > summary')
     assert picks(pg, 'M1-01') == ['موجود في الملف', 'نطلبه*', 'نكتبه', 'غير منطبق']        # his word in the first assessment, pressed
     assert picks(pg, 'M1-03') == ['موجود في الملف', 'نطلبه', 'غير منطبق']                  # the authority issues it: not the program's to write
@@ -2263,6 +2263,125 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
     pg.set_viewport_size({'width': 390, 'height': 800})
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     pg.click('#tab-room')
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
+GD_BIG = ('أكبر من ١٠ ميجابايت ولم يُتَح إحضاره بالرابط: اجعل مشاركته على Google Drive «أي شخص لديه الرابط» (مُشاهد)، ثم اضغط «حدّث القائمة» '
+          'وأرسله إلى Claude؛ أو ارفعه من جهازك في «ملفات لا تعرف بنودها».')
+
+
+def gd_files(pg):
+    return pg.evaluate("[...document.querySelectorAll('#room-drive-list li[data-gap]')].map((x) => x.dataset.gap + ':' + x.dataset.state)")
+
+
+def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file_lacks(make):
+    """His words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف لتحديث النواقص». In the review, the link of a folder (or of one file) on his
+    Google Drive, listed with his connector: its files go to Claude with «أرسل إلى Claude», each read whole and given to the item it is for,
+    or what a missing document is written from, or refused with the reason beside it. He adds to the folder and presses «حدّث القائمة»:
+    only what is new is sent, and one that did not come is sent again. A file the dossier's own files hold is not taken twice; a link
+    taken away takes with it only what was not sent."""
+    out, files, _ = ctd_copy()
+    own = {'drives': [{'id': 'GDstab00001', 'kind': 'folder', 'name': 'Examplin stability', 'listed': '2026-12-02T08:00:00.000Z', 'total': 1, 'more': 0, 'native': []}],
+           'files': [{'id': 'GDown000001', 'name': 'stability.pdf', 'size': 700000, 'path': None, 'from': 'GDstab00001', 'at': '2026-12-02T08:00:00.000Z'}], 'uploads': []}
+    bare = room_page(make, room_record(out, files), out, hash='#room', without=('mcp',), source=own)
+    at(bare, 'room')
+    assert 'Google Drive غير متاح في هذا العرض' in bare.inner_text('#room-drive') and not bare.is_enabled('#room-drive [data-gd-add]')
+    pg = room_page(make, room_record(out, files), out, hash='#room', source=own)
+    at(pg, 'room')
+    pdf, word = 'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    drv = {'GDfold00001': {'id': 'GDfold00001', 'title': 'Examplin missing papers', 'mimeType': FOLDER},
+           'GDcoa000001': {'id': 'GDcoa000001', 'title': 'coa.pdf', 'mimeType': pdf, 'fileSize': '120000'},
+           'GDcep000001': {'id': 'GDcep000001', 'title': 'cep.docx', 'mimeType': word, 'fileSize': '40000'},
+           'GDsub000001': {'id': 'GDsub000001', 'title': 'Module 1', 'mimeType': FOLDER},
+           'GDscan00001': {'id': 'GDscan00001', 'title': 'gmp scan.pdf', 'mimeType': pdf, 'fileSize': str(31 * 1048576)},
+           'GDnote00001': {'id': 'GDnote00001', 'title': 'notes', 'mimeType': 'application/vnd.google-apps.document'},
+           'GDown000001': {'id': 'GDown000001', 'title': 'stability.pdf', 'mimeType': pdf, 'fileSize': '700000'},
+           'GDone000001': {'id': 'GDone000001', 'title': 'certificate.pdf', 'mimeType': pdf, 'fileSize': '5000'},
+           'GDdoc000001': {'id': 'GDdoc000001', 'title': 'draft letter', 'mimeType': 'application/vnd.google-apps.document'}}
+    kids = {'GDfold00001': ['GDcoa000001', 'GDcep000001', 'GDsub000001', 'GDnote00001', 'GDown000001'], 'GDsub000001': ['GDscan00001']}
+    pg.evaluate('([f, c]) => { window.__drive = { files: f, children: c }; }', [drv, kids])
+    assert pg.inner_text('#room-drive-h') == 'ما ينقص الملف من Google Drive' and 'حدّث القائمة' in pg.inner_text('#room-drive .hint')
+    assert not pg.query_selector('#room-drive-list') and pg.is_enabled('#room-drive [data-gd-add]')
+    pg.fill('#room-link', 'https://example.com/folders/GDfold00001')
+    pg.click('#room-drive [data-gd-add]')
+    pg.wait_for_selector('#room-drive [data-msg=gd].bad')
+    assert 'ضع رابط مجلد أو ملف على Google Drive' in pg.inner_text('#room-drive [data-msg=gd]')
+    # a folder: its files and those of its subfolders; Google's own documents and a file of the dossier's files are not taken
+    pg.fill('#room-link', 'https://drive.google.com/drive/folders/GDfold00001?usp=sharing')
+    pg.click('#room-drive [data-gd-add]')
+    until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 3")
+    g = doc(pg, 'runs/' + SID)['gap_drive']
+    assert [(d['id'], d['kind'], d['name'], d['total'], d['native']) for d in g['drives']] == [('GDfold00001', 'folder', 'Examplin missing papers', 3, ['notes'])]
+    assert [(f['id'], f['name'], f['path'], f['from']) for f in g['files']] == [
+        ('GDcoa000001', 'coa.pdf', None, 'GDfold00001'), ('GDcep000001', 'cep.docx', None, 'GDfold00001'), ('GDscan00001', 'gmp scan.pdf', 'Module 1', 'GDfold00001')]
+    assert all(f['at'] for f in g['files']) and pg.input_value('#room-link') == '' and 'GDown000001' not in json.dumps(g)
+    msg = pg.inner_text('#room-drive [data-msg=gd]')
+    assert 'أُضيف من Google Drive: ٣ ملفات.' in msg and 'لم يُكرَّر: ملف واحد' in msg and msg.endswith('ثم اضغط «أرسل إلى Claude».')
+    li = pg.inner_text('#room-drive-list li[data-gd="GDfold00001"]')
+    assert 'Examplin missing papers' in li and 'مجلد، ٣ ملفات' in li and 'مستندات Google في المجلد لا تُنزَّل كما هي: ١' in li
+    assert gd_files(pg) == ['GDcoa000001:new', 'GDcep000001:new', 'GDscan00001:new']
+    assert 'من Google Drive' in pg.inner_text('#room-drive-list li[data-gap="GDcoa000001"]') and 'لم يُرسل بعد' in pg.inner_text('#room-drive-list li[data-gap="GDcoa000001"]')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ٣ ملفات.'
+    # one file by its own link, given with Enter; a Google document is said, not taken
+    pg.fill('#room-link', 'https://drive.google.com/file/d/GDone000001/view?usp=drive_link')
+    pg.press('#room-link', 'Enter')
+    until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 4")
+    g = doc(pg, 'runs/' + SID)['gap_drive']
+    assert (g['drives'][1]['id'], g['drives'][1]['kind'], g['drives'][1]['name']) == ('GDone000001', 'file', 'certificate.pdf')
+    assert 'ملف، ملف واحد' in pg.inner_text('#room-drive-list li[data-gd="GDone000001"]')
+    pg.fill('#room-link', 'https://docs.google.com/document/d/GDdoc000001/edit')
+    pg.click('#room-drive [data-gd-add]')
+    pg.wait_for_selector('#room-drive [data-msg=gd].bad')
+    assert 'مستند Google' in pg.inner_text('#room-drive [data-msg=gd]') and len(doc(pg, 'runs/' + SID)['gap_drive']['drives']) == 2
+    pg.click('#room-drive-list [data-gd-drop="GDone000001"]')                 # not sent yet: it goes with its link
+    until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 3")
+    assert [d['id'] for d in doc(pg, 'runs/' + SID)['gap_drive']['drives']] == ['GDfold00001']
+    # «أرسل إلى Claude»
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    assert run['supply'] == run['review'] and gd_files(pg) == ['GDcoa000001:sent', 'GDcep000001:sent', 'GDscan00001:sent']
+    first = {f['id']: f['at'] for f in run['gap_drive']['files']}
+    # Claude's answer: the certificate went into 3.2.P.5, the other is what the application form is written from, the scan did not come
+    source = 'يكتب منه Claude مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
+        'GDcoa000001': {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 2, 'word': 'وُضع في بنده', 'at': first['GDcoa000001']},
+        'GDcep000001': {'state': 'source', 'slot': 'M1-01', 'ctd': '1.1.1', 'item': 'نموذج الطلب + التعهد', 'pages': 1, 'note': source, 'word': 'يُكتب منه مستند بنده',
+                        'at': first['GDcep000001']},
+        'GDscan00001': {'state': 'missing', 'note': GD_BIG, 'word': 'لم يصل', 'at': first['GDscan00001']}}, request=run['review']['id'], step9='done', after9=1)])
+    until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 1")
+    assert gd_files(pg) == ['GDscan00001:missing'] and GD_BIG in pg.inner_text('#room-drive-list li[data-gap="GDscan00001"]')
+    assert 'في بنودها منها: ٢' in pg.inner_text('#room-drive-list li[data-gd="GDfold00001"]')
+    pg.click('.room-mod[data-module="3"] > summary')
+    assert pg.get_attribute(room_item('P-05') + ' li[data-gap="GDcoa000001"]', 'data-state') == 'placed'
+    assert 'من Google Drive' in pg.inner_text(room_item('P-05') + ' li[data-gap="GDcoa000001"]')
+    pg.click('.room-mod[data-module="1"] > summary')
+    assert source in pg.inner_text(room_item('M1-01') + ' li[data-gap="GDcep000001"]')
+    # he adds to the folder and lists it anew: what is new goes, and the one that did not come is sent again; the rest keep their time
+    pg.evaluate("() => { window.__drive.files.GDnew000001 = { id: 'GDnew000001', title: 'letter of access.pdf', mimeType: 'application/pdf', fileSize: '9000' };"
+                " window.__drive.children.GDfold00001.push('GDnew000001'); }")
+    pg.click('#room-drive-list [data-gd-relist="GDfold00001"]')
+    until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 2")
+    g = doc(pg, 'runs/' + SID)['gap_drive']
+    at2 = {f['id']: f['at'] for f in g['files']}
+    assert sorted(at2) == ['GDcep000001', 'GDcoa000001', 'GDnew000001', 'GDscan00001'] and g['drives'][0]['total'] == 4
+    assert (at2['GDcoa000001'], at2['GDcep000001']) == (first['GDcoa000001'], first['GDcep000001']) and at2['GDscan00001'] > first['GDscan00001']
+    assert sorted(gd_files(pg)) == ['GDnew000001:new', 'GDscan00001:new'] and GD_BIG not in pg.inner_text('#room-drive-list')
+    msg = pg.inner_text('#room-drive [data-msg=gd]')
+    assert 'حُدّثت قائمة المجلد: ٤ ملفات، منها الجديد: ١.' in msg and 'ويُحاول Claude من جديد إحضار ما لم يصل منه: ملف واحد.' in msg
+    assert msg.endswith('ثم اضغط «أرسل إلى Claude».') and pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملفان.'
+    pg.click('[data-room-send]')
+    until(pg, "(window.__docs.get('runs/%s') || {}).review.id !== %s" % (SID, json.dumps(run['review']['id'])))
+    assert sorted(gd_files(pg)) == ['GDnew000001:sent', 'GDscan00001:sent']
+    # the link taken away: what was sent stays, with Claude's answer on it
+    pg.click('#room-drive-list [data-gd-drop="GDfold00001"]')
+    pg.wait_for_selector('#room-drive-list li[data-gd-left]')
+    g = doc(pg, 'runs/' + SID)['gap_drive']
+    assert g['drives'] == [] and sorted((f['id'], f['from']) for f in g['files']) == [(k, None) for k in sorted(at2)]
+    assert 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى Claude: ٤ ملفات.' in pg.inner_text('#room-drive [data-msg=gd]')
+    assert 'أُرسل منها إلى Claude قبل إزالتها: ملفان' in pg.inner_text('#room-drive-list li[data-gd-left]')
+    assert pg.get_attribute(room_item('P-05') + ' li[data-gap="GDcoa000001"]', 'data-state') == 'placed'
+    pg.set_viewport_size({'width': 390, 'height': 800})
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
 

@@ -132,6 +132,24 @@ def slot_of_req(slots, doc):
     return (per or [s for s in mine if not s.item] or mine or [None])[0]
 
 
+# the product information the program writes (the corrections stage, fixed.json `pi`), each kind in the item the pack keeps for it
+# where the pack has one for it that applies to this dossier: EDA's biological pack keeps the SmPC, the English insert (imported:
+# B1-05; local: B1-10) and the Arabic insert (B1-06) in items of their own, all at 1.3.1. A kind with no item of its own (the
+# labelling texts), or a pack with one item for all of it (NTA065's M1-09): where its node takes it (slot_for).
+PI_ITEMS = {('spc', None): ('B1-04',), ('pl', 'en'): ('B1-05', 'B1-10'), ('pl', 'ar'): ('B1-06',)}
+
+
+def slot_for_pi(slots, doc):
+    """The item a product-information document the program wrote goes to: the first of its kind's own items (PI_ITEMS) that
+    applies to this dossier; else where its node takes it (slot_for)."""
+    m = doc.get('meta') or {}
+    for r in PI_ITEMS.get((m.get('pi_type'), m.get('lang'))) or PI_ITEMS.get((m.get('pi_type'), None)) or ():
+        s = next((x for x in slots if x.req_id == r and x.active), None)
+        if s:
+            return s
+    return slot_for(slots, doc)
+
+
 def slot_for(slots, doc):
     node = doc['node']
     while True:
@@ -187,7 +205,8 @@ def make(w, country=None, root=None, built=True):
     swapped = swapped_of(w)                               # and a file of the owner's given in a received document's place
     for doc in docs:
         s = (next((x for x in slots if x.slot_id == doc['slot']), None) if doc.get('slot')
-             else slot_of_req(slots, doc) if doc.get('req') else slot_for(slots, doc))
+             else slot_of_req(slots, doc) if doc.get('req') else slot_for_pi(slots, doc) if doc['meta'].get('pi_type')
+             else slot_for(slots, doc))
         if doc['path'] in swapped:
             replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id if s else None, 'by': 'supplied'})
             continue

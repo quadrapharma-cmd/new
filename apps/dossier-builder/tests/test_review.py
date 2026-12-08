@@ -202,6 +202,35 @@ def test_a_biological_is_not_asked_a_chemical_substances_questions():
         assert 'biological' in p.by_id[qid]['applies']
 
 
+def test_a_biological_is_not_asked_a_generics_bioequivalence_tables_nor_q3b_nor_a_chemicals_stress_testing():
+    """His vaccine (8/12) was still asked for the bioequivalence summary tables of GL.CAPP.024 (a generic's BE study), for its
+    organic impurities against ICH Q3B (which does not cover biological/biotechnological products) and for forced degradation to
+    10-30% with chromatograms per API (a chemical's stress testing: a biological's follows ICH Q5C). A biological is not asked them;
+    a chemical product is, as before; each says why beside its condition. Made-up profiles."""
+    from dossier_engine import expr
+    from dossier_engine.profile import Api, Profile
+    p = rpack.load()
+
+    def asked(prof):                                        # as the review run asks them (review/run.py run_review)
+        env, out = {**prof.env(), 'reliance': False, 'strictness': 'international'}, set()
+        for q in p.questions:
+            try:
+                if expr.evaluate(q.get('applies', 'true'), env):
+                    out.add(q['id'])
+            except expr.ExprError:
+                continue
+        return out
+    three = {'BE-43', 'CD-A3-04', 'ST-26'}
+    chemical = asked(Profile(apis=[Api(name='Exampline', manufacturer='Example Chemicals', option='FULL')]))
+    vaccine = asked(Profile(biological=True, dossier_kind='innovator', admin_route='parenteral', dosage_specifics=['sterile', 'suspension'],
+                            apis=[Api(name='Exampligen antigen', manufacturer='Example Biologicals', option='FULL')]))
+    assert three <= chemical
+    assert not three & vaccine
+    assert {'IN-Q6B-01', 'QM-P8-01'} <= vaccine
+    for qid in three:
+        assert 'biological' in p.by_id[qid]['applies']
+
+
 def test_a_vaccine_for_injection_is_asked_an_injections_questions_not_a_tablets():
     """His vaccine (7/12), a suspension for injection, was asked for its dissolution, disintegration, friability and water content:
     the case the desk builds kept the profile's defaults, an oral tablet, whatever its dosage form said. The case reads the dosage

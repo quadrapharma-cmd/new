@@ -83,7 +83,10 @@ made again from what was kept — never `new` under his old requests, as if the 
   the choices step 8 asked of him), `cancelled` = `{at}` (he cancelled the dossier: §3, `"cancelled"`; the page then deletes
   this document itself), `gaps` = `{<file id>: {… an upload as in uploads, slot, ctd, title, from}}` (the files he added in
   the files tab for the items still missing, each under the item he chose; `slot` null = «ملف لبند آخر»: you find its item;
-  a file he removed is gone from it) and `supply` = `{id, at}` (his last «أرسل الملفات إلى Claude»: the files added up to
+  a file he removed is gone from it), `gap_drive` = `{drives, files}` (the Google Drive links he gave in the review for what
+  the file lacks — «ما ينقص الملف من Google Drive», his words of 8/12 — as the files tab's links: each file `{id, name,
+  size, path, from, at}` goes with his send as a file whose item you find; one sent stays when he removes its link, `from`
+  null; §4b) and `supply` = `{id, at}` (his last «أرسل الملفات إلى Claude»: the files added up to
   `at` are his request `id`; §4b). You never read these yourself either: `$DRV gaps`, `said` and `$DRV room` do.
 - `runs/<sheet id>/steps/<n>` — **yours**: step n's record. **«Record» below means both halves**: `$DRV view $D <n>` (the
   only command that writes `$D/views/<n>.json`; `run`, `hold` and `said` change the step and leave the file as it was), then
@@ -150,7 +153,8 @@ asked is what the run document holds**. One line is not a step and has no run do
        than the reading had it is put back where it was by `restore` itself. When `seal` is not null, Artifact `read` its
        two assets into `seal.dir`, as they come. When `gaps` is not null (files he added for items still missing that were
        given to their items): `$DRV gaps $D plan --for <sheet id>`, Artifact `read` each of its `assets.ids` into
-       `assets.out_dir`, then `$DRV gaps $D take --for <sheet id>` — each comes back with the state it had (`took` shows
+       `assets.out_dir` (and its `drive` as §4b 1 brings them, `--for <sheet id>` on each call), then `$DRV gaps $D take
+       --for <sheet id>` — each comes back with the state it had (`took` shows
        it), and you give none of them again. Then the call with `--fetched` at its end. **That call makes again every
        step that was done, in its order — the minutes those steps took**: run it in the background, and say it in the
        thread once: «يُعاد تجهيز ملفك على جهاز Claude بعد انقطاع العمل عليه؛ يستغرق ذلك بضع دقائق، ثم تُنفَّذ الخطوة التي
@@ -324,9 +328,25 @@ issues it, with «أضف ملفه», and «ملف لبند آخر» for a file w
 missing after the build. He adds files, then presses «أرسل الملفات إلى Claude» (the line «أضفتُ ملفات لبنود ناقصة …»). Each
 file is his document for one item: you read it, and it goes into the item only when it is what the item asks. The rest is the
 driver's, with the base program's own tool (`supply`), as for a document supplied in step 8.
+His words of 8/12, «ضيف في اخر تبويب لينك فولدر درايف لتحديث النواقص»: in the review he also gives Google Drive links (a folder
+with all under it, or one file; «ما ينقص الملف من Google Drive»), any number of files in no order. Each file of them goes with
+his send as one whose item you find (`asked` null). He adds to the folder and presses «حدّث القائمة»: what is new goes with his
+next send, nothing twice; one that did not come is listed anew with a later `at` and tried again, its shared link too — once
+for that listing.
 
 1. `$DRV gaps $D plan` — `files` (still to bring) and `assets` (`out_dir`, `ids`): each id, Artifact `read` with the `url`,
-   `path: <id>`, `out_dir: <assets.out_dir>`, left under the name it is saved with.
+   `path: <id>`, `out_dir: <assets.out_dir>`, left under the name it is saved with. `drive` (his review's Drive links): its
+   files come as the files tab's Drive files do (§4 3), into `$D/gaps/fetch`:
+   - `"link"`: `python3 $APP/steps/drive_link.py $D --gaps` (`--for <sheet id>` for a dossier made again) — each tried by its
+     shared link, whatever its size (a line a file: its id, its size, what happened; never a name). Then `plan` again.
+   - `"connector"`: not shared by link, and of a size his connector gives (10 MB): `download_file_content` with the file's
+     id, then `$DRV gaps $D got <file>` — the file your tools saved the result to; this session's transcript for a result
+     that came back inside the conversation; or the file's own bytes followed by the Drive file's id. It prints `took`,
+     `refused` and `left`, and nothing of a file. Then `plan` again.
+   - `"none"`: larger than the connector gives and not shared by link: nothing brings it here. `take` answers it (`missing`,
+     the reason with what he does: share it «أي شخص لديه الرابط», list the folder again and send; or upload it from his
+     computer in «ملفات لا تعرف بنودها»).
+   `ready` true: nothing more can be brought.
 2. `$DRV gaps $D take` — each file checked (an upload carried in parts joined), kept as the base program takes it, and a Word
    file made PDF for you to read. It prints `not` (did not arrive, or a kind that is no document: answered already, the reason
    beside the file), `took` (each file to read: `look`, its `pages`, `asked` — the item he chose, or null: you find it —

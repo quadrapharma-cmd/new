@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """eBOX step by step: his Drive files fetched by their shared link, for the reading (STEPS.md §4).
 
-  python3 steps/drive_link.py <dir> [--for <sheet id>] [--reads <scratchpad>/reads]
+  python3 steps/drive_link.py <dir> [--for <sheet id>] [--reads <scratchpad>/reads] [--gaps]
 
 The driver (`inputs <dir> plan`) says which of his Drive files are not on this machine yet. A file on Google Drive that is
 shared «أي شخص لديه الرابط» is given by its link to anyone who has it, whatever its size, and nothing of it passes through the
@@ -16,7 +16,10 @@ only this host (the environment must allow it; a refusal is said, never gone aro
 
 `--reads`: a file a reading of his link already brought to this machine (STEPS.md §8, <reads>/<request id>/fetch/<file id>.bin —
 his words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة») is taken from there, not downloaded again: the same
-Drive file (its id), of the size his Drive lists now, and a file, not a web page. Linked where the disk allows it, else copied."""
+Drive file (its id), of the size his Drive lists now, and a file, not a web page. Linked where the disk allows it, else copied.
+
+`--gaps`: the files of the Drive links he gave in the review for what the file lacks (STEPS.md §4b; run document `gap_drive`),
+those his last send carried and still to bring, into <dir>/gaps/fetch/<file id>.bin, where `gaps <dir> take` takes them from."""
 import json
 import os
 import shutil
@@ -78,8 +81,8 @@ def fetch_one(e, fetch):
 
 def main(argv):
     opt = lambda k: argv[argv.index(k) + 1] if k in argv and argv.index(k) + 1 < len(argv) else None      # noqa: E731
-    sid, reads = opt('--for'), opt('--reads')
-    words = [a for i, a in enumerate(argv) if a not in ('--for', '--reads') and (i == 0 or argv[i - 1] not in ('--for', '--reads'))]
+    sid, reads, gaps = opt('--for'), opt('--reads'), '--gaps' in argv
+    words = [a for i, a in enumerate(argv) if a not in ('--for', '--reads', '--gaps') and (i == 0 or argv[i - 1] not in ('--for', '--reads'))]
     if len(words) != 1 or (reads is not None and not Path(reads).is_dir()):
         print(__doc__)
         return 1
@@ -88,9 +91,20 @@ def main(argv):
     if why:
         print(why)
         return 2
-    fetch = d / 'fetch'
+    fetch = d / 'gaps' / 'fetch' if gaps else d / 'fetch'
     fetch.mkdir(parents=True, exist_ok=True)
-    todo = [e for e in driver.source_of(run, fetch)[1] if e['via'] == 'drive' and not e.get('refused') and driver.in_fetch(fetch, e)]
+    if gaps:                                            # his send's files of his Drive links in the review, not answered yet
+        g = driver.gaps_state(d)
+        g['_dir'] = str(d)
+        todo, again = [], False
+        for e in driver.gap_entries(run).values():
+            again = driver.gap_retry(g, e) or again
+            if e['via'] == 'drive' and driver.gap_needs(g, e) and driver.in_fetch(fetch, e):
+                todo.append(e)
+        if again:                                       # listed again since it did not come: tried once for that listing
+            driver.gaps_save(d, g)
+    else:
+        todo = [e for e in driver.source_of(run, fetch)[1] if e['via'] == 'drive' and not e.get('refused') and driver.in_fetch(fetch, e)]
     came = kept = 0
     for e in todo:
         ok, what = from_reads(e, fetch, reads) if reads else (False, None)

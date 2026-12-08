@@ -143,3 +143,55 @@ def test_the_ebox_stage_makes_a_biological_dossier_on_its_pack(tmp_path):
     assert out['pack'] == 'eda.bio.gl004.v5' and out['missing_required'] > 0 and out['working_copy'] is False
     eb = ebox.release(w)
     assert eb['store'] is None and not (w.root / 'ebox').exists()
+
+
+def _pi_work(tmp_path, origin):
+    """A made-up biological's work folder with the product information the corrections stage wrote (fixed.json `pi`)."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    from dossier_engine.combined.common import Work
+    w = Work(tmp_path / 'w')
+    (tmp_path / 'ctd').mkdir()
+    pis = []
+    for t, lang in (('spc', 'en'), ('pl', 'en'), ('outer', 'en'), ('impack', 'en'), ('pl', 'ar')):
+        f = tmp_path / f'{t}-{lang}.pdf'
+        c = canvas.Canvas(str(f), pagesize=A4)
+        c.drawString(72, 760, f'Exampligen {t} {lang}')
+        c.save()
+        pis.append({'type': t, 'lang': lang, 'pdf': str(f), 'title': f'{t} ({lang})'})
+    w.save('fixed.json', {'docs': {}, 'pi': pis})
+    w.save('plan.json', {'docs': []})
+    w.save('assembled.json', {'folder': str(tmp_path / 'ctd')})
+    w.save('dossier.json', {'names': {'product': 'Exampligen'}, 'ectd': {
+        'country': 'EG', 'envelope': {'submission_type': 'maa-nt', 'invented_name': 'Exampligen', 'applicant': 'Example Bio Co.',
+                                      'registration': 'imported-finished' if origin == 'imported' else 'local'},
+        'product_class': {'class': 'biological', 'bio_type': 'recombinant', 'pathway': 'normal', 'evidence': 'SmPC p. 1'},
+        'substances': {'Antigen': {'substance': 'exampligen antigen'}}}})
+    return w
+
+
+@pytest.mark.parametrize('origin,english', [('imported', 'B1-05'), ('local', 'B1-10')])
+def test_the_product_information_the_program_wrote_goes_to_its_own_items(tmp_path, origin, english):
+    """The biological pack keeps the SmPC, the English insert and the Arabic insert in items of their own (all at 1.3.1): the
+    program's English leaflet is the English insert's item (imported B1-05, local B1-10), not the SmPC's, so that item is not shown
+    missing; the Arabic leaflet is B1-06; the labelling texts, with no item of their own, stay with the SmPC. Made-up product."""
+    from dossier_engine.combined import ebox
+    w = _pi_work(tmp_path, origin)
+    m = ebox.make(w)
+    lv = {s.slot_id.split('@')[0]: s.level for s in m['st'].slots(m['did'])}
+    assert lv[english] in ('R', 'O') and lv['B1-06'] in ('R', 'O'), lv
+    at = {Path(p['path']).stem: p['item'].split('@')[0] for p in m['placed']}
+    assert at == {'spc-en': 'B1-04', 'pl-en': english, 'outer-en': 'B1-04', 'impack-en': 'B1-04', 'pl-ar': 'B1-06'}, at
+
+
+def test_a_leaflet_whose_own_item_does_not_apply_stays_where_its_node_takes_it(tmp_path):
+    """An Arabic leaflet of a vaccine (no Arabic insert is asked of a vaccine: B1-06 does not apply) is not dropped: it goes where
+    its node takes it, as before (the first item at 1.3.1). Made-up product."""
+    from dossier_engine.combined import ebox
+    w = _pi_work(tmp_path, 'imported')
+    d = w.load('dossier.json')
+    d['ectd']['product_class']['bio_type'] = 'vaccine'
+    w.save('dossier.json', d)
+    m = ebox.make(w)
+    at = {Path(p['path']).stem: p['item'].split('@')[0] for p in m['placed']}
+    assert at['pl-ar'] == 'B1-04' and at['pl-en'] == 'B1-05' and at['spc-en'] == 'B1-04', at

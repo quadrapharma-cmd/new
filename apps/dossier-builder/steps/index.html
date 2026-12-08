@@ -1964,7 +1964,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
   S.R = { runs: {}, loaded: false, stale: false, steps: {}, stepsFor: undefined, stepsLoaded: false, stepsStale: false, unsub: null, timer: 0,
           folds: {}, drafts: {}, msg: {}, busy: false, confirm: null, want: null, lastSid: undefined, companyFor: undefined, sig: '', rev: 0,
-          room: { show: 'all', q: '', at: null, doc: 0, front: false }, roomSig: '', view: null };
+          room: { show: 'all', q: '', at: null, doc: 0, front: false, link: '' }, roomSig: '', view: null };
   const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
   const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
   const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
@@ -2656,6 +2656,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const items_ = (n) => counted(n, 'بند واحد', 'بندان', 'بنود', 'بندًا');
   const gapsOf = (run) => (isMap(run) && isMap(run.gaps) ? Object.values(run.gaps).filter((u) => isMap(u) && typeof u.id === 'string' && HEX32.test(u.id)) : []);
   const gapRec = () => (isMap(S.R.steps.gaps) ? S.R.steps.gaps : null);
+  // a Google Drive link he gives in the review for the items still missing (his words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف
+  // لتحديث النواقص»): run document gap_drive: {drives: [{id, kind, name, listed, total, more, native}], files: [{id, name, size, path, from,
+  // at}]} — as the files tab's links. Each file of it goes to Claude as a file he added for an item Claude finds (driver `gaps`)
+  const DRIVE_RE = /^[A-Za-z0-9_-]{8,200}$/, GD_MOST = 300, GD_BYTES = 48 * 1024;
+  const GD_STAY = ['sent', 'taken', 'waiting', 'placed', 'source'];       // a file of a link that stays when the link goes: on its way, or in the file
+  const gapDrive = (run) => { const s = isMap(run) && isMap(run.gap_drive) ? run.gap_drive : {}, ok = (x) => isMap(x) && typeof x.id === 'string' && DRIVE_RE.test(x.id);
+    return { drives: (Array.isArray(s.drives) ? s.drives : []).filter(ok), files: (Array.isArray(s.files) ? s.files : []).filter(ok) }; };
+  const gapFilesOf = (run) => [...gapsOf(run), ...gapDrive(run).files.map((f) => Object.assign({}, f, { slot: null, drive: true }))];
   const gapEntry = (u, G) => (G && isMap(G.entries) && isMap(G.entries[u.id]) ? G.entries[u.id] : null);
   const gapParts = (r) => (r && Array.isArray(r.parts) ? r.parts.filter((x) => isMap(x) && typeof x.slot === 'string' && x.slot) : []);
   // the items a file of his is shown under: the one it went to (or he chose), and the item of each part of it (one file of several documents)
@@ -2663,8 +2671,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const takenAr = (t) => String(t).replace(/\d+/g, (n) => AR(+n)).replace(/-/g, '–').replace(/,/g, '، ');
   function gapOf(u, run, G) {                                  // [its state, Claude's record of it]: not sent yet, sent, then what Claude made of it
     const r = G && isMap(G.entries) && isMap(G.entries[u.id]) ? G.entries[u.id] : null, sup = isMap(run.supply) ? run.supply : null;
-    if (r && typeof r.state === 'string' && r.state) return [r.state, r];
-    return [sup && typeof sup.at === 'string' && typeof u.at === 'string' && u.at <= sup.at ? 'sent' : 'new', r];
+    const sent = sup && typeof sup.at === 'string' && typeof u.at === 'string' && u.at <= sup.at ? 'sent' : 'new';
+    if (r && typeof r.state === 'string' && r.state) {        // a Drive file that did not come, listed again since («حدّث القائمة»): tried anew
+      if (u.drive && (r.state === 'missing' || r.state === 'bad') && typeof u.at === 'string' && typeof r.at === 'string' && u.at > r.at) return [sent, null];
+      return [r.state, r];
+    }
+    return [sent, r];
   }
   // the items a file may be given to now: once step 9 made the list, those its record names as still missing; before it, the first
   // assessment's items he is to provide, his own choice taken (not one he said is there, not applicable, or the program's to write)
@@ -2681,7 +2693,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function gapRow(u, run, G, under) {
     const [st0, r] = gapOf(u, run, G), parts = gapParts(r), part = under ? parts.find((x) => x.slot === under) || null : null;
     const st = part ? part.state : st0, x = part || r, w = GAP_CHIP[st] || ['', (x && x.word) || ''];     // under an item: what became of its part
-    const meta = [KIND_AR[u.kind || kindByName(u.name)] || '', u.size ? size(+u.size) : '', r && +r.pages ? pages_(+r.pages) : ''].filter(Boolean).join('، ');
+    const meta = [KIND_AR[u.kind || kindByName(u.name)] || '', u.size ? size(+u.size) : '', r && +r.pages ? pages_(+r.pages) : '', u.drive ? 'من Google Drive' : ''].filter(Boolean).join('، ');
     const slot = (r && r.slot) || u.slot || null, ctd = (r && r.ctd) || u.ctd || '', title = (r && r.item) || u.title || '';
     const where = !under && slot ? el('div', { class: 'fnote' }, st === 'placed' || st === 'waiting' ? 'بنده: ' : st === 'source' ? 'يُكتب منه: ' : 'للبند: ', ctd ? el('bdi', { dir: 'ltr', text: ctd }) : null,
       ctd && title ? ' — ' : '', val(title), r && r.taken ? ' (ص ' + takenAr(r.taken) + ')' : '') : null;
@@ -2738,7 +2750,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return out;
   }
   function paintGaps() {
-    const box = $('#fl-gaps'), run = runNow() || {}, L = sidNow() ? gapItems(run) : null, ups = gapsOf(run), G = gapRec();
+    const box = $('#fl-gaps'), run = runNow() || {}, L = sidNow() ? gapItems(run) : null, ups = gapFilesOf(run), G = gapRec();
     const sig = JSON.stringify([sidNow(), L, ups.map((u) => [u.id, u.name, u.size, u.slot, u.at]), run.supply || null, G, S.R.busy, S.R.up && S.R.up.gap ? S.R.up : null,
       S.R.stopUp, S.R.msg.gaps || null, S.ask, S.ready, !!S.assets, !!S.db, stateOf(9)]);
     if (sig === S.R.gsig) return;
@@ -2749,7 +2761,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   async function ungap(id, key) {                              // a file of his for an item, taken away before Claude placed it
     const sid = sidNow(), run = runNow(), u = isMap(run && run.gaps) ? run.gaps[id] : null;
-    if (!sid || S.R.busy || !isMap(u)) return;
+    if (!sid || S.R.busy) return;
+    if (!isMap(u)) {                                             // a file of a Drive link he gave in the review: out of its list, his Drive untouched
+      const g = gapDrive(run);
+      if (!g.files.some((f) => f.id === id)) return;
+      S.R.busy = true;
+      try {
+        if (await saveRun(sid, { gap_drive: { drives: g.drives, files: g.files.filter((f) => f.id !== id) } })) flow(key, '', '');
+        else flow(key, 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+      } finally { S.R.busy = false; paintFlow(); }
+      return;
+    }
     S.R.busy = true;
     try {
       if (await saveRun(sid, { gaps: { [id]: null } })) { if (S.assets) await dropAssets(Object.assign({}, u, { id })); flow(key, '', ''); refreshUsage(); }
@@ -3701,7 +3723,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [], sid = sidNow(), front = mode === 'front';
     const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
     const c = choiceIn(run, it.s), n = noteIn(run, it.s), wait = new Map(roomWait(it, run)), mine = n ? clean(n.text, 1000) : '';
-    const ups = gapsOf(run).filter((u) => gapSlots(u, G).includes(it.s)), eds = roomEds(it, run, roomRec()), seen = seenNow(run, it);
+    const ups = gapFilesOf(run).filter((u) => gapSlots(u, G).includes(it.s)), eds = roomEds(it, run, roomRec()), seen = seenNow(run, it);
     const ask = isMap(S.R.room.ask) && S.R.room.ask.s === it.s ? S.R.room.ask : null, editing = S.R.room.note === it.s;
     let acts = null;
     const show = mode ? null : el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + (it.t || it.s) }, 'اعرضه');
@@ -3798,7 +3820,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const others = allItems(rec).filter((it) => (it.st === 'missing' || it.st === 'optional') && !it.pr).length;
     const open = its.length <= PREP_OPEN_MOST;                   // a short list open whole; a long one by who issues it, each opened by him
     const row = (it) => {
-      const lines = specOf(rec, it), can = !!S.db && !!sid && !S.R.busy, ups = gapsOf(run).filter((u) => gapSlots(u, G).includes(it.s));
+      const lines = specOf(rec, it), can = !!S.db && !!sid && !S.R.busy, ups = gapFilesOf(run).filter((u) => gapSlots(u, G).includes(it.s));
       const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids), name = it.t || it.s;
       const acts = [el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + name }, 'اعرضه')];
       if (S.db && sid) {
@@ -3970,7 +3992,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function roomPending(run, rec, G) {                          // {c, n, f, e}: his choices, notes, files and edits not sent yet; sent: those on their way
     const out = { c: 0, n: 0, f: 0, e: 0, sent: 0 };
     for (const it of allItems(rec)) for (const [k, st] of roomWait(it, run)) { if (st === 'unsent') out[k]++; else out.sent++; }
-    for (const u of gapsOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
+    for (const u of gapFilesOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
     const R = edRec(rec), at = reviewAt(run);
     for (const [i, e] of editsOf(run)) if (!edState(R, i)) { if (String(e.at || '') > at) out.e++; else out.sent++; }
     return out;
@@ -3979,8 +4001,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const box = $('#room-body'), sid = sidNow(), rec = roomRec(), loading = !!S.db && !S.R.stepsLoaded, parts = rec ? roomParts(rec) : null;
     const run = runNow() || {}, G = gapRec();
     const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null, run.edits || null, run.seen || null,
-      gapsOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
-      S.R.msg.room || null, S.ask, S.ready, !!S.assets, S.R.rev, run.update || null, run.asked || null, [8, 9, STEPS_N].map((n) => [stateOf(n), (recOf(n) || {}).started || null]),
+      gapFilesOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), gapDrive(run).drives, G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
+      S.R.msg.room || null, S.R.msg.gd || null, !!S.mcp, S.ask, S.ready, !!S.assets, S.R.rev, run.update || null, run.asked || null, [8, 9, STEPS_N].map((n) => [stateOf(n), (recOf(n) || {}).started || null]),
       S.R.confirm, S.R.room.at, S.R.room.doc, S.R.room.front, roomWide()]);
     if (sig === S.R.roomSig && box.firstChild) return roomFilter();
     S.R.roomSig = sig;
@@ -4002,6 +4024,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     const mods = (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap);
     kids.push(roomPrep(rec, run, G));
+    kids.push(roomDrive(run, rec, G));
     kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.'
       + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملف يحلّ محلّ مستنده («استبدل مستنده»)، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
       el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
@@ -4272,6 +4295,102 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // files whose items he leaves to Claude (his words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه
   // و تجهيزه ليطابق البند المطلوب او انت تستفاد منه في إنشاء مستند ناقص»): any number, each read whole by Claude — its documents
   // each into its item (one file of several documents is cut by its pages), or what a missing document is written from, or why not
+  // his Google Drive link for what the file lacks (8/12): a folder (or one file) of his Drive, listed here with his connector; each file goes
+  // to Claude with «أرسل إلى Claude» — read whole, given to its item, or what a missing item is written from, or refused with the reason
+  // beside it (driver `gaps`). He adds to the folder and presses «حدّث القائمة»: what is new goes with the next send, nothing twice
+  function roomDrive(run, rec, G) {
+    if (!S.db || !sidNow()) return null;
+    const g = gapDrive(run), here = new Set(allItems(rec).map((it) => it.s)), can = !S.R.busy && !!S.mcp;
+    const field = el('input', { type: 'text', id: 'room-link', 'data-keep': 'room:link', dir: 'ltr', inputmode: 'url', autocomplete: 'off', spellcheck: 'false',
+      placeholder: 'رابط مجلد أو ملف: https://drive.google.com/…', 'aria-label': 'رابط مجلد على Google Drive لما ينقص الملف' });
+    field.value = S.R.room.link || '';
+    field.addEventListener('input', () => { S.R.room.link = field.value; });
+    const links = g.drives.map((d) => {
+      const files = g.files.filter((f) => f.from === d.id).map((f) => Object.assign({}, f, { slot: null, drive: true }));
+      const loose = files.filter((u) => !gapSlots(u, G).some((x) => here.has(x))), placed = files.length - loose.length;     // one given to an item stands under it
+      const what = [(d.kind === 'file' ? 'ملف' : 'مجلد') + '، ' + files_(files.length), placed ? 'في بنودها منها: ' + AR(placed) : '',
+        +d.more > 0 ? 'لم تتسع القائمة لـ ' + files_(+d.more) : '', d.listed ? 'قُرئت قائمته ' + when(d.listed) : ''].filter(Boolean).join('، ');
+      return el('li', { class: 'src', 'data-gd': d.id }, el('div', {}, val(d.name || (d.kind === 'file' ? 'ملف على Google Drive' : 'مجلد على Google Drive')), el('br'), el('span', { text: what }),
+          Array.isArray(d.native) && d.native.length ? el('div', { class: 'fnote' }, 'مستندات Google في المجلد لا تُنزَّل كما هي: ' + AR(d.native.length) + '؛ نزّلها PDF وضعها فيه.') : null,
+          loose.length ? el('ul', { class: 'files' }, loose.map((u) => gapRow(u, run, G, false))) : null),
+        el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-gd-relist': d.id, disabled: !can || null, 'aria-label': 'حدّث قائمة ' + (d.name || 'الرابط') }, 'حدّث القائمة'),
+          el('button', { type: 'button', class: 'del', 'data-gd-drop': d.id, disabled: S.R.busy || null, 'aria-label': 'إزالة الرابط ' + (d.name || '') }, 'إزالة الرابط')));
+    });
+    const ids = new Set(g.drives.map((d) => d.id)), left = g.files.filter((f) => !ids.has(f.from)).map((f) => Object.assign({}, f, { slot: null, drive: true }))
+      .filter((u) => !gapSlots(u, G).some((x) => here.has(x)));
+    if (left.length) links.push(el('li', { class: 'src', 'data-gd-left': '1' }, el('div', {}, 'من روابط أزلتَها', el('br'), el('span', { text: 'أُرسل منها إلى Claude قبل إزالتها: ' + files_(left.length) }),
+      el('ul', { class: 'files' }, left.map((u) => gapRow(u, run, G, false))))));
+    return el('section', { class: 'room-free', id: 'room-drive', 'aria-labelledby': 'room-drive-h' },
+      el('h3', { id: 'room-drive-h', text: 'ما ينقص الملف من Google Drive' }),
+      el('p', { class: 'hint', text: 'ضع ما ينقص الملف في مجلد على Google Drive، بأي عدد من الملفات ودون ترتيب، وأضف رابطه هنا. يقرأ Claude كل ملف فيه كله، فيضع كل مستند في بنده، '
+        + 'أو يكتب منه مستندًا ناقصًا، أو يذكر سبب ردّه أمامه. وكلما أضفتَ إلى المجلد اضغط «حدّث القائمة»: يُرسل إلى Claude ما جدّ فيه فقط.' }),
+      el('div', { class: 'line' }, field, el('button', { type: 'button', class: 'btn sm', 'data-gd-add': '1', disabled: !can || null }, 'أضف الرابط')),
+      !S.mcp && S.ready ? el('p', { class: 'hint', text: 'Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ارفع الملفات من جهازك في «ملفات لا تعرف بنودها».' }) : null,
+      links.length ? el('ul', { class: 'files', id: 'room-drive-list' }, links) : null, msgOf('gd'));
+  }
+  // a link given for what the file lacks, or (`again`) one that is there listed anew: its files beside those of the other links — a file of
+  // the dossier's own files (the files tab) or of another link is not taken twice; one that was there keeps the time it came (sent already)
+  async function addGapDrive(again) {
+    const sid = sidNow();
+    if (!sid || S.R.busy) return;
+    const typed = !again, link = again ? { id: again.id, folder: again.kind === 'folder' } : driveLink(S.R.room.link || '');
+    if (!link) return flow('gd', 'bad', 'ضع رابط مجلد أو ملف على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!S.mcp) return flow('gd', 'bad', NOT_HERE);
+    if (typed) again = gapDrive(runNow()).drives.find((x) => x.id === link.id) || null;      // a link that is there already is listed anew
+    S.R.busy = true; flow('gd', 'run', 'يفتح Google Drive الرابط…');
+    try {
+      let kind = link.folder ? 'folder' : 'file', name = again ? again.name || null : null, got = { files: [], native: [] }, item = null;
+      try { item = await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true }); }
+      catch (e) { if (!link.folder || DRIVE_STOP.includes(e && e.code)) throw e; }           // a folder is listed even when its own name is not given
+      if (!link.folder && !isMap(item)) throw { code: 'tool_error', message: '' };
+      if (isMap(item)) {
+        name = clean(item.title || item.name, 150) || name;
+        if (item.mimeType === GAPPS + 'folder') kind = 'folder';
+        else if (!link.folder && String(item.mimeType || '').startsWith(GAPPS)) return flow('gd', 'bad', '«' + (name || 'الملف') + '» مستند Google، ولا يُنزَّل كما هو: نزّله PDF وضعه على Drive، ثم أضف رابطه.');
+        else if (!link.folder) got.files.push({ id: link.id, name: clean(name, 120) || link.id, size: Number(item.fileSize || item.size) || null, path: null });
+      }
+      if (kind === 'folder') { flow('gd', 'run', 'يقرأ Google Drive قائمة ملفات المجلد…'); got = await listDrive(link.id); }
+      if (sidNow() !== sid) return;                                                          // he opened another dossier meanwhile
+      const run = S.R.runs[sid], { drives, files } = gapDrive(run), was = files.filter((f) => f.from === link.id), others = files.filter((f) => f.from !== link.id);
+      const ours = new Set(srcOf(run).files.map((f) => f.id)), taken = new Set(others.map((f) => f.id));
+      if (!got.files.length && !was.length) return flow('gd', 'bad', got.native.length ? 'كل ما في المجلد مستندات Google، ولا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد.'
+        : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+      const now = new Date().toISOString(), old = new Map(was.map((f) => [f.id, f])), enc = new TextEncoder(), G = gapRec();
+      const stateIn = (f) => gapOf(Object.assign({}, f, { slot: null, drive: true }), run, G)[0];
+      const since = (f) => (old.has(f.id) && !['missing', 'bad'].includes(stateIn(old.get(f.id))) ? old.get(f.id).at || (again && again.listed) || null : now);  // one that did not come: tried anew
+      const fresh = got.files.filter((f) => DRIVE_RE.test(f.id) && !taken.has(f.id) && !ours.has(f.id)), mine = fresh.map((f) => Object.assign({}, f, { from: link.id, at: since(f) })), kept = [];
+      const keepGone = was.filter((f) => !got.files.some((x) => x.id === f.id) && GD_STAY.includes(stateIn(f)));   // sent before, gone from his Drive since: kept
+      let room = GD_BYTES - others.reduce((a, f) => a + enc.encode(JSON.stringify(f)).length + 1, 0);
+      for (const f of [...keepGone, ...mine]) { room -= enc.encode(JSON.stringify(f)).length + 1; if (room < 0 || others.length + kept.length >= GD_MOST) break; kept.push(f); }
+      const more = keepGone.length + mine.length - kept.length;
+      const d = { id: link.id, kind, name: name || null, listed: now, total: mine.length, more, native: got.native.slice(0, 40) };
+      const gap_drive = { drives: drives.some((x) => x.id === link.id) ? drives.map((x) => (x.id === link.id ? d : x)) : [...drives, d], files: [...others, ...kept] };
+      if (!(await saveRun(sid, { gap_drive }))) return flow('gd', 'bad', 'تعذّر حفظ قائمة الملفات. أعد المحاولة.');
+      if (typed) S.R.room.link = '';
+      const added = mine.filter((f) => !old.has(f.id)).length, twice = got.files.length - fresh.length;
+      const retry = mine.filter((f) => old.has(f.id) && ['missing', 'bad'].includes(stateIn(old.get(f.id)))).length;     // did not come: sent again
+      flow('gd', mine.length ? 'ok' : '', (!mine.length ? (again ? 'حُدّثت القائمة: لا ملفات جديدة فيه.' : 'لا ملفات جديدة في هذا الرابط.')
+        : again ? 'حُدّثت قائمة ' + (kind === 'folder' ? 'المجلد' : 'الملف') + ': ' + files_(mine.length) + (added ? '، منها الجديد: ' + AR(added) : '، ولا جديد فيها') + '.'
+          : 'أُضيف من Google Drive: ' + files_(mine.length) + '.')
+        + (retry > 0 ? ' ويُحاول Claude من جديد إحضار ما لم يصل منه: ' + files_(retry) + '.' : '')
+        + (twice > 0 ? ' ما هو في ملفات المستحضر أو في رابط آخر من قبل لم يُكرَّر: ' + files_(twice) + '.' : '')
+        + (more > 0 ? ' لم تتسع القائمة لـ ' + files_(more) + ': ضعها في مجلد آخر وأضف رابطه بعد أن يُرسل هذا.' : '')
+        + (added || retry ? ' ثم اضغط «أرسل إلى Claude».' : ''));
+    } catch (e) { flow('gd', 'bad', driveWhy(e)); }
+    finally { S.R.busy = false; paintFlow(); }
+  }
+  // a link taken out of the review: its files not sent yet go with it; one sent stays (Claude's answer on it stands beside it)
+  async function dropGapDrive(id) {
+    const sid = sidNow(), run = runNow(), g = gapDrive(run);
+    if (!sid || S.R.busy || !g.drives.some((x) => x.id === id)) return;
+    const G = gapRec(), stay = g.files.filter((f) => f.from === id && GD_STAY.includes(gapOf(Object.assign({}, f, { slot: null, drive: true }), run, G)[0]));
+    S.R.busy = true;
+    try {
+      const gap_drive = { drives: g.drives.filter((x) => x.id !== id), files: [...g.files.filter((f) => f.from !== id), ...stay.map((f) => Object.assign({}, f, { from: null }))] };
+      if (await saveRun(sid, { gap_drive })) flow('gd', '', stay.length ? 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى Claude: ' + files_(stay.length) + '.' : '');
+      else flow('gd', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
+    } finally { S.R.busy = false; paintFlow(); }
+  }
   function roomFree(run, rec, G) {
     if (!S.db || !sidNow()) return null;
     const here = new Set(allItems(rec).map((it) => it.s)), mine = gapsOf(run).filter((u) => !gapSlots(u, G).some((x) => here.has(x)));
@@ -4404,7 +4523,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     try {
       const how = await wake(b, 'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
       if (how === 'stop') return;
-      const at = new Date().toISOString(), id = rid(), files = gapsOf(run).some((u) => gapOf(u, run, gapRec())[0] === 'new');
+      const at = new Date().toISOString(), id = rid(), files = gapFilesOf(run).some((u) => gapOf(u, run, gapRec())[0] === 'new');
       if (!(await saveRun(sid, Object.assign({ review: { id, at } }, files ? { supply: { id, at } } : {})))) return flow(ROOM, 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');
       S.R.msg.room = sentWord(how);
     } finally { S.R.busy = false; paintFlow(); }
@@ -4433,7 +4552,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         : unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وحدّث الملف به' : 'حدّث الملف بما أضفتُه في «' + ROOM_NAME + '»') + ' — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
       if (how === 'stop') return;
       const at = new Date().toISOString(), id = rid(), rv = isMap(run.review) && run.review.id ? run.review : null;
-      const files = unsent && gapsOf(run).some((x) => gapOf(x, run, G)[0] === 'new');
+      const files = unsent && gapFilesOf(run).some((x) => gapOf(x, run, G)[0] === 'new');
       const writes = +rec.write > 0 || allItems(rec).some((it) => { const c = choiceIn(run, it.s); return !!c && c.choice === 'write' && !sameChoice(c, it.ch); });
       const first = again && u0 ? u0 : null;                  // again: the press it continues — its step 10, its time, whether step 8 was in it
       const update = { id, at, began: first ? first.began || first.at : at, of10: first ? first.of10 : askedOf(run, STEPS_N).id,
@@ -4453,6 +4572,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.stopUp) { S.R.stopUp = true; return paintRoom(); }            // the one press taken while an upload goes on
     if (d.goto) return setTab(d.goto);
     if (d.roomCancel !== undefined) { S.R.confirm = null; return paintFlow(); }
+    if (d.gdAdd) return addGapDrive();
+    if (d.gdRelist) { const x = gapDrive(run).drives.find((y) => y.id === d.gdRelist); return x ? addGapDrive(x) : null; }
+    if (d.gdDrop) return dropGapDrive(d.gdDrop);
     if (d.roomAt !== undefined && rec) return roomShow(d.roomAt, +d.roomDoc || 0, b.closest('#room-front') ? 'doc' : 'pick');
     if (d.roomTo) return roomShow(d.roomTo, 0, 'nav');
     if (d.roomBack !== undefined) {
@@ -4533,7 +4655,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.ungap) return ungap(d.ungap, ROOM);
     if (d.roomSend) return roomSend(b);
   });
-  $('[data-pane="room"]').addEventListener('keydown', (e) => {        // Enter in the line of his reason: as «حفظ الاختيار»
+  $('[data-pane="room"]').addEventListener('keydown', (e) => {        // Enter in the line of his reason: as «حفظ الاختيار»; in the Drive link's, «أضف الرابط»
+    if (e.key === 'Enter' && !e.isComposing && e.target.id === 'room-link') { e.preventDefault(); S.R.room.link = e.target.value; const go = $('[data-gd-add]'); if (go && !go.disabled) go.click(); return; }
     if (e.key !== 'Enter' || e.isComposing || !(e.target instanceof HTMLInputElement) || !e.target.matches('.room-it input.why-in')) return;
     const ok = e.target.closest('.room-it').querySelector('[data-room-ok]');
     if (ok && !ok.disabled) { e.preventDefault(); ok.click(); }

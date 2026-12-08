@@ -409,7 +409,7 @@
   ctd: "ST-T"
   title: {en: "Stress testing 10-30% degradation", ar: "اختبارات الإجهاد بتحلل 10-30%"}
   question: {en: "Are forced degradation studies reported in Annex V under conditions drastic enough to yield 10-30% degradation (acid, alkali, oxidation, heat, light/photostability), with validation chromatograms per API showing active and degradation peaks, and scientific evidence for any API found stable?", ar: "هل أُبلغ عن دراسات التحلل القسري في الملحق الخامس تحت ظروف قاسية بما يكفي لإحداث تحلل بنسبة 10-30% (حمضي، قلوي، أكسدة، حرارة، ضوء/ثبات ضوئي)، مع كروماتوجرامات التحقق لكل مادة فعالة توضح قمم المادة الفعالة ونواتج التحلل، ودليل علمي لأي مادة فعالة وُجدت ثابتة؟"}
-  applies: "true"
+  applies: "not biological"        # stress testing to 10-30% degradation with chromatograms per API is a chemical's (WHO TRS 929 Annex 5, ICH Q1A): a biological's stress studies follow ICH Q5C and, for a vaccine, WHO TRS 962 Annex 3 — a vaccine, 8/12
   severity: major
   evidence:
     slots: [P-10]

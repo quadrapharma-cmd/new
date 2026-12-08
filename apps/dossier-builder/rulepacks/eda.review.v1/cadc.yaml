@@ -427,7 +427,7 @@
   ctd: "3.2.P.5.5"
   title: {en: "Organic impurities controlled per monograph and Q3B", ar: "ضبط الشوائب العضوية وفق الدستور وICH Q3B"}
   question: {en: "Is a related substances / organic impurities test included as in the finished product monograph (applied to any capsule type or tablet coat covered by a USP monograph), or where the monograph has none, is a stability-indicating method provided so that unjustified peaks can be assessed according to ICH Q3B?", ar: "هل أُدرج اختبار المواد ذات الصلة / الشوائب العضوية كما في دراسة المستحضر النهائي بدستور الأدوية (ويُطبق على أي نوع كبسولة أو تغليف قرص تشمله دراسة USP)، أو عند خلو الدراسة منه هل قُدّمت طريقة دالّة على الثبات بحيث تُقيَّم القمم غير المبررة وفق ICH Q3B؟"}
-  applies: "true"
+  applies: "not biological"        # ICH Q3B(R2) does not cover biological/biotechnological products: a biological's impurities and specification are ICH Q6B's (IN-Q6B-01) — a vaccine, 8/12
   severity: major
   evidence:
     slots: [P-09, P-12]

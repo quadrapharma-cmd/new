@@ -1101,6 +1101,13 @@ def inputs_take(d, words, sid=None):
     fetch = d / 'fetch'
     fetch.mkdir(parents=True, exist_ok=True)
     listed = {e['id']: e for e in source_of(run, fetch)[1] if e['via'] == 'drive' and not e.get('refused')}
+    return take_drive(fetch, listed, words)
+
+
+def take_drive(fetch, listed, words):
+    """Drive files as his connector gave them, each put as <fetch>/<file id>.bin (`listed`: the Drive files of the dossier that may be
+    given, by id): each word the result the session's tools saved (the connector's JSON, with the file's id and its bytes in
+    base64), the session's transcript (.jsonl), or a file's own bytes followed by its id. Prints `took`, `refused`, `left`."""
     need = {i for i, e in listed.items() if in_fetch(fetch, e)}
     got, no, i = {}, [], 0
     while i < len(words):
@@ -2282,7 +2289,13 @@ GAP_SOURCE = 'يكتب منه Claude مستند بنده حين يُبنى ال�
 GAP_NOT_WRITTEN = 'لا يكتب البرنامج مستند هذا البند: تُصدره جهة أخرى، فيُقدَّم مستندها نفسه.'
 GAP_THERE = {NOT_THERE['asset']: 'لم يوجد في مساحة الصفحة: أزله وأضفه من جديد، ثم أرسله إلى Claude.',
              NOT_THERE['differs']: 'وصل غير مطابق لما رُفع: أزله وأضفه من جديد، ثم أرسله إلى Claude.',
-             NOT_THERE['id']: 'بيانه في القائمة غير سليم: أزله وأضفه من جديد.'}
+             NOT_THERE['id']: 'بيانه في القائمة غير سليم: أزله وأضفه من جديد.',
+             # a file of his Drive link in the review (run document `gap_drive`)
+             NOT_THERE['drive']: ('تعذّر إحضاره من Google Drive: تأكد أنه ما زال في مكانه وأن حسابك يصل إليه، ثم اضغط «حدّث القائمة» '
+                                  'وأرسله إلى Claude.'),
+             NOT_THERE['big']: ('أكبر من ١٠ ميجابايت ولم يُتَح إحضاره بالرابط: اجعل مشاركته على Google Drive «أي شخص لديه الرابط» (مُشاهد)، '
+                                'ثم اضغط «حدّث القائمة» وأرسله إلى Claude؛ أو ارفعه من جهازك في «ملفات لا تعرف بنودها».')}
+GAP_DRIVE_MOST = 300                                # the files of his Drive links in the review taken from the run document
 
 
 def gaps_state(d):
@@ -2318,7 +2331,43 @@ def gap_entries(run):
                         'beside': r.get('beside') is True and r.get('replace') is not True and bool(gap_slot(r.get('slot'))),
                         # «أضف ملفًا يُكتب منه»: what its item is written from, not its document (`gaps use`)
                         'write': r.get('write') is True and r.get('replace') is not True and r.get('beside') is not True and bool(gap_slot(r.get('slot')))}
+    out.update(gap_drive_entries(run, sup))
     return out
+
+
+def gap_drive_entries(run, sup):
+    """The files of the Google Drive links he gave in the review for what the file lacks (his words of 8/12: «ضيف في اخر تبويب لينك
+    فولدر درايف لتحديث النواقص»; `gap_drive` in the run document: {drives, files: [{id, name, size, path, from, at}]}): each a file
+    whose item Claude finds (`slot` None), brought as a Drive file of the files tab is (<dir>/gaps/fetch/<file id>.bin, steps/
+    drive_link.py --gaps, or his connector and `gaps got`). A file listed after his last send goes with the next one."""
+    s = run.get('gap_drive') if isinstance(run, dict) and isinstance(run.get('gap_drive'), dict) else {}
+    num = lambda v: int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else None      # noqa: E731
+    out = {}
+    for f in (s.get('files') if isinstance(s.get('files'), list) else [])[:GAP_DRIVE_MOST]:
+        if not isinstance(f, dict) or not isinstance(f.get('id'), str) or not re.fullmatch(DRIVE_ID, f['id']) or f['id'] in out:
+            continue
+        at = f['at'] if isinstance(f.get('at'), str) else ''
+        if not sup.get('at') or at > str(sup['at']):
+            continue
+        out[f['id']] = {'id': f['id'], 'via': 'drive', 'name': cut(str(f.get('name') or f['id']), 200), 'size': num(f.get('size')),
+                        'path': cut(str(f.get('path') or ''), 200), 'from': f.get('from') if isinstance(f.get('from'), str) else None,
+                        'slot': None, 'title': None, 'at': at, 'swap': False, 'beside': False, 'write': False}
+    return out
+
+
+def gap_retry(g, e):
+    """A Drive file that did not come (`missing`, `bad`) and that he listed again since («حدّث القائمة»: a later `at`, carried by a
+    later send): tried anew — its shared link too, which he may have opened since (its `.nolink` mark is removed). True when it is;
+    the caller keeps gaps.json, so that it is tried once for that listing."""
+    x = g['entries'].get(e['id'])
+    if e.get('via') == 'drive' and isinstance(x, dict) and x.get('state') in ('missing', 'bad') and e['at'] > str(x.get('at') or ''):
+        for k in ('state', 'note'):
+            x.pop(k, None)
+        x['at'] = e['at']
+        if g.get('_dir'):
+            (Path(g['_dir']) / 'gaps' / 'fetch' / (e['id'] + '.nolink')).unlink(missing_ok=True)
+        return True
+    return False
 
 
 def open_items(work):
@@ -2425,14 +2474,39 @@ def gaps_plan(d, sid=None):
         return 2 if g.startswith('REFUSED') or g == NO_DOSSIER else 1
     fetch = d / 'gaps' / 'fetch'
     fetch.mkdir(parents=True, exist_ok=True)
-    assets, n = [], 0
+    assets, drive, n, again = [], [], 0, False
     for e in gap_entries(run).values():
+        again = gap_retry(g, e) or again
         if e.get('refused') or not gap_needs(g, e):
             continue
         n += 1
-        assets += [a for a in in_fetch(fetch, e) if a not in assets]
-    print(json.dumps({'files': n, 'assets': {'out_dir': str(fetch), 'ids': assets}, 'ready': not assets}, ensure_ascii=False))
+        need = in_fetch(fetch, e)
+        if e['via'] == 'drive':                         # his Drive link in the review: by its shared link first, then his connector
+            if need:
+                tried = (fetch / (e['id'] + '.nolink')).exists()
+                drive.append({'id': e['id'], 'bytes': e['size'], 'how': 'link' if not tried else 'none' if (e['size'] or 0) > FETCH_MOST else 'connector'})
+            continue
+        assets += [a for a in need if a not in assets]
+    if again:
+        gaps_save(d, g)
+    left = [x for x in drive if x['how'] != 'none']
+    print(json.dumps({'files': n, 'assets': {'out_dir': str(fetch), 'ids': assets}, **({'drive': drive} if drive else {}),
+                      'ready': not assets and not left}, ensure_ascii=False))
     return 0
+
+
+def gaps_got(d, words, sid=None):
+    """A file of his Drive link in the review as his connector gave it, put where `take` takes it from (<dir>/gaps/fetch/<file id>.bin):
+    as `inputs take` does for the files tab — each word the result the session's tools saved, the session's transcript, or the
+    file's own bytes followed by its id. Nothing of a file is printed."""
+    d, run, g = gaps_for(d, sid)
+    if d is None:
+        print(g)
+        return 2 if g.startswith('REFUSED') or g == NO_DOSSIER else 1
+    fetch = d / 'gaps' / 'fetch'
+    fetch.mkdir(parents=True, exist_ok=True)
+    listed = {i: e for i, e in gap_entries(run).items() if e['via'] == 'drive'}
+    return take_drive(fetch, listed, words)
 
 
 def gaps_take(d, sid=None):
@@ -2447,6 +2521,7 @@ def gaps_take(d, sid=None):
     work, fetch = d / 'work', d / 'gaps' / 'fetch'
     took, no = [], []
     for e in gap_entries(run).values():
+        gap_retry(g, e)
         if not gap_needs(g, e):
             y = g['entries'].get(e['id']) or {}
             if y.get('state') == 'taken':               # taken before, not answered yet: listed again
@@ -2823,15 +2898,20 @@ def gaps_view(d):
         return 2
     run, st, g = read(d / 'run.json'), state_of(d), gaps_state(d)
     listed = gap_entries(run) if isinstance(run, dict) else None      # None: his word not read on this machine yet (a dossier made again)
+    g['_dir'] = str(d)
+    for e in (listed or {}).values():                   # a Drive file listed again and sent since: not answered yet
+        gap_retry(g, e)
     for k in [k for k, x in g['entries'].items() if listed is not None and k not in listed and x.get('state') not in ('placed',)]:
         del g['entries'][k]                             # removed from the page: nothing of it stays here
+        if re.fullmatch(DRIVE_ID, k):                   # a Drive file listed again after his send: its link is tried anew with the next
+            (d / 'gaps' / 'fetch' / (k + '.nolink')).unlink(missing_ok=True)
     sup = run.get('supply') if listed is not None and isinstance(run.get('supply'), dict) else {}
     if sup.get('id') and all((g['entries'].get(k) or {}).get('state') not in (None, 'taken') for k in listed):
         g['request'] = sup['id']
     gaps_save(d, g)
     s9 = step_of(st, 9)
     ended = str(s9.get('ended') or '')
-    keep = ('state', 'slot', 'ctd', 'item', 'note', 'warn', 'pages')
+    keep = ('state', 'slot', 'ctd', 'item', 'note', 'warn', 'pages', 'at')
     shown = lambda t: {**{f: t.get(f) for f in keep if t.get(f) is not None}, 'word': GAP_WORDS.get(t.get('state'), '')}     # noqa: E731
     v = {'key': 'gaps', 'at': now(), 'request': g.get('request'), 'step9': s9.get('state', 'waiting'),
          'entries': {k: {**shown(x), **({'taken': x['pages_taken']} if x.get('pages_taken') else {}),
@@ -2850,7 +2930,8 @@ def gaps_view(d):
 
 
 def gaps(d, rest):
-    """`gaps <dir> plan | take [--for <sheet id>] | give|use <id> <item> --seen '…' [--pages 1-3] [--also] | refuse <id> '<why>' | view`."""
+    """`gaps <dir> plan | take [--for <sheet id>] | got <saved result>… | give|use <id> <item> --seen '…' [--pages 1-3] [--also] |
+    refuse <id> '<why>' | view`."""
     sid = None
     if '--for' in rest:
         at = rest.index('--for')
@@ -2863,6 +2944,8 @@ def gaps(d, rest):
         return gaps_plan(d, sid)
     if rest[:1] == ['take']:
         return gaps_take(d, sid)
+    if rest[:1] == ['got'] and len(rest) >= 2:
+        return gaps_got(d, rest[1:], sid)
     if rest[:1] in (['give'], ['use']) and len(rest) >= 3:
         opts, more = {}, list(rest[3:])
         while more:
@@ -2879,7 +2962,8 @@ def gaps(d, rest):
         return gaps_refuse(d, rest[1], rest[2])
     if rest[:1] == ['view']:
         return gaps_view(d)
-    print("gaps <dir> plan | take [--for <sheet id>] | give|use <id> <item> --seen '…' [--pages 1-3] [--also] | refuse <id> '<why>' | view")
+    print("gaps <dir> plan | take [--for <sheet id>] | got <saved result>… | give|use <id> <item> --seen '…' [--pages 1-3] [--also] | "
+          "refuse <id> '<why>' | view")
     return 1
 
 
