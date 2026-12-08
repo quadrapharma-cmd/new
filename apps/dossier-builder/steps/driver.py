@@ -2887,14 +2887,16 @@ GAP_WORDS = {'taken': 'وصل إلى Claude', 'waiting': 'قُبل: يدخل ب�
              'replaced': 'حلّ محلّه غيره', 'missing': 'لم يصل', 'bad': 'لم يصل سليمًا', 'source': 'يُكتب منه مستند بنده'}
 
 
-def gaps_view(d):
+def gaps_view(d, quiet=False):
     """Their record for the files tab (<dir>/views/gaps.json, the page's `runs/<sheet id>/steps/gaps`): each file's state and why
     (`entries`, by the page's own id), the items still missing a file may be given to now (`open`, once step 9 made the list),
     and `after9` — files placed since step 9 last ran, which go into the dossier's outputs when step 9 is asked again. His send is
-    answered (`request`) once every file it carried is."""
+    answered (`request`) once every file it carried is. `quiet` (keep's safety net, §3): writes the view file but prints nothing
+    and does not persist the derived files state (gaps.json, the Drive-link retry markers)."""
     d, work, _ = dirs(d)
     if not (d / 'steps.json').exists():
-        print(NO_DOSSIER)
+        if not quiet:
+            print(NO_DOSSIER)
         return 2
     run, st, g = read(d / 'run.json'), state_of(d), gaps_state(d)
     listed = gap_entries(run) if isinstance(run, dict) else None      # None: his word not read on this machine yet (a dossier made again)
@@ -2903,12 +2905,13 @@ def gaps_view(d):
         gap_retry(g, e)
     for k in [k for k, x in g['entries'].items() if listed is not None and k not in listed and x.get('state') not in ('placed',)]:
         del g['entries'][k]                             # removed from the page: nothing of it stays here
-        if re.fullmatch(DRIVE_ID, k):                   # a Drive file listed again after his send: its link is tried anew with the next
+        if not quiet and re.fullmatch(DRIVE_ID, k):     # a Drive file listed again after his send: its link is tried anew with the next
             (d / 'gaps' / 'fetch' / (k + '.nolink')).unlink(missing_ok=True)
     sup = run.get('supply') if listed is not None and isinstance(run.get('supply'), dict) else {}
     if sup.get('id') and all((g['entries'].get(k) or {}).get('state') not in (None, 'taken') for k in listed):
         g['request'] = sup['id']
-    gaps_save(d, g)
+    if not quiet:
+        gaps_save(d, g)
     s9 = step_of(st, 9)
     ended = str(s9.get('ended') or '')
     keep = ('state', 'slot', 'ctd', 'item', 'note', 'warn', 'pages', 'at')
@@ -2925,7 +2928,8 @@ def gaps_view(d):
         v['open'] = [{'slot': s, 'ctd': i['ctd'], 'title': i['title'], 'from': i['from'], 'kind': i['kind']} for s, i in list(items.items())[:GAP_MOST]]
         v['open_more'] = max(0, len(items) - GAP_MOST)
     write(d / 'views' / 'gaps.json', fit(v))
-    print(str(d / 'views' / 'gaps.json'))
+    if not quiet:
+        print(str(d / 'views' / 'gaps.json'))
     return 0
 
 
@@ -3200,20 +3204,24 @@ def room_fit(v):
     return v
 
 
-def room_view(d):
+def room_view(d, quiet=False):
     """The record of «مراجعة الملف واستكماله» once step 10 is done (and its package is in the page: the documents open from it).
-    Made again after anything that changes the dossier's outputs (step 9 or 10 run again)."""
+    Made again after anything that changes the dossier's outputs (step 9 or 10 run again). `quiet` (keep's safety net, §3):
+    writes the view file but prints nothing and does not persist the derived review state (room-notes.json)."""
     d, work, _ = dirs(d)
     if not (d / 'steps.json').exists():
-        print(NO_DOSSIER)
+        if not quiet:
+            print(NO_DOSSIER)
         return 2
     s10 = step_of(state_of(d), 10)
     if s10.get('state') != 'done':
-        print('REFUSED: the dossier opens for his review once step 10 is done (its record and package first).')
+        if not quiet:
+            print('REFUSED: the dossier opens for his review once step 10 is done (its record and package first).')
         return 2
     m = read(work / 'model.json')
     if not isinstance(m, dict) or not m.get('requirements'):
-        print('REFUSED: no model of the dossier after step 10 (desk/model.py writes work/model.json with the report).')
+        if not quiet:
+            print('REFUSED: no model of the dossier after step 10 (desk/model.py writes work/model.json with the report).')
         return 2
     cz = read(work / 'ctdzip.json') or {}
     zinfo, places, znote = room_zip(work)
@@ -3261,7 +3269,8 @@ def room_view(d):
     if rv.get('id') and not any(not x.get('answer') for x in rs['notes'].values()) and \
             (sup.get('id') != rv['id'] or gaps_state(d).get('request') == rv['id']):
         rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
-        room_save(d, rs)
+        if not quiet:
+            room_save(d, rs)
     fx, fix = rs.get('fix') if isinstance(rs.get('fix'), dict) else {}, None
     if fx.get('at'):                                    # his last «صحّح ملاحظات المراجعة» (§4e): what Claude's word made of its notes
         began, how = str(fx.get('began') or fx['at']), {}
@@ -3279,7 +3288,8 @@ def room_view(d):
                      for k in sorted(mods, key=lambda k: int(k) if k.isdigit() else 9)]}
     v = room_fit({k: x for k, x in v.items() if x is not None})
     write(d / 'views' / 'room.json', v)
-    print(str(d / 'views' / 'room.json'))
+    if not quiet:
+        print(str(d / 'views' / 'room.json'))
     return 0
 
 
@@ -4087,12 +4097,14 @@ def bundle_of(d, st):
             'gaps': read(d / GAPS), **({'room': read(d / ROOM_NOTES)} if (d / ROOM_NOTES).exists() else {})}
 
 
-def _reached_records(d, st):
-    """The record of every step the page can show (its state is running, needs, done or failed), each redrawn from the step
-    as it now stands — a step still being worked is always redrawn; a done or failed record is kept as it was while nothing
-    of the step changed (its state, when it ran, the request it answers), so a costly step 7 is not drawn again for nothing.
-    `keep` returns these so the session sends any the store is behind on: a press that runs several steps in the background
-    (§4e) otherwise leaves a finished step's tab saying «يعمل الآن» although the step is done."""
+def _due_records(d, st):
+    """Every record the page shows for this dossier, redrawn from the dossier as it now stands, so `keep` can return them and
+    the session send any the store is behind on — a press that runs steps in the background (§4e) otherwise leaves a finished
+    step's tab saying «يعمل الآن» although it is done, or the review tab blank because its `of10` no longer matches his last
+    step 10. A step's record is redrawn while it runs; a done or failed one is kept as it was while nothing of the step changed
+    (its state, when it ran, the request it answers), so a costly step 7 is not drawn again for nothing. The review tab (room,
+    once step 10 is done) is redrawn only when step 10's request or end changed; the files tab (gaps) is cheap, so it is redrawn
+    each time and returned when it has anything to show. room and gaps are drawn read-only (no change to his notes or files)."""
     sheet = st.get('sheet')
     if not sheet:
         return []
@@ -4110,6 +4122,18 @@ def _reached_records(d, st):
         if not fresh:
             view(d, n, quiet=True)
         out.append({'step': n, 'collection': coll, 'doc_id': str(n), 'file': str(vp)})
+    s10 = step_of(st, 10)
+    if s10.get('state') == 'done':                       # the review tab, once step 10 is done
+        rp = d / 'views' / 'room.json'
+        old = read(rp) if rp.is_file() else None
+        fresh = isinstance(old, dict) and old.get('of10') == s10.get('request') and old.get('ended10') == s10.get('ended')
+        if (fresh or room_view(d, quiet=True) == 0) and rp.is_file():
+            out.append({'name': 'room', 'collection': coll, 'doc_id': 'room', 'file': str(rp)})
+    gp = d / 'views' / 'gaps.json'                        # the files tab, whenever it has his files or the items still missing
+    if gaps_view(d, quiet=True) == 0 and gp.is_file():
+        g = read(gp)
+        if isinstance(g, dict) and (g.get('entries') or g.get('open')):
+            out.append({'name': 'gaps', 'collection': coll, 'doc_id': 'gaps', 'file': str(gp)})
     return out
 
 
@@ -4124,7 +4148,7 @@ def keep(d):
     import hashlib
     d, work, _ = dirs(d)
     st = state_of(d)
-    records = _reached_records(d, st)
+    records = _due_records(d, st)
     if step_of(st, 1).get('state') != 'done':
         print(json.dumps({'upload': None, 'nothing': True, 'records': records}, ensure_ascii=False))
         return 0
