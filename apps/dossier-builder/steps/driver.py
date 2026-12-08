@@ -3764,10 +3764,19 @@ def store_of(work):
     return Store(Work(work), None), ToolError, glossary
 
 
+def listed(rows, item, who):
+    """The row of the company's list that asks the same item of the same party, wherever it was asked (step 7 names the place in
+    the dossier, a handed note its item): one request, listed once. Compared without spaces, tatweel and diacritics."""
+    def key(s):
+        return ' '.join(re.sub(r'[ـً-ْٰ]', '', str(s or '')).casefold().split())
+    return next((list(r) for r in rows if isinstance(r, list) and len(r) == 3 and key(r[0]) == key(item) and key(r[2]) == key(who)), None)
+
+
 def room_settle(d, raw):
     """`room <dir> settle '<json>'` (one object or a list; `@<file>` for a long one): Claude's word on notes `own` lists — `all`, while
     his «صحّح ملاحظات المراجعة» is going on — {key, how, why}; `handed` adds {item, who}, `asked` adds {item, value, options: [{value,
-    where}, …]}. Every one is checked before any is kept."""
+    where}, …]}. Every one is checked before any is kept. A note handed with a request its party already has in the company's list
+    (the same item, asked in another place) points to that row and adds none."""
     d, work, _ = dirs(d)
     try:
         got = json.loads(Path(raw[1:]).read_text(encoding='utf-8') if raw.startswith('@') else raw)
@@ -3826,7 +3835,11 @@ def room_settle(d, raw):
     try:
         for n, how, t in plan:
             if how == 'handed':
-                store.gap({'item': t['item'], 'where': t['where'], 'who': t['who']})
+                row = listed(store.d['report'].get('company_gaps') or [], glossary(t['item']), glossary(t['who']))
+                if row:                                   # the same request of the same party is listed: the note points to it
+                    t['item'], t['where'], t['who'] = row
+                else:
+                    store.gap({'item': t['item'], 'where': t['where'], 'who': t['who']})
             elif how == 'asked':
                 store.to_confirm({'item': t['item'], 'value': t['value'], 'why': t['why'], 'options': t['options']})
             store.d.setdefault('settled', {})[n['key']] = glossary({

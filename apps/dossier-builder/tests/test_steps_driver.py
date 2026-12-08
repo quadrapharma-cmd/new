@@ -113,6 +113,10 @@ def own_check(d, seen=None):
     words = [{'key': n['key'], 'how': 'corrected', 'why': 'صُحِّحت في نسخة البرنامج (تجربة).'} if 'corrected' in n['may'] else
              {'key': n['key'], 'how': 'handed', 'why': 'بيانات لدى الشركة المصنّعة (تجربة).', 'item': f"استكمال للتجربة: {n['key']}",
               'who': 'الشركة المصنّعة'} for n in notes]
+    same = next((w for w in words if w['how'] == 'handed'), None) if seen is not None else None
+    if same:                            # a request its maker already has in the company's list (step 7's, «شهادة GMP»): listed once
+        same['item'] = 'شهادة GMP'
+        seen['own_same'] = same['key']
     if words:
         code, out = drv('room', d, 'settle', json.dumps(words, ensure_ascii=False))
         assert code == 0, out
@@ -452,7 +456,12 @@ def test_what_the_program_made_is_checked_before_the_report(ran):
     assert set(settled) == {n['key'] for n in own}                        # what was refused left nothing behind
     assert all(x['by'] == 'claude' and x['how'] in ('corrected', 'handed') and x['why'] and x['at'] and x['note'] for x in settled.values())
     handed = [x['gap'] for x in settled.values() if x['how'] == 'handed']
-    assert all(g in dec['report']['company_gaps'] for g in handed) and all(g[2] == 'الشركة المصنّعة' for g in handed)
+    assert all(g in dec['report']['company_gaps'] for g in handed)
+    assert all(x['gap'][2] == 'الشركة المصنّعة' for k, x in settled.items() if x['how'] == 'handed' and k != seen['own_same'])
+    # a note handed with a request already in the list (the same item of the same party, asked at step 7 in another place): it
+    # points to that row, and the list does not say it twice
+    assert settled[seen['own_same']]['gap'] == ['شهادة GMP', 'Module 1، البند 1.2.4', 'الشركة المصنعة']
+    assert [g for g in dec['report']['company_gaps'] if g[0] == 'شهادة GMP'] == [settled[seen['own_same']]['gap']]
     # the model made with the report: each note settled, said in its place; nothing left for the check
     m = json.loads((w.root / 'model.json').read_text(encoding='utf-8'))
     assert m['made']['stage'] == 'report'

@@ -10,7 +10,8 @@ The rules the program runs by itself (each finding says its pages):
   · old references: pharmacopoeia editions and WHO Technical Report Series ten years old or more;
   · regional information (3.2.R) of one page;
   · clinical data ten years old or more, post-marketing experience stated as none, pharmacovigilance empty;
-  · no GMP certificate, no certificate of a pharmaceutical product (CPP) among the documents;
+  · no GMP certificate, or only old ones (named with their pages), no certificate of a pharmaceutical product (CPP) among the
+    documents;
   · a Module 1 received in another region's layout, its empty sections, its heading-only documents, the same pages in two
     experts' sections, mock-ups without Arabic;
   · a printed CTD number whose title is another section's (from the cut);
@@ -31,6 +32,15 @@ ANIMAL = re.compile(r'\b(beef|bovine|casein|peptone|porcine|pancrea\w*|calf|hors
 SHELF = re.compile(r'(\d+)\s*months?\s+from\s+(?:the\s+)?(date\s+of\s+(?:the\s+)?(?:last\s+)?[a-z]+(?:\s+[a-z]+)?)', re.I)
 PHARMA = re.compile(r'\b(I\.?P\.?|B\.?P\.?|Ph\.?\s?Eur\.?|U\.?S\.?P\.?)\b[^0-9]{0,40}?\(?\s*((?:19|20)\d\d)', re.I)
 TRS = re.compile(r'\bTRS\s*(\d+)\s*\(\s*((?:19|20)\d\d)\s*\)', re.I)
+GMP_TITLE = re.compile(r'GMP\s+certificate|certificate\s+of\s+(?:GMP|good\s+manufacturing)', re.I)
+# a GMP certificate's own words, even through a bad OCR: it certifies, it names good manufacturing practice, and the authority or
+# its inspection (a manufacturer's own «complying with prevailing WHO GMP conditions» names no authority and certifies nothing)
+GMP_PAGE = (re.compile(r'\bhereby\s+certif|\bcertificate\b', re.I), re.compile(r'good\s+manufactur|\bGMP\b', re.I),
+            re.compile(r'(?:competent|regulatory|health|licensing)\s+authorit|\bministry\b|\bagency\b|\binspectorate\b|directorate|'
+                       r'drugs?\s+control|inspection\s+(?:was\s+)?(?:carried|conducted|performed)|\binspected\b', re.I))
+# other certificates that name GMP and an authority: a batch's analysis or release, the CPP (which answers a question on GMP)
+NOT_GMP = re.compile(r'certificate\s+of\s+analysis|\b(?:lot|batch)\s+release|release\s+certificate|'
+                     r'certificate\s+of\s+(?:a\s+)?pharmaceutical\s+product|\bCPP\b', re.I)
 SEV = {'critical': 'حرجة', 'major': 'مهمة', 'minor': 'شكلية'}
 STOP = {'of', 'about', 'and', 'to', 'than', 'per', 'add', 'dissolve', 'dilute', 'containing', 'contains', 'with', 'in', 'is', 'x',
         'weigh', 'accurately', 'approximately', 'each', 'the', 'or', 'from', 'take', 'pack', 'mix', 'into', 'at', 'for', 'equivalent'}
@@ -203,24 +213,41 @@ class Checker:
                      'تقارير السلامة الدورية (PSUR/PBRER) وخطة إدارة المخاطر وبيانات ما بعد التسويق.')
 
     def certificates(self):
-        gmp = cpp = False
+        """No GMP certificate, or only old ones, and no certificate of a pharmaceutical product (CPP). A GMP certificate can sit
+        anywhere in a document (a scanned page inside 1.3.5, the third of its document) and be read badly by the OCR: a page is one
+        when one of the first two pages of a document is titled so, or when any page certifies, names good manufacturing practice
+        and an authority or its inspection (GMP_PAGE) and is not another certificate (NOT_GMP). One with no year in the last three
+        is old — a certificate is not valid longer — and it is named with its page: the file is never said to have none when it
+        has an old one. The manufacturer's own «complying with prevailing WHO GMP conditions» is named only when no valid GMP
+        certificate is there."""
+        gmp, old, cpp = False, [], False
         said = []
         for d in self.docs:
-            for p in d['pages'][:2]:
+            for i, p in enumerate(d['pages']):
                 t = self.page(p)
-                if re.search(r'certificate\s+of\s+(?:a\s+)?pharmaceutical\s+product|\bCPP\b', t, re.I):
+                if i < 2 and re.search(r'certificate\s+of\s+(?:a\s+)?pharmaceutical\s+product|\bCPP\b', t, re.I):
                     cpp = True
-                if re.search(r'GMP\s+certificate|certificate\s+of\s+(?:GMP|good\s+manufacturing)', t, re.I):
-                    gmp = True
-        for d in self.docs:
-            for p in d['pages']:
-                if re.search(r'complying\s+with\s+prevailing\s+WHO\s+GMP', self.page(p), re.I):
+                if (i < 2 and GMP_TITLE.search(t)) or (all(x.search(t) for x in GMP_PAGE) and not NOT_GMP.search(t)):
+                    years = [int(y) for y in re.findall(r'\b(19[5-9]\d|20\d\d)\b', t) if int(y) <= self.today.year + 10]
+                    if years and max(years) <= self.today.year - 3:
+                        old.append(p)
+                    else:
+                        gmp = True
+                if re.search(r'complying\s+with\s+prevailing\s+WHO\s+GMP', t, re.I):
                     said.append(p)
         if not gmp or not cpp:
-            lack = [x for x, ok in (('شهادة GMP', gmp), ('شهادة المستحضر الصيدلاني (CPP)', cpp)) if not ok]
-            self.add('certificates', 110, 'major', 'لا توجد في الملف ' + ' ولا '.join(lack)
-                     + ('؛ يوجد فقط نص يقول إن التصنيع «complying with prevailing WHO GMP conditions».' if said else '.'),
-                     ('ص ' + ranges(said[:5])) if said else '—', 'طلبها من الشركة المصنعة.')
+            lack = [x for x, ok in (('شهادة GMP' + (' سارية' if old else ''), gmp), ('شهادة المستحضر الصيدلاني (CPP)', cpp)) if not ok]
+            text = 'لا توجد في الملف ' + ' ولا '.join(lack)
+            if not gmp and old:
+                text += (f': شهادة GMP الوحيدة فيه (ص {ranges(old)}) قديمة، لا تاريخ فيها في السنوات الثلاث الأخيرة' if len(old) == 1 else
+                         f': شهادات GMP التي فيه (ص {ranges(old)}) قديمة، لا تاريخ في أيٍّ منها في السنوات الثلاث الأخيرة')
+                text += '، ويوجد نص يقول إن التصنيع «complying with prevailing WHO GMP conditions».' if said else '.'
+            elif not gmp:
+                text += '؛ يوجد فقط نص يقول إن التصنيع «complying with prevailing WHO GMP conditions».' if said else '.'
+            else:
+                text += '.'
+            pages = sorted(set(old + said[:5])) if not gmp else []
+            self.add('certificates', 110, 'major', text, ('ص ' + ranges(pages)) if pages else '—', 'طلبها من الشركة المصنعة.')
 
     def module1(self):
         m1 = [d for d in self.docs if d['path'].startswith('Module 1')]
