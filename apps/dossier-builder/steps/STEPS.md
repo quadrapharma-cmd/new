@@ -94,7 +94,8 @@ made again from what was kept — never `new` under his old requests, as if the 
   A record that exists is replaced only with `if_version` (keep the version each write returns; one you lost: `list` the
   collection, which gives every record's version). Several records at once (after `close 7`, after a step run again): one
   `batch`, each entry with its `file_path` and `if_version`. The page shows a record only when its `request` is the id of his
-  last request for that step, so a record of an earlier run is harmless until replaced.
+  last request for that step, so a record of an earlier run is harmless until replaced. `keep` (§3, step 6) returns the record
+  of every step reached, so one not sent as its step finished — a background press (§4e) above all — is caught at the next keep.
   **Record 1 is also the files tab's**: its `inputs` names each file of his by the id the tab lists it under, with what
   became of it — waiting, arrived, read (its pages, where they stand), an archive opened (what was in it), set aside, not
   read and why, never arrived and what he does about it — so record 1 is sent while his files are brought, too (§4).
@@ -258,6 +259,12 @@ and before `close` — because a machine is replaced without warning, and what w
    A first keep refused because the document is already there (a dossier read again after it was lost, §3 step 2): `get`
    it for its version — its `asset` is the file kept for the dossier that was lost: delete that one too, after the `set`.
 5. `delete` not null: Artifact `delete` with the `url` and `path: <that id>` — the file kept before, and only after 4.
+6. `records` (when not empty) — the record of every step reached, as it stands now, so a step whose record was not sent
+   as it finished is not left showing «يعمل الآن» though it is done, above all after a press that ran steps in the background
+   (§4e). `list runs/<sheet id>/steps` for their versions, then one `batch` of only the entries whose `file` differs from the
+   record the `list` holds under that `doc_id` (one the `list` has not got yet: `set` with no `if_version`; one already equal:
+   leave it). A keep that changed nothing then sends nothing. This is the same record §2 sends as each step ends, sent again
+   here only to catch one that was missed — never a reason to skip sending a record as its step finishes.
 `keep` also says `step8` once step 8's program part ran: `"kept"`, or `"to be sent again after a restore: <why>"` — the
 company's documents would not be written again by themselves (a document supplied from outside the files that were read,
 a call made beside the driver). `too_big` or `REFUSED` (exit 2): say it in the chat; the dossier goes on, and would be read

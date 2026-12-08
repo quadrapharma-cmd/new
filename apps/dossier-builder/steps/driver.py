@@ -4087,6 +4087,32 @@ def bundle_of(d, st):
             'gaps': read(d / GAPS), **({'room': read(d / ROOM_NOTES)} if (d / ROOM_NOTES).exists() else {})}
 
 
+def _reached_records(d, st):
+    """The record of every step the page can show (its state is running, needs, done or failed), each redrawn from the step
+    as it now stands — a step still being worked is always redrawn; a done or failed record is kept as it was while nothing
+    of the step changed (its state, when it ran, the request it answers), so a costly step 7 is not drawn again for nothing.
+    `keep` returns these so the session sends any the store is behind on: a press that runs several steps in the background
+    (§4e) otherwise leaves a finished step's tab saying «يعمل الآن» although the step is done."""
+    sheet = st.get('sheet')
+    if not sheet:
+        return []
+    coll, out = f'runs/{sheet}/steps', []
+    for n, *_ in STEPS:
+        step = step_of(st, n)
+        state = step.get('state', 'waiting')
+        if state not in ('running', 'needs', 'done', 'failed'):
+            continue
+        vp = d / 'views' / f'{n}.json'
+        fresh = False
+        if state in ('done', 'failed') and vp.is_file():
+            old = read(vp)
+            fresh = isinstance(old, dict) and all(old.get(k) == step.get(k) for k in ('state', 'started', 'ended', 'request'))
+        if not fresh:
+            view(d, n, quiet=True)
+        out.append({'step': n, 'collection': coll, 'doc_id': str(n), 'file': str(vp)})
+    return out
+
+
 def keep(d):
     """Claude's decisions on this dossier, his word, and what was done to it, as one file for the page's store: a machine that
     has nothing of the dossier makes it again from it (`restore`). Prints `upload`: the file — a valid PDF that carries the
@@ -4098,8 +4124,9 @@ def keep(d):
     import hashlib
     d, work, _ = dirs(d)
     st = state_of(d)
+    records = _reached_records(d, st)
     if step_of(st, 1).get('state') != 'done':
-        print(json.dumps({'upload': None, 'nothing': True}))
+        print(json.dumps({'upload': None, 'nothing': True, 'records': records}, ensure_ascii=False))
         return 0
     try:
         b = bundle_of(d, st)
@@ -4111,12 +4138,12 @@ def keep(d):
     more = {'step8': 'kept' if b['build']['ok'] else 'to be sent again after a restore: ' + str(b['build']['why'])} if b.get('build') else {}
     last, box = read(d / 'kept.json') or {}, d / 'kept'
     if last.get('sha256') == sha and last.get('asset'):
-        print(json.dumps({'upload': None, 'unchanged': True, **more}, ensure_ascii=False))
+        print(json.dumps({'upload': None, 'unchanged': True, **more, 'records': records}, ensure_ascii=False))
         return 0
     w = wmod()
     pdf, at = w.pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
     if len(pdf) > w.ASSET_MOST:
-        print(json.dumps({'upload': None, 'too_big': len(pdf), **more}, ensure_ascii=False))
+        print(json.dumps({'upload': None, 'too_big': len(pdf), **more, 'records': records}, ensure_ascii=False))
         return 2
     name, was = f'kept-{sha[:16]}.pdf', read(box / 'pending.json') or {}
     if was.get('file') and was['file'] != name:         # a file made before and never recorded
@@ -4124,7 +4151,7 @@ def keep(d):
     box.mkdir(parents=True, exist_ok=True)
     (box / name).write_bytes(pdf)
     write(box / 'pending.json', {'file': name, 'sha256': sha, 'offset': at, 'length': len(raw)})
-    print(json.dumps({'upload': str(box / name), 'bytes': len(pdf), **more}, ensure_ascii=False))
+    print(json.dumps({'upload': str(box / name), 'bytes': len(pdf), **more, 'records': records}, ensure_ascii=False))
     return 0
 
 
