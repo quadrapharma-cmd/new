@@ -878,6 +878,145 @@ def test_his_press_to_build_the_file_again_serves_his_send_first_then_step_8_for
     assert 'update' not in ask(c, doc, 9)
 
 
+
+def test_his_press_to_fix_the_review_notes_gives_claudes_round_then_step_8_then_9_a_second_round_and_10(ran, tmp_path):
+    """«صحّح ملاحظات المراجعة» (his order of 7/12, STEPS.md §4e) is «حدّث الملف بما أضفت» with `fix`, the press's first id. `next` gives
+    Claude's round on every open note of the review first — `room all`: each note with its items' issuers, and the items still
+    missing with who issues each, whether the program writes it and his choice on it. Only while the press goes on does Claude's
+    word take a note on an item that holds nothing the program made (handed or asked: never «corrected» by a word). `fixed` keeps
+    the items step 8 writes for it — only one the company issues and the program writes, never one his choice keeps for himself,
+    its why in formal Arabic — and «أعد المحاولة» keeps the round. Then step 8 with them, step 9, a second round on what the file
+    built again still has (nothing written again in it), and step 10 only once every note is settled. The review's record says
+    what the round made of the notes, and how many of his questions wait in step 7's tab."""
+    d, w, seen = ran
+    c = copy_of(d, tmp_path / 's-test-1-fix')
+    doc = json.loads((c / 'run.json').read_text(encoding='utf-8'))
+    slot = lambda x: re.search(r'\[([^\]]+)\]$', x).group(1)                  # noqa: E731  an item as `room` names it: its slot last
+
+    def page(**more):
+        doc.update(more)
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        code, out = drv('said', c, c / 'page-run.json')
+        assert code == 0, out
+
+    def said(*args):
+        code, out = drv('room', c, *args)
+        return code, (json.loads(out) if code == 0 else out)
+
+    def view():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        return json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+
+    code, got = said('all')
+    assert code == 0, got
+    notes, missing = got['open'], got['missing']
+    assert said('own') == (0, {'open': [], 'settled': got['settled']}) and notes    # the program's own check left none; the review more
+    assert all(n['may'] == ['handed', 'asked'] and n['issuers'] and not n['ours'] for n in notes)   # on items holding nothing it made
+    assert len({n['key'] for n in notes}) == len(notes)
+    company = [m for m in missing if m['writes'] and not m.get('his')]
+    others = [m for m in missing if not m['writes']]
+    kept = [m for m in missing if m.get('his') in ('have', 'request', 'na') and m['writes']]
+    assert company and kept and others and all(m['why_not'] for m in others)
+    assert all(m['issuer'].endswith('(company)') for m in company) and any(not m['issuer'].endswith('(company)') for m in others)
+    hand = lambda n, more='': {'key': n['key'], 'how': 'handed', 'why': f'بيانات لا تحملها صفحات الملف (تجربة){more}.',  # noqa: E731
+                               'item': f"استكمال للتجربة: {n['key']}", 'who': 'الشركة المصنّعة'}
+    # without his press: Claude's word takes only the program's own notes, and there is no round to keep
+    code, out = said('settle', json.dumps(hand(notes[0]), ensure_ascii=False))
+    assert code == 2 and 'room <dir> own' in out
+    code, out = said('fixed', json.dumps({'write': []}))
+    assert code == 2 and 'no «صحّح ملاحظات المراجعة»' in out
+    base = view()
+    assert 'fix' not in base
+    # his press (the page's own words for it: tests/test_steps_page.py)
+    time.sleep(1.1)                                                     # what Claude settles now comes after (a clock of seconds)
+    at, of10, r8 = driver.now(), doc['asked']['10']['id'], doc['asked']['8']['id']
+    up = {'id': 'fx-1', 'at': at, 'began': at, 'of10': of10, 'review': None, 'write': None, 'fix': 'fx-1'}
+    page(update=up, asked=dict(doc['asked'], **{'9': {'id': 'r-9-fx', 'at': at, 'update': 'fx-1'},
+                                                 '10': {'id': 'r-10-fx', 'at': at, 'update': 'fx-1'}}))
+    assert json.loads(drv('next', c)[1]) == {'do': 'fix', 'round': 1, 'request': 'fx-1', 'update': 'fx-1', 'open': len(notes)}
+    made = c / 'work' / 'model.json'                                    # a model made by an earlier program: its notes had no keys
+    raw, old = made.read_bytes(), json.loads(made.read_text(encoding='utf-8'))
+    for r in old['requirements']:
+        for i in r.get('issues') or []:
+            i.pop('key', None)
+    made.write_text(json.dumps(old, ensure_ascii=False), encoding='utf-8')
+    got = json.loads(drv('next', c)[1])                                 # never «nothing to settle»: made again first
+    assert (got['do'], got['round'], 'open' in got) == ('fix', 1, False) and 'earlier program' in got['refused'] and '$W model $D/work' in got['refused']
+    code, out = said('all')
+    assert code == 2 and 'earlier program' in out
+    code, out = drv('run', c, 10)
+    assert code == 2 and 'earlier program' in out
+    made.write_bytes(raw)
+    code, out = said('settle', json.dumps({'key': notes[0]['key'], 'how': 'corrected', 'why': 'قيل إنها صُحِّحت.'}, ensure_ascii=False))
+    assert code == 2 and 'goes only when the document is corrected (or its item written anew)' in out     # never «corrected» by a word
+    assert said('settle', json.dumps(hand(notes[0]), ensure_ascii=False)) == (0, {'settled': [notes[0]['key']], 'left': len(notes) - 1})
+    q = {'key': notes[1]['key'], 'how': 'asked', 'why': 'قرار لا يملكه إلا صاحب الملف (تجربة).', 'item': 'بند للتجربة', 'value': 'أ',
+         'options': [{'value': 'أ', 'where': '3.2.P.1'}, {'value': 'ب', 'where': '3.2.P.5.1'}]}
+    assert said('settle', json.dumps(q, ensure_ascii=False))[0] == 0
+    # what step 8 writes for it: only an item the company issues and the program writes, never one his choice keeps
+    a, why = slot(company[0]['item']), 'يُكتب من صفحات الملف (تجربة).'
+    for words, part in (({'write': 'M1-15'}, 'an empty list'), ({'write': [{'item': 'no-such-item', 'why': why}]}, 'not an item'),
+                        ({'write': [{'item': slot(others[0]['item']), 'why': why}]}, 'does not write it'),
+                        ({'write': [{'item': slot(kept[0]['item']), 'why': why}]}, 'his choice'),
+                        ({'write': [{'item': a, 'why': 'written from the pages.'}]}, 'formal Arabic')):
+        code, out = said('fixed', json.dumps(words, ensure_ascii=False))
+        assert code == 2 and part in out, (words, out)
+    assert said('fixed', json.dumps({'write': [{'item': a, 'why': why}] * 2}, ensure_ascii=False)) == \
+        (0, {'fix': 'fx-1', 'write': [a], 'open': len(notes) - 2})
+    v = view()
+    assert v['fix'] == {'request': 'fx-1', 'at': v['fix']['at'], 'write': 1, 'how': {'handed': 1, 'asked': 1}} and v['fix']['at'] >= at
+    assert v['asks'] == (base.get('asks') or 0) + 1 and v['write'] == 1    # his question waits in step 7's tab; one item to write
+    assert any(x['item'] == 'بند للتجربة' and x['state'] == 'open' for x in record(c, 7)['questions'])
+    step8 = {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'request': r8, 'refused': None, 'update': 'fx-1', 'write': [a],
+             'fix': [{'item': a, 'why': why}]}
+    assert json.loads(drv('next', c)[1]) == step8
+    # «أعد المحاولة»: a new press keeps the first one's id, and Claude's round with it
+    page(update=dict(up, id='fx-2'), asked=dict(doc['asked'], **{'9': {'id': 'r-9-fx2', 'at': at, 'update': 'fx-2'},
+                                                                  '10': {'id': 'r-10-fx2', 'at': at, 'update': 'fx-2'}}))
+    assert json.loads(drv('next', c)[1]) == dict(step8, update='fx-2')
+    # step 8 built again failed in it (its runs are the program's own: tests above): the round's item still waits, and «أعد المحاولة»
+    # from step 8 gives it with the round's words
+    st = driver.state_of(c)
+    st['steps']['8'] = {'state': 'failed', 'started': driver.now(), 'ended': driver.now(), 'request': r8, 'fault': 'تعذّر للتجربة.'}
+    driver.write(c / 'steps.json', st)
+    assert driver.to_write(c) == [a]
+    page(update=dict(up, id='fx-3'), asked=dict(doc['asked'], **{str(n): {'id': f'r-{n}-fx3', 'at': at, 'update': 'fx-3'} for n in (8, 9, 10)}))
+    assert json.loads(drv('next', c)[1]) == dict(step8, request='r-8-fx3', update='fx-3')
+    # step 8 and step 9 built again: the round is not done again
+    st['steps']['8'] = {'state': 'done', 'started': driver.now(), 'ended': driver.now(), 'request': 'r-8-fx3'}
+    driver.write(c / 'steps.json', st)
+    assert driver.to_write(c) == []
+    assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 9, 'title': 'الملف الإلكتروني', 'request': 'r-9-fx3', 'refused': None,
+                                             'update': 'fx-3'}
+    code, out = said('fixed', json.dumps({'write': []}))
+    assert code == 2 and 'built again' in out
+    st['steps']['9'] = {'state': 'failed', 'started': driver.now(), 'ended': driver.now(), 'request': 'r-9-fx3'}
+    driver.write(c / 'steps.json', st)
+    got = json.loads(drv('next', c)[1])                                 # a step 9 that failed: never a round over it
+    assert (got['do'], got['step'], got['update']) == ('run', 10, 'fx-3') and got['refused']
+    st['steps']['9']['state'] = 'done'
+    driver.write(c / 'steps.json', st)
+    left = len(notes) - 2
+    assert json.loads(drv('next', c)[1]) == {'do': 'fix', 'round': 2, 'request': 'fx-1', 'update': 'fx-3', 'open': left}
+    code, out = drv('run', c, 10)
+    assert code == 2 and f'{left} notes of the review are open' in out and 'صحّح ملاحظات المراجعة' in out
+    rest = said('all')[1]['open']
+    assert len(rest) == left and notes[0]['key'] not in {n['key'] for n in rest}
+    assert said('settle', json.dumps([hand(n, ' — الجولة الثانية') for n in rest], ensure_ascii=False)) == \
+        (0, {'settled': [n['key'] for n in rest], 'left': 0})
+    assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 10, 'title': 'التقرير', 'request': 'r-10-fx3', 'refused': None,
+                                             'update': 'fx-3'}
+    assert view()['fix']['how'] == {'handed': len(notes) - 1, 'asked': 1}
+    # step 10 served it: the press is over — Claude's word takes the program's own notes only again; the record keeps the round
+    st['steps']['10'] = dict(st['steps']['10'], request='r-10-fx3', started=driver.now(), ended=driver.now())
+    driver.write(c / 'steps.json', st)
+    assert driver.fix_press(c) is None and said('own')[1]['open'] == []
+    code, out = said('fixed', json.dumps({'write': []}))
+    assert code == 2 and 'no «صحّح ملاحظات المراجعة»' in out
+    assert view()['fix']['request'] == 'fx-1'
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with

@@ -436,6 +436,16 @@ def test_the_programs_own_check_of_what_it_made_lists_each_note_once_and_takes_c
     assert q2['resolved'].startswith(M.HOW_AR['handed']) and not M.open_issue(q2)
     assert [n['key'] for n in M.own_notes(m, word)] == [n['key'] for n in left]      # the word read before the model is made again
     assert not colloquial(' '.join(M.HOW_AR.values()))
+    # his «صحّح ملاحظات المراجعة» (8/12): every item's notes — C's too, which holds nothing the program made: handed or asked only
+    every = M.own_notes(m, every=True)
+    c = [n for n in every if n['items'] == ['C']]
+    assert [(n['documents'], n['ours'], n['may'], n['severity']) for n in c] == [(['D004'], False, ['handed', 'asked'], 'critical')]
+    assert [n['key'] for n in every if n['items'] != ['C']] == [n['key'] for n in own]
+    assert c[0]['key'] not in [n['key'] for n in M.own_notes(model({c[0]['key']: {'how': 'handed', 'why': 'بيانات لدى المصنّع.'}}), every=True)]
+    m3 = model()
+    for i in m3['requirements'][2]['issues']:
+        i['out'] = True                                                 # an original kept outside the file: no note of it there
+    assert not [n for n in M.own_notes(m3, every=True) if n['items'] == ['C']]
 
 
 def test_the_report_says_a_note_dealt_with_as_done():

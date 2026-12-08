@@ -46,6 +46,10 @@ here. This driver calls them as they are, keeps which step is reached, and write
   python3 steps/driver.py room   <dir> own                            after step 9: the notes left on the items that hold what the
                                                                       program made (step 10 waits until each is settled)
   python3 steps/driver.py room   <dir> settle '<json>'                Claude's word on them: corrected, not_carried, handed, asked
+  python3 steps/driver.py room   <dir> all                            his «صحّح ملاحظات المراجعة»: every open note of the review, and the
+                                                                      items still missing with who issues each (STEPS.md §4e)
+  python3 steps/driver.py room   <dir> fixed '<json>'                 Claude's round of that press done: {"write": [{"item", "why"}, …]},
+                                                                      the items step 8 writes or writes anew for it
 
 A step is run only when the one before it is done (the page shows a tab only after «التالي» in the one before it: the same
 gate, kept here too). A step run again takes back the steps after it: their records go, and he hands over again; when the
@@ -470,10 +474,13 @@ def run(d, n):
         print(f'REFUSED: {no}')
         return 2
     if n == 10:                                         # his order of 7/12: what the program made is checked before the report
-        left, why = own_left(work)
+        every = bool(fix_press(d))                      # and with his «صحّح ملاحظات المراجعة»: every note of the review
+        left, why = own_left(work, every)
         if left is None or left:
-            print('REFUSED: ' + (why or f'{len(left)} notes are open on the items that hold what the program made: `room <dir> own` '
-                                         'lists them; each is corrected for real or settled (`room <dir> settle`) first (STEPS.md §5 step 10).'))
+            print('REFUSED: ' + (why or (f'{len(left)} notes of the review are open and his «صحّح ملاحظات المراجعة» is going on: `room <dir> '
+                                         'all` lists them; each is settled (`room <dir> settle`) first (STEPS.md §4e).' if every else
+                                         f'{len(left)} notes are open on the items that hold what the program made: `room <dir> own` '
+                                         'lists them; each is corrected for real or settled (`room <dir> settle`) first (STEPS.md §5 step 10).')))
             return 2
     was = step_of(st, n)
     if was.get('state') == 'running' and alive(was.get('pid')):
@@ -733,18 +740,35 @@ def nxt(d):
     for n, _, title, _, _ in STEPS:
         a, s = asked.get(str(n)) or {}, step_of(st, n)
         if a.get('id') and a['id'] != s.get('request'):
+            f = None
             if a.get('update'):                         # «حدّث الملف بما أضفت» (STEPS.md §4d): what he sent from the review goes in
                 first = his_word(d, doc, st)            # first, then each item that waits to be written (step 8 again)
                 if first:
                     print(json.dumps(first, ensure_ascii=False))
                     return 0
+                u = fix_press(d, doc)                   # with «صحّح ملاحظات المراجعة» (§4e): Claude's round on every note before
+                f = fix_round(d, u['fix']) if u and u['id'] == a['update'] else None        # the file is built again
+                if u and u['id'] == a['update'] and not f:
+                    left, why = own_left(work, every=True)
+                    print(json.dumps({'do': 'fix', 'round': 1, 'request': u['fix'], 'update': a['update'],
+                                      **({'open': len(left)} if left is not None else {'refused': why})}, ensure_ascii=False))
+                    return 0
                 write_ = to_write(d) if n > 8 and step_of(st, 8).get('state') == 'done' else []     # never over a step 8 that
                 if write_:                                                                          # waits for him or failed
                     print(json.dumps({'do': 'run', 'step': 8, 'title': BY_N[8][2], 'request': step_of(st, 8).get('request'),
-                                      'refused': gate(st, 8), 'update': a['update'], 'write': write_}, ensure_ascii=False))
+                                      'refused': gate(st, 8), 'update': a['update'], 'write': write_,
+                                      **({'fix': [x for x in f.get('write') or [] if x['item'] in write_]} if f else {})}, ensure_ascii=False))
                     return 0
-            print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n),
-                              **({'update': a['update']} if a.get('update') else {}), **({'files': 'bring'} if n == 1 else {})},
+                if f and n == 10 and step_of(st, 9).get('state') == 'done' and step_of(st, 9).get('request') == (asked.get('9') or {}).get('id'):
+                    left, why = own_left(work, every=True)          # after step 9 of the press: what is left, settled before step 10
+                    if left is None or left:
+                        print(json.dumps({'do': 'fix', 'round': 2, 'request': u['fix'], 'update': a['update'],
+                                          **({'open': len(left)} if left is not None else {'refused': why})}, ensure_ascii=False))
+                        return 0
+            w8 = to_write(d) if f and n == 8 else []    # step 8 asked again in his «صحّح ملاحظات المراجعة» (one that failed in it):
+            print(json.dumps({'do': 'run', 'step': n, 'title': title, 'request': a['id'], 'refused': gate(st, n),       # with the round's items
+                              **({'update': a['update']} if a.get('update') else {}), **({'files': 'bring'} if n == 1 else {}),
+                              **({'write': w8, 'fix': [x for x in f.get('write') or [] if x['item'] in w8]} if w8 else {})},
                              ensure_ascii=False))
             return 0
         if s.get('state') == 'running' and (n == 7 or (n == 8 and s.get('program'))):
@@ -795,6 +819,11 @@ def to_write(d):
         c = r.get('choice') if isinstance(r.get('choice'), dict) else {}
         if c.get('choice') == 'write' and str(c.get('at') or '') > end8 and r.get('state') in ('missing', 'optional'):
             out.add(r.get('slot'))
+    u = fix_press(d)                                    # his «صحّح ملاحظات المراجعة» (§4e): what Claude's round writes anew, until a
+    f = fix_round(d, u['fix']) if u else None           # step 8 begun after the round is done (one that failed in it: again)
+    s8 = step_of(state_of(d), 8)
+    if f and not (s8.get('state') == 'done' and str(s8.get('started') or '') > str(f.get('at') or '')):
+        out |= {x.get('item') for x in f.get('write') or [] if isinstance(x, dict)}
     return sorted(x for x in out if x)
 
 
@@ -3149,8 +3178,17 @@ def room_view(d):
             (sup.get('id') != rv['id'] or gaps_state(d).get('request') == rv['id']):
         rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
         room_save(d, rs)
+    fx, fix = rs.get('fix') if isinstance(rs.get('fix'), dict) else {}, None
+    if fx.get('at'):                                    # his last «صحّح ملاحظات المراجعة» (§4e): what Claude's word made of its notes
+        began, how = str(fx.get('began') or fx['at']), {}
+        for x in ((read(work / 'dossier.json') or {}).get('settled') or {}).values():
+            if isinstance(x, dict) and x.get('how') in mmod().HOW and str(x.get('at') or '') >= began:
+                how[x['how']] = how.get(x['how'], 0) + 1
+        fix = {'request': fx.get('request'), 'at': fx['at'], 'write': len(fx.get('write') or []) or None, 'how': how or None}
+    asks = sum(1 for q in questions_of(work) if q.get('state') == 'open')     # values only he decides, in step 7's tab
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
          'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
+         'fix': fix, 'asks': asks or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'sp': {k: x for k, x in sp.items() if x} or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
@@ -3567,9 +3605,10 @@ def mmod():
     return m
 
 
-def own_left(work):
-    """The open notes on the items that hold what the program made, from the model made after step 9, less those settled since:
-    (notes, None), or (None, why they cannot be told)."""
+def own_left(work, every=False):
+    """The open notes on the items that hold what the program made — `every`: on every item of the review (his «صحّح ملاحظات
+    المراجعة», STEPS.md §4e) — from the model made after step 9, less those settled since: (notes, None), or (None, why they
+    cannot be told)."""
     work = Path(work)
     m = read(work / 'model.json')
     if not isinstance(m, dict) or not isinstance(m.get('requirements'), list):
@@ -3577,13 +3616,21 @@ def own_left(work):
     if (m.get('made') or {}).get('stage') not in ('ectd', 'report') or any(
             isinstance(x, dict) and x.get('what') == 'model' for x in wstate(work).get('errors_own') or []):
         return None, 'the model after step 9 was not made: `$W model $D/work ectd` (its fault, if it fails, is the program\'s).'
-    return mmod().own_notes(m, (read(work / 'dossier.json') or {}).get('settled')), None
+    M = mmod()
+    if any(isinstance(i, dict) and not i.get('key') and i.get('kind') != 'to_sign' and M.open_issue(i, out=True)
+           for r in m['requirements'] if isinstance(r, dict) for i in r.get('issues') or []):
+        return None, ('the model was made by an earlier program (its notes have no keys, so none could be told or settled): make it '
+                      'again — `$W model $D/work` — then `$DRV room $D view` and `set` (the review shows the notes as the program finds '
+                      'them now), and list again.')
+    return M.own_notes(m, (read(work / 'dossier.json') or {}).get('settled'), every=every), None
 
 
-def room_own(d):
-    """`room <dir> own`: the open notes on what the program made, each with its items, its documents and how it may be settled."""
+def room_own(d, every=False):
+    """`room <dir> own`: the open notes on what the program made, each with its items, its documents and how it may be settled.
+    `room <dir> all` (`every`): those of every item, each item with who issues it; and the items still missing, each with who
+    issues it and whether the program writes it (then step 8 writes it for his press), his choice on it if he made one."""
     d, work, _ = dirs(d)
-    left, why = own_left(work)
+    left, why = own_left(work, every)
     if left is None:
         print(f'REFUSED: {why}')
         return 2
@@ -3600,9 +3647,26 @@ def room_own(d):
         x = docs.get(i) or {}
         return f"{i} {x.get('title') or ''} ({x.get('origin')}{', ص ' + ranges(x['pages']) if x.get('pages') else ''}): {x.get('file') or ''}"
 
+    def issuer(slot):
+        i = (reqs.get(slot) or {}).get('issuer') or {}
+        return f"{i.get('name') or ''} ({i.get('kind') or ''})"
+
     out = [{**{k: v for k, v in n.items() if k not in ('items', 'documents')}, 'items': [item(x) for x in n['items']],
-            'documents': [doc(x) for x in n['documents']]} for n in left]
-    print(json.dumps({'open': out, 'settled': len((read(work / 'dossier.json') or {}).get('settled') or {})}, ensure_ascii=False, indent=1))
+            'documents': [doc(x) for x in n['documents']], **({'issuers': sorted({issuer(x) for x in n['items']})} if every else {})}
+           for n in left]
+    got = {'open': out, 'settled': len((read(work / 'dossier.json') or {}).get('settled') or {})}
+    if every:
+        missing = []
+        for r in m.get('requirements') or []:
+            if not isinstance(r, dict) or r.get('state') != 'missing':
+                continue
+            i = r.get('issuer') or {}
+            writes, why_not = mmod().program_writes(r.get('req')) if i.get('kind') == 'company' else (False, 'يصدره غير الشركة.')
+            c = r.get('choice') if isinstance(r.get('choice'), dict) else {}
+            missing.append({'item': item(r.get('slot')), 'issuer': issuer(r.get('slot')), 'writes': writes,
+                            **({'why_not': why_not} if not writes and why_not else {}), **({'his': c.get('choice')} if c.get('choice') else {})})
+        got['missing'] = missing
+    print(json.dumps(got, ensure_ascii=False, indent=1))
     return 0
 
 
@@ -3617,8 +3681,9 @@ def store_of(work):
 
 
 def room_settle(d, raw):
-    """`room <dir> settle '<json>'` (one object or a list; `@<file>` for a long one): Claude's word on notes `own` lists — {key, how,
-    why}; `handed` adds {item, who}, `asked` adds {item, value, options: [{value, where}, …]}. Every one is checked before any is kept."""
+    """`room <dir> settle '<json>'` (one object or a list; `@<file>` for a long one): Claude's word on notes `own` lists — `all`, while
+    his «صحّح ملاحظات المراجعة» is going on — {key, how, why}; `handed` adds {item, who}, `asked` adds {item, value, options: [{value,
+    where}, …]}. Every one is checked before any is kept."""
     d, work, _ = dirs(d)
     try:
         got = json.loads(Path(raw[1:]).read_text(encoding='utf-8') if raw.startswith('@') else raw)
@@ -3626,7 +3691,8 @@ def room_settle(d, raw):
         print(f'REFUSED: not JSON ({e}).')
         return 2
     got = got if isinstance(got, list) else [got]
-    left, why = own_left(work)
+    every = bool(fix_press(d))                          # his «صحّح ملاحظات المراجعة» going on: every note of the review (§4e)
+    left, why = own_left(work, every)
     if left is None:
         print(f'REFUSED: {why}')
         return 2
@@ -3636,14 +3702,15 @@ def room_settle(d, raw):
     for a in got:
         n = by.get(a.get('key')) if isinstance(a, dict) else None
         if not n:
-            print(f"REFUSED: {a.get('key') if isinstance(a, dict) else a!r}: not an open note of `room <dir> own` (settled already, "
-                  'or not on an item that holds what the program made).')
+            print(f"REFUSED: {a.get('key') if isinstance(a, dict) else a!r}: not an open note of `room <dir> "
+                  + ('all` (settled already, or gone from the model made after step 9).' if every else
+                     'own` (settled already, or not on an item that holds what the program made).'))
             return 2
         key, how = n['key'], a.get('how')
         if how not in n['may']:
             print(f"REFUSED: {key}: «how» is one of {', '.join(n['may'])} for this note"
-                  + (' — a note of the rules on what the program made goes only when the document is corrected and the rule no '
-                     'longer finds it (then steps 8 and 9 again).' if 'corrected' not in n['may'] else '.'))
+                  + (' — such a note goes only when the document is corrected (or its item written anew) and the rule no longer '
+                     'finds it (then steps 8 and 9 again).' if 'corrected' not in n['may'] else '.'))
             return 2
         t = {}
         for k, most in (('why', SETTLE_WHY),) + ((('item', 300), ('who', 100)) if how == 'handed' else
@@ -3690,8 +3757,88 @@ def room_settle(d, raw):
     return 0
 
 
+# His order of 7/12: «لو فيه ملاحظات … عدلها حتي لو عملت زرار عام اني التقرير اللي طلعه اداة المراجعة يتم تصلحيها منك من مستند ناقص
+# او ملاحظة تتعدل». His press «صحّح ملاحظات المراجعة» in the review (STEPS.md §4e) is «حدّث الملف بما أضفت» with `fix` (the press's
+# first id; «أعد المحاولة» keeps it): before the file is built again, Claude gives every open note of the review its way — corrected
+# for real when step 8 writes its item anew, handed, or asked — and the items still missing that the program writes go to step 8;
+# after step 9, what is left is settled before step 10 (refused until then).
+def fix_press(d, doc=None):
+    """His «صحّح ملاحظات المراجعة» going on: the run document's `update` — its `fix` id — when steps 9 and 10 are still asked with
+    it and step 10 has not served it; else None."""
+    doc = doc if doc is not None else read(Path(d) / 'run.json') or {}
+    u = doc.get('update') if isinstance(doc.get('update'), dict) else {}
+    a = ((doc.get('asked') or {}).get('10') or {})
+    if not u.get('fix') or not u.get('id') or a.get('update') != u['id'] or step_of(state_of(d), 10).get('request') == a.get('id'):
+        return None
+    return u
+
+
+def fix_round(d, fx):
+    """Claude's round of the press `fx` (its `fix` id), once done: {request, at, write: [{item, why}]}; else None."""
+    f = room_state(d).get('fix')
+    return f if isinstance(f, dict) and f.get('request') == fx and f.get('at') else None
+
+
+def room_fixed(d, raw):
+    """`room <dir> fixed '<json>'`: Claude's round of his «صحّح ملاحظات المراجعة» is done — every open note given its way (`settle`,
+    or corrected for real by a correction made now or by step 8 writing its item anew), the items step 8 writes or writes anew:
+    {"write": [{"item", "why"}, …]} (an empty list when none). Only items the company issues and the program writes, or that hold
+    what it made; `why` in formal Arabic."""
+    d, work, _ = dirs(d)
+    doc = read(d / 'run.json') or {}
+    u = fix_press(d, doc)
+    if not u:
+        print('REFUSED: no «صحّح ملاحظات المراجعة» of his is going on in this dossier (the page asks steps 9 and 10 with it).')
+        return 2
+    st, f0 = state_of(d), fix_round(d, u['fix'])
+    if f0 and any(str(step_of(st, n).get('started') or '') > f0['at'] for n in (8, 9, 10)):
+        print('REFUSED: the file is being built again since Claude\'s round of this press: what is left after step 9 is settled '
+              '(`room <dir> all`, `settle`), never written again in it.')
+        return 2
+    try:
+        got = json.loads(Path(raw[1:]).read_text(encoding='utf-8') if raw.startswith('@') else raw)
+    except (OSError, ValueError) as e:
+        print(f'REFUSED: not JSON ({e}).')
+        return 2
+    items = got.get('write') if isinstance(got, dict) else None
+    if not isinstance(items, list):
+        print('REFUSED: {"write": [{"item", "why"}, …]} — an empty list when step 8 writes nothing for it.')
+        return 2
+    m = read(work / 'model.json') or {}
+    reqs = [r for r in m.get('requirements') or [] if isinstance(r, dict)]
+    docs = {x.get('id'): x for x in m.get('documents') or [] if isinstance(x, dict)}
+    M = mmod()
+    out = []
+    for a in items:
+        it, why = (a.get('item'), a.get('why')) if isinstance(a, dict) else (None, None)
+        r = [x for x in reqs if it in (x.get('slot'), x.get('req'))] if isinstance(it, str) else []
+        if len(r) != 1:
+            print(f'REFUSED: {it!r}: ' + ('not an item of this dossier.' if not r else f'{len(r)} items (one a substance): name one by its slot.'))
+            return 2
+        r = r[0]
+        own = any((docs.get(x) or {}).get('origin') in M.OWN for x in r.get('documents') or [])
+        if ((r.get('issuer') or {}).get('kind') != 'company' or not M.program_writes(r.get('req'))[0]) and not own:
+            print(f"REFUSED: {r['slot']}: the program does not write it — only its issuer gives it: settle its notes `handed`.")
+            return 2
+        his = (r.get('choice') if isinstance(r.get('choice'), dict) else {}).get('choice')
+        if his in ('have', 'request', 'na') and r.get('state') in ('missing', 'optional'):
+            print(f"REFUSED: {r['slot']}: his choice on it is «{his}» (in the file / he gives it / not applicable): never written over his word.")
+            return 2
+        if not isinstance(why, str) or not re.search(r'[\u0600-\u06FF]', why):
+            print(f"REFUSED: {r['slot']}: «why» in formal Arabic — what is written anew and which note it settles.")
+            return 2
+        if r['slot'] not in [x['item'] for x in out]:
+            out.append({'item': r['slot'], 'why': cut(no_paths(why), SETTLE_WHY)})
+    rs = room_state(d)
+    rs['fix'] = {'request': u['fix'], 'began': u.get('began') or u.get('at'), 'at': now(), 'write': out}
+    room_save(d, rs)
+    left, _ = own_left(work, every=True)
+    print(json.dumps({'fix': u['fix'], 'write': [x['item'] for x in out], 'open': len(left or [])}, ensure_ascii=False))
+    return 0
+
+
 def room(d, rest):
-    """`room <dir> view | notes | answer <item> '<answer>' | edits | own | settle '<json>'`."""
+    """`room <dir> view | notes | answer <item> '<answer>' | edits | own | all | settle '<json>' | fixed '<json>'`."""
     if rest[:1] == ['view']:
         return room_view(d)
     if rest[:1] == ['notes']:
@@ -3704,7 +3851,11 @@ def room(d, rest):
         return room_own(d)
     if rest[:1] == ['settle'] and len(rest) == 2:
         return room_settle(d, rest[1])
-    print("room <dir> view | notes | answer <item> '<answer>' | edits | own | settle '<json>'")
+    if rest[:1] == ['all']:
+        return room_own(d, every=True)
+    if rest[:1] == ['fixed'] and len(rest) == 2:
+        return room_fixed(d, rest[1])
+    print("room <dir> view | notes | answer <item> '<answer>' | edits | own | all | settle '<json>' | fixed '<json>'")
     return 1
 
 

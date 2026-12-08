@@ -77,7 +77,8 @@ made again from what was kept — never `new` under his old requests, as if the 
   `id`, and his files for items with it when `supply` carries the same id; §4c), `update` = `{id, at, began, of10, review,
   write}` (his last «حدّث الملف بما أضفت»: `asked.9` and `asked.10` — `asked.8` too when step 8 failed in it — carry `update:
   <its id>`; `of10` the step 10 whose review he pressed it in, `review` his send that went with it or waited, `write` whether an
-  item waited to be written; §4d), `answers.<question id>`,
+  item waited to be written, `fix` the first id of his «صحّح ملاحظات المراجعة» when the press was that one — «أعد المحاولة»
+  keeps it; §4d, §4e), `answers.<question id>`,
   `approved` = `{held, at, note}` (his approval of the first assessment he saw), `resumed.8` = `{held, at}` (his go-ahead after
   the choices step 8 asked of him), `cancelled` = `{at}` (he cancelled the dossier: §3, `"cancelled"`; the page then deletes
   this document itself), `gaps` = `{<file id>: {… an upload as in uploads, slot, ctd, title, from}}` (the files he added in
@@ -222,7 +223,10 @@ asked is what the run document holds**. One line is not a step and has no run do
      only when no step of his waits to be run (one thing at a time) — except a step asked by «حدّث الملف بما أضفت», which
      takes what he sent first.
    - `{"do": "run", "step": n, …, "update": <id>}` → a step asked by his «حدّث الملف بما أضفت»: §4d. With `"step": 8` and
-     `"write": [items]` → step 8 again first, for the items that wait to be written (its `request` is the one that stands).
+     `"write": [items]` → step 8 again first, for the items that wait to be written (its `request` is the one that stands);
+     `"fix": [{"item", "why"}]` → those of them your round of his «صحّح ملاحظات المراجعة» writes anew (§4e).
+   - `{"do": "fix", "round": 1 | 2, "request": <its id>, "update": …, "open": n}` → his «صحّح ملاحظات المراجعة»: §4e — round 1
+     before the file is built again, round 2 after step 9 (`open`: the notes no word settles yet).
    - `{"do": null, "last": {"step": n, "state": …}}` → nothing is asked; `last` is the furthest step this dossier reached.
      Right after «نفّذ الخطوة …» this means the page had not saved the request yet (it sends the comment first): read the
      run document again, up to three times a few seconds apart. Still nothing: answer «لم يُحفظ طلب هذه الخطوة في الصفحة؛
@@ -462,6 +466,53 @@ that failed in it: «أعد تحديث الملف …», asked again from that s
    resolve; one Egyptian line in the chat; one PushNotification (it took minutes); keep the dossier (§3).
 A step that fails in it: its record says why; reply in the thread of his press with the reason and that «أعد المحاولة» in the
 review resumes it from that step; stop.
+
+## 4e. «صحّح ملاحظات المراجعة» (when `next` gives `{"do": "fix"}`)
+His order of 7/12: «لو كان اداة بتبني و اداة بتراجع و تطلع ملاحظات ليه منتظر أنا اقولك عدل … عدلها حتي لو عملت زرار عام اني التقرير
+اللي طلعه اداة المراجعة يتم تصلحيها منك من مستند ناقص او ملاحظة تتعدل». One press of his in the review («صحّح ملاحظات المراجعة»,
+asked once more) is «حدّث الملف بما أضفت» (§4d) with `fix`: the page asks steps 9 and 10 again with its id (the line «صحّح ملاحظات
+المراجعة في «مراجعة الملف واستكماله» …»; with what he had not sent: «أرسلتُ ما أضفتُه …، وصحّح ملاحظات المراجعة …»; after a step
+that failed in it: «أعد تصحيح ملاحظات المراجعة …»). `next` gives its parts in their order — what he sent (§4c, §4b), your round 1,
+step 8 when it writes anything, step 9, your round 2, step 10 — do each, then `next` again, until it gives nothing:
+1. **Round 1** (`{"do": "fix", "round": 1}`; `"refused"` in place of `open` says what to make first — a model made by an
+   earlier program, whose notes have no keys, is made again: `$W model $D/work`, then `$DRV room $D view` and `set`, so the
+   review shows the notes as the program finds them now). `$DRV room $D all` lists every open note of the review once each — on a document,
+   or the reviewer's question on its item — with its items, documents, issuers and `may` (how a word may settle it), and
+   `missing`: the required items still missing, each with who issues it, `writes` (the program writes it) and his choice on
+   it. Read each note with the pages it names (the documents under `$D/work`, the rule or question it cites). Then, for each:
+   - **The program corrects it for real** where the pages settle it: its product information (`$T call pi …`) or a corrected
+     copy (`$T call pi correct_in_pdf …`) now; a document step 8 wrote, a company document the program writes anew (its
+     template or generator: `$B brief` says), or an item missing that the program writes — in step 8: name it in `write`
+     below. A note goes when the file built again no longer has it, never by a word — except Claude's own note, or an
+     original's note whose correction the program's version carries (`corrected`, with what and where).
+   - **Data only another party holds** (a study, a certificate, a value only the manufacturer gives): `settle` `handed`, with
+     `item` (what is asked of them, formal Arabic) and `who` — it joins that party's list of what is missing.
+   - **A choice only he makes**: `settle` `asked` (`item`, `value`, `options` 2 to 6, each where the pages give it): a
+     question in tab 7 («القرار»), which the review tab names with its count.
+   - An original's note whose matter is not in the program's version: `not_carried`, why.
+   - **A note that is false** (the rules or the reviewer wrong about this dossier, a question not of its kind of product):
+     a fault of the program — `driver fail`, §0; it is fixed as code work, then he presses «أعد المحاولة».
+   The items still missing: those the program writes go in `write` — never one his choice keeps («موجود في الملف», «توفّره
+   أنت», «غير منطبق»: `his` is `have`, `request`, `na`; `fixed` refuses it); the others stay under the party that issues them
+   (their letters in the report), nothing to settle. Never invent a value: what the pages cannot settle is handed or asked.
+   Then `$DRV room $D fixed '{"write": [{"item": "<slot>", "why": "<what is written anew, and which note it settles: formal
+   Arabic>"}, …]}'` (an empty list when step 8 writes nothing for it; refused for an item another party issues, or once the
+   file is being built again since the round); then `$DRV room $D view` and `set` (the review tab shows your round done),
+   and when you asked anything, `$DRV view $D 7` and `set` (tab 7 shows the questions).
+2. `{"do": "run", "step": 8, "write": […], "fix": […]}` — step 8 again as §4d (2) says: the calls of the run before sent again,
+   then each item of `fix`: one that holds a received company document, `$B redo <item> '<why>'` first; then `$B brief` and
+   `$B write` / `$B generate` with what corrects it (only what the pages say), or `$B cannot <item> '<why>'`. `finish`, `close 8`.
+3. Step 9 (§5), records included.
+4. **Round 2** (`{"do": "fix", "round": 2, "open": n}`; `"refused"` in place of `open` says what to make first, the model after
+   step 9): the notes the file built again still has (`room all`). A correction that
+   did not take, or a note that came with it: settle it — `handed` or `asked`, as in round 1 — or `driver fail` when it is the
+   program's fault. Nothing is written again in this press (`fixed` is refused): a further correction is his next press.
+   `$DRV run $D 10` is refused while a note is open; `next` gives step 10 once none is.
+5. Step 10 (§5) to the end — results, package, the review's record (it says what your round made of the notes: `fix`, and
+   `asks`, his questions in tab 7).
+6. Reply in the thread of his press, formal Arabic, two lines at most: how many notes were corrected (items written anew),
+   handed to whom, asked of him (in tab 7); what is still missing and from whom (the record's counts). Resolve; one Egyptian
+   line in the chat; one PushNotification (it took minutes); keep the dossier (§3). A step that fails in it: as §4d says.
 
 ## 5. The steps
 **Steps 1–6, 9** — the program's own. `$DRV run $D <n>`; record. Step 1 runs only once his files stand for this request

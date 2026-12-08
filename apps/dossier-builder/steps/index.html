@@ -1981,7 +1981,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return r.state === 'needs' && went(n, run, r) ? 'running' : r.state;
   }
   // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is Claude's, made once step 10 of his last request is done
-  const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت';
+  const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
   const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى Claude', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
   // «حدّث الملف بما أضفت»: his press that builds the file again with what he added — steps 9 and 10 asked again, each with the press's id
   // (step 8 first, by Claude, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
@@ -3981,12 +3981,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null, run.edits || null, run.seen || null,
       gapsOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
       S.R.msg.room || null, S.ask, S.ready, !!S.assets, S.R.rev, run.update || null, run.asked || null, [8, 9, STEPS_N].map((n) => [stateOf(n), (recOf(n) || {}).started || null]),
-      S.R.confirm === ROOM, S.R.room.at, S.R.room.doc, S.R.room.front, roomWide()]);
+      S.R.confirm, S.R.room.at, S.R.room.doc, S.R.room.front, roomWide()]);
     if (sig === S.R.roomSig && box.firstChild) return roomFilter();
     S.R.roomSig = sig;
     const back = keeping(box), counts = rec && isMap(rec.counts) ? rec.counts : {}, miss = +counts.missing || 0, upd = !!rec && updating(run, rec);
     const kids = [el('div', { class: 'sheet-h' }, el('h2', { id: 'room-h', text: ROOM_NAME }),
-      upd ? el('span', { class: 'pill', id: 'room-state', text: 'يُحدَّث الملف بما أضفتَ' })
+      upd ? el('span', { class: 'pill', id: 'room-state', text: (updOf(run) || {}).fix ? 'تُصحَّح ملاحظات المراجعة' : 'يُحدَّث الملف بما أضفتَ' })
         : rec ? el('span', { class: 'pill ' + (miss ? 'dirty' : 'saved'), id: 'room-state', text: miss ? 'بنود مطلوبة ناقصة: ' + AR(miss) : 'لا بند مطلوب ناقص' }) : null)];
     if (!rec) {
       closeFront();
@@ -4017,7 +4017,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (+rec.na > 0) notes.push('وبنود لا يطلبها جدول الهيئة لهذه الحالة ولا مستند لها في الملف: ' + AR(+rec.na) + '، لا تُعرض هنا.');
     if (+rec.more > 0) notes.push('وبنود أخرى لم تتسع لها الصفحة: ' + AR(+rec.more) + '؛ وهي كلها في التقرير.');
     if (+rec.since10 > 0) notes.push('تغيّر في الملف بعد بناء حزمة التقديم: ' + items_(+rec.since10) + '؛ لا تدخل تغييراتها حزمة التقديم والتقرير حتى تضغط «' + UPD + '» في أسفل الصفحة.');
+    const fixed = fixSaid(rec);
+    if (fixed) notes.push(fixed);
     if (notes.length) kids.push(el('ul', { class: 'alerts', id: 'room-notes' }, notes.map((t) => el('li', { class: 'note', text: t }))));
+    const asks = +rec.asks > 0 ? +rec.asks : 0;                     // what Claude asked of him in its round on the notes: in step 7's tab
+    if (asks) kids.push(el('div', { class: 'next', id: 'room-asks' }, el('p', {}, counted(asks, 'سؤال واحد ينتظر قرارك', 'سؤالان ينتظران قرارك', 'أسئلة تنتظر قرارك', 'سؤالًا ينتظر قرارك')
+        + ' في تبويب «' + STEP[7][0] + '»: ' + (asks === 1 ? 'اختر فيه بضغطة، ثم أرسل إجابتك إلى Claude.' : asks === 2 ? 'اختر في كلٍّ منهما بضغطة، ثم أرسل إجابتيك إلى Claude.'
+        : 'اختر في كلٍّ منها بضغطة، ثم أرسل إجاباتك إلى Claude.')),
+      el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-goto': 's7' }, 'افتح تبويبها'))));
     const q = el('input', { type: 'text', id: 'room-q', 'data-keep': 'room:q', dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': 'ابحث في البنود',
       placeholder: 'ابحث برقم البند أو باسمه أو بمُصدره' });
     q.value = S.R.room.q;
@@ -4286,18 +4293,30 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once Claude answered
     const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
     const late = +rec.since10 > 0 || +rec.write > 0, can = unsent || waits || late, sure = S.R.confirm === ROOM && can;   // what he added, not in the package yet
-    if (!can && !msg && !up) return null;
+    const counts = isMap(rec.counts) ? rec.counts : {}, issues = +counts.issue || 0, miss = +counts.missing || 0;
+    const fixable = issues + miss > 0, sureFix = S.R.confirm === 'fix' && fixable;   // «صحّح ملاحظات المراجعة»: what the review says is left
+    if (!can && !fixable && !msg && !up) return null;
+    if (sureFix) return el('div', { class: 'next stick', id: 'room-send' },
+      el('p', {}, 'يقرأ Claude كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها، وما تُصدره الشركة ويكتبه البرنامج يُكتب من جديد أو يُكتب إن كان ناقصًا، '
+        + 'وما لا يُصحَّح إلا ببيانات تملكها جهة أخرى يُطلب منها في قائمتها، وما لا يقرّره غيرك يُسأل عنه في تبويب «' + STEP[7][0] + '». ثم يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم'
+        + (unsent ? '، ويُرسل إلى Claude معه ما لم يُرسل بعد' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'),
+      el('div', { class: 'acts' }, nextBtn({ 'data-room-fix': '1', 'data-sure': '1' }, 'نعم، صحّح الملاحظات'), el('button', { type: 'button', class: 'btn', 'data-room-cancel': '1' }, 'إلغاء')),
+      S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد الضغط ' + CHAT }) : null);
     const writes = +rec.write > 0 || allItems(rec).some((it) => { const c = choiceIn(run, it.s); return !!c && c.choice === 'write' && !sameChoice(c, it.ch); });
     const text = sure ? 'يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ' + (unsent ? '، ويُرسل إلى Claude معه ما لم يُرسل بعد' : '')
         + (writes ? '، ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'
       : unsent ? 'لم يُرسل إلى Claude بعد: ' + what + '.' : waits ? (said ? '' : 'أُرسل ما أضفتَه إلى Claude ' + when(rv.at) + '، ويحدّث هذا التبويب بنفسه.')
-      : late ? 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: ' + items_(Math.max(+rec.since10 || 0, +rec.write || 0)) + '.' : '';
+      : late ? 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: ' + items_(Math.max(+rec.since10 || 0, +rec.write || 0)) + '.'
+      : fixable ? 'بقي في المراجعة: ' + [issues ? counted(issues, 'بند واحد عليه ملاحظات', 'بندان عليهما ملاحظات', 'بنود عليها ملاحظات', 'بندًا عليها ملاحظات') : '',
+        miss ? counted(miss, 'بند واحد مطلوب ناقص', 'بندان مطلوبان ناقصان', 'بنود مطلوبة ناقصة', 'بندًا مطلوبًا ناقصًا') : ''].filter(Boolean).join('، و') + '.' : '';
     const acts = sure ? [nextBtn({ 'data-room-update': '1', 'data-sure': '1' }, 'نعم، حدّث الملف'), el('button', { type: 'button', class: 'btn', 'data-room-cancel': '1' }, 'إلغاء')]
       : [unsent ? nextBtn({ 'data-room-send': '1' }, 'أرسل إلى Claude') : null,
-        can ? el('button', { type: 'button', class: unsent ? 'btn' : 'btn primary', 'data-room-update': '1', disabled: S.R.busy || null }, UPD) : null].filter(Boolean);
+        can ? el('button', { type: 'button', class: unsent ? 'btn' : 'btn primary', 'data-room-update': '1', disabled: S.R.busy || null }, UPD) : null,
+        fixable ? el('button', { type: 'button', class: unsent || can ? 'btn' : 'btn primary', 'data-room-fix': '1', disabled: S.R.busy || null }, FIX) : null].filter(Boolean);
     return el('div', { class: 'next stick', id: 'room-send' }, text ? el('p', {}, text) : null,
       acts.length ? el('div', { class: 'acts' }, acts) : null,
       !sure && can ? el('p', { class: 'hint wide', text: '«' + UPD + '» يبني الملف الإلكتروني والتقرير وحزمة التقديم من جديد بكل ما أضفتَ، دون أن تطلب الخطوات واحدةً واحدة.' }) : null,
+      !sure && fixable ? el('p', { class: 'hint wide', text: '«' + FIX + '» يعالج Claude به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج، ثم يُبنى الملف من جديد؛ وما لا يُصحَّح إلا ببيانات جهة أخرى يُطلب منها، وما لا يقرّره غيرك يُسأل عنه.' }) : null,
       waits && !said && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة Claude بهذه الصفحة: ' + CHAT }) : null,
       (unsent || sure) && S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد الضغط ' + CHAT }) : null,
       up, msg ? el('p', { class: 'msg ' + msg[0], role: 'status', 'data-msg': ROOM, text: msg[1] }) : null);
@@ -4306,16 +4325,23 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // to be written, then 9 and 10 — a part that waits for him or failed with the way to it, and his press again for one that failed
   function roomUpd(run, rec) {
     const u = updOf(run), since = String(u.began || u.at || ''), r8 = recOf(8), p8 = !!r8 && String(r8.started || '') > since;
+    const fx = u.fix ? (isMap(rec.fix) && rec.fix.request === u.fix ? rec.fix : false) : null;       // «صحّح ملاحظات المراجعة»: Claude's round, once done
     const rows = [];
     if (u.review) rows.push(['review', 'ما أضفتَه: يقرؤه Claude ويضع كل ملف في بنده', rec.request === u.review ? 'done' : 'sent', null]);
+    if (fx !== null) rows.push(['fix', 'يعالج Claude كل ملاحظة: ما يُصحَّح، وما يُكتب من جديد، وما يُطلب ممن يصدر بياناته، وما تُسأل عنه', fx ? 'done' : 'sent', null]);
     const at = (n) => { const st = stateOf(n); return st === 'sent' ? 'none' : st; };       // a step asked with the press: waits its turn
-    if (u.write || p8) rows.push(['8', 'يكتب البرنامج ما اخترتَ أن يكتبه (الخطوة ' + AR(8) + ')', p8 ? at(8) : 'none', 's8']);
-    rows.push(['9', STEP[9][0] + ' (الخطوة ' + AR(9) + ')', at(9), 's9'], ['10', STEP[STEPS_N][0] + ' وحزمة التقديم (الخطوة ' + AR(STEPS_N) + ')', at(STEPS_N), 's' + STEPS_N]);
+    if (u.write || p8 || (fx && +fx.write > 0)) rows.push(['8', (fx ? 'يكتب البرنامج ما يُصحَّح وما ينقص' : 'يكتب البرنامج ما اخترتَ أن يكتبه') + ' (الخطوة ' + AR(8) + ')', p8 ? at(8) : 'none', 's8']);
+    rows.push(['9', STEP[9][0] + ' (الخطوة ' + AR(9) + ')', at(9), 's9']);
+    if (fx !== null) {                                              // after step 9 of the press: what is left, settled before the report
+      const r9 = recOf(9), r10 = recOf(STEPS_N), p9 = !!r9 && String(r9.started || '') > since && stateOf(9) === 'done', p10 = !!r10 && String(r10.started || '') > since;
+      rows.push(['left', 'يسوّي Claude ما بقي من الملاحظات بعد إعادة البناء', p10 ? 'done' : p9 ? 'running' : 'none', null]);
+    }
+    rows.push(['10', STEP[STEPS_N][0] + ' وحزمة التقديم (الخطوة ' + AR(STEPS_N) + ')', at(STEPS_N), 's' + STEPS_N]);
     const bad = rows.find((x) => x[2] === 'failed'), needs = rows.find((x) => x[2] === 'needs'), last = stateOf(STEPS_N) === 'done';
     const started = rows.some((x) => x[0] !== 'review' && x[2] !== 'none'), m = S.R.msg.room;
     const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);
-    return [el('p', { class: 'hint', text: 'طلبتَ ' + when(since) + ' أن يُبنى الملف من جديد بما أضفتَ: الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم. يظهر هنا سيره خطوةً بعد خطوة، '
-        + 'وتعود البنود إلى هذا التبويب بعد أن تُرفع حزمة التقديم الجديدة.' }),
+    return [el('p', { class: 'hint', text: 'طلبتَ ' + when(since) + (fx !== null ? ' أن يعالج Claude ملاحظات المراجعة، ثم يُبنى الملف من جديد' : ' أن يُبنى الملف من جديد بما أضفتَ')
+        + ': الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم. يظهر هنا سيره خطوةً بعد خطوة، وتعود البنود إلى هذا التبويب بعد أن تُرفع حزمة التقديم الجديدة.' }),
       el('ol', { class: 'upd', id: 'room-upd' }, rows.map(([k, t, st, tab]) => { const w = UPD_ST[st] || UPD_ST.sent;
         return el('li', { 'data-upd': k, 'data-st': st }, el('span', { text: t }), ' ', el('span', { class: 'chip ' + w[1], text: w[0] }),
           tab && (st === 'needs' || st === 'failed') ? el('button', { type: 'button', class: 'btn sm', 'data-goto': tab }, 'افتح تبويبها') : null); })),
@@ -4383,22 +4409,36 @@ Write the one sheet they give together, as the documents stand at the latest dat
       S.R.msg.room = sentWord(how);
     } finally { S.R.busy = false; paintFlow(); }
   }
-  async function roomUpdate(b, again) {
+  // what Claude's last «صحّح ملاحظات المراجعة» did, once the file was built again with it: one line of the tab's notes
+  function fixSaid(rec) {
+    const f = isMap(rec.fix) ? rec.fix : null, how = f && isMap(f.how) ? f.how : {};
+    if (!f || !f.at) return '';
+    const parts = [+f.write > 0 ? 'كُتب من جديد ' + items_(+f.write) : '',
+      +how.corrected > 0 ? counted(+how.corrected, 'صُحِّحت ملاحظة واحدة', 'صُحِّحت ملاحظتان', 'ملاحظات صُحِّحت', 'ملاحظةً صُحِّحت') + ' في نسخة البرنامج' : '',
+      +how.not_carried > 0 ? counted(+how.not_carried, 'ملاحظة واحدة لا تنتقل', 'ملاحظتان لا تنتقلان', 'ملاحظات لا تنتقل', 'ملاحظةً لا تنتقل') + ' إلى نسخة البرنامج' : '',
+      +how.handed > 0 ? counted(+how.handed, 'ملاحظة واحدة طُلب استكمالها', 'ملاحظتان طُلب استكمالهما', 'ملاحظات طُلب استكمالها', 'ملاحظةً طُلب استكمالها') + ' ممن يصدر بياناتها' : '',
+      +how.asked > 0 ? counted(+how.asked, 'سؤال واحد لك', 'سؤالان لك', 'أسئلة لك', 'سؤالًا لك') + ' في تبويب «' + STEP[7][0] + '»' : ''].filter(Boolean);
+    return 'عالج Claude ملاحظات المراجعة ' + when(f.at) + (parts.length ? ': ' + parts.join('، و') : '') + '. وكل ملاحظة مكتوب بجانبها في بندها ما صار إليه أمرها.';
+  }
+  async function roomUpdate(b, again, fix) {
     const sid = sidNow(), run = runNow() || {}, rec = roomRec(), u0 = updOf(run);
     if (!sid || !rec || S.R.busy) return;
     if (!S.db) return flow(ROOM, 'bad', NO_STORE);
     S.R.busy = true; b.disabled = true;
     try {
       const G = gapRec(), p = roomPending(run, rec, G), unsent = !again && p.c + p.n + p.f + p.e > 0;
-      const how = await wake(b, (again ? 'أعد تحديث الملف بما أضفتُه في «' + ROOM_NAME + '»' : unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وحدّث الملف به'
-        : 'حدّث الملف بما أضفتُه في «' + ROOM_NAME + '»') + ' — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
+      const fixing = again ? !!(u0 && u0.fix) : !!fix;
+      const how = await wake(b, (again ? (fixing ? 'أعد تصحيح ملاحظات المراجعة في «' + ROOM_NAME + '»' : 'أعد تحديث الملف بما أضفتُه في «' + ROOM_NAME + '»')
+        : fixing ? (unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وصحّح ملاحظات المراجعة' : 'صحّح ملاحظات المراجعة في «' + ROOM_NAME + '»')
+        : unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وحدّث الملف به' : 'حدّث الملف بما أضفتُه في «' + ROOM_NAME + '»') + ' — الملف «' + nameNow() + '» (' + sid + ').', ROOM);
       if (how === 'stop') return;
       const at = new Date().toISOString(), id = rid(), rv = isMap(run.review) && run.review.id ? run.review : null;
       const files = unsent && gapsOf(run).some((x) => gapOf(x, run, G)[0] === 'new');
       const writes = +rec.write > 0 || allItems(rec).some((it) => { const c = choiceIn(run, it.s); return !!c && c.choice === 'write' && !sameChoice(c, it.ch); });
       const first = again && u0 ? u0 : null;                  // again: the press it continues — its step 10, its time, whether step 8 was in it
       const update = { id, at, began: first ? first.began || first.at : at, of10: first ? first.of10 : askedOf(run, STEPS_N).id,
-        review: unsent ? id : rv && rv.id !== rec.request ? rv.id : null, write: (first ? !!first.write : writes) || null };
+        review: unsent ? id : rv && rv.id !== rec.request ? rv.id : null, write: (first ? !!first.write : writes) || null,
+        fix: first ? first.fix || null : fix ? id : null };       // «صحّح ملاحظات المراجعة»: its first id, kept by «أعد المحاولة»
       const from = again ? [8, 9, STEPS_N].find((n) => stateOf(n) === 'failed') || 9 : 9, asked = {};      // again: from the step that failed in it
       for (let n = from; n <= STEPS_N; n++) asked[n] = { id: rid(), at, update: id };
       const patch = Object.assign({ update, asked }, unsent ? { review: { id, at } } : {}, files ? { supply: { id, at } } : {});
@@ -4426,6 +4466,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.roomUpdate) {                                                // asked once more before it goes: it builds the file again (minutes)
       if (!d.sure) { S.R.confirm = ROOM; paintFlow(); const y = $('#room-send [data-room-update]'); if (y) y.focus(); return; }
       return roomUpdate(b, d.roomUpdate === 'again');
+    }
+    if (d.roomFix) {                                                   // «صحّح ملاحظات المراجعة»: asked once more too
+      if (!d.sure) { S.R.confirm = 'fix'; paintFlow(); const y = $('#room-send [data-room-fix]'); if (y) y.focus(); return; }
+      return roomUpdate(b, false, true);
     }
     const item = (s) => allItems(rec).find((x) => x.s === s) || null;
     const focusOn = (key) => { const x = keptField(key); if (x) x.focus(); };

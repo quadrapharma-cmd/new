@@ -759,26 +759,31 @@ def may_settle(i, ours):
     return ('corrected', 'handed', 'asked')
 
 
-def own_notes(m, settled=None):
+def own_notes(m, settled=None, every=False):
     """The open notes of every item that holds a document the program made — on that document, on the originals beside it, the
-    reviewer's question on the item — once each (by key), those on the program's own documents first, then by severity."""
+    reviewer's question on the item — once each (by key), those on the program's own documents first, then by severity.
+    `every`: the open notes of every item of the review (his «صحّح ملاحظات المراجعة», 8/12). On an item that holds nothing the
+    program made, a note goes only when the item is written anew and the rule no longer finds it — or it is handed to whoever
+    holds its data, or asked of him: no word of Claude's says it was corrected."""
     docs = {d['id']: d for d in m.get('documents') or [] if isinstance(d, dict) and d.get('id')}
     settled = settled if isinstance(settled, dict) else {}
     out = {}
     for r in m.get('requirements') or []:
         mine = [docs[x] for x in r.get('documents') or [] if x in docs]
-        if not any(d.get('origin') in OWN for d in mine):
+        has = any(d.get('origin') in OWN for d in mine)
+        if not has and not every:
             continue
         for i in r.get('issues') or []:
             d = docs.get(i.get('doc')) if i.get('doc') else None
-            ours = d is None or d.get('origin') in OWN
-            # a received document outside the file beside what the program made from it: is its note carried into ours?
-            if i.get('kind') == 'to_sign' or not i.get('key') or not open_issue(i, out=True) or settled_as(i, settled, ours):
+            ours = d.get('origin') in OWN if d else has        # the reviewer's question on an item: as its key reads it (requirements_of)
+            # a received document outside the file beside what the program made from it: is its note carried into ours? (on an item
+            # without the program's document, an original kept outside the file is not what the authority reads: no note of it)
+            if i.get('kind') == 'to_sign' or not i.get('key') or not open_issue(i, out=has) or settled_as(i, settled, ours):
                 continue
             x = out.get(i['key'])
             if not x:
                 x = out[i['key']] = {'key': i['key'], 'kind': i['kind'], 'severity': i['severity'], 'ours': ours,
-                                     'may': list(may_settle(i, ours)), 'text': i.get('text'),
+                                     'may': list(may_settle(i, ours) if has else ('handed', 'asked')), 'text': i.get('text'),
                                      **{k: i[k] for k in ('rule', 'question', 'by', 'action', 'fact', 'value') if i.get(k)},
                                      'items': [], 'documents': []}
             if r['slot'] not in x['items']:
