@@ -1989,6 +1989,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return u && a && a.update === u.id ? u : null; };
   // the press still going: until the review of the package it builds has come (step 10 done, and the record made from it)
   const updating = (run, r) => !!updOf(run) && !(isMap(r) && r.of10 === askedOf(run, STEPS_N).id && stateOf(STEPS_N) === 'done');
+  // the press a step of the build belongs to while it goes on: its id on step 8, 9 or 10 asked, and step 10 has not served it yet —
+  // also when «أعد المحاولة» in a step's tab of an earlier page asked that step alone and left step 10 out of it
+  const pressOf = (run) => { const u = run && isMap(run.update) && run.update.id ? run.update : null;
+    if (!u || ![8, 9, STEPS_N].some((n) => (askedOf(run, n) || {}).update === u.id)) return null;
+    return (askedOf(run, STEPS_N) || {}).update === u.id && stateOf(STEPS_N) === 'done' ? null : u; };
   const roomRec = () => { const run = runNow(), r = S.R.steps.room, a = askedOf(run, STEPS_N), u = updOf(run);
     if (!isMap(r) || !a || run.cancelled) return null;
     if (r.of10 === a.id && stateOf(STEPS_N) === 'done') return r;
@@ -2917,7 +2922,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
   });
 
-  // ---- handing a step over: his request for step n, by its id; the steps after it are his to hand over again
+  // ---- handing a step over: his request for step n, by its id; the steps after it are his to hand over again — except inside his
+  // «حدّث الملف بما أضفت» (or «صحّح ملاحظات المراجعة»): a step of it asked again, or handed over, keeps the press — that step and the
+  // ones after it asked with its id, as «أعد المحاولة» in the review asks them; asked alone, step 10 fell out and the press with it
   const rid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   async function handOver(n, btn, key, again) {
     const sid = sidNow(), run = runNow() || {};
@@ -2925,11 +2932,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.db) return flow(key, 'bad', NO_STORE);
     S.R.busy = true; btn.disabled = true;
     try {
-      const how = await wake(btn, (again ? 'أعد الخطوة ' : 'نفّذ الخطوة ') + n + ' (' + STEP[n][0] + ') — الملف «' + nameNow() + '» (' + sid + ').', key);
+      const u = n >= 8 ? pressOf(run) : null, was = askedOf(run, n);
+      const line = u && again ? (u.fix ? 'أعد تصحيح ملاحظات المراجعة' : 'أعد تحديث الملف بما أضفتُه') + ' في «' + ROOM_NAME + '»'
+        : (again ? 'أعد الخطوة ' : 'نفّذ الخطوة ') + n + ' (' + STEP[n][0] + ')';
+      const how = await wake(btn, line + ' — الملف «' + nameNow() + '» (' + sid + ').', key);
       if (how === 'stop') return;
-      const asked = { [n]: Object.assign({ id: rid(), at: new Date().toISOString() }, n === 1 ? { src: srcSig(run) } : {}) };
-      for (let k = n + 1; k <= STEPS_N; k++) asked[k] = null;
-      const patch = { asked, reached: 's' + n };
+      const at = new Date().toISOString();                              // the store merges a request into the one before it: a press's
+      const asked = { [n]: Object.assign({ id: rid(), at }, n === 1 ? { src: srcSig(run) } : {},   // id it no longer belongs to is taken off
+        u ? { update: u.id } : was && was.update ? { update: null } : {}) };
+      for (let k = n + 1; k <= STEPS_N; k++) asked[k] = u ? { id: rid(), at, update: u.id } : null;
+      const patch = { asked, reached: 's' + (u ? STEPS_N : n) };
       const from = stepOf(key), dk = sid + ':r:' + from;               // a remark he typed and did not save goes with the handover
       if (from && from <= 6 && !askedOf(run, 7) && typeof S.R.drafts[dk] === 'string') { patch.remarks = { [from]: S.R.drafts[dk].trim().slice(0, 2000) }; }
       if (!(await saveRun(sid, patch))) return flow(key, 'bad', 'تعذّر حفظ الطلب الآن. اضغط مرة أخرى.');

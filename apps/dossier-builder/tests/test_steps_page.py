@@ -2656,6 +2656,74 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
     from test_formal_arabic import colloquial
     assert not colloquial(pg.inner_text('#room-body'))
 
+
+def test_his_retry_in_a_steps_own_tab_keeps_his_press(make):
+    """A step that failed inside his «صحّح ملاحظات المراجعة»: «أعد المحاولة» in that step's own tab asks again what the press asked —
+    that step and the ones after it, with the press's id — as «أعد تصحيح ملاحظات المراجعة» in the review does. On 8/12 it asked the step
+    alone: step 10 fell out of the press, the review tab went, and Claude's round was not asked again. A request left so is mended by the
+    same press; «التالي» from a step done in it goes on with it; outside a press, no press's id stays on a step asked again."""
+    out, files, _ = ctd_copy()
+    U = {'id': 'r-press', 'at': '2026-12-02T10:00:00.000Z', 'began': '2026-12-02T10:00:00.000Z', 'of10': 'r-made-10', 'review': None,
+         'write': None, 'fix': 'r-press'}
+    rec10 = record(10, tables=[], numbers=[], alerts=[], files=[], package={'verdict': 'not_ready', 'why': 'ينقص ثلاثة بنود.', 'out_of_room': [], 'outputs': [out]})
+    failed = lambda rid: record(9, state='failed', request=rid, fault='تعذّر التحقق من الملف الإلكتروني.')     # noqa: E731
+    pressed = lambda n, rid: {'id': rid, 'at': U['at'], 'update': U['id']}                                     # noqa: E731
+    again = f'أعد تصحيح ملاحظات المراجعة في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).'
+
+    def page(a9, a10, rec9, steps=None, **more):
+        run = run_of('s10' if a10 else 's9', *range(1, 9), update=U, **more)
+        run['asked'].update({'9': a9, '10': a10})
+        return make(seed=seeded(run, {**{n: record(n) for n in range(1, 9)}, 9: rec9, 10: rec10, 'room': room_record(out, files), **(steps or {})}))
+
+    def asked_again(pg, was):
+        until(pg, "((window.__docs.get('runs/%s') || {}).asked || {})['9'].id !== '%s'" % (SID, was))
+        return doc(pg, 'runs/' + SID)
+
+    # in the press: its step 9 failed — asked again with step 10, both with the press's id; the review stays
+    pg = page(pressed(9, 'r-p9'), pressed(10, 'r-p10'), failed('r-p9'))
+    at(pg, 's10')
+    assert tabs(pg)[-1] == 'room'
+    pg.click('#tab-s9')
+    assert pg.inner_text('#next-step [data-again="9"]') == 'أعد المحاولة'
+    pg.click('#next-step [data-again="9"]')
+    run = asked_again(pg, 'r-p9')
+    a9, a10 = run['asked']['9'], run['asked']['10']
+    assert sent(pg)[-1]['text'] == again and run['update'] == U and run['reached'] == 's10'
+    assert a9['update'] == a10['update'] == 'r-press' and a10['id'] not in ('r-p10', a9['id'])
+    assert run['asked']['8'] == {'id': 'r-made-8', 'at': '2026-12-02T09:00:00.000Z'}
+    assert tabs(pg)[-1] == 'room'
+    # a request an earlier page left without step 10 (the press lost, the review tab gone): the same press mends it
+    pg = page(pressed(9, 'r-p9b'), None, failed('r-p9b'))
+    at(pg, 's9')
+    assert 'room' not in tabs(pg)
+    pg.click('#next-step [data-again="9"]')
+    run = asked_again(pg, 'r-p9b')
+    assert sent(pg)[-1]['text'] == again and run['asked']['9']['update'] == run['asked']['10']['update'] == 'r-press' and run['reached'] == 's10'
+    until(pg, "[...document.querySelectorAll('#tabs button')].some((b) => b.dataset.tab === 'room')")
+    # step 9 done in the press, step 10 left out of it: «التالي» asks step 10 in the press
+    pg = page(pressed(9, 'r-p9c'), None, record(9, request='r-p9c'))
+    at(pg, 's9')
+    pg.click('#next-step [data-hand="10"]')
+    until(pg, "!!(((window.__docs.get('runs/%s') || {}).asked || {})['10'] || {}).id" % SID)
+    run = doc(pg, 'runs/' + SID)
+    assert run['asked']['10']['update'] == 'r-press' and run['asked']['9']['id'] == 'r-p9c' and run['reached'] == 's10'
+    assert sent(pg)[-1]['text'] == f'نفّذ الخطوة 10 (التقرير) — الملف «Examplin» ({SID}).'
+    # outside a press — the one before was served by its step 10 — step 9 asked again carries no press's id
+    fid = '3' * 32
+    up = {'id': fid, 'name': 'proxy.pdf', 'size': 4096, 'type': 'application/pdf', 'kind': 'pdf', 'at': '2026-12-03T09:00:00.000Z', 'sha256': '0' * 64,
+          'slot': 'M1-02', 'ctd': '1.1.2', 'title': 'توكيل ممثل الشركة', 'from': 'شركتك'}
+    G = gap_record({fid: {'state': 'placed', 'slot': 'M1-02', 'ctd': '1.1.2', 'item': 'توكيل ممثل الشركة', 'pages': 1, 'word': 'وُضع في بنده'}},
+                   request='rmade1', step9='done', after9=1, open_more=0, open=[])
+    pg = page(pressed(9, 'r-p9d'), pressed(10, 'r-p10d'), record(9, request='r-p9d'), gaps={fid: up}, supply={'id': 'rmade1', 'at': '2026-12-03T09:01:00.000Z'},
+              steps={10: dict(rec10, request='r-p10d'), 'gaps': G})
+    at(pg, 's10')
+    pg.click('#tab-files')
+    pg.wait_for_selector('#fl-gaps:not([hidden])')
+    pg.click('#fl-gaps [data-gap-redo]')
+    run = asked_again(pg, 'r-p9d')
+    assert sent(pg)[-1]['text'] == f'أعد الخطوة 9 (الملف الإلكتروني) — الملف «Examplin» ({SID}).'
+    assert run['asked']['9']['update'] is None and run['asked']['10'] is None and run['reached'] == 's9'
+
 # ------------------------------------------------------------------ the page itself
 @pytest.mark.parametrize('width', [390, 1280])
 def test_no_sideways_scroll_and_the_strip_scrolls_on_a_phone(make, width):
