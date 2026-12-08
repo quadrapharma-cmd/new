@@ -1794,6 +1794,30 @@ def test_a_document_comes_by_its_own_bytes_is_kept_and_the_next_is_made_ready(ma
         saved(other, s1)
 
 
+def test_what_was_done_with_an_items_notes_is_said_as_done_apart_from_its_problems(make):
+    """His order of 7/12 (the review shows the real notes): in front of him, an item's notes dealt with are listed under «ما عولج
+    من ملاحظاته», each with what was done, apart from its problems, and those past what the record holds are counted; in the list,
+    its row counts them."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    m109 = next(i for m in room['modules'] for g in m['groups'] for i in g['items'] if i['s'] == 'M1-09')
+    m109.pop('ii', None)
+    m109.update(ni=1, i='مهمة: نماذج العبوة بلا نص عربي.', ok=['لا يذكر الملخص درجة حرارة الحفظ. — صحّحها البرنامج في نسخته'], okm=2)
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    pg.click('.room-mod[data-module="1"] > summary')
+    row = '#room-tree .room-it[data-slot="M1-09"]'
+    assert 'عولج من ملاحظاته: ٣' in pg.inner_text(row)
+    pg.click(row + ' .room-acts [data-room-at]')
+    until(pg, "!!document.querySelector('#room-front .room-ok')")
+    assert pg.inner_text('#room-front .room-ok b') == 'ما عولج من ملاحظاته (٣)'
+    assert pg.evaluate("[...document.querySelectorAll('#room-front .room-ok li')].map((x) => x.textContent)") == [
+        'لا يذكر الملخص درجة حرارة الحفظ. — صحّحها البرنامج في نسخته']
+    assert pg.inner_text('#room-front .room-ok .s') == 'ومعها ملاحظتان أخريان في التقرير.'
+    assert pg.evaluate("[...document.querySelectorAll('#room-front .room-probs:not(.room-ok) li')].map((x) => x.textContent)") == [
+        'مهمة: نماذج العبوة بلا نص عربي.']
+
+
 def test_the_item_in_front_of_him_has_all_its_problems_what_he_does_in_it_and_the_items_before_and_after_it(make):
     """His words of 6/12: «الشجرة اللي في الاخر ضعيفة جدا عايزها تعرض المستند و تديني كنترول ازيد جدا عليها … الصفحة ديه اهم صفحة».
     On a wide screen the list and the item he chose stand side by side: its state, all its problems (the most serious first), what he

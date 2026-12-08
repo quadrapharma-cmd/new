@@ -206,6 +206,32 @@ def test_ectd40_and_ctd_zip_carry_the_same_documents(work):
     assert all(isinstance(s, str) and s for s in cz['placed'])
 
 
+def test_a_run_again_with_nothing_changed_writes_the_same_files_byte_for_byte(work):
+    """His vaccine dossier (7/12): steps 9 and 10 run again with nothing changed gave every PDF of the CTD copy new bytes — a new
+    /ID, and the program's own pages a new date — so each «راجعتُه» mark (it keeps each document's CRC-32 and size) would read
+    «changed». The same pages now make the same file: each leaf's /ID drawn from its bytes; the cover letter, the tracking table
+    and the cross-references dated by the day they carry. Made-up dossier."""
+    import hashlib
+    import time
+    import zipfile
+
+    def sums(r):
+        seq = Path(r['sequence'])
+        return {p.relative_to(seq).as_posix(): hashlib.md5(p.read_bytes()).hexdigest() for p in seq.rglob('*.pdf')}
+
+    def crcs(z):
+        with zipfile.ZipFile(z) as f:
+            return {i.filename: (i.CRC, i.file_size) for i in f.infolist() if i.filename.endswith('.pdf')}
+    first = sums(ectd.run(work)), crcs(ctdzip.run(work)['zip'])
+    time.sleep(1.1)                                                        # a second later: a time stamp would differ
+    again = sums(ectd.run(work)), crcs(ctdzip.run(work)['zip'])
+    assert [k for k in first[0] if first[0][k] != again[0].get(k)] == [] and [k for k in first[1] if first[1][k] != again[1].get(k)] == []
+    assert first[0] and any(k.startswith('m1/') for k in first[0]) and first == again
+    cover = next(Path(work.load('ectd.json')['sequence']) / k for k in first[0] if k.endswith('cover.pdf'))
+    with pikepdf.open(cover) as pdf:
+        assert str(pdf.docinfo['/CreationDate']).startswith('D:20261117')   # the day the letter carries (its «today»)
+
+
 @pytest.mark.parametrize('country, outputs, check', [('SA', {'ctd-working', 'ectd32-working'}, 'eCTD 3.2.2 (GCC M1 1.5)'),
                                                      ('DE', {'ctd-working', 'ectd32-working'}, 'eCTD 3.2.2 (EU M1 3.1.1)'),
                                                      ('US', {'ctd-working'}, None)])
@@ -273,6 +299,60 @@ def test_every_product_information_type_of_the_322_profile_is_taken_by_the_40_pr
     spec = Profile40().cou('1.3.1')[2]
     allowed = next(a for name, _c, _cs, a in spec if name == 'eg document type (product information)')
     assert 'impack' in t322 and t322 <= set(allowed)
+
+
+def test_a_scanned_heading_whose_s_was_read_as_an_eight_is_its_heading():
+    """A scanned page of a real dossier (7/12) began «3.2.8.4.5 —: Justification of Specification :»: the OCR read the S of 3.2.S
+    as an 8, no heading was found, and the page went into 3.2.S.4.4 before it. A 3.2.<digit> line is read as 3.2.S when its title,
+    on the line or alone on the next one, is that heading's own; a document's own numbering stays as it is. Made-up pages."""
+    assert split.headings('3.2.8.4.5 —: Justification of Specification :\nThe limits are set from the batches.', '3')[0][0] == '3.2.S.4.5'
+    assert split.headings('3.2.5.4.5 Justification of Specifications\nText.', '3')[0][0] == '3.2.S.4.5'
+    assert split.headings('3.2.8.4.5. Justification of Specification\nText.', '3')[0][0] == '3.2.S.4.5'
+    assert split.first_key('3.2.8.4.5\nJustification of Specification\nText.', '3')[0] == '3.2.S.4.5'
+    assert split.headings('3.2.8.2.5 Process Validation and/or Evaluation\nText.', '3')[0][0] == '3.2.S.2.5'
+    assert split.headings('3.2.8.6 Container Closure System\nText.', '3')[0][0] == '3.2.S.6'
+    for own in ('3.2.5.1 Linearity\nfive levels', '3.2.8.4.5 Robustness\nText.', '3.2.8.2 Results\nText.', '3.2.8.4.4\nText.'):
+        assert not any(k.startswith('3.2.S') for k, _ in split.headings(own, '3')), own
+    assert split.ctd_numbers('3.2.8.4.5 Justification of Specification', '3') == {'3.2.S.4.5'}
+
+
+def test_a_scanned_pages_heading_is_read_from_its_ocr_only_when_it_is_a_documents_with_its_own_title(tmp_path):
+    """His vaccine dossier (7/12): the first page of 3.2.S.4.5 was a scan. The split read a page's heading from its own text only,
+    and the OCR had «3.2.8.4.5 —: Justification of Specification :», so the page went into 3.2.S.4.4 before it. A scanned page's
+    heading is now read from its OCR — a heading that is a document's, with that heading's own title on the page; an OCR number
+    with another title, or one that is no document's, joins the run before it as before, and no page is left out. Made-up dossier."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    body = ['Made-up text of the zentorine dossier, written for this test only.'] * 4
+    c = canvas.Canvas(str(tmp_path / 's.pdf'), pagesize=A4)
+    combined_fixture.text_page(c, ['3.2.S.4.4 Batch Analyses'] + body)
+    for _ in range(4):
+        combined_fixture.picture_page(c, ['A made-up scanned page'])
+    combined_fixture.text_page(c, ['3.2.S.5 Reference Standards or Materials'] + body)
+    c.save()
+    pdf = pikepdf.open(tmp_path / 's.pdf', allow_overwriting_input=True)
+    with pdf.open_outline() as ol:
+        ol.root.append(pikepdf.OutlineItem('Drug Substance (Zentorine, Example Pharma Ltd.)', 0))
+    (tmp_path / 'received').mkdir()
+    pdf.save(tmp_path / 'received' / 'Combined dossier.pdf')
+    w = Work(tmp_path / 'work')
+    read.run(tmp_path / 'received', w)
+    repeats.run(w)
+    ocr.run(w)
+    text = w.pages_text('read/ocr.txt')
+    assert len(text) == 6 and not w.pages_text('read/text.txt')[1].strip()
+    text[1:5] = ['3.2.8.4.5 —: Justification of Specification :\nThe limits are set from the made-up batches.',     # the S read as an 8
+                 'Table 2 Limits of the made-up batches\nAssay 95.0-105.0 %',                                      # no heading
+                 '3.2.8.4.4 Results of the made-up study\nText.',                                                  # a number, another title
+                 '3.2.8.4.8 Limits\nText.']                                                                        # no document's number
+    (w.read / 'ocr.txt').write_text('\f'.join(text), encoding='utf-8')
+    docs, removed = split.run(w)
+    by = {d['ctd']: d['pages'] for d in docs}
+    assert by['3.2.S.4.4'] == [1] and by['3.2.S.4.5'] == [2, 3, 4, 5] and by['3.2.S.5'] == [6]
+    assert not removed
+    (w.read / 'ocr.txt').write_text('\f'.join([text[0], 'Table 1\nAssay', *text[2:]]), encoding='utf-8')
+    docs, _ = split.run(w)                                                    # its first page with no heading: all in 3.2.S.4.4
+    assert {d['ctd']: d['pages'] for d in docs}['3.2.S.4.4'] == [1, 2, 3, 4, 5]
 
 
 def test_the_introduction_of_23_is_its_own_heading_in_both_writers():

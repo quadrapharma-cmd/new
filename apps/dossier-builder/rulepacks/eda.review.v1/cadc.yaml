@@ -38,7 +38,7 @@
   ctd: "3.2.P.2.2"
   title: {en: "Dissolution study submitted", ar: "تقديم دراسة الانحلال"}
   question: {en: "Has a complete dissolution study with scientific justification been submitted for a new drug product, or a complete comparative dissolution study in different media in other cases?", ar: "هل قُدّمت دراسة انحلال كاملة مع تبرير علمي للمستحضر الدوائي الجديد، أو دراسة انحلال مقارنة كاملة في أوساط مختلفة في الحالات الأخرى؟"}
-  applies: "'oral_solution' not in dosage_specifics and not aqueous_solution"
+  applies: "admin_route in ('oral','rectal','vaginal','rectal_vaginal') and 'oral_solution' not in dosage_specifics and not aqueous_solution"   # a solid's test: not of an injection (a vaccine, 7/12)
   severity: major
   evidence:
     slots: [P-02]
@@ -263,7 +263,7 @@
   ctd: "3.2.P.5.1"
   title: {en: "Parenteral and ophthalmic physical tests", ar: "الاختبارات الفيزيائية للحقن والمستحضرات العينية"}
   question: {en: "For parenteral and ophthalmic solutions, does the specification include particulate matter per USP <788> (injections and extra-ocular) or USP <789> (intra-ocular), osmolality per USP <785>, and for parenterals container–closure integrity (USP <1207.2>/<1207.3>)?", ar: "بالنسبة للمحاليل الحقنية والعينية، هل تتضمن المواصفات اختبار الجسيمات الدقيقة وفق USP <788> (للحقن وخارج العين) أو USP <789> (داخل العين)، والأسمولالية وفق USP <785>، وللحقن سلامة إغلاق العبوة (USP <1207.2>/<1207.3>)؟"}
-  applies: "admin_route in ('parenteral','ophthalmic')"
+  applies: "admin_route in ('parenteral','ophthalmic') and 'suspension' not in dosage_specifics"   # of solutions, as it says (Annex I table 10)
   severity: major
   evidence:
     slots: [P-09]

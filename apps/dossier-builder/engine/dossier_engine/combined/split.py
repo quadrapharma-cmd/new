@@ -46,8 +46,31 @@ def head_re(mod):
     return re.compile(r'^\(?\s*(?:Module\s*)?(' + NUMS[mod] + r')\b(?!\.\d)\s*[-–:.]?\s*(.*)$', re.I if mod in '12345' else 0)
 
 
+OCR_S = re.compile(r'^3\.2\.[85]((?:\.\d{1,2}){1,2})(?!\.?\d)(.*)$')
+
+
+def s_misread(lines):
+    """A scanned page's «3.2.8.4.5 Justification of Specification»: the OCR read the S of 3.2.S as an 8 (or a 5), and the page went
+    into the document before it (a real dossier, 7/12: into 3.2.S.4.4). No CTD heading is 3.2.<digit>, but a document's own numbering
+    may be («3.2.5.1 Linearity» in a validation report): the line is read as 3.2.S only when its title — on the line, or alone on
+    the next one — is that heading's own (ICH M4's words, each of them)."""
+    out = list(lines)
+    for i, l in enumerate(out):
+        m = OCR_S.match(l)
+        if not m:
+            continue
+        key = '3.2.S' + m.group(1)
+        title = N.S_TITLES.get(key) or N.S_GROUP.get(key, '').partition(' ')[2]
+        said = m.group(2) if re.search('[A-Za-z]', m.group(2)) else out[i + 1] if i + 1 < len(out) else ''
+        want, have = N.norm_words(title), N.norm_words(said)
+        if want and all(any(h.startswith(x) for h in have) for x in want):
+            out[i] = key + m.group(2)
+    return out
+
+
 def joined(lines):
-    """«3.2» on one line and «P.3.5 – …» on the next are one heading; «3.2. P.3.5» is «3.2.P.3.5»; «2.3. S» is «2.3.S»."""
+    """«3.2» on one line and «P.3.5 – …» on the next are one heading; «3.2. P.3.5» is «3.2.P.3.5»; «2.3. S» is «2.3.S»; a scanned
+    «3.2.8.4.5» with 3.2.S.4.5's title is 3.2.S.4.5 (s_misread)."""
     lines = list(lines)
     for i in range(len(lines) - 1):
         if re.fullmatch(r'3\.2\.?', lines[i]) and re.match(r'[SPAR](?:\.|\b)', lines[i + 1]):
@@ -56,7 +79,7 @@ def joined(lines):
     lines = [re.sub(r'^(3\.2)\.?\s+([SPAR])(?=[\s.]|$)', r'\1.\2', l) for l in lines if l]
     lines = [re.sub(r'^(2\.3)\.?\s+([SPAR])(?=[\s.]|$)', r'\1.\2', l) for l in lines]
     lines = [re.sub(r'^(\d(?:\.\d{1,2})+)\.\s(\d{1,2})\b', r'\1.\2', l) for l in lines]                 # «1.4. 2» is «1.4.2»
-    return lines
+    return s_misread(lines)
 
 
 def headings(text, mod, top=7):
@@ -358,16 +381,30 @@ class Planner:
         self.leaf_runs(pages, '3', base, k, folder if k == '3S' else None)
 
     def runs(self, pages, mod, first=True):
-        """The hand rule: pages grouped by the heading at their top; a page without one joins the run before it."""
+        """The hand rule: pages grouped by the heading at their top; a page without one joins the run before it. A scanned page
+        (no text of its own, or a few words) is read from its OCR (ocr_key)."""
         out, cur = [], None
         for p in pages:
             key, title = (first_key if first else deepest_key)(self.own(p), mod) if self.chars(p) >= 1 else (None, '')
+            if key is None and self.chars(p) < 30:
+                key, title = self.ocr_key(p, mod)
             if cur and (key is None or key == cur['key']):
                 cur['pages'].append(p)
                 continue
             cur = {'key': key, 'title': title, 'pages': [p]}
             out.append(cur)
         return out
+
+    def ocr_key(self, p, mod):
+        """A scanned page's heading, from its OCR (a real dossier, 7/12: the scanned first page of 3.2.S.4.5 went into 3.2.S.4.4
+        before it). Only a heading that is a document of its own, with that heading's own title among the page's first lines, each
+        of its words: an OCR misread can make another number, and a number that is no document's drops its pages as a separator."""
+        key, title = first_key(self.ocr[p - 1], mod)
+        name = {**N.S_TITLES, **N.P_TITLES, **N.A_TITLES}.get(key)
+        if not name or N.doc_key(key) != key:
+            return None, ''
+        want, have = N.norm_words(name), N.norm_words(' '.join(joined(clean_lines(self.ocr[p - 1]))[:7]))
+        return (key, title) if want and all(any(h.startswith(x) for h in have) for x in want) else (None, '')
 
     def leaf_runs(self, pages, mod, base, k, folder):
         for r in self.runs(pages, mod):

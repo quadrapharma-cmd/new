@@ -436,3 +436,93 @@ def test_the_programs_own_check_of_what_it_made_lists_each_note_once_and_takes_c
     assert q2['resolved'].startswith(M.HOW_AR['handed']) and not M.open_issue(q2)
     assert [n['key'] for n in M.own_notes(m, word)] == [n['key'] for n in left]      # the word read before the model is made again
     assert not colloquial(' '.join(M.HOW_AR.values()))
+
+
+def test_the_report_says_a_note_dealt_with_as_done():
+    """His order of 7/12, in the model's report: an item's open notes are its problems, the worst first (four, then counted); a note
+    dealt with is said as done, with what was done, once; a note of a document outside the submitted file is not the item's."""
+    sys.path.insert(0, str(APP / 'desk'))
+    import model as M
+    r = {'issues': [{'severity': 'minor', 'text': 'ملاحظة شكلية للتجربة.'},
+                    {'severity': 'critical', 'text': 'ملاحظة حرجة للتجربة.'},
+                    {'severity': 'major', 'text': 'ملاحظة عولجت للتجربة.', 'resolved': 'صحّحها البرنامج في نسخته'},
+                    {'severity': 'critical', 'text': 'ملاحظة عولجت للتجربة.', 'resolved': 'صحّحها البرنامج في نسخته'},
+                    {'severity': 'critical', 'text': 'ملاحظة على أصل محفوظ للمرجع.', 'out': True},
+                    {'severity': 'major', 'text': 'ملاحظة أخرى على الأصل.', 'resolved': 'للتجربة', 'out': True}]}
+    assert M.notes_said(r) == ['حرجة: ملاحظة حرجة للتجربة.', 'شكلية: ملاحظة شكلية للتجربة.',
+                               'عولجت: ملاحظة عولجت للتجربة. — صحّحها البرنامج في نسخته']
+    many = {'issues': [{'severity': 'minor', 'text': f'ملاحظة {n}.', 'resolved': 'طُلب بيانها ممن يملكها'} for n in range(6)]}
+    said = M.notes_said(many)
+    assert said[:4] == [f'عولجت: ملاحظة {n}. — طُلب بيانها ممن يملكها' for n in range(4)] and len(said) == 5 and 'عولجت' in said[4]
+    assert M.notes_said({'issues': []}) == ['—'] and not any(colloquial(x) for x in said)
+
+
+def test_what_the_submitted_file_does_not_hold_is_not_its_items_problem(tmp_path):
+    """His order of 7/12 (the review shows the real notes): once step 9 has made the submitted file, a document outside it — the
+    received Module 1 kept for reference beside what the program wrote from it, a table of contents the XML replaces, a page that
+    says only «Not applicable» — keeps its notes, but they are not its item's: not its state, not its worst note, not a technical
+    question that names its file, not a conflict only it holds. An item that holds nothing in the file is what the file makes of it:
+    made at export, or missing — said why, in formal Arabic, and asked of its issuer. The program's own check still asks whether the
+    original's note is carried into its copy. Before step 9, or once anything the file is made from is written again, no document
+    is said to be outside it."""
+    import os
+    sys.path.insert(0, str(APP / 'desk'))
+    import model as M
+    ref = M.REFERENCE + '1.3.1 SPC.pdf'
+    docs = [{'id': 'D001', 'origin': 'received', 'slot': 'PI', 'file': 'ctd/CTD/' + ref, 'in_package': False, 'out_why': M.out_words(None, ref)},
+            {'id': 'D002', 'origin': 'product_information', 'slot': 'PI', 'file': 'pi/spc-en.pdf', 'in_package': True},
+            {'id': 'D003', 'origin': 'received', 'slot': 'TOC', 'file': 'ctd/CTD/Module 3/3.1 Table of contents.pdf', 'in_package': False,
+             'out_why': M.out_words('table of contents: the eCTD XML replaces it', 'Module 3/3.1 Table of contents.pdf'),
+             'check': {'findings': [{'severity': 'block', 'rule': 'DOC-KIND', 'ar': 'يبدو أن هذا الملف مواصفات للتجربة.'}]}},
+            {'id': 'D004', 'origin': 'received', 'slot': 'NA', 'file': 'ctd/CTD/Module 3/3.2.P.5.5 Impurities.pdf', 'in_package': False,
+             'out_why': M.out_words('«Not applicable» only', 'Module 3/3.2.P.5.5 Impurities.pdf')},
+            {'id': 'D005', 'origin': 'received', 'slot': 'STUDY', 'file': 'ctd/CTD/Module 5/5.3.1 Study.pdf', 'in_package': True}]
+    findings = [{'rule': 'units', 'severity': 'critical', 'text': '«Example salt»: «1 mcg» هنا، و«1 mg» في 3.2.P.1.', 'action': None,
+                 'by': 'program', 'pages': [1], 'documents': ['D001']},
+                {'rule': 'reviewer', 'severity': 'major', 'text': 'ملاحظة على الدراسة للتجربة.', 'action': None, 'by': 'claude',
+                 'pages': [9], 'documents': ['D005']}]
+    M.document_issues(docs, findings, [])
+    assert all(i['out'] for d in docs if d['in_package'] is False for i in d['issues']) and docs[0]['issues'] and docs[0]['worst'] is None
+    assert docs[4]['worst'] == 'major' and not any(i.get('out') for i in docs[4]['issues'])
+
+    def slot(sid, ctd, **k):
+        return {'slot_id': sid, 'req_id': sid, 'ctd': ctd, 'module': ctd[0], 'title': {'ar': sid, 'en': sid}, 'level': 'R', **k}
+
+    class Lib:
+        def record_status(self, lid):
+            return None
+
+        def reference(self, lid):
+            return []
+    board = {'slots': [slot('PI', '1.3.1'), slot('TOC', '3.1', produced_by=M.GENERATED), slot('NA', '3.2.P.5.5'), slot('STUDY', '5.3.1'),
+                       slot('EMPTY', '5.3.2')]}
+    review = [{'question': 'TECH-TOC', 'dept': 'technical', 'ctd': '3.1', 'severity': 'critical', 'text': 'يبدو أن هذا الملف مواصفات للتجربة.',
+               'missing': False, 'items': ['TOC'], 'file': '3.1 Table of contents.pdf'},
+              {'question': 'TECH-STUDY', 'dept': 'technical', 'ctd': '5.3.1', 'severity': 'minor', 'text': 'خطوط غير مدمجة للتجربة.',
+               'missing': False, 'items': ['STUDY'], 'file': '5.3.1 Study.pdf'}]
+    reqs = {r['slot']: r for r in M.requirements_of(board, docs, review, Lib(), {}, {})}
+    assert reqs['PI']['state'] == 'present' and reqs['PI']['worst'] is None and reqs['PI']['out'] == [{'doc': 'D001', 'why': docs[0]['out_why']}]
+    assert reqs['TOC']['state'] == 'auto' and reqs['TOC']['issues'] and all(i['out'] for i in reqs['TOC']['issues'])
+    assert reqs['NA']['state'] == 'missing' and reqs['NA']['out'][0]['why'].startswith('لا يضم إلا «Not applicable»')
+    assert reqs['STUDY']['state'] == 'issue' and len(reqs['STUDY']['issues']) == 2 and not any(i.get('out') for i in reqs['STUDY']['issues'])
+    assert reqs['EMPTY']['state'] == 'missing' and reqs['EMPTY']['out'] is None
+    M.triage(list(reqs.values()))
+    t = reqs['NA']['tri']
+    assert t['word'] == 'provide' and t['note'] == M.out_note(reqs['NA']) and t['note'].startswith('مستنده خارج الملف المقدَّم: لا يضم إلا')
+    own = M.own_notes({'documents': docs, 'requirements': list(reqs.values())})   # is the original's note carried into the program's copy?
+    assert [(n['items'], n['documents'], n['ours'], n.get('rule')) for n in own] == [(['PI'], ['D001'], False, 'units')]
+    f = {'key': 'qty', 'name': 'كمية «Example salt» في الوحدة', 'values': [{'shown': '1 mg', 'reference': True}, {'shown': '1 mcg'}]}
+    outside = [{'id': 'D001', 'issues': [{'kind': 'conflict', 'fact': 'qty', 'severity': 'major', 'out': True}]}]
+    assert M.conflict_question(f, outside) | {'text': None} == {'kind': 'conflict', 'fact': 'qty', 'text': None, 'reference': '1 mg',
+                                                               'open': False, 'settled': [M.OUT_ONLY]}
+    assert M.conflict_question(f, outside + [{'id': 'D002', 'issues': [{'kind': 'conflict', 'fact': 'qty', 'severity': 'major'}]}])['open']
+    assert M.out_words(None, ref).startswith('محفوظ للمرجع') and M.out_words('a reason the program does not know', 'x.pdf') == 'لم يدخل الملف المقدَّم'
+    assert M.out_words('تكتب الشركة «Not Applicable»، وهذا غير صحيح.', 'x.pdf').startswith('تكتب الشركة')        # Claude's own words, as they are
+    assert not colloquial(' '.join([rep for _, rep in M.OUT_AR] + [M.OUT_ONLY, M.out_words(None, ref), M.out_note(reqs['NA'])]))
+    w = Work(tmp_path / 'work')
+    (w.root / 'ectd.json').write_text(json.dumps({'docs': {'m1/eg/x.pdf': {'key': 'Module 1/x.pdf'}}, 'left_out': {'Module 3/y.pdf': 'z'}}))
+    assert M.package_of(w, 'decide') is None and M.package_of(w, 'report')[:2] == ({'Module 1/x.pdf'}, {'Module 3/y.pdf': 'z'})
+    t0 = (w.root / 'ectd.json').stat().st_mtime
+    (w.root / 'built.json').write_text('[]')
+    os.utime(w.root / 'built.json', (t0 + 5, t0 + 5))
+    assert M.package_of(w, 'report') is None                    # written again since the file was made: it is not this file's

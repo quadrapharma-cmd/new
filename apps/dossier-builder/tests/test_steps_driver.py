@@ -650,6 +650,60 @@ def test_an_items_problems_are_all_given_and_cut_short_only_when_the_record_woul
 
 
 
+def test_the_notes_of_a_document_outside_the_submitted_file_are_not_its_items_in_the_review():
+    """His order of 7/12 (the review shows the real notes): a document the submitted file does not hold — the received original kept
+    for reference beside the program's copy, a page of «Not applicable» left out — is named as outside the file, with why; its notes
+    are not its item's problems; an item whose every document is outside the file is missing, and says why."""
+    docs = {'D001': {'id': 'D001', 'origin': 'received', 'pages': [10, 11], 'in_package': False, 'out_why': 'محفوظ للمرجع للتجربة'},
+            'D002': {'id': 'D002', 'origin': 'product_information', 'in_package': True},
+            'D003': {'id': 'D003', 'origin': 'received', 'pages': [20], 'in_package': False, 'out_why': 'لا يضم إلا «Not applicable» للتجربة'}}
+    r = {'slot': 'B1-04', 'ctd': '1.3.1', 'title': {'ar': 'ملخص خصائص المستحضر'}, 'state': 'present', 'documents': ['D001', 'D002'],
+         'out': [{'doc': 'D001', 'why': 'محفوظ للمرجع للتجربة'}],
+         'issues': [{'severity': 'critical', 'text': 'ملاحظة على الأصل للتجربة.', 'doc': 'D001', 'out': True},
+                    {'severity': 'minor', 'text': 'ملاحظة على نسخة البرنامج للتجربة.', 'doc': 'D002'}]}
+    it = driver.room_item(r, docs, {}, {}, {})
+    assert it['ni'] == 1 and it['i'] == 'شكلية: ملاحظة على نسخة البرنامج للتجربة.' and 'ii' not in it
+    assert it['o'] == ['من الملف الوارد (ص 10–11)، خارج الملف المقدَّم', 'معلومات المستحضر، كتبها البرنامج']
+    assert it['n'] == 'من مستنداته خارج الملف المقدَّم: محفوظ للمرجع للتجربة.'
+    gone = {'slot': 'P-12', 'ctd': '3.2.P.5.5', 'title': {'ar': 'توصيف الشوائب'}, 'state': 'missing', 'level': 'R', 'documents': ['D003'],
+            'issuer': {'kind': 'company', 'name': 'شركتك'}, 'out': [{'doc': 'D003', 'why': 'لا يضم إلا «Not applicable» للتجربة'}],
+            'issues': [{'severity': 'major', 'text': 'ملاحظة على الصفحة المتروكة للتجربة.', 'doc': 'D003', 'out': True}]}
+    it = driver.room_item(gone, docs, {}, {}, {})
+    assert it['st'] == 'missing' and 'i' not in it and it['a'] == 'مستنده خارج الملف المقدَّم: لا يضم إلا «Not applicable» للتجربة.'
+    assert 'n' not in it and it['pr'] == 1 and it['by'] == 'شركتك'
+
+
+def test_a_note_dealt_with_is_said_as_done_with_what_was_done_never_as_a_problem():
+    """His order of 7/12: a note the program dealt with — corrected in its copy, not carried into it, asked of whoever holds the
+    data, asked of him — is said under what was done with the item's notes, with what was done, once; never among its problems.
+    In a record too big for the page's store they give way — three each and shorter, then none, counted — before the problems."""
+    docs = {'D001': {'id': 'D001', 'origin': 'corrected', 'pages': [3]}}
+    r = {'slot': 'P-05', 'ctd': '3.2.P.3.3', 'title': {'ar': 'وصف التصنيع'}, 'state': 'issue', 'documents': ['D001'],
+         'issues': [{'severity': 'major', 'text': 'ملاحظة مفتوحة للتجربة.', 'doc': 'D001'},
+                    {'severity': 'critical', 'text': 'ملاحظة عولجت للتجربة.', 'doc': 'D001', 'resolved': 'صحّحها البرنامج في نسخته'},
+                    {'severity': 'major', 'text': 'ملاحظة عولجت للتجربة.', 'doc': 'D001', 'resolved': 'صحّحها البرنامج في نسخته'},
+                    {'severity': 'minor', 'text': 'ملاحظة على أصل محفوظ للمرجع.', 'doc': 'D001', 'resolved': 'للتجربة', 'out': True}]}
+    it = driver.room_item(r, docs, {}, {}, {})
+    assert it['ni'] == 1 and it['i'] == 'مهمة: ملاحظة مفتوحة للتجربة.' and 'ii' not in it
+    assert it['ok'] == ['ملاحظة عولجت للتجربة. — صحّحها البرنامج في نسخته'] and 'okm' not in it
+    every = dict(r, state='present', issues=[{'severity': 'minor', 'text': f'ملاحظة {n} للتجربة', 'resolved': 'طُلب بيانها ممن يملكها'}
+                                             for n in range(30)])
+    it = driver.room_item(every, docs, {}, {}, {})
+    assert 'ni' not in it and 'i' not in it and len(it['ok']) == driver.ROOM_PROBS_MOST and it['okm'] == 10
+    assert it['ok'][0] == 'ملاحظة 0 للتجربة — طُلب بيانها ممن يملكها'
+    size = lambda v: len(json.dumps(v, ensure_ascii=False).encode('utf-8'))      # noqa: E731
+    fat = lambda k: {'modules': [{'m': '3', 'groups': [{'g': 'g', 'items': [                                    # noqa: E731
+        {'s': f'X-{n}', 'st': 'issue', 'ni': 2, 'i': 'مهمة: مشكلة', 'ii': ['مهمة: مشكلة', 'شكلية: أخرى'],
+         'ok': [f'ملاحظة {j} عولجت ' + 'ج' * 280 for j in range(20)], 'okm': 5} for n in range(k)]}]}]}
+    v = driver.room_fit(fat(20))                                                  # too big whole: three each, shorter, counted
+    got = v['modules'][0]['groups'][0]['items']
+    assert size(v) <= driver.MOST_BYTES and len(got) == 20 and 'more' not in v
+    assert all(len(i['ok']) == 3 and all(len(x) <= 160 for x in i['ok']) and i['okm'] == 22 and len(i['ii']) == 2 for i in got)
+    v = driver.room_fit(fat(400))                                                 # still too big: none, counted; the problems stay
+    got = v['modules'][0]['groups'][0]['items']
+    assert size(v) <= driver.MOST_BYTES and len(got) == 400 and all('ok' not in i and i['okm'] == 25 and len(i['ii']) == 2 for i in got)
+
+
 def test_an_items_specifications_are_the_authoritys_words_and_give_way_before_items():
     """«مواصفاته» (his words of 6/12: «ما عليه ان يجهزه من مستندات و ما هي مواصفاتها»): what an item's document must show — the
     pack's acceptance text in formal Arabic, a line for each part, then what the authority asks of the document itself — without

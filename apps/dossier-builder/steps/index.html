@@ -326,6 +326,7 @@ main.room { max-width: 1480px; }
 .room-probs li { overflow-wrap: anywhere; }
 .room-probs li.bad-t { color: var(--bad); }
 .room-probs .s { color: var(--soft); font-size: 12.5px; }
+.room-ok b { color: var(--ok); }
 .room-doc { display: grid; gap: 8px; min-width: 0; }
 .room-pv { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
 .room-pv > .pv-h { padding: 8px 12px; }
@@ -3736,6 +3737,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     } else if (show) acts = el('div', { class: 'acts room-acts' }, show);
     const answer = Array.isArray(it.nt) && it.nt[0] === mine ? it.nt[1] : null;
     const probs = Array.isArray(it.ii) && it.ii.length ? it.ii : it.i ? [it.i] : [], more = Math.max(0, (+it.ni || probs.length) - probs.length);
+    const oks = Array.isArray(it.ok) ? it.ok.filter((x) => typeof x === 'string' && x) : [];
     const title = [it.c ? [el('bdi', { class: 'code', dir: 'ltr', text: it.c }), ' '] : null, val(it.t || it.s), it.u ? [' — ', val(it.u)] : null];
     return el(front ? 'div' : 'li', Object.assign({ class: 'req-item room-it' + (front ? ' room-on' : ''), 'data-slot': it.s, 'data-st': it.st, 'data-seen': seen === 'yes' ? '1' : '0' },
         front ? {} : { 'data-find': findable([it.c, it.t, it.s, it.u, it.by].filter(Boolean).join(' ')) }, mode === 'sel' ? { 'aria-current': 'true' } : {}),
@@ -3752,6 +3754,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
         el('ol', {}, probs.map((x) => el('li', { class: /^حرجة|^مهمة/.test(x) ? 'bad-t' : '' }, val(x)))),
         more ? el('p', { class: 's', text: 'ومعها ' + counted(more, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظةً أخرى') + ' في التقرير.' }) : null)
         : it.i ? line('bad-t', 'ملاحظة ', val(it.i), it.ni > 1 ? ' — ومعها ' + counted(it.ni - 1, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظةً أخرى') : null) : null,
+      // what was done with its notes — corrected, not carried into the program's copy, asked of whoever holds the data, or asked of
+      // him — said as done, with what was done, never as a problem (his order of 7/12)
+      front && oks.length ? el('div', { class: 'room-probs room-ok' }, el('b', { text: 'ما عولج من ملاحظاته (' + AR(oks.length + (+it.okm || 0)) + ')' }),
+        el('ol', {}, oks.map((x) => el('li', {}, val(x)))),
+        +it.okm > 0 ? el('p', { class: 's', text: 'ومعها ' + counted(+it.okm, 'ملاحظة أخرى', 'ملاحظتان أخريان', 'ملاحظات أخرى', 'ملاحظةً أخرى') + ' في التقرير.' }) : null)
+        : !front && (oks.length || +it.okm > 0) ? line('', 'عولج من ملاحظاته: ' + AR(oks.length + (+it.okm || 0))) : null,
       it.n ? line('', it.n) : null,
       Array.isArray(it.o) && it.o.length ? line('', 'مصدره: ' + it.o.join('؛ ')) : null,
       wait.has('c') ? line('mine-t', 'اخترتَ: ' + ROOM_PICK[c.choice], c.reason ? [' — ', val(c.reason)] : null, waitChip(wait.get('c')))

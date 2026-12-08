@@ -2981,7 +2981,13 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
     if not state:
         return None
     sev = {'critical': 0, 'major': 1, 'minor': 2}
-    issues = sorted((i for i in r.get('issues') or [] if i.get('severity') in sev and not i.get('resolved')), key=lambda i: sev[i['severity']])
+    # a note of a document outside the submitted file (the model's `out`: kept for reference, left out and why) is not the item's
+    issues = sorted((i for i in r.get('issues') or [] if i.get('severity') in sev and not i.get('resolved') and not i.get('out')),
+                    key=lambda i: sev[i['severity']])
+    # a note corrected or settled is said as such, with what was done, never as a problem (his order of 7/12)
+    done = sorted((i for i in r.get('issues') or [] if i.get('severity') in sev and i.get('resolved') and not i.get('out')),
+                  key=lambda i: sev[i['severity']])
+    done = list(dict.fromkeys(cut(f"{i.get('text') or ''} — {i['resolved']}", ROOM_PROB_CUT) for i in done))
     mine = [docs[x] for x in r.get('documents') or [] if x in docs]
     origin = []
     for x in mine:
@@ -2990,8 +2996,13 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
             w += f" (ص {ranges(x['pages'])})"
         if (x.get('written') or {}).get('to_sign') and not (x.get('written') or {}).get('signed'):
             w += '، ينتظر توقيعك وختمك'
+        if w and x.get('in_package') is False:
+            w += '، خارج الملف المقدَّم'
         if w and w not in origin:
             origin.append(w)
+    gone = '؛ '.join(dict.fromkeys(str(x.get('why') or '').rstrip('.') for x in r.get('out') or [] if x.get('why')))
+    if gone and len(r.get('out') or []) < len(mine):    # beside what it holds in the file: why the others are not in it
+        note = (note + ' ' if note else '') + f'من مستنداته خارج الملف المقدَّم: {gone}.'
     files = []
     for p in placed.get(r['slot']) or []:
         at = places.get(p)
@@ -3000,7 +3011,7 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
     ob = r.get('obtain') or {}
     act = (OBTAIN_W.get(ob.get('state'), '') + (f": {ob['note']}" if ob.get('note') else '')) if ob else ''
     if state in ('missing', 'optional') and not act:
-        act = r.get('how') or ''
+        act = f'مستنده خارج الملف المقدَّم: {gone}.' if gone else r.get('how') or ''
     by = ((r.get('tri') or {}).get('from') or {}).get('name') or parties.get(r.get('party')) or (r.get('issuer') or {}).get('name')
     title = r.get('title') or {}
     it = {'s': r['slot'], 'c': r.get('ctd') or '', 't': cut(title.get('ar') or title.get('en') or r['slot'], 200),
@@ -3010,6 +3021,7 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
           'ni': len(issues) or None,
           'ii': [cut(f"{SEV_W[x['severity']]}: {x.get('text') or ''}", ROOM_PROB_CUT) for x in issues[:ROOM_PROBS_MOST]] if len(issues) > 1 else None, 'a': cut(act, 300) if act and state in ('missing', 'optional') else None,
           'ch': [choice['choice'], cut(choice.get('reason'), 300) if choice.get('reason') else None] if choice.get('choice') else None,
+          'ok': done[:ROOM_PROBS_MOST] or None, 'okm': max(0, len(done) - ROOM_PROBS_MOST) or None,
           'n': note, 'o': origin[:4] or None, 'f': files[:ROOM_FILES_MOST] or None, 'fm': max(0, len(files) - ROOM_FILES_MOST) or None,
           # a document of the CTD folder, or a file of his: a file of his may take its place («استبدل مستنده»)
           'r': 1 if any(x.get('origin') in ('received', 'corrected', 'supplied') for x in mine) else None}
@@ -3029,14 +3041,19 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
 
 
 def room_fit(v):
-    """A record the page's store takes: what each item came from first, then its problems past the sixth (and each cut shorter),
-    then documents past the third, then the problems past the first, then the documents no item holds, then the specifications
-    (past their third line, then all), then items, are left out and counted."""
+    """A record the page's store takes: what each item came from first, then its settled notes past the third (each cut shorter),
+    then its problems past the sixth (and each cut shorter), then documents past the third, then the settled notes, then the problems
+    past the first, then the documents no item holds, then the specifications (past their third line, then all), then items, are
+    left out and counted."""
     big = lambda: len(json.dumps(v, ensure_ascii=False).encode('utf-8')) > MOST_BYTES       # noqa: E731
     groups = [g for m in v['modules'] for g in m['groups']]
     items = [i for g in groups for i in g['items']]
     for i in items if big() else []:
         i.pop('o', None)
+    for i in items if big() else []:
+        if i.get('ok'):                                  # what was settled: three, shorter, then none (counted)
+            i['okm'] = i.get('okm', 0) + max(0, len(i['ok']) - 3) or None
+            i['ok'] = [cut(x, 160) for x in i['ok'][:3]]
     for i in items if big() else []:
         if i.get('ii'):
             i['ii'] = [cut(x, 160) for x in i['ii'][:6]]
@@ -3051,6 +3068,9 @@ def room_fit(v):
         if len(i.get('ed') or []) > 3:
             i['em'] = i.get('em', 0) + len(i['ed']) - 3
             i['ed'] = [[x[0], cut(x[1], 160), x[2]] for x in i['ed'][-3:]]
+    for i in items if big() else []:
+        if i.get('ok'):
+            i['okm'] = (i.get('okm') or 0) + len(i.pop('ok'))
     for i in items if big() else []:
         i.pop('ii', None)
     if big():

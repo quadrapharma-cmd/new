@@ -1151,6 +1151,19 @@ PER_API_ONLY = ('M1-38', 'M1-13', 'S-12')      # items kept one per active subst
 TECHNICAL = ('spec', 'method', 'validation')        # one document often holds two of them (a specification with its test methods): any of their items takes it
 NEAR = {'spec': ('S-11', 'P-13')}   # items where a document of the kind is at home too, though never sent there: a justification of the
                                     # specification (3.2.S.4.5, 3.2.P.5.6) reads as a specification — it discusses and repeats it
+CONTENT_KINDS = TECHNICAL + ('coa', 'stability', 'refstd', 'bmr', 'composition')   # what quality and study documents are made of: in an
+                                    # item of Modules 2–5 one of them often reads as another (a container's acceptance criteria as a
+                                    # specification, a process's in-process results as a certificate of analysis, a summary's table of
+                                    # contents as all of them), so there the heading the company filed it under stands (two real dossiers,
+                                    # 7/12: 34 such notes, none of them a document in the wrong place). A certificate, a licence, a price
+                                    # or a leaflet in such an item is still told where it belongs.
+OPEN_ITEMS = ('M1-06', 'M1-07', 'M1-17', 'M1-41', 'B1-43', 'B1-45', 'B1-68', 'B1-70')   # items that hold documents on any subject, so what a
+                                    # document is about says nothing of its place: the authority's earlier letters (1.1.6) and variation
+                                    # approvals (1.1.7) — a letter on a method of analysis, an approval that cites GMP or a fee —, the
+                                    # unredacted assessment report (1.1.16) and the reference product's own documents (1.2.5.1: its
+                                    # assessment report, its SmPC); the biological guideline's same items (I.6 pre-approved letters, II.6
+                                    # variation approvals, I.9 assessment report and correspondence with the reference authority). A real
+                                    # dossier, 7/12: 10 such notes, none of them a document in the wrong place.
 KIND_NAMES = {'pricing': {'en': 'pricing certificate', 'ar': 'شهادة تسعير'}, 'gmp': {'en': 'GMP certificate', 'ar': 'شهادة GMP'}, 'cpp': {'en': 'CPP', 'ar': 'شهادة CPP'},
               'cep': {'en': 'CEP', 'ar': 'شهادة CEP'}, 'coa': {'en': 'certificate of analysis', 'ar': 'شهادة تحليل'}, 'licence': {'en': 'registration licence / notification', 'ar': 'إخطار / رخصة تسجيل'},
               'commercial': {'en': 'commercial register', 'ar': 'سجل تجاري'}, 'poa': {'en': 'power of attorney', 'ar': 'توكيل'}, 'contract': {'en': 'agreement', 'ar': 'عقد'},
@@ -1245,10 +1258,21 @@ def kind_homes(kind, pack=None, text=None, product=None, substances=(), fpp=None
     return own + [h for h in homes if h in pack.by_id and h not in own]
 
 
+def technical_item(req_id, pack=None):
+    """An item of Modules 2–5 (summaries, quality, non-clinical and clinical studies), by the CTD number its pack gives it — or, with
+    no pack, by Egypt's ids for them (S-, P-, R-, A-, M2- … M5-). Module 1's items, and a biological's Part I and II, are not."""
+    if pack is not None and req_id in pack.by_id:
+        from .packs import number
+        return bool(re.match(r'[2-5]\.', number(pack.by_id[req_id]) or ''))
+    return bool(re.match(r'(?:S|P|R|A|M[2-5])-', req_id or ''))
+
+
 def kind_check(req_id, filename, data_or_text, known_kind=None, pack=None):
     """Is this file the document the item expects? → {'kind', 'ok', 'homes', 'unread'}. The file is judged by what is written inside
     it, never by its name: its text layer, or — a file with no text — the kind an earlier reading gave it (`known_kind`). Unknown kinds and kinds without a fixed home pass; a recognised kind whose home items
-    do not include the target fails (a stability approval in the pricing slot). `unread`: nothing could be read, so nothing was judged."""
+    do not include the target fails (a stability approval in the pricing slot). Where a document's subject cannot tell its place, it
+    passes: a quality or study document in an item of Modules 2–5 (CONTENT_KINDS), any document in an item of letters, approvals or
+    the reference product's documents (OPEN_ITEMS). `unread`: nothing could be read, so nothing was judged."""
     if isinstance(data_or_text, str):
         text = data_or_text
     else:
@@ -1258,7 +1282,8 @@ def kind_check(req_id, filename, data_or_text, known_kind=None, pack=None):
         kind = known_kind                                   # the file says nothing itself: an earlier reading of it does
     homes = kind_homes(kind, pack, text)
     family = {h for k in TECHNICAL for h in kind_homes(k, pack)} if kind in TECHNICAL else set()
-    return {'kind': kind, 'homes': homes, 'ok': kind == 'other' or not homes or req_id in homes or req_id in family or req_id in NEAR.get(kind, ()),
+    return {'kind': kind, 'homes': homes, 'ok': kind == 'other' or not homes or req_id in homes or req_id in family or req_id in NEAR.get(kind, ())
+                                               or kind in CONTENT_KINDS and technical_item(req_id, pack) or req_id in OPEN_ITEMS,
             'kind_name': KIND_NAMES.get(kind),
             'unread': kind == 'other' and len(re.sub(r'\s', '', text)) < 20}
 

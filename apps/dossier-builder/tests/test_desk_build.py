@@ -285,6 +285,47 @@ def test_a_company_document_not_valid_as_it_is_is_written_again(built, tmp_path)
     assert [x for x in eb['replaced'] if x['item'] == 'P-01']                     # and in eBOX's copy, so in the review
 
 
+def test_a_document_of_his_supplied_for_an_item_on_the_build_list_takes_it_off_the_list(built, tmp_path):
+    """His vaccine dossier (7/12): a company item the build stage listed was in the dossier after all («موجود في الملف»), and the
+    worker supplied it before writing (desk/WORKER.md) — but it stayed «to do» on the list and `finish` refused. His file placed,
+    the item leaves the list, with the question asked of him on it, and finish no longer waits on it; an item the program wrote
+    stays. Made-up documents, on a copy of the test dossier."""
+    import shutil
+    from fixtures_pdf import make_pdf
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')                                    # the build open again: its list, nothing written
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    todo = [x['item'] for x in rec['items'] if x['state'] == 'to do' and not x.get('generator')]
+    assert len(todo) >= 2 and 'M1-31' in [x['item'] for x in rec['items']]
+    one, two = todo[:2]
+    code, out = bt(w.root, 'ask', two, 'أيّ الخيارين يُكتب به هذا البند؟', 'الخيار الأول', 'الخيار الثاني')
+    assert code == 0, out
+    (tmp_path / 'composition.json').write_text(json.dumps(COMPOSITION, ensure_ascii=False), encoding='utf-8')
+    assert bt(w.root, 'generate', 'M1-31', '@' + str(tmp_path / 'composition.json'))[0] == 0
+    pdf = tmp_path / 'found.pdf'
+    make_pdf(pdf, 'A made-up company document found in the dossier')
+    seen = 'مستند مصطنع من الشركة وُجد في الملف، مؤرخ 01/10/2026 (made-up)'
+    for x in (one, two, 'M1-31'):
+        code, out = bt(w.root, 'supply', x, pdf, '--seen', seen)
+        assert code == 0, out
+        assert ('off the build list' in out) == (x != 'M1-31')
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    left = {x['item']: x['state'] for x in rec['items']}
+    assert one not in left and two not in left and left['M1-31'] == 'built'     # the program's own stays
+    assert rec['supplied'] == {one: 'found.pdf', two: 'found.pdf'}
+    assert two not in json.loads((w.root / 'build_asks.json').read_text(encoding='utf-8'))
+    assert 'still to do' in bt(w.root, 'finish')[1]                             # the others still wait on Claude
+    for n, x in enumerate(rec['items'], 1):
+        if x['state'] == 'to do':
+            assert bt(w.root, 'cannot', f'#{n}', 'لا تذكر صفحات الملف ما يلزم لكتابته؛ تقدّمه الشركة.')[0] == 0
+    code, out = bt(w.root, 'finish')
+    assert code == 0, out
+    assert {one, two}.isdisjoint(x['item'] for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')))
+
+
 def test_the_structure_drawing_is_cropped_from_a_page_of_the_dossier(built, tmp_path):
     """3.2.S.1.2 asks for the structural formula; the template's «image» field was text only, so a section written from the
     substance's monograph in the dossier had a gap where the drawing goes. `build view <page>` draws a page, and the field given as

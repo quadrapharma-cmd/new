@@ -335,10 +335,80 @@ def reading(name, text):
     return out
 
 
-def documents_of(w, made, page):
+# What the submitted file holds, once step 9 has made it: a document outside it — the received Module 1 in the EU layout kept for
+# reference beside Egypt's (split.py), a table of contents the XML replaces, a page that says only «Not applicable» (EG-BP-E24), a
+# received document the program wrote again or his file took the place of, Claude's word at step 7 — is not what the authority
+# reads, and its notes are not its item's (his order of 7/12: the review shows the real notes). A document given since is not in it yet.
+PACKAGE_FROM = ('plan.json', 'fixed.json', 'built.json')   # what the electronic file is made from: written since, it is not this file's
+REFERENCE = 'Module 1 - EU layout as received (for reference)/'      # split.py: the folder of the EU layout's Module 1, as received
+OUT_ONLY = 'في مستندات خارج الملف المقدَّم وحدها.'           # a conflict no document of the submitted file holds
+GENERATED = 'Tool (generated)'                             # the library's word for an item the program makes at export (produced_by)
+OUT_AR = (
+    (r'^table of contents: the eCTD XML replaces it$', 'فهرس: يحل محله ملف XML في الملف الإلكتروني'),
+    (r'^«(.+)» only$', r'لا يضم إلا «\1»، فلا يُقدَّم في الملف الإلكتروني (دليل الهيئة EG-BP-E24)'),
+    (r'^empty \(«-+»\)$', 'فارغ («----»)، فلا يُقدَّم في الملف الإلكتروني (دليل الهيئة EG-BP-E24)'),
+    (r'^a heading only$', 'عنوان فقط بلا محتوى'),
+    (r'^written again by the program: the received one is not valid as it is$', 'كتبه البرنامج من جديد: الوارد لا يصلح كما هو'),
+    (r'^his own document, supplied for its item, takes its place$', 'حلّ محله ملف قدّمتَه لبنده'),
+    (r'^taken out of its item by the owner in the review$', 'أخرجتَه من بنده في المراجعة'),
+)
+
+
+def package_of(w, at):
+    """The keys of the documents the submitted file holds (ectd.json `docs`), why each other one was left out, and when the file was
+    made — after step 9 only, and only while nothing it is made from was written since; else None: every document is the dossier's."""
+    if at not in ('ectd', 'report'):
+        return None
+    p, e = Path(w.root) / 'ectd.json', w.load('ectd.json')
+    if not p.is_file() or not isinstance(e, dict) or not isinstance(e.get('docs'), dict):
+        return None
+    t = p.stat().st_mtime
+    if any((Path(w.root) / n).is_file() and (Path(w.root) / n).stat().st_mtime > t for n in PACKAGE_FROM):
+        return None
+    return {v.get('key') for v in e['docs'].values() if isinstance(v, dict)}, e.get('left_out') or {}, t
+
+
+def held(w, path, keys):
+    """A file that is not a CTD-folder document is in the submitted file by its key, its path in the work folder. A work folder copied
+    elsewhere keeps, in its records, the paths of the folder it was copied from: such a path is read by the key it ends with, where
+    the copy holds that file with the same bytes."""
+    key = ebox.key_in(w, path)
+    if key in keys:
+        return True
+    p = Path(path)
+    if not p.is_absolute() or key != str(path) or not p.is_file():
+        return False
+    for i in range(1, len(p.parts)):
+        k = '/'.join(p.parts[i:])
+        if k in keys:
+            f = Path(w.root) / k
+            return f.is_file() and f.stat().st_size == p.stat().st_size and CH.sha_of(f) == CH.sha_of(p)
+    return False
+
+
+def out_words(why, path):
+    """Why a document is outside the submitted file, in Arabic: the engine's reason, Claude's own words, or the folder it is kept in."""
+    t = str(why or '').strip()
+    if not t:
+        return ('محفوظ للمرجع: Module 1 كما ورد على نموذج الاتحاد الأوروبي، والملف المقدَّم على نموذج الهيئة'
+                if str(path).startswith(REFERENCE) else 'لم يدخل الملف المقدَّم')
+    for pat, rep in OUT_AR:
+        if re.match(pat, t):
+            return re.sub(pat, rep, t)
+    return t if AR_LETTER.search(t) else 'لم يدخل الملف المقدَّم'
+
+
+def out_note(r):
+    """An item whose documents are all outside the submitted file, in a sentence: why each is."""
+    return 'مستنده خارج الملف المقدَّم: ' + '؛ '.join(dict.fromkeys(x['why'].rstrip('.') for x in r.get('out') or [] if x.get('why'))) + '.'
+
+
+def documents_of(w, made, page, pkg=None):
     """Every document as the engine hands it to the authority's list (ebox.documents: the received ones or their corrected copies,
-    the product information it wrote, what the build stage wrote, what he supplied), each with its item as the engine placed it."""
+    the product information it wrote, what the build stage wrote, what he supplied), each with its item as the engine placed it —
+    and, once the submitted file is made (`pkg`, package_of), whether it is in it (`in_package`) or why not (`out_why`)."""
     st, did = made['st'], made['did']
+    keys, left, made_at = pkg or (None, {}, None)
     plan = {d['path']: d for d in (w.load('plan.json', {}) or {}).get('docs') or []}
     fixed = (w.load('fixed.json', {}) or {}).get('docs') or {}
     built = {str(Path(b['pdf'])): b for b in w.load('built.json', []) or []}
@@ -380,6 +450,13 @@ def documents_of(w, made, page):
                 text = '\f'.join(pdftext(d['file'])) if str(d['file']).lower().endswith('.pdf') else ''
             except Exception:                                    # a file poppler cannot read: no reading, said in the reading
                 text = ''
+        if keys is not None:                                     # the file is made: in it, given since (not yet), or left out and why
+            if (d['path'] in keys) if p else held(w, d['path'], keys):
+                rec['in_package'] = True
+            elif Path(d['file']).is_file() and Path(d['file']).stat().st_mtime > made_at:
+                rec['in_package'] = None
+            else:
+                rec['in_package'], rec['out_why'] = False, out_words(left.get(d['path']), d['path'])
         texts[rec['id']] = text
         rec['reading'] = reading(Path(d['file']).name, '\n'.join(text.split('\f')[:READ_PAGES]))
         name = Path(d['file']).name
@@ -585,7 +662,7 @@ def after_submission(w, reqs, slots, made_at):
                                             'text': f"سؤال الهيئة (خطاب {L['date']}، النقطة {q['no']}): {q['text']}"[:500]})
                         if r['state'] == 'present':
                             r['state'] = 'issue'
-                        r['worst'] = worst(i['severity'] for i in r['issues'])
+                        r['worst'] = worst(i['severity'] for i in r['issues'] if open_issue(i))
         due = L.get('due')
         out.append({'date': L['date'], 'number': L.get('number'), 'due': due, 'points': pts,
                     'open': sum(1 for q in pts if q.get('state') == 'open'),
@@ -611,6 +688,9 @@ def anticipated_of(w, reqs, slots, country):
     return out
 
 
+FILE_NAMED = re.compile(r'«([^«»]+\.pdf)»', re.I)          # a technical question names the file it asks of (assess.py: TECH-<item>)
+
+
 def review_of(w, slots):
     """The review as the authority's assessor reads it (review.json): each open deficiency with the item its CTD section is in —
     a «missing» question is the item's own state, not a second problem."""
@@ -622,15 +702,17 @@ def review_of(w, slots):
             for slot in items_of(slots, ctd):
                 if slot not in items:
                     items.append(slot)
+        named = FILE_NAMED.search(str(f.get('en') or '')) if str(f.get('question') or '').startswith('TECH-') else None
         out.append({'question': f.get('question'), 'dept': f.get('dept'), 'ctd': f.get('ctd'), 'severity': f.get('severity'),
                     'text': f.get('deficiency') or f.get('ar') or f.get('en'), 'missing': str(f.get('question') or '').startswith('MISSING-'),
-                    'items': items})
+                    'items': items, **({'file': named.group(1)} if named else {})})
     return rv, out
 
 
 # ------------------------------------------------------------------------------------------------------------------- the model
-def open_issue(i):
-    return i['severity'] in ('critical', 'major', 'minor') and not i.get('resolved')
+def open_issue(i, out=False):
+    """A note still open: not settled, and (unless `out`) not of a document outside the submitted file."""
+    return i['severity'] in ('critical', 'major', 'minor') and not i.get('resolved') and (out or not i.get('out'))
 
 
 # His order of 7/12: «لو فيه ملاحظات … ادام انت اللي عامل المستند بناءا علي القواعد عدلها». The documents the program makes — its
@@ -690,7 +772,8 @@ def own_notes(m, settled=None):
         for i in r.get('issues') or []:
             d = docs.get(i.get('doc')) if i.get('doc') else None
             ours = d is None or d.get('origin') in OWN
-            if i.get('kind') == 'to_sign' or not i.get('key') or not open_issue(i) or settled_as(i, settled, ours):
+            # a received document outside the file beside what the program made from it: is its note carried into ours?
+            if i.get('kind') == 'to_sign' or not i.get('key') or not open_issue(i, out=True) or settled_as(i, settled, ours):
                 continue
             x = out.get(i['key'])
             if not x:
@@ -757,6 +840,8 @@ def document_issues(docs, findings, facts, settled=None):
         for i in iss:                                          # and what Claude's own check settled
             i['key'] = note_key(i, d.get('origin') in OWN)
             settle(i, settled, d.get('origin') in OWN)
+            if d.get('in_package') is False:                   # not what the authority reads: not its item's problem
+                i['out'] = True
         d['issues'] = iss
         d['worst'] = worst(i['severity'] for i in iss if open_issue(i))
 
@@ -806,6 +891,8 @@ def requirements_of(board, docs, review, lib, rv, bd, authority=None, settled=No
     out = []
     for x in board['slots']:
         mine = by_slot.get(x['slot_id'], [])
+        inside = [d for d in mine if d.get('in_package') is not False]     # what of it the submitted file holds (all, before it)
+        gone = [d for d in mine if d.get('in_package') is False]
         issues = [{**i, 'doc': d['id']} for d in mine for i in d['issues']]
         if mine:
             ours = any(d.get('origin') in OWN for d in mine)
@@ -814,12 +901,16 @@ def requirements_of(board, docs, review, lib, rv, bd, authority=None, settled=No
                     i = {'kind': 'review', 'severity': f['severity'], 'text': f['text'], 'question': f['question'], 'dept': f['dept']}
                     i['key'] = note_key(i, ours)
                     settle(i, settled, ours)
+                    named = [d for d in mine if Path(d.get('file') or '').name == f.get('file')] if f.get('file') else []
+                    if (named and all(d.get('in_package') is False for d in named)) or (gone and not inside):
+                        i['out'] = True                    # it asks of what the authority does not read
                     issues.append(i)
+        made = x.get('produced_by') == GENERATED          # the program makes it at export (the cover letter, the tables of contents)
         if x['level'] in ('NA', 'NR'):
             state = 'not_applicable'
-        elif x.get('status') == 'auto' and not mine:
-            state = 'auto'
-        elif not mine:
+        elif not inside and (x.get('status') == 'auto' or (gone and made)):
+            state = 'issue' if any(open_issue(i) for i in issues) else 'auto'
+        elif not inside:
             state = 'missing' if x['level'] == 'R' else 'optional'
         else:
             state = 'issue' if any(open_issue(i) for i in issues) else 'present'
@@ -827,14 +918,15 @@ def requirements_of(board, docs, review, lib, rv, bd, authority=None, settled=No
         out.append({
             'slot': x['slot_id'], 'req': x['req_id'], 'ctd': x['ctd'], 'nodes': list(x.get('ectd') or []), 'module': x['module'],
             'group': x.get('group'), 'title': x['title'], 'level': x['level'], 'substance': (x.get('item') or {}).get('name'),
-            'state': state, 'worst': worst(i['severity'] for i in issues),
+            'state': state, 'worst': worst(i['severity'] for i in issues if open_issue(i)),
             'why': [{k: r.get(k) for k in ('ar', 'en', 'source', 'rule') if r.get(k)} for r in x.get('reasons') or []],
             'flags': list(x.get('flags') or []), 'acceptance': x.get('acceptance'), 'acceptance_ar': x.get('acceptance_ar'),
             'produced_by': x.get('produced_by'),
             'how': x.get('how_ar') or x.get('how'), 'how_en': x.get('how'), 'documents': [d['id'] for d in mine], 'issues': issues,
+            'out': [{'doc': d['id'], 'why': d.get('out_why')} for d in gone] or None,     # its documents outside the submitted file
             'party': party_of.get(x['slot_id']), 'issuer': issuer_of(x, authority), 'doc_class': x.get('doc_class'),
             'obtain': ({'state': b['state'], 'by': b.get('by'), 'note': b.get('note') or None}
-                                                            if b and not mine else None),
+                                                            if b and not inside else None),
             'library': x.get('library'), 'record_status': lib.record_status(x.get('library')),
             'reference': lib.reference(x.get('library')), 'pack_sources': list(x.get('sources') or []), 'provenance': x.get('provenance'),
         })
@@ -886,6 +978,8 @@ def triage(reqs):
             t = {'word': 'make', 'note': 'بقرارك: ' + MAKE_NOTE}
         elif ch == 'request':
             t = {'word': 'provide', 'from': iss, 'note': 'بقرارك.'}
+        elif r.get('out'):                                # its document was left out of the submitted file: why, and from whom it is
+            t = {'word': 'provide', 'from': iss, 'note': out_note(r)}
         elif iss['kind'] == 'company':
             o = r.get('obtain') or {}                     # after the build stage, what it did is what is so; before it, what it will do
             if o.get('state') == 'cannot':
@@ -1160,6 +1254,17 @@ def submission_of(w, reqs, case, st_desk, facts):
             'paper': paper, 'cover': {'slot': cover['slot'], 'state': cover['state'], 'documents': cover['documents']} if cover else None}
 
 
+def conflict_question(f, docs):
+    """A value the documents state otherwise, asked: settled when every wrong copy in the submitted file is corrected — a wrong copy
+    outside it (kept for reference, left out) is not the file's, and one held there only is settled."""
+    ref = [v for v in f['values'] if v.get('reference')]
+    held = [i for d in docs for i in d['issues'] if i['kind'] == 'conflict' and i.get('fact') == f['key']]
+    inside = [i for i in held if not i.get('out')]
+    settled = [i['resolved'] for i in inside if i.get('resolved')] or ([OUT_ONLY] if held and not inside else [])
+    return {'kind': 'conflict', 'fact': f['key'], 'text': f"{f['name']}: {' أم '.join(v['shown'] for v in f['values'])}؟",
+            'reference': ref[0]['shown'] if ref else None, 'open': not held or len(settled) < len(inside), 'settled': settled}
+
+
 def provisional(w):
     """Before Claude's decisions the decisions file holds no case: the list is then made for the drug substances the cut named (its
     3.2.S folders), or one substance yet unnamed — a first list, said as such, made again once the case is decided. Nothing is
@@ -1193,7 +1298,7 @@ def build(work, country=None, at=None):
         board = st.board(did)
         slots = st.slots(did)
         page = Checker(w).page
-        docs, texts = documents_of(w, made, page)
+        docs, texts = documents_of(w, made, page, package_of(w, at))
         facts = facts_of(w, docs, page, texts)
         findings = findings_of(w, docs)
         rv, review = review_of(w, slots)
@@ -1222,12 +1327,7 @@ def build(work, country=None, at=None):
     questions = []
     for f in facts:
         if f['conflict']:
-            ref = [v for v in f['values'] if v.get('reference')]
-            held = [i for d in docs for i in d['issues'] if i['kind'] == 'conflict' and i.get('fact') == f['key']]
-            settled = [i['resolved'] for i in held if i.get('resolved')]
-            questions.append({'kind': 'conflict', 'fact': f['key'], 'text': f"{f['name']}: {' أم '.join(v['shown'] for v in f['values'])}؟",
-                              'reference': ref[0]['shown'] if ref else None,
-                              'open': not held or len(settled) < len(held), 'settled': settled})   # every wrong copy corrected: settled
+            questions.append(conflict_question(f, docs))
     for q in st_desk.get('questions') or []:
         if q.get('answer') is None:
             questions.append({'kind': 'confirm', 'question': q.get('id'), 'text': f"{q.get('item')}: {q.get('value')}؟", 'why': q.get('why'),
@@ -1294,6 +1394,19 @@ def ref_words(r):
             x += ' — مسودة'
         out.append(x)
     return '؛ '.join(out) or '؛ '.join(r.get('pack_sources') or []) or '—'
+
+
+def notes_said(r):
+    """An item's notes as the report says them: its open notes as problems, the worst first (four, then counted); a note corrected or
+    settled as done, with what was done, once (his order of 7/12); a note of a document outside the submitted file is not the item's."""
+    order = lambda i: SEV.index(i['severity']) if i['severity'] in SEV else 9      # noqa: E731
+    shown = sorted((i for i in r['issues'] if open_issue(i)), key=order)
+    done = list(dict.fromkeys(f"{i['text']} — {i['resolved']}" for i in sorted(r['issues'], key=order) if i.get('resolved') and not i.get('out')))
+    act = [f"{SEV_AR.get(i['severity'], i['severity'])}: {i['text']}" for i in shown[:4]]
+    if len(shown) > 4:
+        act.append(f"و{count(len(shown) - 4, 'ملاحظة')} أخرى في النموذج")
+    act += [f"عولجت: {x}" for x in done[:4]] + ([f"و{count(len(done) - 4, 'ملاحظة')} أخرى عولجت"] if len(done) > 4 else [])
+    return act or ['—']
 
 
 def report(work, model=None):
@@ -1384,14 +1497,11 @@ def report(work, model=None):
             if r['state'] in ('missing', 'optional'):
                 o = r.get('obtain') or {}
                 todo = [BUILD_AR.get(o.get('state'), '') + (f": {o['note']}" if o.get('note') else '') if o else None,
-                        r.get('how') if not o else None]
+                        out_note(r) if r.get('out') and not o else r.get('how') if not o else None]
                 ev = ['—']
                 act = [x for x in todo if x] or ['—']
             else:
-                act = [f"{SEV_AR.get(i['severity'], i['severity'])}: {i['text']}" for i in sorted(r['issues'], key=lambda i: SEV.index(i['severity'])
-                                                                                                if i['severity'] in SEV else 9)[:4]] or ['—']
-                if len(r['issues']) > 4:
-                    act.append(f"و{count(len(r['issues']) - 4, 'ملاحظة')} أخرى في النموذج")
+                act = notes_said(r)
             title = (r['title'].get('ar') or r['title'].get('en')) + (f" — {r['substance']}" if r.get('substance') else '')
             rows.append([r['ctd'], title, STATE_AR[r['state']], ev, act, ref_words(r)])
         if rows:
@@ -1455,7 +1565,8 @@ def report(work, model=None):
             'not_asked': 'لا يطلبه جدول الجهة لهذه الحالة', 'unplaced': 'بلا بند عند الجهة',
             'replaced': 'حلّ محله ملف قدّمه صاحب الملف' if np_.get('by') == 'supplied' else 'حلّ محله ما كُتب من جديد'}.get(np_.get('why'), 'بلا بند')
         open_ = [i for i in d.get('issues') or [] if open_issue(i)]
-        probs = ([f"{SEV_AR.get(d['worst'], '')}: {count(len(open_), 'ملاحظة')}"] if open_ else ['—']) + list(dict.fromkeys(
+        probs = ([f"خارج الملف المقدَّم: {d.get('out_why')}"] if d.get('in_package') is False else
+                 [f"{SEV_AR.get(d['worst'], '')}: {count(len(open_), 'ملاحظة')}"] if open_ else ['—']) + list(dict.fromkeys(
             i['resolved'] for i in d.get('issues') or [] if i.get('resolved')))
         rows.append([f"{d.get('ctd') or ''} {d['title']}".strip(), ORIGIN_AR.get(d['origin'], d['origin']),
                      ranges(d['pages']) if d.get('pages') else '—', place, read, probs])
@@ -1542,7 +1653,8 @@ def page_view(m, at=None):
         ev = [docs[i]['title'] + (f" (ص {ranges(docs[i]['pages'])})" if docs[i].get('pages') else f" — {ORIGIN_AR.get(docs[i]['origin'], '')}")
               for i in r['documents'][:2] if i in docs]
         o = r.get('obtain') or {}
-        act = (BUILD_AR.get(o.get('state'), '') + (f": {o['note']}" if o.get('note') else '')) if o else (r.get('how') or '')
+        act = (BUILD_AR.get(o.get('state'), '') + (f": {o['note']}" if o.get('note') else '')) if o else \
+            out_note(r) if r.get('out') else (r.get('how') or '')
         mods.setdefault(str(r['module']), []).append({
             'slot': r['slot'], 'ctd': r['ctd'], 'title': r['title'].get('ar') or r['title'].get('en'), 'sub': r.get('substance'),
             'state': r['state'], 'level': r['level'], 'ev': ev, 'more': max(0, len(r['documents']) - 2),

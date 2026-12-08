@@ -46,6 +46,40 @@ def test_kind_rule_judges_a_document_by_its_title(req, text, ok):
     assert X.kind_check(req, 'document.pdf', text)['ok'] is ok
 
 
+PROCESS = 'Controls of critical steps and intermediates\nIn-process control | Specification | Acceptance criteria\nProtein content | 20 - 40 per mL (made up)\nSterility | No growth'
+CONTAINER = 'Container closure system\nCertificate of Analysis\nVial type I glass, Batch No. V-01 (made up)\nTest | Specification | Result\nHydrolytic resistance | complies | complies'
+TOC = 'Table of contents of Module 3\n3.2.S.4.1 Specification\n3.2.S.4.2 Analytical procedures\n3.2.S.4.3 Validation of analytical procedures\n3.2.S.4.4 Batch analyses'
+TOX = 'Method of analysis\nDetermination of the test substance in rat plasma by HPLC (made up)\nColumn C18, mobile phase acetonitrile : water\nSystem suitability'
+EDA_METHOD = 'هيئة الدواء المصرية\nبخصوص طلب تعديل طريقة تحليل المستحضر\nتمت الموافقة على طريقة التحليل المعدلة (مثال)'
+VAR_GMP = 'Egyptian Drug Authority\nApproval of a temporary manufacturing transfer (made up)\nConditions: compliance with Good Manufacturing Practice (GMP)\nGMP certificate of the receiving site'
+
+
+def test_a_document_whose_subject_cannot_tell_its_place_passes_and_a_misplaced_one_is_still_told():
+    """Two real dossiers, 7/12: the kind rule said «this file reads as a specification, not the document this item needs» on a
+    vaccine's process controls (3.2.S.2.4), «a certificate of analysis» on its container closure (3.2.S.6), «a method» on the tables of
+    contents of Modules 2–5, and, in Module 1, «a method» or «a fees receipt» on the authority's letters and variation approvals and
+    «a licence» or «a leaflet» on the reference product's assessment report and SmPC (1.2.5.1) — 44 notes, none of them a document in
+    the wrong place. A quality or study document in an item of Modules 2–5 passes; any document in an item of letters, approvals or the
+    reference product's documents passes; a certificate, a price or a leaflet in Module 3, and a stability approval in the factory
+    licence's item (the one real note of the 45), are still told where they belong."""
+    from dossier_engine import packs
+    bio, eg = packs.load('eda.bio.gl004.v5'), packs.load('eda.ctd.nta065.v5')
+    ok = lambda req, text, pack=None: X.kind_check(req, 'document.pdf', text, pack=pack)['ok']
+    for req, text in (('S-05', PROCESS), ('S-13', CONTAINER), ('M3-TOC', TOC), ('M2-TOC', TOX), ('M4-01', TOX), ('M5-01', TOX),
+                      ('R-04', STAB_EN), ('P-02', COMP), ('S-07', JUSTIF), ('P-15', COA_FP)):
+        assert ok(req, text, bio), (req, text[:30])                         # the vaccine's own items, by their CTD numbers
+    assert ok('P-14', TOX, eg) and ok('R-04', TOX, eg) and ok('P-11', TOX) and ok('S-13', CONTAINER)   # Egypt's pack, and no pack at all
+    for req, text in (('S-05', PRICE_EN), ('S-13', GMP), ('P-02', SMPC), ('R-04', PRICE_AR)):
+        assert not ok(req, text, eg) and not ok(req, text), (req, text[:30])   # not what Module 3 is made of: told where it belongs
+    assert not ok('M1-05', PROCESS, eg) and not ok('M1-05', COA_FP, eg) and not ok('B1-01', TOX, bio)   # Module 1, Part I: judged as before
+    for req, text in (('M1-06', EDA_METHOD), ('M1-06', COMP), ('M1-07', VAR_GMP), ('M1-07', STAB_AR), ('M1-41', SMPC), ('M1-17', JUSTIF)):
+        assert ok(req, text, eg) and ok(req, text), (req, text[:30])        # letters, approvals, the reference product's documents
+    assert ok('B1-43', EDA_METHOD, bio) and ok('B1-45', VAR_GMP, bio) and ok('B1-68', SMPC, bio)
+    assert not ok('M1-18', STAB_AR, eg) and not ok('M1-05', EDA_METHOD, eg) and not ok('M1-04', VAR_GMP, eg)   # elsewhere: judged
+    assert [X.technical_item(i, bio) for i in ('M3-TOC', 'R-04', 'S-05', 'M5-01', 'B1-45', 'B1-01')] == [True] * 4 + [False] * 2
+    assert [X.technical_item(i) for i in ('S-05', 'P-11', 'R-04', 'A-01', 'M2-TOC', 'M1-06', 'B1-43', '')] == [True] * 5 + [False] * 3
+
+
 def test_kind_names():
     assert X.guess_kind('study.pdf', STAB_EN) == 'stability'
     assert X.guess_kind('document.pdf', PRICE_EN) == 'pricing'

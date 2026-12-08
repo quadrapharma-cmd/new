@@ -204,7 +204,11 @@ def styles():
         'tb': ParagraphStyle('tb', fontName='LSB', fontSize=9, leading=11.5)}
 
 
-def make_pdf(path, story, title, author, creator):
+def make_pdf(path, story, title, author, creator, day=None):
+    """A page the program writes (a cover letter, a tracking table, a cross-reference), dated `day`, the day it carries (else
+    today). The same pages make the same file, byte for byte: dated by that day, not the moment written, and its /ID drawn from its
+    bytes — else every run again gave every file new bytes, and each «راجعتُه» mark of his (it keeps each document's CRC-32 and
+    size) would read «changed» (his dossier, 7/12)."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate
@@ -215,6 +219,11 @@ def make_pdf(path, story, title, author, creator):
     doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=22 * mm, rightMargin=22 * mm, topMargin=20 * mm, bottomMargin=20 * mm,
                             title=title, author=author, creator=creator, initialFontName='LS', initialFontSize=10.5, initialLeading=14.5)
     doc.build(story)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        pdf.docinfo['/CreationDate'] = pdf.docinfo['/ModDate'] = f"D:{day or datetime.date.today():%Y%m%d}000000+00'00'"
+        if '/ID' in pdf.trailer:                    # reportlab's own is random, and a deterministic /ID keeps the first half it finds
+            del pdf.trailer['/ID']
+        pdf.save(path, deterministic_id=True)
 
 
 def table(rows, widths, S, head=True):
@@ -823,7 +832,7 @@ class Builder:
                                          'the Quality Overall Summary summarises Module 3 and does not duplicate it (ICH M4Q).', self.S['n']),
                                Paragraph(f"See Module 3, {escape(md['ctd'])}: file {escape(at)}, pages {i1} to {i2}.", self.S['n']),
                                Spacer(1, 12), Paragraph('Page placed by the applicant in place of the reproduced pages.', self.S['s'])],
-                         'Cross-reference', self._env().get('applicant', ''), 'eCTD publishing')
+                         'Cross-reference', self._env().get('applicant', ''), 'eCTD publishing', day=self.today)
                 xref[r['q1']] = (r, pikepdf.open(tmp))
             i = 0
             pages = d['pages']
@@ -960,7 +969,7 @@ class Builder:
         make_pdf(self.gen / 'tracking.pdf', [Paragraph('Tracking table', S['h']),
                                              Paragraph(escape(env.get('invented_name', '')) + ' - ' + escape(env.get('applicant', '')), S['n']), Spacer(1, 6),
                                              table(rows, [16 * mm, 16 * mm, 28 * mm, 16 * mm, 52 * mm, 20 * mm, 18 * mm], S)],
-                 'Tracking table', env.get('applicant', ''), 'eCTD publishing')
+                 'Tracking table', env.get('applicant', ''), 'eCTD publishing', day=self.today)
 
     def make_cover(self, env, content):
         from reportlab.lib.units import mm
@@ -980,7 +989,8 @@ class Builder:
         story += [Spacer(1, 10), Paragraph('Yours faithfully,', S['n']), Spacer(1, 26),
                   Paragraph('Name, title and signature of the authorised person of the applicant', S['s']),
                   Paragraph(escape(env.get('applicant', '')), S['n'])]
-        make_pdf(self.gen / 'cover.pdf', story, 'Cover letter for sequence ' + env['sequence'], env.get('applicant', ''), 'eCTD publishing')
+        make_pdf(self.gen / 'cover.pdf', story, 'Cover letter for sequence ' + env['sequence'], env.get('applicant', ''), 'eCTD publishing',
+                 day=self.today)
 
     # -- writing
     def edit_for(self, key, src, n, href, pages=None):
@@ -1030,7 +1040,7 @@ class Builder:
             pdf_in.Root.PageMode = pikepdf.Name.UseOutlines
         elif '/PageMode' in pdf_in.Root:
             del pdf_in.Root['/PageMode']
-        pdf_in.save(dst, linearize=True, min_version=EG_PDF)
+        pdf_in.save(dst, linearize=True, min_version=EG_PDF, deterministic_id=True)     # the same pages, the same file (make_pdf)
 
     def rel(self, src):
         try:

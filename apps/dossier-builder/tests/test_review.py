@@ -167,3 +167,46 @@ def test_a_biological_is_asked_the_biologicals_specification_question_not_q6a():
     q6b = p.by_id['IN-Q6B-01']
     assert q6b['evidence']['slots'] == p.by_id['IN-Q6A-01']['evidence']['slots'] and p.scope(q6b) == 'core'
     assert 'Q6A' not in q6b['question']['en'] + q6b['deficiency']['en']
+
+
+def test_a_vaccine_for_injection_is_asked_an_injections_questions_not_a_tablets():
+    """His vaccine (7/12), a suspension for injection, was asked for its dissolution, disintegration, friability and water content:
+    the case the desk builds kept the profile's defaults, an oral tablet, whatever its dosage form said. The case reads the dosage
+    form — the reading of the product sheet's list (routes.py) — where the dossier does not say it itself: an injection is
+    parenteral and sterile, a ready suspension a suspension; it is asked for its sterility, endotoxins, container closure and
+    sterilisation, never a tablet's tests, nor the particulate matter of a solution, nor the diluents of one made up or diluted. A tablet is asked as before, and a powder for an
+    oral solution keeps a tablet's route and no more (his other dossier: nothing of its review changes). Made-up dossiers."""
+    from dossier_engine import expr
+    from dossier_engine.combined.ctdzip import profile_of
+    from dossier_engine.routes import specifics_of
+    p = rpack.load()
+
+    def asked(prof):                                        # as the review run asks them (review/run.py run_review)
+        env, out = {**prof.env(), 'reliance': False, 'strictness': 'international'}, set()
+        for q in p.questions:
+            try:
+                if expr.evaluate(q.get('applies', 'true'), env):
+                    out.add(q['id'])
+            except expr.ExprError:
+                continue
+        return out
+    vaccine = {'product': {'dosageform': 'suspension for injection'}, 'substances': {'Antigen': {'substance': 'exampligen antigen'}},
+               'product_class': {'class': 'biological', 'bio_type': 'vaccine', 'pathway': 'normal', 'evidence': 'x'}}
+    prof = profile_of({}, vaccine)
+    assert prof.biological and prof.admin_route == 'parenteral' and prof.dosage_specifics == ['sterile', 'suspension']
+    q = asked(prof)
+    assert not q & {'CD-65-03', 'CD-A1-01', 'CD-A1-02', 'CD-A1-03', 'CD-A1-04', 'CD-A1-05', 'CD-A2-01', 'CD-A3-06', 'CD-A4-01', 'CD-A5-03',
+                    'IN-DISS-01', 'CD-A1-06', 'ST-19'}               # a ready suspension: not made up nor diluted (ST-19)
+    assert {'CD-A1-07', 'CD-A1-08', 'CD-A4-02', 'CD-A4-03', 'IN-CCI-01', 'IN-STER-01', 'IN-EL-01', 'QM-P2-03'} <= q
+    tablet = asked(profile_of({}, {'product': {'dosageform': 'Film-coated tablets'}}))
+    assert {'CD-65-03', 'CD-A1-02', 'CD-A1-04', 'CD-A1-05', 'IN-DISS-01', 'CD-A4-01'} <= tablet and not tablet & {'CD-A4-02', 'IN-STER-01'}
+    assert asked(profile_of({}, {'product': {'dosageform': 'powder for oral solution'}})) == asked(profile_of({}, {}))
+    solution = asked(profile_of({}, {'product': {'dosageform': 'solution for injection'}}))
+    assert {'CD-A1-06', 'CD-A4-02', 'ST-19'} <= solution                     # a solution for injection: its particulate matter, its diluents
+    assert profile_of({}, {**vaccine, 'ctd_profile': {'admin_route': 'oral'}}).admin_route == 'oral'     # the dossier's own word stands
+    for form, solvent, want in (('Powder for solution for injection', True, ['sterile', 'powder_inj_with_solvent']),
+                                ('Lyophilised powder for injection with solvent', False, ['sterile', 'powder_inj_with_solvent']),
+                                ('Powder for injection', False, ['sterile']), ('Eye drops, suspension', False, ['suspension']),
+                                ('Powder for oral suspension', False, []), ('Oral suspension', False, ['suspension']),
+                                ('معلق للحقن', False, ['sterile', 'suspension']), ('Film-coated tablets', False, []), ('', False, [])):
+        assert specifics_of(form, solvent) == want, form

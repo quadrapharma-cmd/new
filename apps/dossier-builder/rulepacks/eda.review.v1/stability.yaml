@@ -296,7 +296,7 @@
   ctd: "ST-T"
   title: {en: "Compatibility with diluents 3.2.P.2.6", ar: "التوافق مع المخففات 3.2.P.2.6"}
   question: {en: "For a sterile product that is reconstituted or diluted, is compatibility demonstrated with all diluents over the labelled dilution range and for the labelled storage duration (e.g. 24 hours at controlled room temperature and 72 hours refrigerated), preferably on aged samples?", ar: "بالنسبة للمستحضر المعقم الذي يُعاد تكوينه أو يُخفف، هل أُثبت التوافق مع جميع المخففات على مدى نطاق التخفيف المذكور في النشرة ولمدة التخزين المذكورة (مثل 24 ساعة في درجة حرارة الغرفة المضبوطة و72 ساعة في الثلاجة)، ويفضل على عينات قديمة العمر؟"}
-  applies: "'powder_inj_with_solvent' in dosage_specifics or (admin_route == 'parenteral' and 'sterile' in dosage_specifics)"
+  applies: "'powder_inj_with_solvent' in dosage_specifics or (admin_route == 'parenteral' and 'sterile' in dosage_specifics and 'suspension' not in dosage_specifics)"   # a ready suspension (a vaccine, 7/12) is neither made up nor diluted
   severity: major
   evidence:
     slots: [P-16]

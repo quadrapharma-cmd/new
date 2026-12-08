@@ -13,7 +13,8 @@ ENUMS = {
     'admin_route': {'oral', 'topical', 'parenteral', 'ophthalmic', 'otic', 'nasal', 'inhalation', 'rectal_vaginal', 'other'},
 }
 DOSAGE_SPECIFICS = {'coated', 'capsule_hard', 'pellets', 'premix', 'powder_inj_with_solvent',
-                    'sterile', 'modified_release', 'inhalation'}
+                    'sterile', 'modified_release', 'inhalation',
+                    'suspension'}     # a ready suspension (routes.specifics_of): the review's questions of liquids, not a tablet's
 API_OPTIONS = {'CEP', 'DMF', 'PQ', 'FULL'}
 ATYPICAL = {'', 'eda', 'candidate'}    # what the dossier says of an API: '' (the program classifies it by its name), 'eda' (the
                                          # authority accepted it as atypical — its letter is in the dossier), 'candidate' (proposed, not accepted)

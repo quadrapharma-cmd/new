@@ -16,6 +16,7 @@ from pathlib import Path
 from .. import packs
 from ..profile import Api, Profile
 from ..resolver import OWNER, resolve, waive
+from ..routes import route_of, specifics_of
 from ..writers import ctd as wctd
 from ..writers import ectd32
 from ..writers.ectd40 import Profile40
@@ -51,6 +52,13 @@ def profile_of(env, E):
     over = dict(E.get('ctd_profile') or {})                     # the dossier may say the case itself (dossier.json → ectd.ctd_profile)
     if env.get('submission_type') == 'renewal':                 # the renewal of a registration: the packs' re-registration items
         over.setdefault('activity', 're_registration')          # (NP.CAPP.065 1.1.7, 1.1.17.10, the inspection report; Bioinn.004's)
+    form = (E.get('product') or {}).get('dosageform') or ''
+    if form.strip():                                            # what its dosage form says, where the dossier does not say it itself:
+        if 'admin_route' not in over:                           # else the profile's defaults, an oral tablet, are asked of a vaccine
+            over['admin_route'] = route_of(form)['admin_route']    # for injection (a real dossier, 7/12)
+        sp = specifics_of(form, solvent=bool((E.get('product_class') or {}).get('solvent')))
+        if sp and 'dosage_specifics' not in over:
+            over['dosage_specifics'] = sp
     if biological(E):                                           # a biological: its class's facts; an original or a biosimilar's column
         pc = E['product_class']
         over = {'biological': True, 'dossier_kind': 'generic' if pc.get('bio_type') == 'biosimilar' else 'innovator',

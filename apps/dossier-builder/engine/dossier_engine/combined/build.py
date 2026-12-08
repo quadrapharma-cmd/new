@@ -753,8 +753,28 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False):
         dst.unlink(missing_ok=True)
         raise Refused(f"{item}: not placed — " + ' · '.join(got['why']))
     done = ' · '.join(got['done']) or 'nothing to fix'
+    off = _off_the_list(w, item, path.name)
     return (f"{item} ({it.get('ctd') or ''}) takes {path.name} ({got['pages']} page(s); {done})"
-            + (f" in the place of {len(swap)} document(s) of the CTD folder" if swap else '') + ' — run the eCTD stage and the reports again')
+            + (f" in the place of {len(swap)} document(s) of the CTD folder" if swap else '')
+            + (' · off the build list: finish no longer waits on it' if off else '') + ' — run the eCTD stage and the reports again')
+
+
+def _off_the_list(w, item, name):
+    """His file placed for an item the build stage lists, while the build is open: the item is no longer missing. It leaves the
+    list — the build stage, run again, would not list it (it has its document) — with the question asked of him on it, which is no
+    longer his to answer; `finish` no longer waits on it (a real dossier, 7/12: a company item found in the dossier and supplied
+    stayed «to do», and finish refused). An item the program wrote stays on the list."""
+    rec = w.load('build.json') or {}
+    it = next((x for x in rec.get('items') or [] if x.get('item') == item), None)
+    if rec.get('finished') or not it or it.get('state') == 'built':
+        return False
+    rec['items'] = [x for x in rec['items'] if x is not it]
+    rec.setdefault('supplied', {})[item] = name
+    w.save('build.json', rec)
+    asks = w.load(ASKS, {}) or {}
+    if asks.pop(item, None) is not None:
+        w.save(ASKS, asks)
+    return True
 
 
 def cmd_ask(w, item, question, *options):
