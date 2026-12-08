@@ -5,6 +5,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.1.1"
+  applies: "not biological"        # a chemical substance's names: a biological has no IUPAC name (its INN or its WHO name) — a vaccine, 8/12
   title: {en: "Chemical name and CAS number", ar: "الاسم الكيميائي ورقم CAS"}
   question: {en: "Are the chemical name, the IUPAC name and the correct CAS number of the API stated?", ar: "هل الاسم الكيميائي واسم IUPAC ورقم CAS الصحيح للمادة الفعالة مذكورة؟"}
   severity: minor
@@ -17,6 +18,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.1.2"
+  applies: "not biological"        # chiral centres and a hydrate's mass are a chemical's: a biological's structure is its sequence and higher-order structure
   title: {en: "Structure with stereochemistry and hydrate mass", ar: "البنية مع المراكز الفراغية وكتلة الهيدرات"}
   question: {en: "Does the structure show every chiral centre, and is the relative molecular mass given for the hydrated form where applicable?", ar: "هل تُظهر البنية كل مركز كيرالي، وهل الكتلة الجزيئية النسبية مذكورة للصورة المائية عند الانطباق؟"}
   severity: minor
@@ -29,6 +31,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.1.3"
+  applies: "not biological"        # solubility in organic solvents, polymorphism and particle size are a chemical API's properties
   title: {en: "General properties discussed", ar: "مناقشة الخواص العامة"}
   question: {en: "Are aqueous solubility at different pH, solubility in organic solvents, hygroscopicity and, for a low-solubility API, particle size distribution and polymorphism discussed?", ar: "هل نوقشت الذوبانية المائية عند درجات pH مختلفة، والذوبانية في المذيبات العضوية، والاسترطاب، وللمادة قليلة الذوبان توزيع حجم الجسيمات وتعدد الأشكال البلورية؟"}
   severity: major
@@ -79,6 +82,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.3.1"
+  applies: "not biological"        # NMR, IR and mass spectra elucidate a chemical's structure: a biological is characterised per ICH Q6B — a vaccine, 8/12
   title: {en: "Structure elucidation complete and legible", ar: "اكتمال ووضوح إثبات البنية"}
   question: {en: "Are all essential techniques performed with clear spectra, an interpretation table, and for NMR an enumerated structure and zoomed spectra?", ar: "هل أُجريت جميع التقنيات الأساسية بأطياف واضحة وجدول تفسير، ولطيف NMR بنية مرقَّمة وأطياف مكبَّرة؟"}
   severity: major
@@ -91,6 +95,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.3.2"
+  applies: "not biological"        # ICH Q3A(R2) does not cover biological/biotechnological products — a vaccine, 8/12
   title: {en: "Potential impurities and limits", ar: "الشوائب المحتملة وحدودها"}
   question: {en: "Are potential impurities discussed (including carry-over from starting materials), compendial specified impurities controlled, and limits justified against ICH Q3A?", ar: "هل نوقشت الشوائب المحتملة (بما فيها المنقولة من مواد البدء)، وضُبطت الشوائب المحددة دستورياً، وبُررت الحدود وفق ICH Q3A؟"}
   severity: major
@@ -104,6 +109,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.3.2"
+  applies: "not biological"        # ICH M7(R2) does not cover biological/biotechnological products, nor ICH Q3D(R2) vaccines; the solvents and benzene are a synthesis's — a vaccine, 8/12
   title: {en: "Elemental, mutagenic and solvent risk assessments", ar: "تقييمات مخاطر العناصر والشوائب الطافرة والمذيبات"}
   question: {en: "Are the elemental impurities (ICH Q3D), mutagenic impurities (ICH M7), early-step residual solvents and benzene-in-solvents risk assessments provided?", ar: "هل تقييمات مخاطر شوائب العناصر (ICH Q3D) والشوائب الطافرة (ICH M7) والمذيبات المتبقية من الخطوات المبكرة والبنزين في المذيبات مقدَّمة؟"}
   severity: major
@@ -117,6 +123,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.S.4.1"
+  applies: "not biological"        # ICH Q6A covers chemical substances: a biological's specification is asked by IN-Q6B-01 — a vaccine, 8/12
   title: {en: "API specification complete", ar: "اكتمال مواصفة المادة الفعالة"}
   question: {en: "Does the API specification include the universal tests (description, identification, assay, impurities), a reference column with the general-chapter numbers for compendial methods, the FPP manufacturer's own specification, and identification by more than a single chromatographic retention time?", ar: "هل تتضمن مواصفة المادة الفعالة الاختبارات الشاملة (الوصف، التعرف، المعايرة، الشوائب)، وعموداً مرجعياً بأرقام الفصول العامة للطرق الدستورية، ومواصفة مصنّع المنتج النهائي، وتعرفاً لا يعتمد على زمن احتباس كروماتوغرافي واحد؟"}
   severity: major
@@ -317,6 +324,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.P.5.1"
+  applies: "not biological"        # ICH Q6A covers chemical products: a biological's specification is asked by IN-Q6B-01
   title: {en: "FPP specification complete with dissolution Q", ar: "اكتمال مواصفة المنتج مع حد الذوبان Q"}
   question: {en: "Does the FPP specification include all universal tests, a reference column with the general-chapter numbers, identification not based on a single retention time, and a dissolution acceptance criterion with the Q value?", ar: "هل تتضمن مواصفة المنتج النهائي جميع الاختبارات الشاملة، وعموداً مرجعياً بأرقام الفصول العامة، وتعرفاً لا يعتمد على زمن احتباس واحد، ومعيار قبول للذوبان بقيمة Q؟"}
   severity: major
@@ -356,6 +364,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.P.5.5"
+  applies: "not biological"        # ICH Q3B(R2) does not cover biological/biotechnological products, nor ICH Q3D(R2) vaccines or blood derivatives — a vaccine, 8/12
   title: {en: "Degradation products and elemental impurities in the FPP", ar: "نواتج التحلل وشوائب العناصر في المنتج"}
   question: {en: "Does 3.2.P.5.5 give the source, structure and control of degradation and synthetic impurities, and an elemental-impurity risk assessment for the FPP?", ar: "هل يذكر 3.2.P.5.5 مصدر وبنية وضبط شوائب التحلل والتخليق، وتقييم مخاطر شوائب العناصر للمنتج النهائي؟"}
   severity: major
@@ -431,6 +440,7 @@
   dept: quality
   layer: eda
   ctd: "3.2.R.1.1"
+  applies: "not biological"        # a biological's batch record is its own pack's item (EDREX.GL.Bioinn.004 I.18/II.13; a vaccine's summary protocol), and it has no BE batch — a vaccine, 8/12
   title: {en: "Executed batch records", ar: "سجلات التشغيلات المنفذة"}
   question: {en: "Are the executed batch manufacturing records of the submitted batches, including the bioequivalence batch, provided in 3.2.R.1.1?", ar: "هل سجلات التصنيع المنفذة للتشغيلات المقدمة، بما فيها تشغيلة التكافؤ الحيوي، مقدَّمة في 3.2.R.1.1؟"}
   severity: major

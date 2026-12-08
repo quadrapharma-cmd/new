@@ -6,7 +6,7 @@
   ctd: "3.2.S.2.3"
   title: {en: "Starting material justified (ICH Q11)", ar: "تبرير مادة البدء (ICH Q11)"}
   question: {en: "Is the selection of the regulatory starting material justified per ICH Q11 (enough synthetic steps under GMP before the API, impurity fate and purge)?", ar: "هل اختيار مادة البدء التنظيمية مبرَّر وفق ICH Q11 (عدد كافٍ من خطوات التخليق تحت GMP قبل المادة الفعالة، ومصير الشوائب وإزالتها)؟"}
-  applies: "'FULL' in api_options or 'DMF' in api_options"
+  applies: "('FULL' in api_options or 'DMF' in api_options) and not biological"   # synthetic steps: a biological starts from its cell bank or seed lot (ICH Q11 §5, Q5A/Q5B/Q5D) — a vaccine, 8/12
   severity: major
   evidence: {slots: [S-05], keywords: ["starting material", "Q11", "justif", "purge", "GMP"]}
   auto: {kind: text, min_hits: 2}
@@ -167,6 +167,7 @@
   dept: stability
   layer: intl
   ctd: "3.2.P.8.1"
+  applies: "not biological"        # ICH Q1E extends Q1A: a biological's shelf life rests on real-time, real-temperature data (ICH Q5C) — a vaccine, 8/12
   title: {en: "Shelf-life extrapolation per ICH Q1E", ar: "استقراء مدة الصلاحية وفق ICH Q1E"}
   question: {en: "Where the proposed shelf life exceeds the real-time data, is the extrapolation justified per ICH Q1E (no significant change at accelerated, little variability, statistical evaluation and poolability) and limited to twice the long-term data and not more than 12 months beyond?", ar: "عند تجاوز مدة الصلاحية المقترحة للبيانات الفعلية، هل الاستقراء مبرَّر وفق ICH Q1E (لا تغير ذو دلالة في المعجَّل، تباين قليل، تقييم إحصائي وإمكانية التجميع) ومحدود بضعف البيانات طويلة الأمد وبما لا يزيد على 12 شهراً؟"}
   severity: major
@@ -180,6 +181,7 @@
   dept: stability
   layer: intl
   ctd: "3.2.P.8.3"
+  applies: "not biological"        # ICH Q1B is an annex to Q1A: a biological's testing under light is decided case by case (ICH Q5C) — a vaccine, 8/12
   title: {en: "Photostability confirmatory study", ar: "دراسة الثبات الضوئي التأكيدية"}
   question: {en: "Was photostability tested per ICH Q1B on at least one batch (1.2 million lux·h and 200 W·h/m²) on the product, in the immediate pack and in the marketed pack as needed?", ar: "هل اختُبر الثبات الضوئي وفق ICH Q1B على تشغيلة واحدة على الأقل (1.2 مليون لوكس·ساعة و200 واط·ساعة/م²) على المنتج، وفي العبوة المباشرة والعبوة التسويقية حسب الحاجة؟"}
   severity: major

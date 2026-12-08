@@ -169,6 +169,39 @@ def test_a_biological_is_asked_the_biologicals_specification_question_not_q6a():
     assert 'Q6A' not in q6b['question']['en'] + q6b['deficiency']['en']
 
 
+def test_a_biological_is_not_asked_a_chemical_substances_questions():
+    """His vaccine (8/12) was asked for its antigen's IUPAC name and CAS number, its NMR spectra, its impurities against ICH Q3A, its
+    elemental and mutagenic impurities (ICH Q3D, M7) and a synthesis's solvents, the Q6A universal tests, its regulatory starting
+    material's synthetic steps (ICH Q11), the executed record of a BE batch, a Q1E extrapolation and a Q1B photostability study:
+    each a chemical substance's question, by the guideline's own scope (Q3A, Q3B, Q6A and M7 do not cover biologicals, Q3D not
+    vaccines; Q5C rests a biological's shelf life on real-time data and decides light case by case). A biological is not asked
+    them; a chemical product still is, and a biological is still asked the questions that are its own. Made-up profiles."""
+    from dossier_engine import expr
+    from dossier_engine.profile import Api, Profile
+    p = rpack.load()
+
+    def asked(prof):                                        # as the review run asks them (review/run.py run_review)
+        env, out = {**prof.env(), 'reliance': False, 'strictness': 'international'}, set()
+        for q in p.questions:
+            try:
+                if expr.evaluate(q.get('applies', 'true'), env):
+                    out.add(q['id'])
+            except expr.ExprError:
+                continue
+        return out
+    chemical_only = {'QM-S11-01', 'QM-S12-01', 'QM-S13-01', 'QM-S31-01', 'QM-S32-01', 'QM-S32-02', 'QM-S41-01', 'QM-P51-01',
+                     'QM-P55-01', 'QM-R11-01', 'IN-Q11-01', 'IN-Q1E-01', 'IN-Q1B-01', 'IN-Q6A-01'}
+    api = Api(name='Exampline', manufacturer='Example Chemicals', option='FULL')
+    chemical = asked(Profile(apis=[api]))
+    vaccine = asked(Profile(biological=True, dossier_kind='innovator', admin_route='parenteral', dosage_specifics=['sterile', 'suspension'],
+                            apis=[Api(name='Exampligen antigen', manufacturer='Example Biologicals', option='FULL')]))
+    assert chemical_only <= chemical
+    assert not chemical_only & vaccine
+    assert {'IN-Q6B-01', 'IN-NITRO-01', 'IN-EL-01', 'IN-CCI-01', 'IN-STER-01', 'IN-INUSE-01', 'QM-S5-01', 'QM-S6-01', 'QM-P8-01'} <= vaccine
+    for qid in chemical_only - {'IN-Q6A-01'}:               # each says why, beside its condition
+        assert 'biological' in p.by_id[qid]['applies']
+
+
 def test_a_vaccine_for_injection_is_asked_an_injections_questions_not_a_tablets():
     """His vaccine (7/12), a suspension for injection, was asked for its dissolution, disintegration, friability and water content:
     the case the desk builds kept the profile's defaults, an oral tablet, whatever its dosage form said. The case reads the dosage
