@@ -108,6 +108,11 @@ made again from what was kept — never `new` under his old requests, as if the 
   `file_path`, with `if_version` once it exists. The page shows the tab only while the record's `of10` is the id of his last
   request for step 10 and step 10 is done — and, while his «حدّث الملف بما أضفت» goes on, the record of the step 10 he pressed
   it in (it then shows how far the press went, not the items: §4d).
+- **«المخرجات» (outputs) — page-only, no record of its own.** The page shows a standing «المخرجات» tab after the review once
+  step 10 has produced outputs: one place to download this dossier's deliverables — the report and the submission package — in
+  their current state, refreshed whenever the file is built again. It reads the step 10 record's `files` and `package` and
+  reuses step 10's own result and package boxes (under their own element ids), so it adds nothing to the driver and keeps no
+  record here. Reached by its own `#outputs` address; hidden on a cancelled dossier, like the review tab.
 - `reads/<request id>` — a link of his Google Drive to read where it is, for the product sheet or the company sheet (his
   «اقرأه من مكانه»): `tab`, `link`, `id`, `kind` (folder|file), `name`, `at`, `sent`, `listed`, `files`, `state`
   (asked|reading|done|failed|withdrawn); `reads/<request id>/listing/0` the link's files as his connector listed them in the
