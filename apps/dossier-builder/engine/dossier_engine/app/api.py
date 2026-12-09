@@ -172,7 +172,7 @@ def create_app(workspace, auth_enabled=None):
         return {'pack': pk.id, 'id': au['id'], 'name': au['name'], 'egypt': pk.egypt, 'verified': pk.meta.get('verified', pk.egypt), 'country': code, 'country_name': name,
                 'questions': pk.questions, 'note': pk.meta.get('note'), 'matrix': pk.matrix_name(), 'columns': pk.meta.get('columns') or {},
                 'title': pk.meta.get('title'), 'sources': pk.meta.get('sources') or [], 'outputs': pk.outputs_for(code), 'ectd_region': pk.ectd_region,
-                'ectd_values': _eu_values() if pk.ectd_region == 'eu' else _gcc_values() if pk.ectd_region == 'gcc' else None}
+                'ectd_values': _eu_values() if pk.ectd_region == 'eu' else _gcc_values() if pk.ectd_region == 'gcc' else _eg_values() if pk.ectd_region == 'eg' else None}
 
     def _gcc_values():
         """What the page offers for a Gulf dossier, read from the GCC Module 1 v1.5 DTD: destinations, submission and unit types."""
@@ -186,6 +186,13 @@ def create_app(workspace, auth_enabled=None):
         from ..writers.ectd32_eu import default_profile
         v = default_profile().values
         return {k: v[k] for k in ('countries', 'env_countries', 'languages', 'pi_types', 'submission_types', 'units', 'modes')}
+
+    def _eg_values():
+        """What the page offers for an EG dossier, from the EG provisional profile v0 vocab (TG Annex 6): the full
+        submission-type catalogue (grouped by administration, each with the variation flag that makes a mode required),
+        the submission units and the submission modes. Previously None, so the page fell back to a hardcoded subset."""
+        from ..writers.ectd32 import default_profile
+        return default_profile().values
 
     @app.exception_handler(StoreError)
     def _store_err(_, e):

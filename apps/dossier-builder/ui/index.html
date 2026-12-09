@@ -4223,7 +4223,19 @@ async function checksView(tok){
   const lastEnv=hist.ectd32.length?hist.ectd32[hist.ectd32.length-1].envelope||{}:{};
   const euPicked=lastEnv.countries||[euCode(au.country)];
   const outs=[['ctd',eg?'CTD One Submission':'CTD',t(eg?'outCtdD':'auCtdD'),eg?'NP.CAPP.065 v5':L(au.matrix||{})],['ectd32',`eCTD 3.2.2${eu?' — EU M1 3.1.1':isGCC()?' — GCC M1 1.5':''} — ${t('seqDone')} ${n32}`,t(eu?'outE3EU':isGCC()?'outE3GC':'outE3D'),eu?'EU M1 3.1.1 · EU VC 8.2':isGCC()?'GCC M1 v1.5 (SFDA) · DTD 1.1':'EG provisional v0'],['ectd40',`eCTD 4.0 — ${t('seqDone')} ${n40}`,t('outE4D'),'EG provisional v0 · ICH IG 1.7'],['nees','NeeS',t('outNeesD'),'EU NeeS guidance · m1-toc … m5-toc · ctd-toc'],['actd','ACTD (ASEAN)',t('outActdD'),'ASEAN ACTD, Organization of the Dossier, Rev. 1']].filter(([k])=>auOuts().includes(k));
-  const units = eu?euV().units||[]:['initial','response','validation-response','additional-info','corrigendum','reformat'];
+  /* sequence-plan pickers. EU/GCC entries are plain strings; EG entries are {value,label,group} objects from the
+     server's full Annex-6 catalogue, rendered in readable groups. sqOpt renders either shape. */
+  const sqOpt = (o,sel)=> (o&&typeof o==='object')
+    ? `<option value="${esc(o.value)}" ${sel===o.value?'selected':''}>${esc(o.value)}${o.label?' — '+esc(o.label):''}</option>`
+    : `<option ${sel===o?'selected':''}>${o}</option>`;
+  const egGroupLbl = {pharma:{en:'Pharmaceuticals',ar:'منتجات دوائية'},innovative:{en:'Innovative products',ar:'منتجات مبتكرة'},biologicals:{en:'Biologicals',ar:'منتجات حيوية'},shared:{en:'General (pharma / biologics / innovative)',ar:'عام (دوائية/حيوية/مبتكرة)'},other:{en:'Other',ar:'أخرى'}};
+  const egGrouped = arr=>['pharma','innovative','biologicals','shared','other'].map(gk=>{const it=arr.filter(o=>o.group===gk); return it.length?`<optgroup label="${esc(L(egGroupLbl[gk]))}">${it.map(o=>sqOpt(o, pl&&pl.submission_type)).join('')}</optgroup>`:'';}).join('');
+  const srvTypesEG = eg && Array.isArray(euV().submission_types) && euV().submission_types.length && typeof euV().submission_types[0]==='object' ? euV().submission_types : null;
+  const typesInner = eu ? (euV().submission_types||[]).map(o=>sqOpt(o, pl&&pl.submission_type)).join('')
+    : srvTypesEG ? egGrouped(srvTypesEG)
+    : ['var-pac-n','var-pac-a','var-pac-b','var-pac-ii','renewal','5yr','pacstab','paccadc','withdrawal','none'].map(o=>sqOpt(o, pl&&pl.submission_type)).join('');
+  const units = eu?euV().units||[] : (eg && Array.isArray(euV().units) && euV().units.length ? euV().units : ['initial','response','validation-response','additional-info','corrigendum','reformat']);
+  const modeList = eu?euV().modes||[] : (eg && Array.isArray(euV().modes) && euV().modes.length ? euV().modes : ['single','grouping','parallel-single','parallel-grouping']);
   const s8 = bs.submission, k8 = !g.ok?'v8SignBlocked':!s8?'v8SignTodo':s8.legacy?'v8SignLegacy':!s8.current?'v8SignStale':!s8.ok?'v8SignFail':'v8SignOk';
   const cls8 = k8==='v8SignOk'?'ok':k8==='v8SignFail'?'bad':k8==='v8SignTodo'?'info':'warn';
   const nFail8 = s8&&s8.rules ? Object.values(s8.rules).reduce((a,r)=>a+((r.counts||{}).fail||0),0) : 0;
@@ -4248,9 +4260,9 @@ async function checksView(tok){
        <p class="small muted">${esc(t('euCheck'))}</p></div></div>`:''}
      ${follow?`<div class="card" id="nextSeqCard"><div class="hd"><span class="ic-tile accent">${icon('repeat',16)}</span><h3>${esc(t('nextSeq'))}</h3></div><div class="pad stack">
        <p class="small muted">${esc(t('onlyChanges'))}${pl?' '+esc(t(S.respPlan?'v8FromResp':'fromPlan')):''}</p><div class="form">
-       <label class="f"><span>${esc(t('subType'))}</span><select id="sqType">${(eu?euV().submission_types||[]:['var-pac-n','var-pac-a','var-pac-b','var-pac-ii','renewal','5yr','pacstab','paccadc','withdrawal','none']).map(o=>`<option ${pl&&pl.submission_type===o?'selected':''}>${o}</option>`).join('')}</select></label>
-       <label class="f"><span>${esc(t('unit'))}</span><select id="sqUnit">${units.map(o=>`<option ${pl&&pl.unit===o?'selected':''}>${o}</option>`).join('')}</select></label>
-       <label class="f"><span>${esc(t('mode'))}</span><select id="sqMode">${(eu?euV().modes||[]:['single','grouping','parallel-single','parallel-grouping']).map(o=>`<option ${pl&&pl.mode===o?'selected':''}>${o}</option>`).join('')}</select></label>
+       <label class="f"><span>${esc(t('subType'))}</span><select id="sqType">${typesInner}</select></label>
+       <label class="f"><span>${esc(t('unit'))}</span><select id="sqUnit">${units.map(o=>sqOpt(o, pl&&pl.unit)).join('')}</select></label>
+       <label class="f"><span>${esc(t('mode'))}</span><select id="sqMode">${modeList.map(o=>sqOpt(o, pl&&pl.mode)).join('')}</select></label>
        <label class="f"><span>${esc(t(eu?'euTrack':'trackNo'))}</span><input type="text" dir="auto" id="sqTrack" value="${esc(lastEnv.tracking&&lastEnv.tracking!=='to be advised'?lastEnv.tracking:'')}" placeholder="${eu?'EMA/VR/0000123456':'P-VAR-PAC-B-0001'}" title="${esc(t('envFromLast'))}"></label>
        <label class="f"><span>${esc(t('descr'))}</span><input type="text" dir="auto" id="sqDesc" value="${esc(pl?(pl.description||(pl.items||[]).map(i=>i.request).join('; ')).slice(0,200):'')}"></label></div></div></div>`:''}
      ${unsent?`<label class="row gap-s small" style="margin:4px 0"><input type="checkbox" id="replLast" ${repl?'checked':''}> ${esc(t('frzRepl'))}</label>`:''}

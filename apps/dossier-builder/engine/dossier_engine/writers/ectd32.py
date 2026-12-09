@@ -10,6 +10,7 @@ Rules applied here (others live in the validator):
 """
 import posixpath
 import csv, hashlib, os, re, shutil, uuid
+import yaml
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
@@ -22,6 +23,46 @@ APP4 = APP / 'rulepacks' / 'ich.ectd.v322' / 'app4.csv'
 MAX_NAME, MAX_PATH = 64, 180
 REG_TYPE = {'own': 'local', 'toll': 'toll', 'f_toll': 'f-toll', 'under_licence': 'under-license',
             'imported': 'imported-finished', 'imported_bulk': 'imported-bulk'}
+
+# The administration group a submission type belongs to (TG Annex 6), for grouping the picker.
+# Order matters: "Biologics and Innovative Products - general" must be tested before "Innovative".
+_GROUP_ORDER = [('Biologics and Innovative', 'shared'), ('Innovative Products', 'innovative'),
+                ('Biologicals', 'biologicals'), ('Pharmaceuticals', 'pharma')]
+
+
+def _group_key(groups):
+    for needle, key in _GROUP_ORDER:
+        if needle in (groups or ''):
+            return key
+    return 'other'
+
+
+def _load_vocab(root):
+    """The three envelope controlled-vocabulary lists of the EG provisional profile (vocab/*.yaml), as the page offers
+    them: the full submission-type catalogue (TG Annex 6, grouped by administration, with the variation flag that makes
+    a mode required), the submission units and the submission modes."""
+    vdir = Path(root) / 'vocab'
+
+    def rows(name):
+        return (yaml.safe_load((vdir / name).read_text(encoding='utf-8')) or {}).get('values') or []
+    return {
+        'submission_types': [{'value': r['value'], 'label': r.get('label', ''), 'group': _group_key(r.get('groups', '')),
+                              'variation': bool(r.get('variation'))} for r in rows('submission-type.yaml')],
+        'units': [{'value': r['value'], 'label': r.get('label', '')} for r in rows('submission-unit.yaml')],
+        'modes': [{'value': r['value'], 'label': r.get('label', '')} for r in rows('submission-mode.yaml')],
+        'languages': ['ar', 'en'],
+    }
+
+
+_DEFAULT_32 = None
+
+
+def default_profile():
+    """A cached Profile32 on the bundled EG provisional profile, for reading its envelope vocabularies."""
+    global _DEFAULT_32
+    if _DEFAULT_32 is None:
+        _DEFAULT_32 = Profile32()
+    return _DEFAULT_32
 
 
 class WriterError(ValueError):
@@ -109,6 +150,9 @@ class Profile32:
             elif r['element'] == 'm1-responses':    # «Responses to Questions» has no number in the provisional profile: «1.R» here
                 self.m1.setdefault('1.R', r)
         self.app4 = list(csv.DictReader(open(APP4, encoding='utf-8')))
+        # the envelope controlled vocabularies the page offers (TG Annex 6): submission types grouped by administration,
+        # submission units, submission modes, the two document languages — mirrors ProfileEU/ProfileGCC's self.values
+        self.values = _load_vocab(self.root)
 
     def ich_element(self, node):
         if node.upper() == '2.3.I':                  # 2.3's introduction: its own element (App. 4 row 12), eCTD 4.0's ich_2.3.i
