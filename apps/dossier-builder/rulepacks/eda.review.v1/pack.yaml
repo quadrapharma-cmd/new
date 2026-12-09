@@ -62,9 +62,10 @@ sources:
   - {code: ICH M4Q(R1), title: The CTD — Quality, file: ICH_M4Q_R1.pdf}
   - {code: WHO TRS 992 Annex 9 (2015), title: Good review practices — guidelines for national and regional regulatory authorities, file: (not in sources — cited at guideline level)}
   - {code: WHO TRS 1033 Annex 10 (2021), title: Good reliance practices in the regulation of medical products, file: (not in sources — cited at guideline level)}
+  - {code: GL.CAPP.018 v4/2022, title: "Guidelines on stability testing of finished pharmaceutical products and active drug substances — storage conditions, climatic zone (Egypt = Zone IVa), significant change, batch numbers, study start and orientation (General Administration of Stability)", file: "(verified in full 09/12/2026 from the live EDA guideline tree, edaegypt.gov.eg; guideline-tree PDF, not stored in the repo sources)"}
+  - {code: "ICH Q1 (Step 4, 17/11/2026)", title: "Stability Testing of Drug Substances and Drug Products — consolidated Q1, supersedes Q1A–F and Q5C; scientific anchor for the storage/significant-change rules. EDA adoption of the consolidated text to be confirmed (NP.CIP.002 v3/2026 predates Step 4)", file: "(not in sources — cited at guideline level; database.ich.org Step-4 PDF, read 09/12/2026)"}
 unread:   # named so that no question pretends to cite them
   - {code: EDA labelling / artwork guideline, note: not in sources; labelling questions are marked provisional}
-  - {code: EDA stability guideline (long-term storage condition for Egypt), note: not in sources; no storage condition is asserted}
   - {code: EG eCTD validation criteria, note: not published; technical questions rely on ICH + EDA drafts}
 clock_stop:
   fast_track_months: 3     # decree 450/2023 case 2 and 820/2016: resubmission after screening rejection and supplementary documents — 3 months
