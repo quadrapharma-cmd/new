@@ -104,7 +104,8 @@ def test_the_numbers_and_what_is_needed(run):
     last = seen['summary']
     assert last['summary'] == {'pages': 47, 'documents': 21, 'left_out': 6, 'findings': 5, 'leaves': 23, 'failed_rules': 1,
                                'ectd40_failed_rules': 0, 'ectd40_left_out': 0, 'outputs_failed': [], 'ctd_required_missing': 56, 'ctd_unplaced': 0,
-                               'review_critical': 26, 'review_major': 67, 'parties_asked': 3, 'review_verdict': 'not_ready',
+                               # 3.3 «Literature references» is a required EG-CV item (NP.CAPP.065 v5) the fixture provides none of → MISSING-R-04 (major)
+                               'review_critical': 26, 'review_major': 68, 'parties_asked': 3, 'review_verdict': 'not_ready',
                                'review_why': 'لن يجتاز الملف الفحص الأولي: ملاحظة حرجة في Module 1 توقف الملف قبل أن تراه الإدارات الفنية.',
                                'built': 0, 'built_to_sign': 0, 'built_signed': 0, 'left_to_company': 7, 'global_failed_rules': 1}
     # the value to confirm is a question now, and 1.1.1 and the study reports are items of the list by party (todo)
