@@ -50,6 +50,14 @@ def drv(*args):
     return p.returncode, p.stdout + p.stderr
 
 
+def keep_j(d, *a):
+    """keep's JSON output without the `records` key — the step/room/gaps tabs it re-asserts on every keep (driver._due_records,
+    a safety net so a background press never leaves a tab spinning). records is checked on its own in the restore tests."""
+    out = json.loads(drv('keep', d, *a)[1])
+    out.pop('records', None)
+    return out
+
+
 def bt(work, *args):
     """The build tool, as the session calls it for a company document."""
     p = subprocess.run([sys.executable, '-m', 'dossier_engine.combined.build', str(work), *map(str, args)], cwd=str(APP / 'engine'),
@@ -1882,7 +1890,10 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     assert json.loads(drv('page', m, 's-test-1')[1]) == {'run': str(run), 'then': None, 'inputs': None, 'get': []}
     assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
     assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 10, 'state': 'done'}}
-    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}      # the same dossier is the same record
+    kept = json.loads(drv('keep', m)[1])                                        # the same dossier is the same record
+    recs = kept.pop('records')
+    assert kept == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+    assert {str(n) for n in range(1, 11)} <= {r['doc_id'] for r in recs}        # keep re-asserts the ten step tabs on the restored machine
     ws, was = driver.wstate(m / 'work'), driver.wstate(c / 'work')
     assert ws['package'] == was['package'] and ws['results'] == was['results'] and ws['session'] == was['session'] == 'session_steps'
     his = lambda s: ({q: [a.get(k) for k in ('value', 'applied', 'note')] for q, a in s['answers'].items()},          # noqa: E731
@@ -2087,7 +2098,10 @@ def test_a_file_he_adds_for_a_missing_item_goes_into_its_item_and_comes_back(who
     sup_m = json.loads((m / 'work' / 'supplied.json').read_text(encoding='utf-8'))
     assert sorted((x['item'], x['state'], x['name']) for x in sup_m) == sorted((x['item'], x['state'], x['name']) for x in sup)
     assert bare_of(gap_record(m)) == bare_of(gap_record(c)) and bare_of(record(m, 9)) == bare_of(record(c, 9))
-    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+    kept = json.loads(drv('keep', m)[1])
+    recs = kept.pop('records')
+    assert kept == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+    assert {str(n) for n in range(1, 10)} <= {r['doc_id'] for r in recs}        # the step tabs re-asserted on the restored machine
 
 
 def test_the_files_of_a_drive_folder_he_links_in_the_review_go_to_the_items_still_missing(whole, tmp_path):
@@ -2607,7 +2621,7 @@ def test_a_dossier_whose_decisions_are_made_comes_back_as_step_seven_left_it(ran
     run = m / 'store' / 'runs' / 's-test-1.json'
     assert json.loads(drv('said', m, run)[1]) == NOTHING_NEW
     assert json.loads(drv('next', m)[1]) == {'do': None, 'last': {'step': 7, 'state': 'done'}}
-    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True}
+    assert keep_j(m) == {'upload': None, 'unchanged': True}
     assert (m / 'work' / 'ectd.json').exists() and (m / 'work' / 'fixed.json').exists()      # as the sequence task left them
     doc = held(m)                                                               # «التالي»
     doc['asked']['8'] = {'id': seen['views']['8-running']['request'], 'at': '2026-12-03T10:30:00.000Z'}
@@ -2648,7 +2662,7 @@ def test_a_dossier_in_the_middle_of_step_eight_comes_back_and_goes_on(ran, tmp_p
     assert state(m) == state(x) and ('M1-15', 'built') in state(m)
     assert json.loads(drv('said', m, m / 'store' / 'runs' / 's-test-1.json')[1]) == NOTHING_NEW
     assert json.loads(drv('next', m)[1]) == {'do': 'continue', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'resumed': False}
-    assert json.loads(drv('keep', m)[1]) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
+    assert keep_j(m) == {'upload': None, 'unchanged': True, 'step8': 'kept'}
     todo = next(i for i, st in state(m) if st == 'to do')                       # and the next item, through the driver as before
     assert drv('build', m, 'cannot', todo, WHY_NOT)[0] == 0
     assert json.loads(drv('keep', m)[1])['step8'] == 'kept'
@@ -2749,13 +2763,13 @@ def test_the_kept_file_follows_the_dossier(ran, tmp_path):
     so the same dossier is the same record and is not uploaded twice; his word changes it. Before the reading there is nothing
     to keep."""
     d, doc = bare(tmp_path, 'empty')
-    assert json.loads(drv('keep', d)[1]) == {'upload': None, 'nothing': True} and drv('kept', d, 'a' * 32)[0] == 1
+    assert keep_j(d) == {'upload': None, 'nothing': True} and drv('kept', d, 'a' * 32)[0] == 1
     x = tmp_path / 's-test-1'
     copy_of(ran[2]['at7'], x)
     (x / 'kept.json').unlink(missing_ok=True)                                   # (the snapshot may have been kept by a test above)
     k1 = json.loads(drv('keep', x)[1])
     p1 = Path(k1['upload'])
-    assert p1.parent == x / 'kept' and p1.read_bytes().startswith(b'%PDF-') and k1 == {'upload': str(p1), 'bytes': p1.stat().st_size}
+    assert p1.parent == x / 'kept' and p1.read_bytes().startswith(b'%PDF-') and {k: v for k, v in k1.items() if k != 'records'} == {'upload': str(p1), 'bytes': p1.stat().st_size}
     assert json.loads(drv('keep', x)[1]) == k1                                  # asked again before it is recorded: the same file
     b, why = driver.unpack(p1, json.loads((x / 'kept' / 'pending.json').read_text(encoding='utf-8')))
     assert why is None and (b['kind'], b['version'], b['sheet']) == ('ebox-steps-kept', 1, 's-test-1')
@@ -2773,7 +2787,7 @@ def test_the_kept_file_follows_the_dossier(ran, tmp_path):
     ptr = json.loads((x / 'kept.json').read_text(encoding='utf-8'))
     assert set(ptr) == {'kind', 'version', 'asset', 'sha256', 'offset', 'length', 'at'} and (ptr['kind'], ptr['asset']) == ('ebox-steps-kept', 'a' * 32)
     assert not p1.exists() and not (x / 'kept' / 'pending.json').exists()
-    assert json.loads(drv('keep', x)[1]) == {'upload': None, 'unchanged': True}
+    assert keep_j(x) == {'upload': None, 'unchanged': True}
     # his word changes the dossier: another file; one made and never recorded is not left behind
     doc = json.loads((x / 'page-run.json').read_text(encoding='utf-8'))
     files = []
