@@ -407,8 +407,8 @@ textarea { min-height: 84px; resize: vertical; }
       </form>
     </section>
     <section id="view-chat" class="panel" hidden>
-      <div class="chat-h"><h2 class="sec-h"><svg class="i"><use href="#i-chat"/></svg>Claude</h2>
-        <p class="muted small" style="margin:4px 0 0">لكل ملف جلسة عمل خاصة به: ما تكتبه عن ملف يصل إلى جلسته، وما سواه إلى جلسة جديدة، ويظهر الرد هنا.</p></div>
+      <div class="chat-h"><h2 class="sec-h"><svg class="i"><use href="#i-chat"/></svg><span id="chat-title">Claude</span></h2>
+        <p class="muted small" id="chat-sub" style="margin:4px 0 0">لكل ملف جلسة عمل خاصة به: ما تكتبه عن ملف يصل إلى جلسته، وما سواه إلى جلسة جديدة، ويظهر الرد هنا.</p></div>
       <div class="chat-list" id="chat-list" aria-live="polite"></div>
       <form class="composer" id="chat-form">
         <textarea id="chat-in" rows="1" maxlength="4000" placeholder="اكتب لـ Claude…" aria-label="رسالتك إلى Claude"></textarea>
@@ -1912,14 +1912,14 @@ textarea { min-height: 84px; resize: vertical; }
     return sent;
   }
   function askAbout(d) {
-    setTab('chat');
-    const ta = $('#chat-in'); ta.value = 'عن ملف «' + (d.name || '') + '»: '; ta.dataset.dossier = d.id; ta.focus();
+    setTab('chat');                                                       // the chat is already this file's thread (S.open); just open and focus it
+    const ta = $('#chat-in'); ta.dataset.dossier = d.id; ta.focus();
   }
   $('#chat-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const ta = $('#chat-in'), text = ta.value.trim(); if (!text) return;
     const go = $('#chat-go'); go.disabled = true;
-    const dossier = ta.dataset.dossier || null;
+    const dossier = ta.dataset.dossier || S.open || null;                 // inside an open file's thread, the message belongs to that file
     const full = '[مكتب eBOX] رسالة' + (dossier ? '\nالمعرّف: ' + dossier : '') + '\n' + text;
     const d = dossier ? S.dossiers.find((x) => x.id === dossier) : null;
     const [fullSent, rid] = dossier ? withRequestId(full) : [full, null];
@@ -1931,9 +1931,17 @@ textarea { min-height: 84px; resize: vertical; }
   $('#chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); } });
 
   function renderChat() {
+    const open = S.open ? S.dossiers.find((x) => x.id === S.open) : null;   // each file its own thread: the chat follows the open file
+    const title = $('#chat-title'), sub = $('#chat-sub');
+    if (title) title.textContent = open ? 'محادثة ملف «' + titleOf(open) + '»' : 'Claude';
+    if (sub) sub.textContent = open
+      ? 'محادثة هذا الملف وحده: ما تكتبه هنا يصل إلى جلسة عمله، ويظهر رد Claude هنا.'
+      : 'لكل ملف محادثته وجلسته الخاصة؛ افتح ملفًا لترى محادثته وحدها. وما تكتبه هنا دون ملف يذهب إلى جلسة جديدة.';
+    const msgs = open ? S.messages.filter((m) => m.dossier === open.id) : S.messages;
     const list = $('#chat-list'); const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40; list.replaceChildren();
-    if (!S.messages.length) list.append(el('p', { class: 'muted small', text: S.db ? 'لا رسائل بعد. اسأل Claude عن أي ملف، أو اطلب منه شيئًا في ملف يعمل.' : 'لا تُحفظ الرسائل في هذا العرض.' }));
-    for (const m of S.messages) {
+    if (!msgs.length) list.append(el('p', { class: 'muted small', text: !S.db ? 'لا تُحفظ الرسائل في هذا العرض.'
+      : open ? 'لا رسائل في هذا الملف بعد. اكتب سؤالك عنه هنا.' : 'لا رسائل بعد. افتح ملفًا واسأل Claude عنه، أو اطلب منه شيئًا في ملف يعمل.' }));
+    for (const m of msgs) {
       const b = el('div', { class: 'bubble ' + (m.from === 'claude' ? 'claude' : 'you') }, mixed(m.text));
       const meta = el('span', { class: 'meta' }, when(m.at));
       if (m.from !== 'claude' && m.delivered === false) {

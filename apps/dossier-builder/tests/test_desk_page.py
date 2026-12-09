@@ -353,6 +353,28 @@ def test_a_general_message_starts_a_session(page):
     assert len(c) == 1 and c[0]['tool'] == 'fire_trigger' and c[0]['input']['text'] == '[مكتب eBOX] رسالة\nكم ملفًا اكتمل؟'
 
 
+def test_each_file_has_its_own_chat_thread(page):
+    # his 9/12 «كل ملف يتفتح ليه شات منفصل علشان مبقاش تايه في شات واحد و ميت ملف»: an open file's chat shows that file's
+    # messages alone, titled by it, and a message written there belongs to that file — no mixing across a hundred files
+    page.open()
+    seed(page, 'dossiers/d-1', {**RUNNING, 'name': 'ملف ألف', 'session': 'session_0A'})
+    seed(page, 'dossiers/d-2', {**RUNNING, 'name': 'ملف باء', 'session': 'session_0B'})
+    seed(page, 'messages/m-1', {'dossier': 'd-1', 'from': 'claude', 'text': 'رد على ألف', 'at': '2026-11-22T10:01:00Z'})
+    seed(page, 'messages/m-2', {'dossier': 'd-2', 'from': 'claude', 'text': 'رد على باء', 'at': '2026-11-22T10:02:00Z'})
+    page.locator('button.card', has_text='ملف ألف').first.click()
+    page.locator('button.btn', has_text=re.compile('^اسأل Claude$')).click()
+    page.wait_for_selector('#chat-list .bubble')
+    body = page.locator('#chat-list').inner_text()
+    assert 'رد على ألف' in body and 'رد على باء' not in body                       # this file's thread alone
+    assert 'محادثة ملف «ملف ألف»' in page.locator('#chat-title').inner_text()
+    page.fill('#chat-in', 'سؤال عن ألف')                                           # a message here belongs to this file
+    page.click('#chat-go')
+    page.wait_for_function('window.__calls.length >= 1')
+    last = calls(page)[-1]
+    assert last['input'].get('session_id') == 'session_0A'
+    assert 'المعرّف: d-1' in (last['input'].get('message') or last['input'].get('text') or '')
+
+
 def test_without_a_scheduled_task_the_desks_own_session(page):
     page.open()
     page.click('nav.tabs button[data-tab="chat"]')
