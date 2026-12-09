@@ -1277,7 +1277,7 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
     done = {n: record(n) for n in range(1, 10)}
     pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**done, 10: rec}))
     at(pg, 's10')
-    assert len(tabs(pg)) == 13 and 'اكتملت الخطوات العشر' in pg.inner_text('#next-step') and not pg.query_selector('#next-step button')
+    assert len(tabs(pg)) == 14 and tabs(pg)[-1] == 'outputs' and 'اكتملت الخطوات العشر' in pg.inner_text('#next-step') and not pg.query_selector('#next-step button')
     assert 'جاهز مع مخاطر' in pg.inner_text('#package') and 'ينقص بندان' in pg.inner_text('#package')
     assert pg.get_attribute('#results [data-result="تقرير الملف (PDF)"] button', 'data-view') == pdf_asset    # read inside the page (below)
     assert not pg.query_selector('#results a[href*="_blob"]')               # nothing points to the store from outside the frame
@@ -1314,6 +1314,49 @@ def test_a_package_the_store_had_no_room_for_says_so(make):
     assert pg.inner_text('#package [data-late]') == 'لم تتسع مساحة الصفحة لـ: ' + '، '.join(late) + '؛ اطلبها من Claude في المحادثة.'
     assert not pg.query_selector('#package ul') and not pg.query_selector('#package [data-output]')
     assert pg.query_selector('#results [data-result="تقرير الملف (PDF)"]')
+
+
+def test_the_outputs_tab_gathers_the_dossier_s_deliverables_in_one_place(make):
+    """«المخرجات» — his words of 7/12, «عايز المخرجات يبقى ليها مكان أنزلها منه على حالها وكل ما نكمل تتحدث»: a standing tab, after the
+    review, that gathers this dossier's deliverables — the submission package and the result files — in one place, reusing step 10's own
+    boxes under their own element ids, and following the latest build. It is reached by its own address and downloads the way step 10 does."""
+    word = b'PK\x03\x04 a made-up Word report ' + bytes(range(256)) * 4
+    w_asset, w_carry = carried(word, 'تقرير الملف.docx')
+    zip_a, zip_b = b'PK\x03\x04 first half of a made-up package ' * 50, b' second half ' * 70
+    a1, c1 = carried(zip_a, 'p1')
+    a2, c2 = carried(zip_b, 'p2')
+    whole = zip_a + zip_b
+    rec = record(10, headline='اكتمل التقرير بالعربية، Word و PDF، ومعه حزمة التسليم.', tables=[], numbers=[], alerts=[],
+                 files=[{'title': 'تقرير الملف (PDF)', 'asset': 'b' * 32, 'group': 'reports'},
+                        {'title': 'تقرير الملف (Word)', 'asset': w_asset, 'group': 'reports', 'carry': w_carry}],
+                 package={'verdict': 'ready_with_risks', 'why': 'ينقص بندان.', 'out_of_room': [],
+                          'outputs': [{'key': 'ectd32', 'title': 'eCTD 3.2.2 — التسلسل 0000', 'note': 'للرفع على بوابة الهيئة', 'filename': 'examplin-0000-ectd32.zip',
+                                       'bytes': len(whole), 'sha256': hashlib.sha256(whole).hexdigest(),
+                                       'parts': [{'asset': a1, 'offset': c1['offset'], 'length': c1['length'], 'sha256': c1['sha256']},
+                                                 {'asset': a2, 'offset': c2['offset'], 'length': c2['length'], 'sha256': c2['sha256']}]}]})
+    done = {n: record(n) for n in range(1, 10)}
+    pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**done, 10: rec}), hash='#outputs')
+    at(pg, 'outputs')
+    assert tabs(pg)[-1] == 'outputs' and pg.inner_text('#tab-outputs') == 'المخرجات' and pg.evaluate('location.hash') == '#outputs'
+    assert 'كل مخرجات هذا الملف في مكان واحد' in pg.inner_text('#out-body')
+    # step 10's package and results, each under its own id so neither clashes with step 10's own
+    assert 'جاهز مع مخاطر' in pg.inner_text('#out-package') and 'ينقص بندان' in pg.inner_text('#out-package')
+    assert pg.query_selector('#out-results [data-result="تقرير الملف (PDF)"]')
+    assert not pg.query_selector('#out-body #package') and not pg.query_selector('#out-body #results')
+    # a download from here uses the very machinery of step 10
+    pg.click('#out-package [data-output=ectd32]')
+    until(pg, 'window.__saved.length === 1')
+    assert pg.evaluate('window.__saved[0]') == {'filename': 'examplin-0000-ectd32.zip', 'size': len(whole), 'sha256': hashlib.sha256(whole).hexdigest(), 'type': 'application/zip'}
+    assert 'حُفظ «examplin-0000-ectd32.zip»' in pg.inner_text('#out-package')
+
+
+def test_the_outputs_tab_is_not_there_until_the_package_is_built(make):
+    """No «المخرجات» tab before step 10 has produced outputs: a done step 10 that holds neither files nor a package shows no tab, and the
+    address #outputs falls back to the furthest step reached."""
+    done = {n: record(n) for n in range(1, 11)}            # step 10's default record: a headline and tables, but no files and no package
+    pg = make(seed=seeded(run_of('s10', *range(1, 11)), done), hash='#outputs')
+    at(pg, 's10')
+    assert 'outputs' not in tabs(pg) and len(tabs(pg)) == 13
 
 
 # a package of about 100 MB comes from the store in parts of 19 MB. On his computer it said «يُجمع الملف» and nothing more («لا يحدث أي شيء»)
@@ -1603,7 +1646,7 @@ def test_after_the_ten_steps_the_dossier_opens_for_his_review_as_a_tree(make):
     assert 'room' not in tabs(old) and not old.query_selector('#next-step button')
     pg = room_page(make, room_record(out, files), out)
     at(pg, 's10')
-    assert tabs(pg)[-1] == 'room' and pg.inner_text('#tab-room') == '١١ مراجعة الملف واستكماله'
+    assert 'room' in tabs(pg) and tabs(pg)[-1] == 'outputs' and pg.inner_text('#tab-room') == '١١ مراجعة الملف واستكماله'
     assert 'وتُراجَع بنود الملف وتُستكمل في «مراجعة الملف واستكماله»' in pg.inner_text('#next-step')
     pg.click('#next-step [data-goto="room"]')
     at(pg, 'room')
@@ -2481,7 +2524,7 @@ def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows
     assert run['asked']['8']['id'] == 'r-made-8' and 'review' not in run and 'supply' not in run       # step 8 is Claude's to run again
     # the tab stays and shows how far it went; the other tabs say the steps are asked
     pg.wait_for_selector('#room-upd')
-    assert tabs(pg)[-1] == 'room' and open_tab(pg) == 'room' and pg.inner_text('#room-state') == 'يُحدَّث الملف بما أضفتَ'
+    assert 'room' in tabs(pg) and open_tab(pg) == 'room' and pg.inner_text('#room-state') == 'يُحدَّث الملف بما أضفتَ'
     assert not pg.query_selector('#room-tree, #room-free, #room-counts')
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)")   # noqa: E731
     assert rows() == ['8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
@@ -3051,7 +3094,7 @@ def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
     assert pg.evaluate("localStorage.getItem('ebox-steps-open')") == ''
     pg.click('#tab-product')
     pg.click('#saved-list .sv')                                            # the other dossier opens whole
-    until(pg, "document.querySelectorAll('#tabs button').length === 13")
+    until(pg, "document.querySelectorAll('#tabs button').length === 14")
     assert pg.input_value('#f-name') == 'Otherin' and pg.is_visible('#cancel')
 
 
@@ -3109,7 +3152,7 @@ def test_a_cancel_he_did_not_let_the_page_send_deletes_nothing(make):
     pg.wait_for_selector('#next-product .msg.bad')                         # he has not let the page comment in his name yet: said, nothing deleted
     assert 'لم يُرسل' in pg.inner_text('#next-product .msg') and pg.inner_text('#save-msg') == ''
     assert len(of(pg, SID)) == 13 and 'cancelled' not in doc(pg, 'runs/' + SID) and pg.evaluate('window.__deleted') == []
-    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 13
+    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 14
     pg.click('#cancel')                                                      # allowed now: the same press goes through
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.ok')

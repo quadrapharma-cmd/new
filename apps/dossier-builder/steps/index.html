@@ -564,6 +564,9 @@ body.pv-on { overflow: hidden; }
         <div id="room-body" class="pane"></div>
         <input type="file" id="room-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند" tabindex="-1">
       </div>
+      <div class="pane" data-pane="outputs" hidden>
+        <div id="out-body" class="pane"></div>
+      </div>
     </section>
 
     <section class="panel saved" aria-labelledby="saved-h">
@@ -1957,7 +1960,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     ['الملف الإلكتروني', 'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'],
     ['التقرير', 'تقرير بالعربية، Word و PDF.']];
   const STEPS_N = 10, ORDER = ['product', 'company', 'files', ...Array.from({ length: STEPS_N }, (_, i) => 's' + (i + 1))];
-  const TAB_NAME = { product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات' };
+  const TAB_NAME = { product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات', outputs: 'المخرجات' };
   const stepOf = (tab) => (/^s\d+$/.test(tab || '') ? +tab.slice(1) : 0);
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
@@ -1982,6 +1985,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is Claude's, made once step 10 of his last request is done
   const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
+  const OUT = 'outputs';                                       // «المخرجات»: a standing download place for this dossier's deliverables
   const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى Claude', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
   // «حدّث الملف بما أضفت»: his press that builds the file again with what he added — steps 9 and 10 asked again, each with the press's id
   // (step 8 first, by Claude, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
@@ -1998,7 +2002,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!isMap(r) || !a || run.cancelled) return null;
     if (r.of10 === a.id && stateOf(STEPS_N) === 'done') return r;
     return u && (r.of10 === u.of10 || r.of10 === a.id) ? r : null; };      // while the file is built again: the tab stays, and shows how far it went
-  const tabsOf = (run) => [...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : [])];
+  // «المخرجات»: a standing place for this dossier's deliverables — the report and the submission package — shown once step 10 has
+  // produced them, and refreshed whenever the file is built again. It reuses step 10's own package and results boxes; nothing is made here.
+  const outRec = () => { const run = runNow(); if (!run || run.cancelled) return null;   // a cancelled dossier shows only its sheet, like the room tab
+    const r = recOf(STEPS_N); if (!isMap(r)) return null;
+    const pk = isMap(r.package) ? r.package : null;
+    const hasPk = !!pk && ((Array.isArray(pk.outputs) && pk.outputs.some(isMap)) || (Array.isArray(pk.out_of_room) && pk.out_of_room.some((t) => typeof t === 'string' && t)));
+    return hasPk || (Array.isArray(r.files) && r.files.some(isMap)) ? r : null; };
+  const tabsOf = (run) => [...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : []), ...(outRec() ? [OUT] : [])];
   const flow = (key, kind, text) => { S.R.msg[key] = text ? [kind, text] : null; paintFlow(); };     // a pane's message, kept across its redraws
 
   // ------------------------------------------------------------------ the program's own bar, on every tab
@@ -2189,7 +2200,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function settle() {                                          // once the dossier and where it stands are known: the tab the address asked for,
     reopen();                                                  // or the furthest one this dossier reached
     if (!S.R.want || !S.R.loaded || S.f.product.loading) return;
-    if (S.R.want === ROOM && sidNow() && S.db && (S.R.stepsFor !== sidNow() || !S.R.stepsLoaded)) return;   // the review's tab: once its record can be known
+    if ((S.R.want === ROOM || S.R.want === OUT) && sidNow() && S.db && (S.R.stepsFor !== sidNow() || !S.R.stepsLoaded)) return;   // the review's and outputs' tabs: once their records can be known
     const want = S.R.want, upto = reachedIdx(runNow()); S.R.want = null;
     const far = want === 'last' || ORDER.indexOf(want) > upto;       // a tab this dossier has not reached: the furthest one it did reach
     const t = far ? (S.f.product.dirty ? null : ORDER[upto]) : want;
@@ -2205,10 +2216,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const upto = reachedIdx(runNow());
     if (ORDER.indexOf(S.tab) > upto) return setTab(S.R.loaded || !S.db ? ORDER[upto] : 'product');
     if (S.tab === ROOM && !roomRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
+    if (S.tab === OUT && !outRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
     paintTabs(); paintNeeds(); paintCoRead();
     if (SPECS[S.tab]) sheetNext(S.tab);
     else if (S.tab === 'files') paintSource();
     else if (S.tab === ROOM) paintRoom();
+    else if (S.tab === OUT) paintOutputs();
     else paintStep(stepOf(S.tab));
   }
   const nextBtn = (attrs, label) => el('button', Object.assign({ type: 'button', class: 'btn primary', disabled: S.R.busy || null }, attrs), label);
@@ -3395,12 +3408,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
       msg.className = 'msg bad'; msg.textContent = VIEW_WHY[(err && err.code) || ''] || VIEW_WHY.bad_file;
     }
   }
-  function packageBox(rec) {
+  function packageBox(rec, idp) {
     const pk = rec.package;
     if (!isMap(pk)) return null;
     const outs = Array.isArray(pk.outputs) ? pk.outputs.filter(isMap) : [], late = Array.isArray(pk.out_of_room) ? pk.out_of_room.filter((t) => typeof t === 'string' && t) : [];
     if (!outs.length && !late.length) return null;                      // none in the store and none said: there is no package yet
-    return el('section', { class: 'pane', id: 'package' },
+    return el('section', { class: 'pane', id: (idp || '') + 'package' },
       el('div', { class: 'sheet-h' }, el('h3', { text: 'حزمة التقديم' }), pk.verdict ? el('span', { class: 'chip ' + (pk.verdict === 'ready' ? 'ready' : pk.verdict === 'not_ready' ? 'bad' : 'mine'), text: VERDICT_AR[pk.verdict] || '' }) : null),
       el('p', { class: 'hint', text: pk.verdict === 'ready' ? 'الملف جاهز للتقديم.' + (outs.length ? ' نزّل ما تقدّمه منها.' : '') : 'نسخة عمل من هذا التشغيل' + (pk.why ? '. لم يكتمل الملف بعد: ' + pk.why : '.') }),
       outs.length ? el('ul', { class: 'files' }, outs.map((o) => { const msg = el('p', { class: 'msg', role: 'status' }), name = safeName(o.filename, (o.key || 'output') + '.zip');
@@ -3412,7 +3425,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
     ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];
-  function resultsBox(rec) {
+  function resultsBox(rec, idp) {
     const all = (Array.isArray(rec.files) ? rec.files.filter(isMap) : []), known = new Set(RESULT_GROUPS.map(([g]) => g)), sid = sidNow();
     const packed = isMap(rec.package) && Array.isArray(rec.package.outputs) && rec.package.outputs.length;
     const shown = all.filter((r) => !(r.group === 'outputs' && packed));
@@ -3429,11 +3442,22 @@ Write the one sheet they give together, as the documents stand at the latest dat
       }
       else if (typeof r.url === 'string' && /^https:\/\//.test(r.url)) act = el('a', { class: 'btn sm', href: r.url, target: '_blank', rel: 'noopener' }, 'فتح');
       return el('li', { 'data-result': r.title || '' }, el('div', {}, el('b', {}, val(r.title || '')), r.note ? [el('br'), el('span', { text: r.note })] : null, msg), act); };
-    return el('section', { class: 'pane', id: 'results' }, el('h3', { text: 'النتائج' }),
+    return el('section', { class: 'pane', id: (idp || '') + 'results' }, el('h3', { text: 'النتائج' }),
       RESULT_GROUPS.map(([g, title]) => { const rows = shown.filter((r) => (known.has(r.group || '') ? (r.group || '') : '') === g);
         return rows.length ? fold(el('details', { class: 'tbl', 'data-group': g || 'other' }, el('summary', {}, el('span', { text: title }), el('small', { text: files_(rows.length) })),
-          el('ul', { class: 'files pad' }, rows.map(row))), sid + ':10:' + g, g === 'reports') : null; }),
+          el('ul', { class: 'files pad' }, rows.map(row))), sid + ':' + (idp || '') + '10:' + g, g === 'reports') : null; }),
       S.downloads || !shown.some((r) => isMap(r.carry)) ? null : el('p', { class: 'hint', text: 'تنزيل ملفات Word غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }));
+  }
+  // «المخرجات» tab: the open dossier's deliverables in one standing place, reusing step 10's package and results boxes (with their own
+  // element ids, 'out-…', so they never clash with step 10's own). Repainted whenever the step records change, so it follows the latest build.
+  function paintOutputs() {
+    const box = $('#out-body'); if (!box) return;
+    const rec = outRec();
+    const head = el('div', { class: 'sheet-h' }, el('h2', { text: TAB_NAME[OUT] }));
+    if (!rec) return put(box, head, el('p', { class: 'hint', text: 'تظهر هنا مخرجات هذا الملف — التقرير وحزمة التقديم — بعد أن يبنيها البرنامج في الخطوة العاشرة، وتتجدّد كلما أُعيد بناء الملف.' }));
+    put(box, head,
+      el('p', { class: 'hint', text: 'كل مخرجات هذا الملف في مكان واحد: نزّلها من هنا كما هي الآن، وتتجدّد كلما تقدّم العمل.' }),
+      packageBox(rec, 'out-'), resultsBox(rec, 'out-'));
   }
 
   // ---- ١١ «مراجعة الملف واستكماله»: the dossier opened for his review once the ten steps are done (his words of 6/12: «تفتح الملف بكل
@@ -4893,9 +4917,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
   };
   for (const t of TABS) paintAll(t);
-  { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) || h === ROOM ? h : 'last'; }      // the tab the address names; else the furthest one reached
+  { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) || h === ROOM || h === OUT ? h : 'last'; }      // the tab the address names; else the furthest one reached
   setTab('product');
-  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if ((ORDER.includes(t) || t === ROOM) && t !== S.tab) { S.R.want = null; setTab(t); } });
+  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if ((ORDER.includes(t) || t === ROOM || t === OUT) && t !== S.tab) { S.R.want = null; setTab(t); } });
   try {
     const hot = window.claude && window.claude.hot;
     if (hot && typeof hot.snapshot === 'function') hot.snapshot(() => Object.fromEntries(TABS.map((t) => { const st = S.f[t];
