@@ -644,6 +644,9 @@ def said(d, run_file):
         did['edits'] = took
         if no:
             did['edits_refused'] = no
+    asked = reqs_take(d, doc)                            # his edit-requests to Claude on documents: kept for Claude's before/after
+    if asked:
+        did['reqs'] = asked
     remarks = doc.get('remarks') if isinstance(doc.get('remarks'), dict) else {}
     for n in BY_N:                                      # a remark he emptied in the page is no longer his word
         text = cut(remarks.get(str(n)), 2000)
@@ -802,7 +805,8 @@ def his_word(d, doc, st):
     if rv.get('id') and rv['id'] != room_state(d).get('request') and step_of(st, 10).get('state') == 'done':
         rs = room_state(d)
         return {'do': 'review', 'request': rv['id'], 'files': bool(sup.get('id') == rv['id'] and sup['id'] != gaps_state(d).get('request')),
-                'notes': sum(1 for x in rs['notes'].values() if not x.get('answer'))}
+                'notes': sum(1 for x in rs['notes'].values() if not x.get('answer')),
+                'reqs': sum(1 for x in (rs.get('reqs') or {}).values() if x.get('state') == 'wait')}
     if sup.get('id') and sup['id'] != gaps_state(d).get('request'):
         return {'do': 'gaps', 'request': sup['id']}
     return None
@@ -3234,6 +3238,7 @@ def room_view(d, quiet=False):
         given[k] = max(str(given.get(k) or ''), at)
     rs = room_state(d)
     ed = edits_by_item(d, work)                         # his edits of its documents: waiting for the file to be built again, or in it
+    reqs_all = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}        # his edit-requests to Claude, with their before/after
     mods, counts, na, n, since, sp = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0, {}
     for r in m['requirements']:
         it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
@@ -3247,6 +3252,17 @@ def room_view(d, quiet=False):
                 it['em'] = len(mine) - ROOM_EDITS_MOST
             if any(y[2] == 'wait' for y in mine):       # what he did that is not in the package yet
                 it['w'] = 1
+        if it:                                          # his edit-requests to Claude on this item's documents, with the before/after
+            rq = [[i, cut(q.get('text'), NOTE_MOST), q.get('p'), q.get('state'),
+                   q.get('edits') if q.get('state') == 'done' else None,
+                   cut(q.get('note') or q.get('cannot'), ANSWER_MOST) if q.get('state') in ('done', 'cannot') else None]
+                  for i, q in reqs_order(reqs_all) if q.get('s') == r.get('slot') and q.get('state') != 'withdrawn']
+            if rq:
+                it['rq'] = rq[-REQ_SHOW:]
+                if len(rq) > REQ_SHOW:
+                    it['rqm'] = len(rq) - REQ_SHOW
+                if any(y[3] == 'wait' for y in rq):     # a request he is waiting on: not settled yet
+                    it['w'] = 1
         since += 1 if it and it.get('w') else 0
         if not it:
             na += 1
@@ -3267,8 +3283,9 @@ def room_view(d, quiet=False):
     rv = run.get('review') if isinstance(run.get('review'), dict) else {}
     sup = run.get('supply') if isinstance(run.get('supply'), dict) else {}
     if rv.get('id') and not any(not x.get('answer') for x in rs['notes'].values()) and \
+            not any(q.get('state') == 'wait' for q in reqs_all.values()) and \
             (sup.get('id') != rv['id'] or gaps_state(d).get('request') == rv['id']):
-        rs['request'] = rv['id']                        # his send answered whole: every note of his answered, every file of it
+        rs['request'] = rv['id']                        # his send answered whole: every note and edit-request answered, every file of it
         if not quiet:
             room_save(d, rs)
     fx, fix = rs.get('fix') if isinstance(rs.get('fix'), dict) else {}, None
@@ -3281,7 +3298,7 @@ def room_view(d, quiet=False):
     asks = sum(1 for q in questions_of(work) if q.get('state') == 'open')     # values only he decides, in step 7's tab
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
          'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
-         'fix': fix, 'asks': asks or None,
+         'fix': fix, 'asks': asks or None, 'reqs': sum(1 for q in reqs_all.values() if q.get('state') == 'wait') or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'sp': {k: x for k, x in sp.items() if x} or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
@@ -3683,6 +3700,175 @@ def room_edits_list(d):
     return 0
 
 
+# ------------------------------------------------------------------ his edit-requests to Claude on a document (6/12: «تعديل»)
+# His words of 6/12 on the review: «تعرض المستند و تديني كنترول ازيد جدا عليها تعديل استبدال رفع». Beside taking pages out, turning or
+# moving them himself (his own edits above), he asks Claude for a change only Claude can make — a correction in the content of a
+# document (a wrong date, a name, a number). He writes it on the document in front of him (`reqs` in the run document: the item he
+# opened, the document's place in it and its CRC-32 and size in the package he saw, the pages he points to, and his words).
+# `said` keeps each for Claude; `room <dir> reqs` lists those that wait, each with the document under work (where the engine
+# corrects it); Claude makes the correction with the engine — as §4e corrects (pi `correct_in_pdf`, or the document's generator) —
+# and records its before/after here (`room <dir> did`), or says the program cannot edit that document (`room <dir> cannot`: a
+# scanned original — he replaces it with a corrected file, «استبدل مستنده»). The correction enters the package when the file is
+# built again («حدّث الملف بما أضفت»), exactly as §4e corrections do (step 8/9/10 rebuild from the dossier's fix state); the
+# before/after shown here is the one Claude made, not a mock.
+REQS_MOST = 200                                    # his edit-requests to Claude kept
+REQ_TEXT = 1000                                    # one request's words, as the page keeps it
+REQ_SHOW = 12                                      # one item's requests said in the record
+REQ_PAIRS = 60                                     # before/after pairs kept for a request
+REQ_PAIR = 400                                     # one side of a before/after pair
+REQ_STATE = {'done': 'نُفِّذ', 'cannot': 'تعذّر', 'withdrawn': 'سُحب'}
+
+
+def reqs_order(reqs):
+    return sorted(((i, x) for i, x in reqs.items() if isinstance(x, dict)), key=lambda kv: (str(kv[1].get('at') or ''), kv[0]))
+
+
+def reqs_take(d, doc):
+    """`said`: his edit-requests to Claude on documents (`reqs` in the run document: {id: {s, k, crc, size, p, text, at}}, and a
+    withdraw {u: id}) — a new one is kept with no answer yet; one he withdrew before Claude read it is set aside. → how many are new."""
+    d, _, _ = dirs(d)
+    run_r = doc.get('reqs') if isinstance(doc.get('reqs'), dict) else {}
+    rs = room_state(d)
+    reqs = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}
+    pulled = {edit_id(x.get('u')) for x in run_r.values() if isinstance(x, dict) and x.get('u')}
+    new, gone = 0, 0
+    for rid_, x in sorted(run_r.items(), key=lambda kv: (str((kv[1] or {}).get('at') or '') if isinstance(kv[1], dict) else '', str(kv[0]))):
+        rid_ = edit_id(rid_)
+        if not rid_ or rid_ in reqs or not isinstance(x, dict) or x.get('u'):
+            continue
+        text, slot = cut(no_paths((x.get('text') or '').strip()), REQ_TEXT), gap_slot(x.get('s'))
+        try:
+            k, crc = int(x.get('k')), int(x.get('crc'))
+        except (TypeError, ValueError):
+            continue
+        if not text or not slot or len(reqs) >= REQS_MOST:
+            continue
+        p = cut(x['p'], 40) if isinstance(x.get('p'), str) and re.fullmatch(r'[\d,\-\s]{1,40}', x['p']) else None
+        reqs[rid_] = {'s': slot, 'k': k, 'crc': crc, 'size': x['size'] if isinstance(x.get('size'), int) else None,
+                      'p': p, 'text': text, 'at': second_of(x.get('at')) or now(), 'state': 'wait'}
+        new += 1
+    for rid_ in pulled:                                 # a request he withdrew before Claude read it: set aside (answered ones stay)
+        if (reqs.get(rid_) or {}).get('state') == 'wait':
+            reqs[rid_]['state'] = 'withdrawn'
+            gone += 1
+    if new or gone:
+        rs['reqs'] = reqs
+        room_save(d, rs)
+    return new
+
+
+def req_doc(c, x):
+    """The document a request of his points to, as the package showed it: its file under work (where the engine corrects it), its
+    key and page count, and its name, item and heading — or (None, why) when it changed or is gone (he re-opens it, or Claude says
+    the program cannot: `room <dir> cannot`)."""
+    slot = gap_slot(x.get('s'))
+    try:
+        k, crc = int(x.get('k')), int(x.get('crc'))
+    except (TypeError, ValueError):
+        return None, EDIT_WHY['bad']
+    names = ((c['cz'].get('placed') or {}).get(slot) or []) if slot else []
+    if not 0 <= k < len(names):
+        return None, EDIT_WHY['gone']
+    name = names[k]
+    at = c['places'].get(name)
+    if not at or at[3] != crc or (isinstance(x.get('size'), int) and at[4] != x['size']):
+        return None, EDIT_WHY['changed']
+    href = (c['cz'].get('from') or {}).get(name)
+    doc = (c['e'].get('docs') or {}).get(href) if href else None
+    if not isinstance(doc, dict) or not doc.get('key') or not isinstance(doc.get('n'), int):
+        return None, EDIT_WHY['changed']
+    src = Path(doc['src']) if Path(str(doc.get('src'))).is_absolute() else c['work'] / str(doc.get('src'))
+    if not src.is_file():
+        return None, EDIT_WHY['changed']
+    r = c['items'].get(slot) or {}
+    title = r.get('title') or {}
+    info = {'where': str(src), 'key': doc['key'], 'n': doc['n'], 'slot': slot,
+            'doc': cut(re.sub(r'\.pdf$', '', name.rsplit('/', 1)[-1], flags=re.I), 120),
+            'ctd': cut(r.get('ctd'), 40), 'title': cut(title.get('ar') or title.get('en') or slot, 160)}
+    return info, None
+
+
+def room_reqs(d):
+    """`room <dir> reqs`: his edit-requests to Claude that wait, each with the document to correct under work and his words."""
+    d, work, _ = dirs(d)
+    rs = room_state(d)
+    reqs = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}
+    c, out = None, []
+    for i, x in reqs_order(reqs):
+        if x.get('state') != 'wait':
+            continue
+        c = c or edits_ctx(work)
+        info, why = req_doc(c, x)
+        row = {'id': i, 'item': x.get('s'), 'text': x.get('text'), 'at': x.get('at')}
+        if why:
+            row['stale'] = why                          # the document changed or is gone: Claude tells him, or he re-opens it
+        else:
+            pg = page_list(x.get('p'), info['n']) if x.get('p') else None
+            row.update({'ctd': info['ctd'], 'title': info['title'], 'doc': info['doc'],
+                        'where': info['where'], 'key': info['key'], 'pages': ranges(pg) if pg else None})
+        out.append({k: v for k, v in row.items() if v is not None})
+    print(json.dumps({'reqs': out}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def room_did(d, rid_, edits_json, note):
+    """Claude's correction of a document for one of his edit-requests: its before/after (a JSON list of [after, before] string
+    pairs, as the engine made it) and a note of what changed, in formal Arabic. Shown to him as «بعد ← قبل»."""
+    d, _, _ = dirs(d)
+    rs = room_state(d)
+    reqs = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}
+    x = reqs.get(edit_id(rid_) or '')
+    if not x:
+        print(f'REFUSED: {rid_}: no edit-request of his by this id (`room <dir> reqs` lists those that wait).')
+        return 2
+    if x.get('state') != 'wait':
+        print(f'REFUSED: {rid_}: this request was already answered ({x.get("state")}).')
+        return 2
+    try:
+        pairs = json.loads(edits_json)
+    except (ValueError, TypeError):
+        pairs = None
+    if not isinstance(pairs, list) or not pairs or not all(
+            isinstance(p, (list, tuple)) and len(p) == 2 and isinstance(p[0], str) and isinstance(p[1], str) for p in pairs):
+        print('REFUSED: --edits is a non-empty JSON list of [after, before] string pairs, e.g. [["٢٠٢٦","٢٠٢٥"]].')
+        return 2
+    note = cut(no_paths((note or '').strip()), ANSWER_MOST)
+    if not re.search(r'[؀-ۿ]', note):
+        print("REFUSED: the note of what was changed, in formal Arabic: room <dir> did <id> --edits '<json>' '<note>'.")
+        return 2
+    x.update(state='done', edits=[[cut(a, REQ_PAIR), cut(b, REQ_PAIR)] for a, b in pairs[:REQ_PAIRS]], note=note, answered=now())
+    rs['reqs'] = reqs
+    room_save(d, rs)
+    print(json.dumps({'id': edit_id(rid_), 'state': 'done', 'edits': len(x['edits']),
+                      'left': sum(1 for y in reqs.values() if y.get('state') == 'wait')}, ensure_ascii=False))
+    return 0
+
+
+def room_cannot(d, rid_, why):
+    """The program cannot edit the document for this request (a scanned original and the like): the reason in formal Arabic, and
+    that he replaces it with a corrected file («استبدل مستنده»)."""
+    d, _, _ = dirs(d)
+    rs = room_state(d)
+    reqs = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}
+    x = reqs.get(edit_id(rid_) or '')
+    if not x:
+        print(f'REFUSED: {rid_}: no edit-request of his by this id (`room <dir> reqs` lists those that wait).')
+        return 2
+    if x.get('state') != 'wait':
+        print(f'REFUSED: {rid_}: this request was already answered ({x.get("state")}).')
+        return 2
+    why = cut(no_paths((why or '').strip()), ANSWER_MOST)
+    if not re.search(r'[؀-ۿ]', why):
+        print("REFUSED: the reason in formal Arabic: room <dir> cannot <id> '<why>'.")
+        return 2
+    x.update(state='cannot', cannot=why, answered=now())
+    rs['reqs'] = reqs
+    room_save(d, rs)
+    print(json.dumps({'id': edit_id(rid_), 'state': 'cannot',
+                      'left': sum(1 for y in reqs.values() if y.get('state') == 'wait')}, ensure_ascii=False))
+    return 0
+
+
 # ------------------------------------------------------------------------- the program's own check of what it made (7/12)
 # His words: «لو فيه ملاحظات مع اني المفروض ميطلعش ادام انت اللي عامل المستند بناءا علي القواعد عدلها». After step 9 the model
 # (desk/model.py) holds every note the rules and the reviewer left on the items that hold what the program made; step 10 waits until
@@ -3945,13 +4131,20 @@ def room_fixed(d, raw):
 
 
 def room(d, rest):
-    """`room <dir> view | notes | answer <item> '<answer>' | edits | own | all | settle '<json>' | fixed '<json>'`."""
+    """`room <dir> view | notes | answer <item> '<answer>' | reqs | did <id> --edits '<json>' '<note>' | cannot <id> '<why>' |
+    edits | own | all | settle '<json>' | fixed '<json>'`."""
     if rest[:1] == ['view']:
         return room_view(d)
     if rest[:1] == ['notes']:
         return room_notes(d)
     if rest[:1] == ['answer'] and len(rest) == 3:
         return room_answer(d, rest[1], rest[2])
+    if rest[:1] == ['reqs']:
+        return room_reqs(d)
+    if rest[:1] == ['did'] and len(rest) == 5 and rest[2] == '--edits':
+        return room_did(d, rest[1], rest[3], rest[4])
+    if rest[:1] == ['cannot'] and len(rest) == 3:
+        return room_cannot(d, rest[1], rest[2])
     if rest[:1] == ['edits']:
         return room_edits_list(d)
     if rest[:1] == ['own']:
@@ -3962,7 +4155,8 @@ def room(d, rest):
         return room_own(d, every=True)
     if rest[:1] == ['fixed'] and len(rest) == 2:
         return room_fixed(d, rest[1])
-    print("room <dir> view | notes | answer <item> '<answer>' | edits | own | all | settle '<json>' | fixed '<json>'")
+    print("room <dir> view | notes | answer <item> '<answer>' | reqs | did <id> --edits '<json>' '<note>' | cannot <id> '<why>' | "
+          "edits | own | all | settle '<json>' | fixed '<json>'")
     return 1
 
 

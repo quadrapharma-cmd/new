@@ -801,7 +801,7 @@ def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claude
                       key(a): {'slot': a, 'text': '', 'at': '2026-12-05T09:01:30.000Z'}},           # one he wrote and took away
                review={'id': 'rv-1', 'at': '2026-12-05T09:02:00.000Z'})
     assert (got['choices'], got['notes'], got['refused']) == (2, 1, [])
-    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-1', 'files': False, 'notes': 1}
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-1', 'files': False, 'notes': 1, 'reqs': 0}
     v, items = room()
     assert (items[a]['st'], items[a]['ch'], items[a]['a'], items[a]['w']) == ('missing', ['write', None], driver.LATE_W['write'], 1)
     assert (items[b]['st'], items[b]['ch'], items[b]['w']) == ('waived', ['na', 'لا يلزم لهذا المستحضر.'], 1)
@@ -821,7 +821,7 @@ def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claude
     # his note changed: it waits again, the answer to the old one gone; taken away: gone, and what he sent is answered
     assert page(notes=dict(doc['notes'], **{key(p): {'slot': p, 'text': 'النشرة العربية في الدرايف.', 'at': '2026-12-05T10:00:00.000Z'}}),
                 review={'id': 'rv-2', 'at': '2026-12-05T10:01:00.000Z'})['notes'] == 1
-    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-2', 'files': False, 'notes': 1}
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-2', 'files': False, 'notes': 1, 'reqs': 0}
     v, items = room()
     assert items[p]['nt'] == ['النشرة العربية في الدرايف.', None] and v['request'] == 'rv-1'
     assert 'notes' not in page(notes=dict(doc['notes'], **{key(p): {'slot': p, 'text': '', 'at': '2026-12-05T10:02:00.000Z'}}),
@@ -830,7 +830,7 @@ def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claude
     assert 'nt' not in items[p] and v['request'] == 'rv-3' and json.loads(drv('room', c, 'notes')[1]) == {'notes': [], 'answered': 0}
     # his files went with it: answered once their own record answers them (STEPS.md §4b)
     page(review={'id': 'rv-4', 'at': '2026-12-05T11:00:00.000Z'}, supply={'id': 'rv-4', 'at': '2026-12-05T11:00:00.000Z'})
-    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-4', 'files': True, 'notes': 0}
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-4', 'files': True, 'notes': 0, 'reqs': 0}
     v, _ = room()
     assert v['request'] == 'rv-3'
     # kept with the dossier
@@ -870,7 +870,7 @@ def test_his_press_to_build_the_file_again_serves_his_send_first_then_step_8_for
                review={'id': 'rv-u', 'at': up['at']}, update=up,
                asked=dict(doc['asked'], **{'9': {'id': 'r-9-up', 'at': up['at'], 'update': 'up-1'}, '10': {'id': 'r-10-up', 'at': up['at'], 'update': 'up-1'}}))
     assert got['choices'] == 1 and driver.to_write(c) == [a]
-    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-u', 'files': False, 'notes': 0}      # what he sent, first
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-u', 'files': False, 'notes': 0, 'reqs': 0}      # what he sent, first
     v, items = room()
     assert (v['write'], v['since10'], v['request'], items[a]['w']) == (1, 1, 'rv-u', 1)
     assert json.loads(drv('next', c)[1]) == {'do': 'run', 'step': 8, 'title': 'التصحيح وبناء الناقص', 'request': r8, 'refused': None,
@@ -2969,6 +2969,102 @@ def test_his_edits_of_documents_in_the_review_reach_the_file_and_come_back_on_an
     assert json.loads((mm / 'work' / 'page_edits.json').read_text(encoding='utf-8')) == pe2
     e_m = json.loads((mm / 'work' / 'ectd.json').read_text(encoding='utf-8'))
     assert e_m['page_edits'][ka]['state'] == 'applied' and e_m['page_edits'][kb]['removed'] is True
+
+
+def test_his_edit_requests_to_claude_on_a_document_carry_the_before_after_into_the_review(whole, tmp_path):
+    """His words of 6/12 («تعديل»): beside his own page edits, he asks Claude on a document for a content change only Claude can
+    make (`reqs` in the run document, each with the item he opened, the document's place in it and its CRC-32 and size in the
+    package he saw, the pages he points to, and his words). `said` keeps each for Claude; `room <dir> reqs` lists those that wait,
+    each with the document under work to correct (a request on a document that changed since is listed `stale`, never with a file);
+    Claude records its before/after (`room <dir> did`) or says the program cannot edit it (`room <dir> cannot`). The record carries
+    each beside its item as «بعد ← قبل» or the reason; `next` says `review` while one waits, and what he sent is answered whole only
+    once every request is settled; one he withdrew before Claude read it is set aside. Kept with the dossier, they come back."""
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    e0, cz0 = (json.loads((work / f'{k}.json').read_text(encoding='utf-8')) for k in ('ectd', 'ctdzip'))
+    places = driver.zip_places(work / 'ctdzip' / 'ctd.zip')
+    doc_of = lambda slot, k=0: e0['docs'][cz0['from'][cz0['placed'][slot][k]]]                 # noqa: E731
+    m2_5 = [s for s, names in cz0['placed'].items() if not names[0].split('/')[1].startswith('Module 1')]
+    a, ia = next((s, k) for s in m2_5 for k in range(len(cz0['placed'][s]))
+                 if doc_of(s, k)['n'] >= 2 and not doc_of(s, k)['key'].startswith('edits/'))
+    b = next(s for s in m2_5 if s != a and doc_of(s)['key'] != doc_of(a, ia)['key'])
+    pa, pb = places[cz0['placed'][a][ia]], places[cz0['placed'][b][0]]
+    at = lambda m: f'2026-12-05T11:{m:02d}:00.000Z'                                             # noqa: E731
+    req = lambda slot=a, **k: dict({'s': slot, 'k': ia if slot == a else 0, 'crc': (pa if slot == a else pb)[3],
+                                    'size': (pa if slot == a else pb)[4]}, **k)                 # noqa: E731
+    reqs = {'q1': req(text='  صحّح تاريخ الإصدار في الصفحة الأولى. ', p='1', at=at(1)),
+            'q2': req(slot=b, text='غيّر اسم الشركة إلى الاسم المعتمد.', at=at(2)),
+            'z1': dict(req(text='طلب على مستند تغيّر منذ رآه.', at=at(3)), crc=pa[3] ^ 1),       # the document changed since he saw it
+            'z2': req(text='   ', at=at(4)),                                                    # no words: not kept
+            'z3': {'s': a, 'k': ia, 'size': pa[4], 'text': 'بلا رقم تحقّق', 'at': at(5)}}        # no CRC-32: not kept
+    doc = held(c)
+    doc['reqs'], doc['review'] = reqs, {'id': 'rv-r1', 'at': at(6)}
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    code, out = drv('said', c, c / 'page-run.json')
+    assert code == 0 and json.loads(out)['reqs'] == 3, out                                      # q1, q2 and the since-changed z1
+    kept = json.loads((c / 'room-notes.json').read_text(encoding='utf-8'))['reqs']
+    assert set(kept) == {'q1', 'q2', 'z1'} and all(kept[i]['state'] == 'wait' for i in kept)
+    assert kept['q1']['text'] == 'صحّح تاريخ الإصدار في الصفحة الأولى.' and kept['q1']['p'] == '1' and kept['q2']['p'] is None
+    # `next` says review while a request waits; the record counts them; what he sent is not answered whole yet
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-r1', 'files': False, 'notes': 0, 'reqs': 3}
+
+    def room():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+        return v, {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+
+    v, items = room()
+    assert v['reqs'] == 3 and items[a]['w'] == 1 and items[b]['w'] == 1 and 'request' not in v
+    assert [x[:4] for x in items[a]['rq']] == [['q1', 'صحّح تاريخ الإصدار في الصفحة الأولى.', '1', 'wait'],
+                                               ['z1', 'طلب على مستند تغيّر منذ رآه.', None, 'wait']]
+    assert items[b]['rq'] == [['q2', 'غيّر اسم الشركة إلى الاسم المعتمد.', None, 'wait', None, None]]
+    # `room reqs`: q1/q2 with the document under work to correct; the since-changed z1 is listed stale, with no file
+    code, out = drv('room', c, 'reqs')
+    assert code == 0, out
+    rq = {x['id']: x for x in json.loads(out)['reqs']}
+    assert set(rq) == {'q1', 'q2', 'z1'}
+    assert Path(rq['q1']['where']).is_file() and rq['q1']['pages'] == '1' and rq['q1']['item'] == a and rq['q1']['key'] == doc_of(a, ia)['key']
+    assert rq['q2']['item'] == b and Path(rq['q2']['where']).is_file() and 'pages' not in rq['q2']
+    assert rq['z1'].get('stale') == driver.EDIT_WHY['changed'] and 'where' not in rq['z1']
+    # Claude records q1's before/after; a bad list, a note not in Arabic, and an unknown id are refused
+    pairs = json.dumps([['٢٠٢٦-١٢-٠١', '٢٠٢٥-١٢-٠١']], ensure_ascii=False)
+    assert drv('room', c, 'did', 'q1', '--edits', '[]', 'تصحيح.')[0] == 2                        # an empty list of pairs
+    assert drv('room', c, 'did', 'q1', '--edits', pairs, 'date corrected.')[0] == 2             # the note not in Arabic
+    assert drv('room', c, 'did', 'nope', '--edits', pairs, 'تصحيح.')[0] == 2                     # no request by this id
+    code, out = drv('room', c, 'did', 'q1', '--edits', pairs, 'صُحِّح تاريخ الإصدار إلى 1 ديسمبر 2026.')
+    assert code == 0 and json.loads(out) == {'id': 'q1', 'state': 'done', 'edits': 1, 'left': 2}, out
+    assert drv('room', c, 'did', 'q1', '--edits', pairs, 'تصحيح ثانٍ.')[0] == 2                  # already answered
+    # Claude says the program cannot edit the scanned original z1, and records q2's cannot-reason (Arabic required)
+    assert drv('room', c, 'cannot', 'q2', 'cannot.')[0] == 2
+    assert json.loads(drv('room', c, 'cannot', 'q2', 'يتطلّب اعتماد الشركة للاسم الجديد أولًا.')[1])['left'] == 1
+    assert json.loads(drv('room', c, 'cannot', 'z1', 'تغيّر المستند منذ طلبك؛ افتحه من جديد وأعد طلبك.')[1])['left'] == 0
+    # the record carries each beside its item as «بعد ← قبل» or the reason; what he sent is now answered whole
+    v, items = room()
+    assert items[a]['rq'] == [['q1', 'صحّح تاريخ الإصدار في الصفحة الأولى.', '1', 'done', [['٢٠٢٦-١٢-٠١', '٢٠٢٥-١٢-٠١']],
+                               'صُحِّح تاريخ الإصدار إلى 1 ديسمبر 2026.'], ['z1', 'طلب على مستند تغيّر منذ رآه.', None, 'cannot', None,
+                               'تغيّر المستند منذ طلبك؛ افتحه من جديد وأعد طلبك.']]
+    assert items[b]['rq'][0][3:] == ['cannot', None, 'يتطلّب اعتماد الشركة للاسم الجديد أولًا.'] and 'reqs' not in v
+    assert 'w' not in items[a] and 'w' not in items[b] and v['request'] == 'rv-r1'
+    assert json.loads(drv('room', c, 'reqs')[1]) == {'reqs': []} and json.loads(drv('next', c)[1])['do'] is None
+    # one he withdraws before Claude reads it is set aside: gone from the list and the record
+    doc = held(c)
+    doc['reqs'] = dict(doc['reqs'], q4=req(text='طلب سأتراجع عنه.', at=at(20)))
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert json.loads(drv('said', c, c / 'page-run.json')[1])['reqs'] == 1
+    assert [x['id'] for x in json.loads(drv('room', c, 'reqs')[1])['reqs']] == ['q4']
+    doc['reqs'] = dict(doc['reqs'], w1={'u': 'q4', 'at': at(21)})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert 'reqs' not in json.loads(drv('said', c, c / 'page-run.json')[1])                     # a withdraw is no new request
+    assert json.loads((c / 'room-notes.json').read_text(encoding='utf-8'))['reqs']['q4']['state'] == 'withdrawn'
+    assert json.loads(drv('room', c, 'reqs')[1]) == {'reqs': []}
+    v, items = room()
+    assert [x[0] for x in items[a]['rq']] == ['q1', 'z1']                                        # the withdrawn q4 is not shown
+    # kept with the dossier: his requests and their before/after come back as they were
+    room_kept = driver.bundle_of(c, driver.state_of(c))['room']['reqs']
+    assert room_kept['q1']['state'] == 'done' and room_kept['q1']['edits'] == [['٢٠٢٦-١٢-٠١', '٢٠٢٥-١٢-٠١']]
+    assert room_kept['q2']['state'] == 'cannot' and room_kept['q4']['state'] == 'withdrawn'
 
 
 def test_a_file_he_adds_beside_an_items_documents_is_placed_beside_them_and_comes_back_on_another_machine(whole, tmp_path):

@@ -3759,7 +3759,7 @@ def test_in_the_review_he_chooses_pages_of_the_document_in_front_of_him_and_take
     in_front(pg, S01, '3')
     assert pg.inner_text('#room-ed > p.s') == ('عدّل هذا المستند: اختر صفحات منه فاحذفها أو أدرها أو انقلها إلى بند آخر، أو أخرجه كله من البند. '
                                               'لا يتغيّر الملف حتى تضغط «حدّث الملف بما أضفت».')
-    assert [b.inner_text() for b in pg.query_selector_all('#room-ed button')] == ['اختر صفحات', 'أخرج المستند من البند']
+    assert [b.inner_text() for b in pg.query_selector_all('#room-ed button')] == ['اختر صفحات', 'أخرج المستند من البند', 'أرسل الطلب']   # and «أرسل الطلب» of room C
     assert not pg.query_selector('#room-front .pv-pages.pv-sel, #room-front .pv-p[role="button"]')       # its pages are not pressed until he chooses
     pg.click('[data-ed-sel]')
     assert pg.evaluate('document.activeElement.id') == 'room-ed-p' and pg.inner_text('[data-ed-sel]') == 'إنهاء اختيار الصفحات'
@@ -3935,6 +3935,77 @@ def test_in_the_review_a_document_taken_out_of_its_item_and_what_claude_made_of_
     until(pg, "!!document.querySelector('#room-front .pv-p[data-page=\"2\"][data-mark]')")
     (_, e2), = edits_now(pg).items()
     assert (e2['op'], e2['p'], e2['a']) == ('turn', '2', 270) and marks(pg) == {2: 'تُدار ربع دورة'}
+
+
+def reqs_now(pg):
+    return {k: x for k, x in (doc(pg, 'runs/' + SID).get('reqs') or {}).items() if x}      # a key set to null is taken away by the store
+
+
+def test_in_the_review_he_asks_claude_for_a_content_change_on_a_document_and_sees_it_as_before_after(make):
+    """His words of 6/12: «عايزها تعرض المستند و تديني كنترول ازيد جدا عليها تعديل». A change in a document's content he cannot make
+    himself — a wrong date, name or number — he asks Claude for, in the document in front of him: he writes the request, may name its
+    pages, and one press keeps it. It waits said «لم يُرسل بعد» until he sends his review; then Claude's record carries it back as
+    «بعد ← قبل» once done. He takes one back before Claude reads it with «تراجع»."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    smpc = files['Examplin/m1/eg/1.1.9 SmPC (English).pdf']
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    in_front(pg, 'M1-09', '1')                                             # the SmPC in front of him (three pages)
+    assert 'اطلب من Claude تعديلًا في محتوى هذا المستند' in pg.inner_text('#room-ed .room-req-new')
+    req = '#room-ed .room-req-new textarea'
+    # nothing typed: nothing kept, and he is told
+    pg.click('#room-ed [data-room-req]')
+    pg.wait_for_selector('#room-send [data-msg=room].bad')
+    assert pg.inner_text('#room-send [data-msg=room]') == 'اكتب طلبك أولًا.' and 'reqs' not in doc(pg, 'runs/' + SID)
+    # a page out of its range: not kept either
+    pg.fill(req, 'صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.')
+    pg.fill('#room-rq-p', '9')
+    pg.click('#room-ed [data-room-req]')
+    pg.wait_for_selector('#room-send [data-msg=room].bad')
+    assert 'أرقام الصفحات غير صحيحة' in pg.inner_text('#room-send [data-msg=room]') and 'reqs' not in doc(pg, 'runs/' + SID)
+    # his request, with its pages, kept at one press — on the document he sees, by its CRC-32 and size in the package
+    pg.fill('#room-rq-p', '1')
+    pg.click('#room-ed [data-room-req]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).reqs" % SID)
+    (rid, e), = reqs_now(pg).items()
+    assert (e['s'], e['k'], e['text'], e['p']) == ('M1-09', 0, 'صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.', '1')
+    assert (e['crc'], e['size']) == (smpc[4], smpc[5]) and e['at'] and not pg.evaluate('window.__sent.length')
+    # in front of him, as not sent yet, with «تراجع»; and the send box counts it
+    row = '#room-front .room-reqs li[data-req="%s"]' % rid
+    pg.wait_for_selector(row)
+    assert 'طلبتَ: صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.' in pg.inner_text(row) and 'صفحات' in pg.inner_text(row)
+    assert pg.inner_text(row + ' .chip') == 'لم يُرسل بعد' and pg.query_selector(row + ' [data-room-req-undo]')
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: طلب واحد.'
+    # «تراجع» before it is sent: gone from the item, nothing waits to be sent
+    pg.click(row + ' [data-room-req-undo]')
+    until(pg, "!document.querySelector('#room-front .room-reqs')")
+    assert not pg.query_selector('#room-send [data-room-send]')             # nothing left to send; the review's own buttons stay
+    # another request, this one sent with his review; its chip flips to «أُرسل إلى Claude»
+    before = set(reqs_now(pg))
+    pg.fill(req, 'غيّر اسم المستحضر إلى Examplin 500.')
+    pg.click('#room-ed [data-room-req]')
+    until(pg, "Object.keys((window.__docs.get('runs/%s') || {}).reqs || {}).length === %d" % (SID, len(before) + 1))
+    rid2 = (set(reqs_now(pg)) - before).pop()
+    row2 = '#room-front .room-reqs li[data-req="%s"]' % rid2
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: طلب واحد.'
+    pg.click('[data-room-send]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    pg.wait_for_selector(row2 + ' .chip:has-text("أُرسل إلى Claude")')
+    # Claude's record carries the request back as done, with its before/after and what it changed
+    later = json.loads(json.dumps(room))
+    its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
+    its['M1-09']['rq'] = [[rid2, 'غيّر اسم المستحضر إلى Examplin 500.', '1', 'done',
+                           [['Examplin 500', 'Examplin']], 'غُيِّر على الصفحة الأولى.']]
+    later['request'] = run['review']['id']
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    pg.wait_for_selector(row2 + ' .room-ba')
+    assert pg.inner_text(row2 + ' .chip') == 'نُفِّذ'
+    assert pg.evaluate("[...document.querySelectorAll('%s .room-ba li')].map((x) => x.textContent)" % row2) == ['«Examplin 500» ← «Examplin»']
+    assert 'ما غُيِّر: غُيِّر على الصفحة الأولى.' in pg.inner_text(row2) and not pg.query_selector(row2 + ' [data-room-req-undo]')
+    assert not pg.query_selector('#room-send [data-room-send]')             # done and in the record: nothing waits
+    clean(pg)
 
 
 def test_in_the_review_a_document_he_adds_beside_an_items_own_goes_to_claude_as_such(make, tmp_path):

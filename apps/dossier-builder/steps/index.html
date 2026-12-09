@@ -3672,7 +3672,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const ED_ST = { wait: ['mine', 'لم يدخل الملف بعد'], done: ['ready', 'في الملف'], out: ['bad', 'لم يُطبَّق'] };
   const ED_FULL = 'امتلأت قائمة تعديلاتك على هذا الملف: أرسل ما أضفتَ إلى Claude، ثم حدِّث الملف به، ثم تابع.';
   const GAP_BESIDE_KIND = 'يوضع بجانب مستندات البند ملف PDF أو Word فقط.', BESIDE_ACCEPT = '.pdf,.doc,.docx,.rtf,.odt';
+  const REQ_MOST = 200, REQ_TEXT_MAX = 1000;                   // his edit-requests to Claude kept, and one request's words
+  const REQ_ST = { done: ['ready', 'نُفِّذ'], cannot: ['bad', 'تعذّر'] };
+  const REQ_FULL = 'امتلأت قائمة طلباتك على الملف: أرسِلها إلى Claude، ثم تابع.';
   const editsOf = (run) => (isMap(run) && isMap(run.edits) ? Object.entries(run.edits).filter(([i, e]) => EDIT_ID.test(i) && isMap(e)) : []);
+  const reqsOf = (run) => (isMap(run) && isMap(run.reqs) ? Object.entries(run.reqs).filter(([i, e]) => EDIT_ID.test(i) && isMap(e)) : []);
   const edRec = (rec) => (rec && isMap(rec.eds) ? rec.eds : {});
   const edState = (R, i) => (Array.isArray(R[i]) ? R[i][0] : null);
   const latin = (t) => String(t || '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x0660).replace(/[\u06F0-\u06F9]/g, (d) => d.charCodeAt(0) - 0x06F0);
@@ -3731,11 +3735,50 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (const [i, e] of all) if (e.op === 'undo' && (edState(R, i) !== 'taken' || keep.has(e.u))) keep.add(i);
     return keep;
   }
+  // his edit-requests to Claude on a document (6/12: «تعديل»): in Claude's record (the item's `rq` = [[id, text, pages, state, edits,
+  // note]]) with its before/after once done or the reason once it cannot, then those the record has not caught up with yet (just typed,
+  // or just sent); one he withdrew before Claude read it is gone. `canUndo`: «تراجع» while it still waits.
+  let reqRecFor = null, reqRecMap = null;                      // the record's requests by id, built once per record (the tree asks it per item)
+  function reqRec(rec) {                                        // {id: {state, edits, note}}
+    if (rec && reqRecFor === rec) return reqRecMap;
+    const by = new Map();
+    for (const it of rec ? allItems(rec) : []) for (const r of Array.isArray(it.rq) ? it.rq : []) if (Array.isArray(r) && EDIT_ID.test(String(r[0])))
+      by.set(r[0], { state: r[3], edits: Array.isArray(r[4]) ? r[4] : null, note: typeof r[5] === 'string' ? r[5] : null });
+    reqRecFor = rec; reqRecMap = by;
+    return by;
+  }
+  // the requests the run document keeps: those the record has not answered (done/cannot/withdrawn), and a withdraw whose request is kept.
+  // The rest are in Claude's record, and let go of here when he sends one (bounding the run document's size, like his edits)
+  function reqKeep(run, rec) {
+    const R = reqRec(rec), all = reqsOf(run), keep = new Set(), live = (i) => { const s = R.get(i); return !s || s.state === 'wait'; };
+    for (const [i, e] of all) if (!e.u && live(i)) keep.add(i);
+    for (const [i, e] of all) if (e.u && (live(String(e.u)) || keep.has(String(e.u)))) keep.add(i);
+    return keep;
+  }
+  function roomReqs(it, run) {
+    const R = reqRec(roomRec()), mine = reqsOf(run), at = reviewAt(run), rows = [], shown = new Set();
+    const pulled = new Set(mine.filter(([, e]) => e.u && EDIT_ID.test(String(e.u))).map(([, e]) => String(e.u)));
+    for (const r of Array.isArray(it.rq) ? it.rq.filter((x) => Array.isArray(x) && EDIT_ID.test(String(x[0]))) : []) {
+      const [id, text, pages, state, edits, note] = r;
+      if (state === 'withdrawn' || pulled.has(id)) continue;   // withdrawn, or he is withdrawing it now
+      shown.add(id);
+      rows.push({ id, text: clean(text, REQ_TEXT_MAX), pages: pages || null, state,
+        edits: state === 'done' && Array.isArray(edits) ? edits : null, note: (state === 'done' || state === 'cannot') ? clean(note, 600) : null,
+        chip: REQ_ST[state] || WAIT_W.sent, canUndo: state === 'wait' });
+    }
+    for (const [id, e] of mine) {                              // typed or sent, the record not caught up yet
+      if (e.u || e.s !== it.s || shown.has(id) || pulled.has(id)) continue;
+      rows.push({ id, text: clean(e.text, REQ_TEXT_MAX), pages: e.p || null, state: 'wait', edits: null, note: null,
+        chip: WAIT_W[String(e.at || '') > at ? 'unsent' : 'sent'], canUndo: true });
+    }
+    return rows;
+  }
   function roomItem(it, parts, run, G, mode = '') {
     const [word, tone] = ROOM_ST[it.st] || ['', ''], docs = Array.isArray(it.f) ? it.f.filter(Array.isArray) : [], sid = sidNow(), front = mode === 'front';
     const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
     const c = choiceIn(run, it.s), n = noteIn(run, it.s), wait = new Map(roomWait(it, run)), mine = n ? clean(n.text, 1000) : '';
     const ups = gapFilesOf(run).filter((u) => gapSlots(u, G).includes(it.s)), eds = roomEds(it, run, roomRec()), seen = seenNow(run, it);
+    const reqs = roomReqs(it, run);                            // his edit-requests to Claude on this item's documents, with their before/after
     const ask = isMap(S.R.room.ask) && S.R.room.ask.s === it.s ? S.R.room.ask : null, editing = S.R.room.note === it.s;
     let acts = null;
     const show = mode ? null : el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + (it.t || it.s) }, 'اعرضه');
@@ -3810,6 +3853,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
         r.act && S.db && sid ? el('button', { type: 'button', class: 'btn sm', ['data-room-' + r.act[0]]: r.act[1], 'data-slot': it.s, disabled: S.R.busy || null }, r.act[2]) : null))) : null,
       front && +it.em > 0 ? line('', 'ولك تعديلات أقدم على هذا البند: ' + AR(+it.em) + '.') : null,
       eds.length && !front ? line('', 'تعديلاتك على مستنداته: ' + AR(eds.length + (+it.em || 0))) : null,
+      reqs.length && front ? el('ul', { class: 'room-reqs', 'aria-label': 'طلباتك من Claude على مستنداته' }, reqs.map((r) =>
+        el('li', { 'data-req': r.id }, el('span', {}, 'طلبتَ: ', val(r.text), r.pages ? el('span', { class: 's' }, ' (صفحات ', val(r.pages), ')') : null),
+          el('span', { class: 'chip ' + r.chip[0], text: r.chip[1] }),
+          r.edits && r.edits.length ? el('ul', { class: 'room-ba', 'aria-label': 'قبل وبعد' }, r.edits.map((pr) =>
+            el('li', {}, '«', el('ins', {}, val(String(pr[0]))), '» ← «', el('del', {}, val(String(pr[1]))), '»'))) : null,
+          r.note ? line('', (r.state === 'cannot' ? 'تعذّر: ' : 'ما غُيِّر: '), val(r.note)) : null,
+          r.canUndo && S.db && sid ? el('button', { type: 'button', class: 'btn sm', 'data-room-req-undo': r.id, 'data-slot': it.s, disabled: S.R.busy || null }, 'تراجع') : null))) : null,
+      reqs.length && !front ? line('', 'طلباتك من Claude على مستنداته: ' + AR(reqs.length)) : null,
       acts);
   }
   // «المطلوب منك تجهيزه» (his words of 6/12: «في اول التبويب لازم تذكر اليوزر ما عليه ان يجهزه من مستندات و ما هي مواصفاتها او يعطيك
@@ -4001,18 +4052,23 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   const itemsOf = (x) => (Array.isArray(x.items) ? x.items.filter((it) => isMap(it) && it.s && ROOM_ST[it.st]) : []);
   const allItems = (rec) => (Array.isArray(rec.modules) ? rec.modules : []).filter(isMap).flatMap((m) => (Array.isArray(m.groups) ? m.groups : []).filter(isMap).flatMap(itemsOf));
-  function roomPending(run, rec, G) {                          // {c, n, f, e}: his choices, notes, files and edits not sent yet; sent: those on their way
-    const out = { c: 0, n: 0, f: 0, e: 0, sent: 0 };
+  function roomPending(run, rec, G) {                          // {c, n, f, e, r}: his choices, notes, files, edits and edit-requests not sent yet; sent: those on their way
+    const out = { c: 0, n: 0, f: 0, e: 0, r: 0, sent: 0 };
     for (const it of allItems(rec)) for (const [k, st] of roomWait(it, run)) { if (st === 'unsent') out[k]++; else out.sent++; }
     for (const u of gapFilesOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
     const R = edRec(rec), at = reviewAt(run);
     for (const [i, e] of editsOf(run)) if (!edState(R, i)) { if (String(e.at || '') > at) out.e++; else out.sent++; }
+    const Q = reqRec(rec), pulledR = new Set(reqsOf(run).filter(([, e]) => e.u && EDIT_ID.test(String(e.u))).map(([, e]) => String(e.u)));
+    for (const [i, e] of reqsOf(run)) {                        // an edit-request Claude has not answered (done/cannot) and he has not withdrawn
+      if (e.u || pulledR.has(i)) continue; const s = Q.get(i); if (s && s.state !== 'wait') continue;
+      if (String(e.at || '') > at) out.r++; else out.sent++;
+    }
     return out;
   }
   function paintRoom() {
     const box = $('#room-body'), sid = sidNow(), rec = roomRec(), loading = !!S.db && !S.R.stepsLoaded, parts = rec ? roomParts(rec) : null;
     const run = runNow() || {}, G = gapRec();
-    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null, run.edits || null, run.seen || null,
+    const sig = JSON.stringify([sid, rec, parts, loading, S.R.stepsStale, !!S.db, run.choices || null, run.notes || null, run.review || null, run.supply || null, run.edits || null, run.reqs || null, run.seen || null,
       gapFilesOf(run).map((u) => [u.id, u.name, u.size, u.slot, u.at]), gapDrive(run).drives, G, S.R.busy, S.R.up && S.R.up.room ? S.R.up : null, S.R.stopUp, S.R.room.ask, S.R.room.note,
       S.R.msg.room || null, S.R.msg.gd || null, !!S.mcp, S.ask, S.ready, !!S.assets, S.R.rev, run.update || null, run.asked || null, [8, 9, STEPS_N].map((n) => [stateOf(n), (recOf(n) || {}).started || null]),
       S.R.confirm, S.R.room.at, S.R.room.doc, S.R.room.front, roomWide()]);
@@ -4189,6 +4245,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
           el('div', { class: 'acts' }, to, el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'move', disabled: true }, 'انقلها إلى البند')));
       }
     }
+    if (!ask) {                                               // ask Claude for a content change only it can make — shown back as «قبل ← بعد»
+      const tkey = sidNow() + ':rq:' + V.key, pkey = sidNow() + ':rqp:' + V.key;
+      kids.push(el('div', { class: 'room-req-new', role: 'group', 'aria-label': 'اطلب تعديلًا من Claude على «' + name + '»' },
+        el('p', { class: 's', text: 'اطلب من Claude تعديلًا في محتوى هذا المستند لا تستطيع إجراءه بنفسك — تصحيح تاريخ أو اسم أو رقم. ينفّذه Claude ويعرض لك «قبل ← بعد».' }),
+        typed('textarea', tkey, { maxlength: REQ_TEXT_MAX, rows: '2', 'aria-label': 'طلبك لـ Claude على «' + name + '»',
+          placeholder: 'مثال: صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.' }),
+        el('div', { class: 'acts' }, typed('input', pkey, { type: 'text', id: 'room-rq-p', class: 'why-in', dir: 'ltr', inputmode: 'numeric', autocomplete: 'off',
+          placeholder: 'صفحات (اختياري): 1-3, 5', 'aria-label': 'أرقام الصفحات التي يخصّها طلبك (اختياري)' }),
+          el('button', { type: 'button', class: 'btn sm', 'data-room-req': V.key, disabled: S.R.busy || null }, 'أرسل الطلب'))));
+    }
     return el('div', { class: 'room-ed', id: 'room-ed', role: 'group', 'aria-label': 'تعديلك على «' + name + '»' }, kids);
   }
   function edAskWords(a, x) {                                  // what his press will do, asked before it is kept
@@ -4278,6 +4344,25 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (left.length >= EDIT_MOST || new TextEncoder().encode(JSON.stringify(Object.fromEntries(left))).length + 400 > EDITS_BYTES) { flow(ROOM, 'bad', ED_FULL); return false; }
     patch[rid()] = e;
     return roomSave({ edits: patch }, 'تعذّر حفظ تعديلك الآن. أعد المحاولة.');
+  }
+  async function roomReqSave(entry) {                          // one edit-request of his kept (or a withdraw); those Claude has answered let go of here
+    const run = runNow() || {}, keep = reqKeep(run, roomRec()), patch = {}, left = reqsOf(run).filter(([i]) => keep.has(i));
+    for (const [i] of reqsOf(run)) if (!keep.has(i)) patch[i] = null;
+    if (left.length >= REQ_MOST || new TextEncoder().encode(JSON.stringify(Object.fromEntries(left))).length + 1200 > EDITS_BYTES) { flow(ROOM, 'bad', REQ_FULL); return false; }
+    patch[rid()] = entry;
+    return roomSave({ reqs: patch }, 'تعذّر حفظ طلبك الآن. أعد المحاولة.');
+  }
+  async function roomReq(key) {                                // his new edit-request to Claude on the document in front of him
+    const x = edNow();
+    if (!x || x.V.key !== key) return;
+    const tkey = sidNow() + ':rq:' + key, pkey = sidNow() + ':rqp:' + key, tf = keptField(tkey), pf = keptField(pkey);
+    const text = clean(tf ? tf.value : S.R.drafts[tkey] || '', REQ_TEXT_MAX), praw = (pf ? pf.value : S.R.drafts[pkey] || '').trim();
+    if (!text) { flow(ROOM, 'bad', 'اكتب طلبك أولًا.'); const t = $('#room-ed textarea[data-keep="' + tkey + '"]'); if (t) t.focus(); return; }
+    let p = null;
+    if (praw) { const ps = pagesIn(praw, x.n); if (!ps) { flow(ROOM, 'bad', 'أرقام الصفحات غير صحيحة: اكتب أرقامًا بين ١ و' + AR(x.n) + '، مثل 1-3, 5، أو اتركها فارغة.'); const f = $('#room-rq-p'); if (f) f.focus(); return; } p = pagesText(ps); }
+    const e = { s: x.it.s, k: x.k, crc: +x.f[4] >>> 0, size: +x.f[5], text, at: new Date().toISOString() };
+    if (p) e.p = p;
+    if (await roomReqSave(e)) { delete S.R.drafts[tkey]; delete S.R.drafts[pkey]; S.R.roomSig = ''; paintFlow(); }
   }
   // where the item in front of him stands among the items the list shows now, and the ones before and after it
   function roomNav() {
@@ -4417,9 +4502,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // one press sends to Claude all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
   function roomSendBox(run, rec, G) {
     if (!S.db || !sidNow()) return null;
-    const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f + p.e, rv = isMap(run.review) && run.review.id ? run.review : null;
+    const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f + p.e + p.r, rv = isMap(run.review) && run.review.id ? run.review : null;
     const what = [p.c ? counted(p.c, 'اختيار واحد', 'اختياران', 'اختيارات', 'اختيارًا') : '', p.n ? counted(p.n, 'ملاحظة واحدة', 'ملاحظتان', 'ملاحظات', 'ملاحظةً') : '',
-      p.f ? files_(p.f) : '', p.e ? counted(p.e, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا') : ''].filter(Boolean).join(' و');
+      p.f ? files_(p.f) : '', p.e ? counted(p.e, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا') : '',
+      p.r ? counted(p.r, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا') : ''].filter(Boolean).join(' و');
     const waits = !unsent && !!rv && rv.id !== rec.request, m = S.R.msg.room;
     const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once Claude answered
     const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
@@ -4557,7 +4643,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!S.db) return flow(ROOM, 'bad', NO_STORE);
     S.R.busy = true; b.disabled = true;
     try {
-      const G = gapRec(), p = roomPending(run, rec, G), unsent = !again && p.c + p.n + p.f + p.e > 0;
+      const G = gapRec(), p = roomPending(run, rec, G), unsent = !again && p.c + p.n + p.f + p.e + p.r > 0;
       const fixing = again ? !!(u0 && u0.fix) : !!fix;
       const how = await wake(b, (again ? (fixing ? 'أعد تصحيح ملاحظات المراجعة في «' + ROOM_NAME + '»' : 'أعد تحديث الملف بما أضفتُه في «' + ROOM_NAME + '»')
         : fixing ? (unsent ? 'أرسلتُ ما أضفتُه في «' + ROOM_NAME + '»، وصحّح ملاحظات المراجعة' : 'صحّح ملاحظات المراجعة في «' + ROOM_NAME + '»')
@@ -4618,6 +4704,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.edOk !== undefined) return edGo();
     if (d.roomUndo) { if (EDIT_ID.test(d.roomUndo)) await roomEdit({ op: 'undo', u: d.roomUndo, s: d.slot || null, at: new Date().toISOString() }); return; }
     if (d.roomUnedit) { if (EDIT_ID.test(d.roomUnedit)) await roomSave({ edits: { [d.roomUnedit]: null } }, 'تعذّر ذلك الآن. أعد المحاولة.'); return; }
+    if (d.roomReq) return roomReq(d.roomReq);                          // «أرسل الطلب»: his edit-request to Claude on the document in front of him
+    if (d.roomReqUndo) { if (EDIT_ID.test(d.roomReqUndo)) await roomReqSave({ u: d.roomReqUndo, at: new Date().toISOString() }); return; }    // «تراجع» before Claude reads it
     if (d.roomSeen || d.roomSeenNext) {                                // «راجعتُه» (or takes it back), then the next item the list shows
       const it = item(d.roomSeen || d.roomSeenNext); if (!it) return;
       const on = d.roomSeenNext ? true : b.getAttribute('aria-pressed') !== 'true', nx = $('#room-nav [data-step="next"]');
