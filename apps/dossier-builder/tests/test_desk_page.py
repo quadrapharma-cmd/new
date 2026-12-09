@@ -408,6 +408,60 @@ def test_the_library_groups_by_company_and_searches(page):
     assert 'لا ملف يطابق «zzz-nothing».' in page.locator('#file-groups').inner_text()
 
 
+def test_the_cap_track_dates_match_the_engine_schedule():
+    # «المسار» in the page must carry exactly the verified TCDC 17/09/2026 schedule the engine computes (letters.cap_schedule),
+    # so the page and the generated letters never drift; the verified rules and citations are present, and the panel-only items
+    # appear only under the «source pending» banner (eda-regulatory non-negotiable). A pure check — no browser.
+    from dossier_engine.generate import letters
+    html = PAGE.read_text(encoding='utf-8')
+    dmy = lambda d: d.strftime('%d/%m/%Y')
+    commence, submit = dmy(letters.CAP_START), dmy(letters._add_months(letters.CAP_START, letters.CAP_SUBMIT_MONTHS))
+    sched = [dmy(d) for _, d in letters.cap_schedule()]
+    assert commence == '17/09/2026' and submit == '17/12/2026' and len(sched) == 6     # also guards the engine constants
+    for s in [commence, submit, *sched]:
+        assert s in html, s
+    for token in ('صندوق المثائل', '450 لسنة 2023', 'GL.CAPP.027', 'NP.CAPP.065', 'كل ٦ أشهر', 'محطتين'):
+        assert token in html, token                                                    # verified rules + citations
+    assert 'المصدر قيد التأكيد' in html                                                 # panel-only items only under the banner
+    for token in ('Box ID', '1000 جنيه', 'المُلحق 1'):
+        assert token in html, token
+
+
+def test_the_company_page_shows_the_track_above_its_products(page):
+    # his 9/12 «تبويب جديد في الاول و يمشي المسار بتاعه» + «الشركة بمنتجاتها»: a company header opens the company page — the verified
+    # 33-month registration-completion track (TCDC 17/09/2026) above the company's own products, and back returns to the company page
+    page.open()
+    seed(page, 'dossiers/d-a1', {**RUNNING, 'name': 'ملف ألفا', 'company': 'Alpha Pharma', 'product': 'Alfacure', 'substances': ['alfaxine']})
+    seed(page, 'dossiers/d-a2', {**RUNNING, 'name': 'ملف بيتا', 'company': 'Alpha Pharma', 'product': 'Zincap', 'substances': ['zincine']})
+    seed(page, 'dossiers/d-b1', {**RUNNING, 'name': 'ملف جاما', 'company': 'Beta Labs', 'product': 'Gammapro'})
+    page.wait_for_function("document.querySelectorAll('#file-groups .co').length === 2")
+    page.locator('button.co-h', has_text='Alpha Pharma').click()
+    track = page.locator('#track')
+    track.wait_for()
+    t = track.inner_text()
+    for s in ('17/09/2026', '17/12/2026', '17/03/2027', '17/09/2027', '17/03/2028', '17/09/2028', '17/03/2029', '17/06/2029'):
+        assert s in t, s                                                               # the whole verified schedule
+    assert track.locator('.cap-step').count() == 8                                     # commencement + CAP deadline + 5 six-monthly + completion
+    assert 'صندوق المثائل' in t and '450 لسنة 2023' in t and 'كل ٦ أشهر' in t and 'محطتين' in t
+    assert 'GL.CAPP.027' in t and 'NP.CAPP.065' in t                                   # citations
+    pend = track.locator('.cap-pending').inner_text()
+    assert 'المصدر قيد التأكيد' in pend and 'Box ID' in pend and '1000 جنيه' in pend     # panel-only, under the banner
+    assert page.locator('#co-products').inner_text().startswith('مستحضرات الشركة')
+    assert page.locator('button.card').count() == 2                                    # only this company's products
+    v = page.locator('#view-files').inner_text()
+    assert 'ملف ألفا' in v and 'ملف بيتا' in v and 'ملف جاما' not in v and 'Alpha Pharma' in v
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    page.locator('.back', has_text='كل الملفات').click()                                # back to the whole library
+    page.wait_for_function("!!document.querySelector('#file-groups')")
+    assert page.locator('#file-groups .co').count() == 2
+    page.locator('button.co-h', has_text='Alpha Pharma').click()                        # open a product from the company page…
+    page.locator('button.card', has_text='ملف ألفا').first.click()
+    page.wait_for_function("!!document.querySelector('#progress')")                     # the file view
+    page.locator('.back', has_text='كل الملفات').click()                                # …and back returns to the company page, not the library
+    track.wait_for()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
 def test_without_a_scheduled_task_the_desks_own_session(page):
     page.open()
     page.click('nav.tabs button[data-tab="chat"]')

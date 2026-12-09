@@ -84,6 +84,21 @@ input[type=search] { width: 100%; border: 1px solid var(--line); background: var
 .co-h b { font-size: 14px; font-weight: 700; }
 .co-h .count { font-size: 12px; color: var(--soft); }
 .ai-line { font-size: 12px; color: var(--soft); }
+.co-h.co-open { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; width: 100%; text-align: start; padding: 2px 0; border-radius: 8px; }
+.co-h.co-open:hover b { text-decoration: underline; }
+.co-h .chev { margin-inline-start: auto; color: var(--soft); display: inline-flex; }
+.co-h.co-open:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+/* «المسار»: the 33-month registration-completion track (قرار اللجنة الفنية لمراقبة الدواء 17/09/2026) */
+.cap-tl { list-style: none; margin: 0; padding: 0; }
+.cap-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding-block: 8px; padding-inline-start: 16px;
+  position: relative; border-inline-start: 2px solid var(--line); margin-inline-start: 5px; }
+.cap-step:last-child { border-inline-start-color: transparent; }
+.cap-step::before { content: ""; position: absolute; inset-inline-start: -6px; top: 13px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.cap-step.past::before { background: var(--ok); }
+.cap-step.next::before { background: var(--run); box-shadow: 0 0 0 4px color-mix(in srgb, var(--run) 20%, transparent); }
+.cap-step .cap-date { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.cap-step .cap-lbl { font-size: 13.5px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cap-pending h3 { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
 .card { display: grid; gap: 10px; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
   cursor: pointer; text-align: start; width: 100%; }
 .card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
@@ -455,6 +470,26 @@ textarea { min-height: 84px; resize: vertical; }
   const NUMS = [['pages', 'الصفحات'], ['documents', 'مستندات CTD'], ['left_out', 'صفحات تُركت'], ['findings', 'ملاحظات المراجع'],
                 ['leaves', 'أوراق eCTD'], ['failed_rules', 'قواعد راسبة'], ['review_critical', 'ملاحظات حرجة عند المقيّم'],
                 ['review_major', 'ملاحظات رئيسية عند المقيّم'], ['parties_asked', 'خطابات طلب للجهات'], ['built', 'مستندات ناقصة كتبها Claude'], ['built_signed', 'منها موقَّعة ومختومة'], ['built_to_sign', 'منها للتوقيع'], ['spent_usd', 'تكلفة Claude (دولار)']];
+  // «المسار» — the 33-month registration-completion track opened by the Technical Committee for Drug Control decision dated
+  // 17/09/2026. VERIFIED facts, mirrored from engine/dossier_engine/generate/letters.py (cap_schedule / CAP_* / CITE_AR /
+  // PENDING_AR), which letters.py grounds in the research register read from the live EDA sources on 09/12/2026. The dates are
+  // asserted; tests/test_desk_page.py checks them against letters.cap_schedule() so the two never drift. CAP.pending items are
+  // NOT in the decision text and show ONLY under the banner, never as EDA requirements (eda-regulatory non-negotiable).
+  const CAP = {
+    commence: ['17/09/2026', 'بدء المدة — قرار اللجنة الفنية لمراقبة الدواء'],
+    submit: ['17/12/2026', 'آخر موعد لتقديم خطة التصحيح (CAP) — خلال ٣ أشهر من بدء المدة'],
+    milestones: [['17/03/2027', 'تقرير تقدّم — الشهر ٦'], ['17/09/2027', 'تقرير تقدّم — الشهر ١٢'],
+                 ['17/03/2028', 'تقرير تقدّم — الشهر ١٨'], ['17/09/2028', 'تقرير تقدّم — الشهر ٢٤'],
+                 ['17/03/2029', 'تقرير تقدّم — الشهر ٣٠']],
+    complete: ['17/06/2029', 'استكمال التسجيل — الشهر ٣٣ (نهاية المدة)'],
+    rules: ['تُرفع تقارير التقدّم كل ٦ أشهر حتى استكمال التسجيل.',
+            'الإخلال بأكثر من محطتين من المحطات نصف السنوية يوجب إلغاء تسجيل المستحضر.',
+            'يُحتفَظ بموضع المستحضر في صندوق المثائل (Equivalence Product Box) مع إعادة التقديم بموجب قرار رئيس هيئة الدواء المصرية رقم 450 لسنة 2023.'],
+    cite: 'استنادًا إلى قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 (المعدِّل للقرار المؤرَّخ 02/04/2026)، وإلى قرار رئيس هيئة الدواء المصرية رقم 450 لسنة 2023 ودليله التنظيمي (EDREX: GL.CAPP.027، الإصدار 5/2025، 30/10/2025)، ودليل تقديم الوثيقة التقنية الموحّدة CTD عبر نظام التقديم الموحّد (EDREX: NP.CAPP.065، الإصدار 5/2025، 01/11/2025)، ومتطلبات منظمة الصحة العالمية.',
+    pendingBanner: 'المصدر قيد التأكيد — البنود التالية غير واردة في نص قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026؛ تُراجَع مع الإدارة المركزية للمستحضرات الصيدلية (CAPP) قبل الاعتماد عليها.',
+    pending: ['نموذج عمود «المُلحق 1» (الهدف / الدليل) لكل محطة.', 'قائمة اعتماد لكل مستحضر وعمود رقم الصندوق (Box ID).',
+              'رابط مخصَّص للمسار.', 'إيقاع «آخر شهرين» قبل كل محطة.', 'التحقّق من توقيع رئيس الشركة واعتماد البنك.', 'رسم مقداره 1000 جنيه.'],
+  };
 
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, attrs = {}, ...kids) => {
@@ -486,7 +521,7 @@ textarea { min-height: 84px; resize: vertical; }
   const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
 
   // ------------------------------------------------------------------ state
-  const S = { tab: 'files', open: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, downloads: null, canWrite: true,
+  const S = { tab: 'files', open: null, openCompany: null, dossiers: [], messages: [], db: null, mcp: null, assets: null, downloads: null, canWrite: true,
               loading: true, stale: false, linkState: 'unknown', seen: 0, picked: [], config: {}, drafts: {}, folds: {} };
   const STAGE_NAME = Object.fromEntries(STAGES.map(([k, n]) => [k, n]));
   const ITEM_STATE = { missing: 'ناقص', decide: 'قرار منك', draft: 'مسودة تنتظر توقيعك', asked: 'طُلب من الجهة', uploaded: 'رفعته — يجهّزه Claude',
@@ -509,7 +544,7 @@ textarea { min-height: 84px; resize: vertical; }
     if (t === 'chat') setTimeout(() => { const l = $('#chat-list'); l.scrollTop = l.scrollHeight; }, 0);
   }
   const wide = () => matchMedia('(min-width: 980px)').matches;
-  for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => { if (b.dataset.tab === 'files') S.open = null; setTab(b.dataset.tab); render(); });
+  for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => { if (b.dataset.tab === 'files') { S.open = null; S.openCompany = null; } setTab(b.dataset.tab); render(); });
   matchMedia('(min-width: 980px)').addEventListener('change', () => setTab(S.tab));
 
   // ------------------------------------------------------------------ the dossiers
@@ -538,6 +573,7 @@ textarea { min-height: 84px; resize: vertical; }
   function drawFiles() {
     const v = $('#view-files'); v.replaceChildren();
     if (S.open) return renderDossier(v, S.dossiers.find((x) => x.id === S.open));
+    if (S.openCompany) return renderCompany(v, S.openCompany);
     v.append(el('div', { class: 'row' }, el('h2', { class: 'sec-h grow' }, icon('i-folder'), 'مكتبك'),
       el('button', { class: 'btn', type: 'button', onclick: () => setTab('new') }, icon('i-plus'), 'ملف جديد')));
     if (!S.db) {
@@ -581,15 +617,55 @@ textarea { min-height: 84px; resize: vertical; }
         const ds = groups.get(key), name = key === NO_CO ? 'ملفات بلا شركة محدّدة' : key;
         const cards = el('div', { class: 'cards' });
         for (const d of ds) cards.append(fileCard(d));
-        groupsBox.append(el('div', { class: 'co' },
-          el('div', { class: 'co-h' }, icon('i-folder'), el('b', { text: name }),
-            el('span', { class: 'count', text: '(' + arNum(ds.length) + (ds.length === 1 ? ' ملف' : ' ملفات') + ')' })),
-          cards));
+        const count = el('span', { class: 'count', text: '(' + arNum(ds.length) + (ds.length === 1 ? ' ملف' : ' ملفات') + ')' });
+        const head = key === NO_CO                                    // a real company header opens its page (its 33-month track + products)
+          ? el('div', { class: 'co-h' }, icon('i-folder'), el('b', { text: name }), count)
+          : el('button', { class: 'co-h co-open', type: 'button', 'aria-label': 'افتح صفحة شركة ' + name,
+              onclick: () => { S.openCompany = key; render(); window.scrollTo({ top: 0 }); } },
+              icon('i-folder'), el('b', { text: name }), count, el('span', { class: 'chev' }, icon('i-chev')));
+        groupsBox.append(el('div', { class: 'co' }, head, cards));
       }
     };
     inp.addEventListener('input', () => { S.fileQ = inp.value; paintGroups(); });
     v.append(box, groupsBox);
     paintGroups();
+  }
+
+  // ------------------------------------------------------------------ a company's page: its 33-month registration-completion track
+  // above its products (his 9/12 «الشركة بمنتجاتها», and his «تبويب جديد في الاول و يمشي المسار بتاعه»). A private file carries no
+  // company (desk/worker.py --private), so it never reaches a company page.
+  const companyFiles = (key) => S.dossiers.filter((d) => !d.example && d.company && String(d.company).trim() === key);
+  const capRows = () => [CAP.commence, CAP.submit, ...CAP.milestones, CAP.complete];
+  function trackPanel() {
+    const rows = capRows(), parse = (s) => { const [d, m, y] = s.split('/').map(Number); return new Date(y, m - 1, d).getTime(); };
+    const now = Date.now(), next = rows.findIndex(([dt]) => parse(dt) >= now);
+    const tl = el('ol', { class: 'cap-tl' }, rows.map(([dt, label], i) => el('li', { class: 'cap-step ' + (i === next ? 'next' : parse(dt) < now ? 'past' : '') },
+      el('bdi', { class: 'cap-date', dir: 'ltr', text: dt }),
+      el('span', { class: 'cap-lbl' }, label, i === next ? el('span', { class: 'chip asking', text: 'المحطة القادمة' }) : null))));
+    return el('section', { class: 'panel pad stack', id: 'track' },
+      el('h2', {}, icon('i-layers'), 'المسار — استكمال التسجيل في ٣٣ شهرًا'),
+      el('p', { class: 'small muted', style: 'margin:0' }, mixed('يفتح قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 أمام الشركة مسارًا مدته ٣٣ شهرًا لاستكمال تسجيل مستحضراتها: تُقدَّم خطة التصحيح (CAP) خلال ٣ أشهر من بدء المدة، ثم تُرفع تقارير التقدّم كل ٦ أشهر حتى الاستكمال، وما يتعذّر استكماله يُسحب بخطاب إلغاء.')),
+      tl,
+      el('h3', { class: 'part-h', text: 'قواعد المسار' }),
+      el('ul', { class: 'alerts' }, CAP.rules.map((r) => el('li', {}, mixed(r)))),
+      el('div', { class: 'q cap-pending' }, el('h3', {}, icon('i-help'), el('span', { text: CAP.pendingBanner })),
+        el('ul', { class: 'alerts' }, CAP.pending.map((p) => el('li', {}, mixed(p))))),
+      el('p', { class: 'small muted', style: 'margin:0' }, mixed(CAP.cite)),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'يكتب البرنامج لهذه الشركة — على مستواها لا على مستوى مستحضر بعينه — مستندين على هذا المسار: خطة التصحيح (CAP) وخطاب الإلغاء.' }));
+  }
+  function renderCompany(v, key) {
+    v.append(el('button', { class: 'back', type: 'button', onclick: () => { S.openCompany = null; render(); } }, icon('i-chev'), 'كل الملفات'));
+    const ds = companyFiles(key);
+    v.append(el('div', { class: 'panel pad stack' },
+      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0;font-size:18px' }, icon('i-folder'), el('bdi', { text: key })),
+        el('span', { class: 'pill', text: arNum(ds.length) + (ds.length === 1 ? ' ملف' : ' ملفات') })),
+      el('p', { class: 'small muted', style: 'margin:0', text: 'مستحضرات هذه الشركة في المكتب، ومسار استكمال تسجيلها في ٣٣ شهرًا.' })));
+    v.append(trackPanel());
+    v.append(el('h2', { class: 'sec-h', id: 'co-products' }, icon('i-box'), 'مستحضرات الشركة (' + arNum(ds.length) + ')'));
+    if (!ds.length) { v.append(el('p', { class: 'muted', text: 'لا مستحضرات بعد تحت هذه الشركة.' })); return; }
+    const cards = el('div', { class: 'cards' });
+    for (const d of ds) cards.append(fileCard(d));
+    v.append(cards);
   }
 
   function renderDossier(v, d) {
@@ -1399,7 +1475,7 @@ textarea { min-height: 84px; resize: vertical; }
   const titleOf = (d) => { const n = d.name || 'ملف بلا اسم', p = String(d.product || '').trim();
     return p && !n.toLowerCase().includes(p.toLowerCase()) ? n + ' — ' + p : n; };
   function openAt(id, sel) {
-    S.open = id; render(); window.scrollTo({ top: 0 });
+    S.open = id; S.openCompany = null; render(); window.scrollTo({ top: 0 });
     if (sel) setTimeout(() => { const t = document.querySelector(sel); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
   }
   function homeNow() {
@@ -1857,7 +1933,7 @@ textarea { min-height: 84px; resize: vertical; }
       msg.textContent = sent ? 'أُرسل الطلب: تبدأ لهذا الملف جلسة عمل خاصة به خلال دقائق، وتظهر مراحله في «الملفات».'
                              : 'سُجّل الملف، لكن الطلب لم يصل إلى Claude من هذا الجهاز: انسخه من «Claude» والصقه في المحادثة.';
       $('#new-form').reset(); $('#nf-list').replaceChildren(); S.picked = [];
-      S.open = id; setTimeout(() => { setTab('files'); render(); }, 900);
+      S.open = id; S.openCompany = null; setTimeout(() => { setTab('files'); render(); }, 900);
     } catch (err) {
       msg.className = 'msg-line bad';
       msg.textContent = err && err.code === 'too_large' ? 'ملف أكبر من 20 ميجابايت: ضعه في مجلد Drive.'
