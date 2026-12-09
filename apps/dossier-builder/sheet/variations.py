@@ -28,6 +28,7 @@ VAR = Variations()
 EG = packs.load('eda.ctd.nta065.v5')                      # the items a variation's asks are placed in, named as the authority names them
 CLASS_AR = {'PAC-N': 'PAC-N: إخطار بتغيير أثره ضئيل', 'PAC-A': 'PAC-A: تغيير سنوي يُجمع خلال اثني عشر شهرًا من تطبيقه',
             'PAC-B': 'PAC-B: تغيير أثره بسيط', 'PAC-II': 'PAC-II: تغيير أثره كبير'}               # GL.CAPP.026 v6 §2.5.5
+FAMILY_AR = {'biological': 'المنتجات الحيوية', 'innovative': 'المنتجات المبتكرة'}               # EG eCTD TG Annex 6 families
 ADMIN = ('M1-02', 'M1-03', 'M1-04', 'M1-43', 'M1-44')    # every variation: the attorney, the fees, the licence it changes, cover, tracking
 # a change of the papers → the authority's items for it (parts filed together; the choices within a part), and the sections it
 # rewrites (for a drug substance's change, that substance's own items from that maker only)
@@ -157,8 +158,14 @@ def proposal(S, answers=None, sheet=None):
         notes.append('في ورقة المستحضر بنود ليست في أداة الهيئة للتغييرات: ' + '، '.join(unknown) + '.')
     ids = [x['id'] for c in changes for x in c['items']]
     cls = top_class(ids)
+    pc, dk = (sheet or {}).get('product_class'), (sheet or {}).get('dossier_kind')
+    fam, domain = VAR.family(pc, dk), VAR.domain_of(ids)
+    if fam != 'pharmaceutical' and ids:
+        notes.append(f"نوع التقديم في eCTD من عائلة {FAMILY_AR.get(fam, fam)} وفق الدليل الفني للتقديم الإلكتروني (Annex 6)؛ "
+                     "أمّا درجة التغيير (PAC) فمن دليل التغييرات GL.CAPP.026 الطبعة السادسة.")
     return {'changes': changes, 'class': cls, 'class_ar': CLASS_AR.get(cls), 'mode': ('single' if len(ids) == 1 else 'grouping') if ids else None,
-            'submission_type': VAR.meta['ectd_submission_type'].get(cls) if cls else None, 'rule': VAR.meta['grouping_rule']['en'],
+            'family': fam, 'domain': domain if ids else None,
+            'submission_type': VAR.submission_type(cls, pc, dk, domain) if cls else None, 'rule': VAR.meta['grouping_rule']['en'],
             'questions': questions, 'notes': notes}
 
 

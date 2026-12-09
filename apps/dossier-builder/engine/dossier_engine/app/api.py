@@ -329,8 +329,8 @@ def create_app(workspace, auth_enabled=None):
                 'classes': VAR.order, 'source': VAR.meta['sources']}
 
     @app.post('/api/variations/plan')
-    def var_plan(ids: list[str]):
-        return VAR.plan(ids)
+    def var_plan(ids: list[str], product_class: str = None, dossier_kind: str = None):
+        return VAR.plan(ids, product_class=product_class, dossier_kind=dossier_kind)
 
     @app.get('/api/dossiers')
     def list_dossiers(deleted: int = 0):

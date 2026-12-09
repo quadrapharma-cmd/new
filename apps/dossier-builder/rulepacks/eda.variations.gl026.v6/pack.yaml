@@ -16,8 +16,39 @@ class_order:
 grouping_rule:
   en: A group of variations is classified by its highest class.
   source: GL.CAPP.026 v6
+# The eCTD submission-type code (EG eCTD TG draft Annex 6) a variation is filed under, by the product's
+# regulatory family. GL.CAPP.026 v6 classifies the CHANGE itself (its PAC class = its magnitude); Annex 6
+# names the code for that magnitude within each family. For a pharmaceutical the var-pac-* code carries the
+# magnitude for every change; the innovative and biological families name the change NATURE first — a
+# quality (CMC) change by magnitude, or a single administrative code — so a group is read with its domain
+# (Variations.domain_of: administrative only when every change is administrative, else quality).
 ectd_submission_type:
-  PAC-N: var-pac-n
-  PAC-A: var-pac-a
-  PAC-B: var-pac-b
-  PAC-II: var-pac-ii
+  pharmaceutical:                  # Annex 6 §1419 "EG Submission Types for Pharmaceuticals"
+    PAC-N: var-pac-n
+    PAC-A: var-pac-a
+    PAC-B: var-pac-b
+    PAC-II: var-pac-ii
+  innovative:                      # Annex 6 §1427 "EG Submission Types for Innovative Products"
+    quality:                       # IBV — innovative variation, quality change, by magnitude
+      PAC-N: ibv-qcnoimp           # quality change with no impact
+      PAC-A: ibv-minqualc          # minor quality change
+      PAC-B: ibv-modqualc          # moderate quality change
+      PAC-II: ibv-majqualc         # major quality change
+    administrative: ipv-admc       # administrative / legal-information change (no magnitude in the CV)
+  biological:                      # Annex 6 §1432 "EG Submission Types for Biologicals" (normal pathway + notification)
+    quality:
+      PAC-N: not-qcnoimp           # notification — quality change with no impact
+      PAC-A: not-minqc             # notification — minor quality change
+      PAC-B: np-modqualc           # normal pathway — moderate quality change
+      PAC-II: np-majqualc          # normal pathway — major quality change
+    administrative: np-adminc      # normal pathway — administrative change
+# The product's class/kind → the family above. An innovator (originator) dossier is filed on the innovative
+# family even when it is biological (Annex 6 groups them under Innovative Products); a non-innovator
+# biological or vaccine on the biological family; everything else on the pharmaceutical family.
+submission_family:
+  default: pharmaceutical
+  innovator: innovative
+  by_product_class:
+    human: pharmaceutical
+    biological: biological
+    vaccine: biological
