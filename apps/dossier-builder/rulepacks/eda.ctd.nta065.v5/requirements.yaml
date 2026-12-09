@@ -1279,8 +1279,9 @@
   ectd:
     nodes:
     - 1.2.2.3
-    source: EG M1 eCTD Spec draft v1.0 App. 2 — 1.2.2.3 covers FPP and API GMP (M1 guidance p.13); 1.2.2.21 overlaps,
-      not used
+    source: EG M1 eCTD Spec draft v1.0 App. 2 — 1.2.2.3 "GMP Certificate(s) / Alternative Documents" covers FPP and API
+      GMP (M1 guidance p.13). TG Annex 5 Table 7 also lists a duplicate "GMP Certificate" at 1.2.2.21 (end of Legal
+      Documents); it overlaps 1.2.2.3 and is not used, so every GMP certificate is placed at 1.2.2.3 deterministically.
     provenance: EG-DRAFT
   title:
     en: GMP certificate(s) of API manufacturer(s)
