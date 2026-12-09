@@ -403,8 +403,24 @@ class Builder:
     # -- the leaves of Modules 2–5
     def add(self, code, folder, file, title, source, attrs=None, pages=None, note='', doc=None):
         title = xml_safe(title)                           # a title from a bookmark or a document's text: what XML can hold
+        file = self.free_file(folder, file, str(source))  # an eCTD leaf is one file: a different document never overwrites one here
         self.leaves.append({'code': code, 'folder': folder, 'file': file, 'title': title, 'source': str(source), 'attrs': attrs or {},
                             'pages': pages, 'note': note, 'doc': doc, 'key': self.key_of(doc, source)})
+
+    def free_file(self, folder, file, source):
+        """The leaf file name to use at `folder`: `file` when free or already this same document's (a shared document placed again
+        under its pinned folder keeps its name), else `file` with «-2», «-3»… so two different documents of one heading (a
+        specification and its annex, both 3.2.S.4.1) never write to one name — the second would overwrite the first."""
+        taken = {}
+        for l in self.leaves:
+            taken.setdefault((l['folder'], l['file']), l['source'])
+        if taken.get((folder, file), source) == source:
+            return file
+        stem = file[:-4] if file.lower().endswith('.pdf') else file
+        n = 2
+        while taken.get((folder, f'{stem}-{n}.pdf'), source) != source:
+            n += 1
+        return f'{stem}-{n}.pdf'
 
     def source_of(self, d):
         f = self.fixed.get(d['path'])

@@ -107,3 +107,20 @@ def test_a_file_of_his_whose_documents_are_not_in_the_dossier_goes_by_its_node_a
     mine = [l for l in b.leaves if l['source'] == '/made-up/supplied/p1.pdf']
     at = next(l for l in b.leaves if l['doc'] == P1)
     assert len(mine) == 1 and mine[0]['folder'] == at['folder'] and mine[0]['file'] == at['file'][:-4] + '-2.pdf'
+
+
+def test_two_received_documents_of_one_heading_never_share_a_file():
+    """An eCTD leaf is one file: two documents of the same number under one substance (a specification and its annex, both
+    3.2.S.4.1) each needs its own name — otherwise the second's file overwrites the first's when the sequence is written. The
+    same document placed again (a shared document under its pinned folder) keeps its name."""
+    b = placed()
+    at = {}
+    for l in b.leaves:                                            # no two DIFFERENT documents land on one (folder, file)
+        prev = at.setdefault((l['folder'], l['file']), l['source'])
+        assert prev == l['source'], f"{l['folder']}/{l['file']} is taken by {prev} and {l['source']}"
+    spec_a = next(l for l in b.leaves if l['source'].endswith(SPEC_A))      # the specification
+    spec_a2 = next(l for l in b.leaves if l['source'].endswith(SPEC_A2))    # its annex, same heading
+    assert spec_a['folder'] == spec_a2['folder']                           # one folder…
+    assert (spec_a['file'], spec_a2['file']) == ('specification.pdf', 'specification-2.pdf')   # …two names
+    spec_b = next(l for l in b.leaves if l['source'].endswith(SPEC_B))      # the other substance keeps the plain name
+    assert spec_b['file'] == 'specification.pdf' and spec_b['folder'] != spec_a['folder']
