@@ -2043,6 +2043,11 @@ def v_report(work, step):
         alerts.insert(0, {'tone': 'note', 'text': 'تُرفع ' + ('نتائج هذا التشغيل' if not step.get('placed') else 'حزمة التقديم') + ' إلى الصفحة الآن، وتظهر هنا بعد قليل.'})
     if s.get('review_why'):
         alerts.insert(0, {'tone': 'ok' if s.get('review_verdict') == 'ready' else 'warn', 'text': f"مراجعة المقيّم: {verdict}. {s['review_why']}"})
+    # Where the package is submitted (guidance only). eCTD destination is PROVISIONAL until EDA issues the final eCTD specification.
+    alerts.append({'tone': 'note', 'text':
+                   'الرفع على بوابة الهيئة: حزمة CTD One-Submission — الصيغة الإلزامية حاليًّا — تُقدَّم عبر بوابة تقديم طلبات التسجيل '
+                   'بهيئة الدواء المصرية. ونسخة eCTD (التسلسل 0000) مُعدَّة للرفع على البوابة الإلكترونية الجديدة '
+                   'reg-submit.edaegypt.gov.eg متى أصبحت إلزامية — وهذا إرشادٌ مبدئيٌّ إلى حين صدور النسخة النهائية لمواصفة الـ eCTD عن الهيئة.'})
     pts = todo.get('points') or {}
     return {'headline': 'اكتمل التقرير بالعربية، Word و PDF، ومعه حزمة التسليم.',
             'numbers': [num('الصفحات', s.get('pages', '—')), num('المستندات', s.get('documents', '—')), num('ملاحظات الفحص', s.get('findings', '—')),
