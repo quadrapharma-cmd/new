@@ -411,3 +411,274 @@ def reobtain_request(data, out, letterhead=None):
     _sign(d, data)
     d.save(out)
     return Path(out)
+
+
+# ================================================================ 33-month registration-completion track (TCDC 17/09/2026)
+# Two company-level documents — NOT tied to a product's CTD slot — for the track opened by the Technical Committee for Drug
+# Control decision dated 17/09/2026 (amending the 02/04/2026 decision). Verified against the research register
+# (scratchpad refs/eda_decisions.md, read from the live EDA sources on 09/12/2026): ONLY what the decision states is
+# asserted here. Everything the 28/11/2026 panel added but no fetched EDA source carries — the «Annex 1» column template
+# (Target Objective / Evidence), the per-product approval checklist and Box-ID column, the dedicated link, the "last two
+# months" cadence, the chairman + bank signature verification, and the 1000-EGP fee — is rendered ONLY under PENDING_*,
+# never as an EDA requirement, to be confirmed with CAPP before use.  (02-LOGIC §8; eda-regulatory non-negotiable.)
+CAP_START = date(2026, 9, 17)          # commencement of the 33-month period (decision 17/09/2026), inclusive of prior grace
+CAP_MONTHS = (6, 12, 18, 24, 30)       # the six-monthly milestones; registration to be completed within month 33
+CAP_FINAL = 33                         # the completion horizon (≈ 17/06/2029)
+CAP_SUBMIT_MONTHS = 3                  # the CAP itself is due within 3 months of 17/09/2026 → 17/12/2026
+CAP_MAX_MISSED = 2                     # exceeding two six-monthly milestones (i.e. missing > 2) triggers cancellation
+
+PENDING_AR = ('المصدر قيد التأكيد — هذا القسم غير وارد في نص قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026؛ '
+              'يُراجَع مع الإدارة المركزية للمستحضرات الصيدلية (CAPP) قبل الاعتماد عليه.')
+PENDING_EN = ('Source pending — this section is not stated in the Technical Committee for Drug Control decision dated '
+              '17/09/2026; confirm with the EDA Central Administration of Pharmaceutical Products (CAPP) before relying on it.')
+CITE_AR = ('استنادًا إلى قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 (المعدِّل للقرار المؤرَّخ 02/04/2026)، '
+           'وإلى قرار رئيس هيئة الدواء المصرية رقم 450 لسنة 2023 ودليله التنظيمي (EDREX: GL.CAPP.027، الإصدار 5/2025، '
+           '30/10/2025)، ودليل تقديم الوثيقة التقنية الموحّدة CTD عبر نظام التقديم الموحّد (EDREX: NP.CAPP.065، الإصدار '
+           '5/2025، 01/11/2025)، ومتطلبات منظمة الصحة العالمية.')
+CITE_EN = ('Pursuant to the Technical Committee for Drug Control decision dated 17/09/2026 (amending the decision dated '
+           '02/04/2026), EDA Chairman Decree 450/2023 and its Regulatory Guide (EDREX: GL.CAPP.027, Version 5/2025, '
+           '30/10/2025), the Notice to Applicant — Submission Guidance for the CTD via One Submission (EDREX: '
+           'NP.CAPP.065, Version 5/2025, 01/11/2025), and WHO requirements.')
+
+
+def _add_months(d, n):
+    import calendar
+    m = d.month - 1 + n
+    y, mo = d.year + m // 12, m % 12 + 1
+    return date(y, mo, min(d.day, calendar.monthrange(y, mo)[1]))
+
+
+def cap_schedule(start=CAP_START):
+    """The verified six-monthly milestone dates plus the 33-month completion target, from the 17/09/2026 commencement.
+    Returns [(months, date)]: (6, 17/03/2027) … (30, 17/03/2029), (33, 17/06/2029)."""
+    return [(m, _add_months(start, m)) for m in CAP_MONTHS] + [(CAP_FINAL, _add_months(start, CAP_FINAL))]
+
+
+def _dmy(d):
+    return d.strftime('%d/%m/%Y')
+
+
+def _co_ar(name):
+    """«شركة <name>» — unless the legal name already opens with its entity word (so a name that is itself «شركة …» or
+    «مصنع …» is not prefixed twice)."""
+    n = (name or '').strip()
+    return n if n.startswith(('شركة', 'شركه', 'مؤسسة', 'مصنع', 'معمل', 'معامل')) else 'شركة ' + n
+
+
+def corrective_action_plan(data, out, letterhead=None):
+    """Corrective Action Plan for the 33-month registration-completion track (TCDC decision 17/09/2026).
+    data: company, signatory, signatory_title; continue_products [{name, strength?, application_number?, box_id?,
+      milestones [{month (6/12/18/24/30/33), actions, objective?, evidence?}]}]; cancel_products [{name, strength?,
+      application_number?}]; lang en|ar (ar by default — the committee is addressed in formal Arabic).
+    Verified structure only (two lists; six-monthly milestones with steps/actions; 6-monthly progress reports; cancellation
+    when more than two milestones are missed; Box-position retention + re-application under Decree 450/2023). The panel's
+    richer «Annex 1» column template and submission checklist are emitted under PENDING_* as an advisory template."""
+    require(data, ['company', 'signatory', 'signatory_title'])
+    cont = [p for p in (data.get('continue_products') or []) if isinstance(p, dict) and (p.get('name') or '').strip()]
+    canc = [p for p in (data.get('cancel_products') or []) if isinstance(p, dict) and (p.get('name') or '').strip()]
+    if not cont and not canc:                              # a CAP lists products to continue and/or products to cancel
+        raise MissingData(['continue_products', 'cancel_products'])
+    ar = data.get('lang', 'ar') != 'en'
+    sched = cap_schedule()
+    due, final = _add_months(CAP_START, CAP_SUBMIT_MONTHS), sched[-1][1]
+    d = new_doc(letterhead=letterhead)
+
+    def label(months):
+        if ar:
+            return 'الإنجاز النهائي (اكتمال التسجيل)' if months == CAP_FINAL else f'المحطة بعد {months} شهرًا'
+        return 'Completion (registration complete)' if months == CAP_FINAL else f'Milestone at {months} months'
+
+    def ptable(p):
+        by_month = {int(m['month']): m for m in (p.get('milestones') or []) if isinstance(m, dict) and str(m.get('month', '')).strip().isdigit()}
+        rows = [(label(mo), _dmy(dt), (str((by_month.get(mo) or {}).get('actions') or '').strip() or '—')) for mo, dt in sched]
+        head = ['المحطة', 'التاريخ المستهدف', 'الخطوات والإجراءات'] if ar else ['Milestone', 'Target date', 'Steps / actions']
+        table(d, head, rows, ar=ar)
+
+    if ar:
+        para(d, 'السادة/ اللجنة الفنية لمراقبة الدواء — هيئة الدواء المصرية', ar=True, bold=True)
+        para(d, 'الموضوع: الخطة التصحيحية لاستكمال التسجيل خلال مدة الثلاثة والثلاثين شهرًا', ar=True, bold=True)
+        para(d, CITE_AR, ar=True)
+        para(d, f"تتقدم {_co_ar(data['company'])} بالخطة التصحيحية الآتية لاستكمال إجراءات تسجيل مستحضراتها وتقديم الملف "
+                f"بصيغة الوثيقة التقنية الموحّدة (CTD) عبر نظام التقديم الموحّد (One Submission) خلال مدةٍ أقصاها ثلاثة "
+                f"وثلاثون شهرًا تبدأ من 17/09/2026 (شاملةً أيّ مهلةٍ سبق منحها)، على أن تُقدَّم هذه الخطة خلال ثلاثة أشهرٍ "
+                f"على الأكثر من 17/09/2026 أي في موعدٍ أقصاه {_dmy(due)}، وأن يكتمل التسجيل في موعدٍ أقصاه {_dmy(final)}.",
+                ar=True)
+        para(d, 'أولًا: المستحضرات المطلوب استكمال تسجيلها، مع جدولها الزمني بمحطاتٍ كل ستة أشهر', ar=True, bold=True)
+        if cont:
+            for i, p in enumerate(cont, 1):
+                head = p['name'] + (f" — {p['strength']}" if p.get('strength') else '')
+                para(d, f"{i}. {head}" + (f" (رقم الطلب: {p['application_number']})" if p.get('application_number') else ''),
+                     ar=True, bold=True)
+                ptable(p)
+        else:
+            para(d, '— لا يوجد —', ar=True)
+        para(d, 'ثانيًا: المستحضرات التي لا ترغب الشركة في استكمال تسجيلها (المطلوب إلغاؤها)', ar=True, bold=True)
+        if canc:
+            table(d, ['م', 'المستحضر', 'التركيز', 'رقم الطلب'],
+                  [(i, p['name'], p.get('strength') or '—', p.get('application_number') or '—') for i, p in enumerate(canc, 1)], ar=True)
+            para(d, 'وتحتفظ المستحضرات المُلغاة بمكانها في صندوق المثائل (Equivalence Product Box) وبما سبق إجراؤه من '
+                    'دراساتٍ فنية، ويجوز للشركة التقدّم بطلبات تسجيلٍ جديدةٍ لها وفق قرار رئيس الهيئة رقم 450 لسنة 2023.', ar=True)
+        else:
+            para(d, '— لا يوجد —', ar=True)
+        para(d, 'ثالثًا: تعهّدات الشركة', ar=True, bold=True)
+        para(d, 'تلتزم الشركة بتقديم تقرير تقدّمٍ عن تنفيذ الخطة التصحيحية إلى اللجنة الفنية كل ستة أشهر؛', ar=True, bullet=True)
+        para(d, 'وتُقرّ بأن الإخفاق في تقديم الخطة خلال ثلاثة أشهرٍ من 17/09/2026، أو عدم الالتزام بالجدول الزمني للخطة '
+                'وإجراءاتها بما يشمل الإخفاق في تحقيق محطاتها وتجاوز محطتين (أي الإخفاق في أكثر من محطتين)، أو عدم الالتزام '
+                'بمدة استكمال التسجيل المقرّرة، يترتّب عليه إلغاء إجراءات التسجيل — دون إخلالٍ بحقّ الشركة في التقدّم بطلب '
+                'تسجيلٍ جديدٍ لاحقًا.', ar=True, bullet=True)
+        _sign(d, data)
+        para(d, '')
+        para(d, '— نموذجٌ إرشادي (المصدر قيد التأكيد) —', ar=True, bold=True)
+        para(d, PENDING_AR, ar=True)
+        for line in ('عرض الجدول الزمني في «الملحق الأول» بعمودَي «الهدف» و«الدليل» لكل محطة؛',
+                     'خطاب تغطيةٍ على ترويسة الشركة موقّعٌ ومختومٌ من رئيس مجلس الإدارة، يتضمّن لكل مستحضرٍ: الاسم العلمي، '
+                     'والتركيز، ورقم الطلب، ورقم صندوق المثائل (Box ID)؛',
+                     'مستندات كل مستحضر: موافقة السير في الإجراءات، وموافقة الاستعلام، وموافقة التسمية، وموافقة التيقّظ '
+                     'الدوائي، وموافقة التسعير (أو ما يُثبت تقديم طلب التسعير)، وبيان حالة التسجيل؛',
+                     'التقديم عبر رابطٍ مخصّص، كلّ مستحضرٍ على حدة، وتحديثٌ يُقدَّم في آخر شهرين قبل كل محطةٍ مرفقًا بأدلّةٍ '
+                     'مستندية؛',
+                     'أسباب الرفض: نقص الخطة، أو غياب الأدلة أو مستندات المستحضر.'):
+            para(d, line, ar=True, bullet=True)
+    else:
+        para(d, 'To: Technical Committee for Drug Control — Egyptian Drug Authority', bold=True)
+        para(d, 'Subject: Corrective Action Plan to complete registration within the 33-month period', bold=True)
+        para(d, CITE_EN)
+        para(d, f"{data['company']} submits the following Corrective Action Plan to complete the registration of its "
+                f"products and to file the dossier in CTD format via One Submission within a maximum of thirty-three (33) "
+                f"months commencing 17/09/2026 (inclusive of any grace previously granted). This plan is submitted within "
+                f"a maximum of three months from 17/09/2026, i.e. no later than {_dmy(due)}, with registration to be "
+                f"completed no later than {_dmy(final)}.")
+        para(d, 'First — Products to be completed, with a six-monthly milestone timeline', bold=True)
+        if cont:
+            for i, p in enumerate(cont, 1):
+                head = p['name'] + (f" — {p['strength']}" if p.get('strength') else '')
+                para(d, f"{i}. {head}" + (f" (application no. {p['application_number']})" if p.get('application_number') else ''),
+                     bold=True)
+                ptable(p)
+        else:
+            para(d, '— none —')
+        para(d, 'Second — Products the company will not complete (to be cancelled)', bold=True)
+        if canc:
+            table(d, ['#', 'Product', 'Strength', 'Application no.'],
+                  [(i, p['name'], p.get('strength') or '—', p.get('application_number') or '—') for i, p in enumerate(canc, 1)])
+            para(d, 'The cancelled products keep their position in the Equivalence Product Box and the benefit of '
+                    'previously conducted technical studies; the company may file new registration applications for them '
+                    'under EDA Chairman Decree 450/2023.')
+        else:
+            para(d, '— none —')
+        para(d, 'Third — Undertakings', bold=True)
+        para(d, 'The company will submit a progress report on the plan to the Committee every six months;', bullet=True)
+        para(d, 'The company acknowledges that failing to submit the plan within three months of 17/09/2026, or failing '
+                'to comply with the plan timeline and actions — including failing to achieve its milestones and exceeding '
+                'two milestones (i.e. missing more than two milestones) — or failing to complete registration within the '
+                'prescribed period, results in cancellation of the registration procedures, without prejudice to the '
+                "company's right to file a new registration application later.", bullet=True)
+        _sign(d, data)
+        para(d, '')
+        para(d, '— Advisory template (source pending) —', bold=True)
+        para(d, PENDING_EN)
+        for line in ('Present the timeline as «Annex 1» with a «Target Objective» and an «Evidence» column per milestone;',
+                     'A cover letter on company letterhead signed and stamped by the chairman of the board, listing for '
+                     'each product: Generic Name, Strength, Application Number and Box ID;',
+                     'Per-product documents: proceed approval, Inquiry Approval, Naming Approval, Pharmacovigilance '
+                     'Approval, Pricing Approval (or proof of a pricing submission), and registration status;',
+                     'Submission via a dedicated link, each product separately, with an update in the last two months '
+                     'before each milestone accompanied by documentary evidence;',
+                     'Rejection reasons: an incomplete plan, or missing evidence or product documents.'):
+            para(d, line, bullet=True)
+    d.save(out)
+    return Path(out)
+
+
+def cancellation_letter(data, out, letterhead=None):
+    """Aggregated product-cancellation cover letter for the 33-month track (TCDC decision 17/09/2026).
+    data: company, signatory, signatory_title, products [{name, strength?, application_number?, box_id?}], lang en|ar
+    (ar by default). Verified substance only: the products are cancelled under the 17/09/2026 decision, keep their place
+    in the Equivalence Product Box and prior studies, and may be re-applied for under Decree 450/2023 (referred to the
+    committee). The chairman + bank signature, the mandatory decision-citation wording, the 1000-EGP per product/strength
+    fee, the per-product link and the rejection reasons are emitted under PENDING_* — not asserted as EDA requirements."""
+    require(data, ['company', 'signatory', 'signatory_title', 'products'])
+    prods = [p for p in (data.get('products') or []) if isinstance(p, dict) and (p.get('name') or '').strip()]
+    if not prods:
+        raise MissingData(['products'])
+    ar = data.get('lang', 'ar') != 'en'
+    d = new_doc(letterhead=letterhead)
+    if ar:
+        para(d, 'السادة/ اللجنة الفنية لمراقبة الدواء — هيئة الدواء المصرية', ar=True, bold=True)
+        para(d, 'الموضوع: طلب إلغاء إجراءات تسجيل المستحضرات المبيَّنة أدناه', ar=True, bold=True)
+        para(d, CITE_AR, ar=True)
+        para(d, f"تتقدّم {_co_ar(data['company'])} — وفقًا لقرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 — بطلب "
+                'إلغاء إجراءات تسجيل المستحضرات الآتية:', ar=True)
+        table(d, ['م', 'المستحضر', 'التركيز', 'رقم الطلب'],
+              [(i, p['name'], p.get('strength') or '—', p.get('application_number') or '—') for i, p in enumerate(prods, 1)], ar=True)
+        para(d, 'وتُقرّ الشركة بأن هذه المستحضرات تحتفظ بمكانها في صندوق المثائل (Equivalence Product Box) وبما سبق '
+                'إجراؤه من دراساتٍ فنية، وبأنه يجوز لها التقدّم بطلبات تسجيلٍ جديدةٍ لها وفق قرار رئيس هيئة الدواء المصرية '
+                'رقم 450 لسنة 2023، على أن تُحال هذه الطلبات إلى اللجنة للنظر في حاجة السوق وجدّية الشركة وعدد مستحضراتها '
+                'المسجّلة وتحت التسجيل.', ar=True)
+        _sign(d, data)
+        para(d, '')
+        para(d, '— متطلّباتٌ إجرائية (المصدر قيد التأكيد) —', ar=True, bold=True)
+        para(d, PENDING_AR, ar=True)
+        for line in ('توقيع رئيس مجلس الإدارة مع اعتماد التوقيع من البنك؛',
+                     'النصّ صراحةً على أن الطلب «وفقًا لقرار اللجنة الفنية بتاريخ 17 سبتمبر 2026»؛',
+                     'رسمٌ قدره 1000 جنيه عن كل مستحضرٍ/تركيز؛',
+                     'تقديم كل مستحضرٍ على حدة عبر الرابط المخصّص؛',
+                     'أسباب الرفض: عدم النصّ على القرار، أو غياب اعتماد التوقيع من البنك، أو عدم توقيع مفوَّضٍ بالتوقيع.'):
+            para(d, line, ar=True, bullet=True)
+    else:
+        para(d, 'To: Technical Committee for Drug Control — Egyptian Drug Authority', bold=True)
+        para(d, 'Subject: Request to cancel the registration procedures of the products listed below', bold=True)
+        para(d, CITE_EN)
+        para(d, f"{data['company']}, pursuant to the Technical Committee for Drug Control decision dated 17/09/2026, "
+                'requests the cancellation of the registration procedures of the following products:')
+        table(d, ['#', 'Product', 'Strength', 'Application no.'],
+              [(i, p['name'], p.get('strength') or '—', p.get('application_number') or '—') for i, p in enumerate(prods, 1)])
+        para(d, 'The company acknowledges that these products keep their position in the Equivalence Product Box and the '
+                'benefit of previously conducted technical studies, and that it may file new registration applications for '
+                'them under EDA Chairman Decree 450/2023 — such applications being referred to the committee to consider '
+                'market need, the company\'s commitment, and the number of its registered and under-registration products.')
+        _sign(d, data)
+        para(d, '')
+        para(d, '— Procedural requirements (source pending) —', bold=True)
+        para(d, PENDING_EN)
+        for line in ('Chairman-of-the-board signature with bank signature verification;',
+                     'An explicit statement that the request is «per the Technical Committee decision dated 17 September 2026»;',
+                     'A fee of EGP 1000 per product/strength;',
+                     'Each product submitted separately via the dedicated link;',
+                     'Rejection reasons: not stating the decision, no bank signature verification, or signature by a '
+                     'non-authorised signatory.'):
+            para(d, line, bullet=True)
+    d.save(out)
+    return Path(out)
+
+
+# Company-level generators (33-month track): dispatched standalone (generate.company_document / python -m dossier_engine.generate),
+# NOT through the dossier-slot endpoint — they belong to no CTD requirement. Their schemas carry scope='company'.
+COMPANY_GEN = {'cap': 'corrective_action_plan', 'cancellation': 'cancellation_letter'}
+
+COMPANY_SCHEMAS = {
+    'cap': {'req': None, 'scope': 'company', 'source': 'TCDC decision 17/09/2026',
+            'title': {'en': 'Corrective Action Plan (33-month track)', 'ar': 'الخطة التصحيحية (مسار الـ33 شهرًا)'}, 'fields': [
+        _f('company', 'Company', 'الشركة'),
+        _f('continue_products', 'Products to continue', 'مستحضرات الاستكمال', 'list', required=False, item=[
+            _f('name', 'Product', 'المستحضر'), _f('strength', 'Strength', 'التركيز', required=False),
+            _f('application_number', 'Application number', 'رقم الطلب', required=False),
+            _f('box_id', 'Box ID (provisional)', 'رقم صندوق المثائل (مبدئي)', required=False),
+            _f('milestones', 'Six-monthly milestones', 'المحطات كل ستة أشهر', 'list', required=False, item=[
+                _f('month', 'Month (6/12/18/24/30/33)', 'الشهر', 'number'),
+                _f('actions', 'Steps / actions', 'الخطوات والإجراءات', 'textarea'),
+                _f('objective', 'Target objective (provisional)', 'الهدف (مبدئي)', required=False),
+                _f('evidence', 'Evidence (provisional)', 'الدليل (مبدئي)', required=False)])]),
+        _f('cancel_products', 'Products to cancel', 'مستحضرات الإلغاء', 'list', required=False, item=[
+            _f('name', 'Product', 'المستحضر'), _f('strength', 'Strength', 'التركيز', required=False),
+            _f('application_number', 'Application number', 'رقم الطلب', required=False)])]
+        + [_f(*x) for x in _SIGN[1:]]},
+    'cancellation': {'req': None, 'scope': 'company', 'source': 'TCDC decision 17/09/2026',
+                     'title': {'en': 'Product cancellation letter (aggregated)', 'ar': 'خطاب إلغاء المستحضرات (مجمَّع)'}, 'fields': [
+        _f('company', 'Company', 'الشركة'),
+        _f('products', 'Products to cancel', 'المستحضرات المطلوب إلغاؤها', 'list', item=[
+            _f('name', 'Product', 'المستحضر'), _f('strength', 'Strength', 'التركيز', required=False),
+            _f('application_number', 'Application number', 'رقم الطلب', required=False),
+            _f('box_id', 'Box ID (provisional)', 'رقم صندوق المثائل (مبدئي)', required=False)])]
+        + [_f(*x) for x in _SIGN[1:]]},
+}
