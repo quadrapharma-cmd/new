@@ -85,6 +85,10 @@ the prompt, wrapped as the payload of a manual firing: the first turn has the pr
     (his file, corrected or not; written by the program; made by the eCTD stage; supplied by him) — from the eCTD stage.
   - `results`, by section (`group`): the reports, the three outputs, what the program wrote, the product information, the
     assessor's review — every file, so that nothing he needs stays only in this session (§4 step 7).
+  - `product`, `company`, `substances`: the file's product name, its company (the eCTD envelope applicant) and its active
+    ingredients (the envelope INN list, else the substance names the cut used) — denormalised from `dossier.json` so «مكتبك»
+    groups the files by their company with its products under it and the search finds a file by product, company or active
+    ingredient. Under `--private` all three carry nothing to the page.
 - **Private until he says yes.** If `results_in_page` is not allowed (§2 above) and the dossier is not `example: true`, start with
   `--private`: the page then shows the stages and their states only. Your headlines, needs and chat replies then carry
   no data of the dossier either (no product, company or person beyond the name he gave, no numbers, no findings): say

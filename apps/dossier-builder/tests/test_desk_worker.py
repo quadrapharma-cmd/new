@@ -30,8 +30,8 @@ from test_decide_tool import cli, refusal  # noqa: E402
 pytestmark = pytest.mark.skipif(bool(NEED), reason=f'tools missing: {NEED}')
 WORKER = APP / 'desk' / 'worker.py'
 FIELDS = {'status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated',
-          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model',
-          'assessment'}
+          'progress', 'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'company',
+          'substances', 'model', 'assessment'}
 
 
 def wk(*args):
@@ -156,6 +156,7 @@ def test_private_shows_the_progress_only(run, tmp_path):
     p = patch(work)
     assert p['stages'] == seen['summary']['stages'] and p['notes'] == {} and p['summary'] == {}
     assert p['needs'] == ['الوصول إلى مجلد Drive']                                # the session's own, not the dossier's
+    assert p['company'] is None and p['substances'] is None                       # no company or active ingredient on a private file
     names = {'— ' + n for n in ('قراءة الملفات الواردة صفحةً صفحة', 'الكتل المكررة', 'التعرف الضوئي على الصفحات الممسوحة',
                                 'تقسيم الملف إلى مستندات CTD', 'بناء مجلد CTD ومطابقة كل صفحة بأصلها', 'الفحوص',
                                 'التصحيحات ومعلومات المستحضر', 'بناء المستندات الناقصة', 'تسلسل eCTD والتحقق منه', 'التقريران والتسليم')}
@@ -344,6 +345,8 @@ def test_the_workspace_the_page_shows(run):
     assert not any(c and f' {c}' in n for n in last['needs'] for c in listed)     # an item of the list is not a need again
     assert last['errors'] == []
     assert last['product'] and len(last['product']) <= 80                           # beside his name of the dossier in the page
+    assert last['company'] == 'Example Pharma Ltd.'                                  # «مكتبك» groups the files by their company
+    assert last['substances'] == ['zentorine']                                       # the active ingredient, for the search
     assert handed['letters'] and all(Path(x['file']).exists() and x['party'] for x in handed['letters'])
     assert {x['party'] for x in handed['letters']} <= {g['key'] for g in t['parties']}
 

@@ -375,6 +375,39 @@ def test_each_file_has_its_own_chat_thread(page):
     assert 'المعرّف: d-1' in (last['input'].get('message') or last['input'].get('text') or '')
 
 
+def test_the_library_groups_by_company_and_searches(page):
+    # his 9/12 «تخلي جوا البرنامج الشركة بمنتجاتها و فيه بحث كمان بالمنتج او الشركة او المادة الفعاله»: «مكتبك» groups the files by
+    # their company with its products under it, and the search finds a file by product, company or active ingredient
+    page.open()
+    seed(page, 'dossiers/d-a1', {**RUNNING, 'name': 'ملف ألفا', 'company': 'Alpha Pharma', 'product': 'Alfacure', 'substances': ['alfaxine']})
+    seed(page, 'dossiers/d-a2', {**RUNNING, 'name': 'ملف بيتا', 'company': 'Alpha Pharma', 'product': 'Zincap', 'substances': ['zincine']})
+    seed(page, 'dossiers/d-b1', {**RUNNING, 'name': 'ملف جاما', 'company': 'Beta Labs', 'product': 'Gammapro', 'substances': ['gammaxine']})
+    seed(page, 'dossiers/d-x', {**RUNNING, 'name': 'ملف بلا شركة', 'company': None, 'product': None, 'substances': None})
+    page.wait_for_function("document.querySelectorAll('#file-groups .co').length === 3")
+    heads = page.locator('#file-groups .co .co-h b').all_inner_texts()
+    assert heads == ['Alpha Pharma', 'Beta Labs', 'ملفات بلا شركة محدّدة']            # companies sorted, the no-company group last
+    alpha = page.locator('#file-groups .co').nth(0)
+    assert alpha.locator('.card').count() == 2                                        # its products under it
+    assert 'ملف ألفا' in alpha.inner_text() and 'ملف بيتا' in alpha.inner_text()
+    assert 'ملفات' in alpha.locator('.co-h').inner_text()                             # a count of two
+    assert 'المادة الفعّالة: alfaxine' in alpha.inner_text()                           # the active ingredient on the card
+    beta = page.locator('#file-groups .co').nth(1)
+    assert beta.locator('.card').count() == 1 and 'ملفات' not in beta.locator('.co-h').inner_text()
+    srch = page.locator('.file-search input')
+    srch.fill('gammaxine')                                                            # by active ingredient
+    page.wait_for_function("document.querySelectorAll('#file-groups .card').length === 1")
+    assert page.locator('#file-groups .co .co-h b').all_inner_texts() == ['Beta Labs'] and 'ملف جاما' in page.locator('#file-groups').inner_text()
+    srch.fill('alpha')                                                                # by company
+    page.wait_for_function("document.querySelectorAll('#file-groups .card').length === 2")
+    assert page.locator('#file-groups .co .co-h b').all_inner_texts() == ['Alpha Pharma']
+    srch.fill('Alfacure')                                                             # by product
+    page.wait_for_function("document.querySelectorAll('#file-groups .card').length === 1")
+    assert 'ملف ألفا' in page.locator('#file-groups').inner_text()
+    srch.fill('zzz-nothing')                                                          # nothing matches
+    page.wait_for_function("document.querySelectorAll('#file-groups .card').length === 0")
+    assert 'لا ملف يطابق «zzz-nothing».' in page.locator('#file-groups').inner_text()
+
+
 def test_without_a_scheduled_task_the_desks_own_session(page):
     page.open()
     page.click('nav.tabs button[data-tab="chat"]')

@@ -80,7 +80,8 @@ PARTY_AR = {'company': 'الشركة', 'authority': 'الجهة الرقابية
 #   a name of its own in the review (combined/assess.py KIND_AR, the missing list's «جهات أخرى»)
 STATES = ('done', 'running', 'waiting', 'failed', 'skipped', 'needs')
 FIELDS = ('status', 'headline', 'stages', 'notes', 'log', 'summary', 'needs', 'results', 'session', 'kept', 'updated', 'progress',
-          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'model', 'assessment')
+          'questions', 'todo', 'errors', 'contents', 'events', 'now', 'requests', 'package', 'program', 'product', 'company',
+          'substances', 'model', 'assessment')
 MODEL_AFTER = ('checks', 'ectd', 'report')  # the one model (desk/model.py) made again after these stages, and after Claude's decisions
 # (after 'ectd': the program's own check of what it made, before the report — steps/driver.py `room <dir> own`)
 CHOICES = {'write': 'نكتبه', 'request': 'نطلبه', 'na': 'غير منطبق', 'have': 'موجود في الملف'}   # his choice for an item still to come
@@ -159,10 +160,29 @@ def save(work, st):
     prod = ((dj.get('names') or {}).get('product') or ((dj.get('ectd') or {}).get('product') or {}).get('product-name') or '').strip()
     if prod:
         st['product'] = prod[:80]
+    # The company and the active ingredients, so «مكتبك» groups the files by their company with its products under it and the search
+    # finds a file by product, company or active ingredient (his words of 9/12). The company is the applicant of the eCTD envelope
+    # (app/api.py reads it the same way); the active ingredients are the envelope's INN list, else the substance names the cut used.
+    env = (dj.get('ectd') or {}).get('envelope') or {}
+    company = (env.get('applicant') or '').strip()
+    if company:
+        st['company'] = company[:120]
+    actives, low = [], set()
+    cand = [s for s in (env.get('inn') or []) if isinstance(s, str) and s.strip()]
+    cand = cand or [v for v in ((dj.get('names') or {}).get('substances') or {}).values() if isinstance(v, str) and v.strip()]
+    cand = cand or [k for k in ((dj.get('ectd') or {}).get('substances') or {}) if isinstance(k, str) and k.strip()]
+    for s in cand:
+        s = s.strip()
+        if s.lower() not in low:
+            low.add(s.lower())
+            actives.append(s[:80])
+    if actives:
+        st['substances'] = actives[:12]
     out = {k: st.get(k) for k in FIELDS}            # every field, null when it has nothing: a field left out keeps its old value
     if st.get('private'):
         own = list(dict.fromkeys(st.get('needs_own', [])))
         out.update({'notes': {}, 'summary': {}, 'log': st['log_plain'], 'needs': own[:NEEDS_MOST], 'questions': [], 'todo': None, 'package': None, 'product': None,
+                    'company': None, 'substances': None,
                     'contents': None, 'events': st['events_plain'], 'model': None,
                     'errors': [{'stage': x.get('stage'), 'at': x.get('at'), 'text': 'تعذّر جزء من العمل؛ التفاصيل في جلسة العمل.'}
                                for x in st['errors']]})
