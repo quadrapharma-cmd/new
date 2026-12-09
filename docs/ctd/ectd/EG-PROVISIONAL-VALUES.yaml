@@ -1,0 +1,127 @@
+# ==============================================================================
+# EG eCTD — PROVISIONAL VALUES REGISTER  (the single swap-list)
+# ==============================================================================
+# One place that lists EVERYTHING in the eCTD tooling that the Egyptian Drug
+# Authority (EDA) has NOT yet issued and that must be swapped the day EDA
+# publishes its final specifications. Nothing here is "EDA-valid"; the tool
+# treats every value below as configurable and reports it as information /
+# warning, never as a hard pass.
+#
+# ONE SOURCE, NOT A COPY. The files named under `source_of_truth` / `where`
+# stay authoritative for the actual values. This register only INDEXES them,
+# records the provisional marker that must stay intact, and says what to do
+# when EDA finalizes. Do not re-key the vocabularies here.
+#
+# WATCH. apps/dossier-builder/tests/test_provisional_watch.py derives the live
+# inventory from those source files and checks it against this register and
+# that every provisional marker is still in place — so a provisional value
+# cannot be quietly promoted to "final" without a test failing. If you change
+# a provisional value or its marker, update this register in the same change.
+#
+# WHEN EDA PUBLISHES A FINAL SPEC (the standing procedure):
+#   1. Change the value in its named source (the _build generator or the
+#      v4 cv/*.yaml), never in a generated file.
+#   2. Rebuild the affected profile (3.2.2: _build/build_profile.py).
+#   3. Update this register (value, marker, checksum and/or action) and, for
+#      the DTD, flip the matching EG-PF-*.3 structural rules from warning→fail.
+#   4. Run the watch test and the full suite.
+# ==============================================================================
+
+status: PROVISIONAL
+built: "2026-12-09"
+applies_to:
+  - EG-PROVISIONAL-PROFILE-v0        # eCTD v3.2.2, Module 1 Egypt
+  - EG-PROVISIONAL-PROFILE-v4-v0     # eCTD v4.0, Module 1 Egypt
+
+items:
+
+  # ---- 1. eCTD v3.2.2 envelope: Registration Type CV --------------------------
+  - id: registration-type-cv
+    spec: ectd-3.2.2
+    what: "Envelope Registration Type controlled vocabulary (envelope/registration/@type)."
+    where:
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/vocab/registration-type.yaml
+    source_of_truth: docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/_build/profile_data.py
+    marker: "status: PROVISIONAL"          # must remain in the vocab file
+    provisional:
+      # EG-DRAFT = token printed in an EDA draft; ASSUMPTION = our token for a
+      # label that appears in a draft but whose CV token EDA has not published.
+      eg_draft_tokens: [local]
+      assumption_tokens: [toll, f-toll, under-license, imported-finished, imported-bulk]
+    why_provisional: >
+      The 'Registration Type CV' is referenced (SPEC p.18; TG p.28 l.754-756) but
+      unpublished. Labels come from SPEC/TG examples and the HPG legal-documents
+      table; the five ASSUMPTION tokens are our choice of spelling.
+    action_when_eda_finalizes: >
+      Replace the ASSUMPTION tokens with EDA's published Registration Type CV
+      tokens in _build/profile_data.py, rebuild, and update this register.
+
+  # ---- 2. eCTD v3.2.2 envelope: Marketing Type CV -----------------------------
+  - id: marketing-type-cv
+    spec: ectd-3.2.2
+    what: "Envelope Marketing Type controlled vocabulary (envelope/marketing/@type)."
+    where:
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/vocab/marketing-type.yaml
+    source_of_truth: docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/_build/profile_data.py
+    marker: "status: PROVISIONAL"
+    provisional:
+      eg_draft_tokens: [local]
+      assumption_tokens: [tender, export, hospital]
+    why_provisional: >
+      The 'Marketing Type CV' is referenced (SPEC p.19; TG p.28 l.757-759) but
+      unpublished. 'tender'/'export' split per decision D-07; 'hospital' is only
+      evidenced by a pack-type list in a variation form.
+    action_when_eda_finalizes: >
+      Replace the ASSUMPTION tokens with EDA's published Marketing Type CV tokens
+      in _build/profile_data.py, rebuild, and update this register.
+
+  # ---- 3. eCTD v3.2.2 regional DTD + modules ----------------------------------
+  - id: ectd-322-regional-dtd
+    spec: ectd-3.2.2
+    what: "EG regional DTD and its .mod modules + the regional stylesheet."
+    where:
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/util/dtd/eg-regional.dtd
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/util/dtd/eg-envelope.mod
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/util/dtd/eg-leaf.mod
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/util/style/eg-regional.xsl
+    source_of_truth: docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v0/_build/build_profile.py
+    provenance: "EU-DERIVED — derived from eu-regional.dtd 3.1; the name eg-regional.dtd is decision D-09 (ASSUMPTION)."
+    marker_writer: "not an EDA-issued DTD"   # emitted by engine/.../writers/ectd32.py
+    # Fingerprints pinned so a swap to a different DTD can't pass unnoticed.
+    checksums_md5:
+      "util/dtd/eg-regional.dtd": fc48ce1b3cce9168bc1e80244af02c62
+      "util/dtd/eg-envelope.mod": ee07b29a8ec5a0f490157751131b7913
+      "util/dtd/eg-leaf.mod": e790612a037d6010e8bdf150b7d5351d
+      "util/style/eg-regional.xsl": 427b5606000e041db0631b7684b0dfc5
+    validation_mode: "warning"   # EG-PF-3.3/4.3/5.3/6.3 are warnings until EDA publishes its DTD
+    action_when_eda_finalizes: >
+      Replace the util/dtd + util/style files with EDA's issued DTD/stylesheet,
+      update the pinned checksums here, and flip the EG-PF-*.3 structural rules
+      from "warning" to "fail".
+
+  # ---- 4. eCTD v4.0 regional OIDs ---------------------------------------------
+  - id: ectd-40-regional-oids
+    spec: ectd-4.0
+    what: >
+      Every EG regional OID root in the v4.0 profile: application-types,
+      submission-types, submission-units, context-of-use, keyword-definitions,
+      and the related-list code systems (registration/marketing type,
+      territorial authority, territory, contact-party role, organisation id).
+    where:
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/eg-application-types.yaml
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/eg-submission-types.yaml
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/eg-submission-units.yaml
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/eg-m1-context-of-use.yaml
+      - docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/eg-keyword-definitions.yaml
+    source_of_truth: docs/ctd/ectd/EG-PROVISIONAL-PROFILE-v4-v0/cv/
+    placeholder_root: "2.16.840.1.113883.3.989.5.x.EG-PLACEHOLDER"
+    marker: "EG-PLACEHOLDER"                 # must appear in every v4 OID root
+    marker_writer: "not an EDA format"       # emitted by engine/.../writers/ectd40.py
+    why_provisional: >
+      'x' and 'EG-PLACEHOLDER' are deliberately non-numeric arcs, so the roots are
+      not real OIDs — they pass the XSD only structurally and are never valid for a
+      real submission. EDA must register the true regional root.
+    action_when_eda_finalizes: >
+      Replace every 2.16.840.1.113883.3.989.5.x.EG-PLACEHOLDER OID root with
+      EDA-registered OIDs across the v4 cv/*.yaml files (see that profile's
+      README sections 4-5), then update this register.
