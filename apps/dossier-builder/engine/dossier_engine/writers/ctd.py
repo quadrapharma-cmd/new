@@ -14,7 +14,7 @@ from pathlib import Path
 from .ectd32 import WriterError
 
 MAX_PATH = 180
-_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_BAD = re.compile(r'[<>:"/\\|?*%&#\x00-\x1f]')          # Windows-forbidden + the MA Submission Portal's «* ? % & #» (notice §6.3)
 
 
 _CLAUSE = re.compile(r'\s+[-+/&]\s+|[:;,]\s+|\s+(?=\()')
@@ -44,8 +44,10 @@ def _sec_key(sec):
     return [int(x) if x.isdigit() else x for x in re.split(r'[.\s–-]+', sec)]
 
 
-def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, working=None):
+def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, working=None, nav_title=None):
     """slots: resolver output (all, incl. NR/NA). files: {slot_id: [{file, title?, variation?, date?}]}.
+    root_name names the top folder (for a portal submission, the submission folder, e.g. 00_1); nav_title is what the navigator
+    shows (the product's invented name) and defaults to root_name.
     Returns {path, files, missing, plan} — plan: {slot_id: [each file's path under the root, as written]}."""
     root = Path(out_dir) / clean(root_name, 60)
     plan = {}
@@ -113,7 +115,7 @@ def write(out_dir, root_name, slots, files, lang_note=None, dry_run=False, worki
             w.writerow([s.req_id, s.ctd, s.title['en'], s.title['ar'],
                         f"{s.item['name']} / {s.item['manufacturer']}" if s.item else '',
                         s.level, _status(s, placed), ' | '.join(placed), next((r for r in reversed(s.reasons) if not r.get('note')), s.reasons[-1])['en']])
-    (root / '00-navigator.html').write_text(_navigator(root_name, rows, lang_note, working), encoding='utf-8')
+    (root / '00-navigator.html').write_text(_navigator(nav_title or root_name, rows, lang_note, working), encoding='utf-8')
     extra = []
     if working:                                              # the list of what is still needed, as a file of its own to hand around
         lines = ['WORKING COPY — NOT FOR SUBMISSION / نسخة عمل — ليست للتقديم', '', working.get('en', ''), working.get('ar', ''), '',

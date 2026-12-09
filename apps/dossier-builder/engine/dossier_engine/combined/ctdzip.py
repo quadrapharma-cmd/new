@@ -30,6 +30,15 @@ LICENCE = {v: k for k, v in ectd32.REG_TYPE.items()}
 BIO_PACK = 'eda.bio.gl004.v5'
 
 
+def portal_folder(env):
+    """The MA Submission Portal's single root folder for this submission (EDREX:NP.BioInn/CAPP.001 v1/2026, §5–6): the
+    «regulatory activity» number and the «submission» suffix, e.g. 00_1. A new marketing-authorisation application (submission
+    type «maa…») is the New Registration activity «00»; every other activity starts at «01» (§5.2). The program builds the
+    initial/complete submission, so the suffix is «1»."""
+    stype = str((env or {}).get('submission_type') or 'maa')
+    return f"{'00' if stype.startswith('maa') else '01'}_1"
+
+
 def biological(E):
     return ((E or {}).get('product_class') or {}).get('class') == 'biological'
 
@@ -140,8 +149,9 @@ def run(work, rec=None):
     out_dir = w.root / 'ctdzip'
     if out_dir.exists():
         shutil.rmtree(out_dir)
+    code = portal_folder(env)
     say('كتابة ملف CTD One Submission (ctd.zip) كما تستلمه الهيئة اليوم')
-    r = wctd.write(out_dir, env.get('invented_name') or 'Dossier', slots, files)
+    r = wctd.write(out_dir, code, slots, files, nav_title=env.get('invented_name') or 'Dossier')
     root = Path(r['path'])
     zpath = w.root / 'ctdzip' / 'ctd.zip'
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -150,7 +160,8 @@ def run(work, rec=None):
                 z.write(p, p.relative_to(root.parent).as_posix())
     shutil.rmtree(root)                                          # the zip is the output: the folder it was made from is a second copy
     req = [s for s in slots if s.level == 'R']
-    out = {'zip': str(zpath), 'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
+    out = {'zip': str(zpath), 'activity': code.split('_')[0], 'submission': code,
+           'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
            'required': len(req), 'required_missing': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']}
                                                       for s in req if s.slot_id in r['missing']],
            'waived': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']} for s in slots if OWNER in s.flags],
@@ -160,6 +171,7 @@ def run(work, rec=None):
            # each of them, the sequence's file it is a copy of (byte for byte): what a page he chose in the review is read against
            'from': copied_from(r.get('plan') or {}, files, root.name, rec['sequence'])}
     w.save('ctdzip.json', out)
-    say(f"ctd.zip: {out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
+    say(f"ctd.zip: المجلد الجذر «{code}» وفق بوابة تقديم طلبات التسجيل (رقم النشاط التنظيمي ورقم التقديم) · "
+        f"{out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
         f"مستندات بلا بند: {len(unplaced)}" + (f" · غير منطبقة بقرار صاحب الملف: {len(out['waived'])}" if out['waived'] else ''))
     return out
