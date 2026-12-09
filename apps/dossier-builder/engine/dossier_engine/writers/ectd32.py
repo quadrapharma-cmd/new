@@ -342,7 +342,8 @@ def write(out_dir, envelope: Envelope, product: Product, docs, profile: Profile3
     regional = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                 '<!DOCTYPE eg-backbone SYSTEM "../../util/dtd/eg-regional.dtd">\n'
                 '<?xml-stylesheet type="text/xsl" href="../../util/style/eg-regional.xsl"?>\n'
-                '<!-- PROVISIONAL EG profile v0: conforms to EDA drafts + ICH; not an EDA-issued DTD. -->\n'
+                '<!-- PROVISIONAL EG profile v0: structured per the EG Module 1 eCTD Specification and Technical Guidance drafts v1.0/2026 + ICH eCTD v3.2.2; '
+                'the EDA has not issued the regional DTD or validation criteria, so this backbone is a provisional profile, not an EDA-issued DTD. -->\n'
                 '<eg-backbone xmlns:xlink="http://www.w3c.org/1999/xlink">\n  <eg-envelope>\n'
                 + '\n'.join(env) + '\n  </eg-envelope>\n' + _render(eg_root, profile.eg_children) + '</eg-backbone>\n')
     reg_path = base / 'm1' / 'eg' / 'eg-regional.xml'

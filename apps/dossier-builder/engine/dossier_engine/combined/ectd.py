@@ -997,7 +997,8 @@ class Builder:
                  Paragraph('Subject: ' + c.get('subject_html', escape(c.get('subject', f"eCTD sequence {env['sequence']} - {env.get('description', '')}"))), S['n']),
                  Spacer(1, 6), Paragraph('Dear Sir / Madam,', S['n']),
                  Paragraph(escape(c.get('opening', f"Please find enclosed eCTD sequence {env['sequence']}. The sequence follows the ICH eCTD specification v3.2.2 and "
-                                    'the EG Module 1 eCTD specification (draft v1.0).')) + ' Its universally unique identifier is ' + env.get('identifier', '') + '.', S['n'])]
+                                    'the EG Module 1 eCTD Specification (draft v1.0/2026, pending EDA final).'))
+                           + " The application's universally unique identifier (UUID), the same in every sequence, is " + env.get('identifier', '') + '.', S['n'])]
         if c.get('product'):
             story += [Paragraph('Product', S['b']), table(c['product'], [55 * mm, 111 * mm], S, head=False)]
         story += [Spacer(1, 6), Paragraph('Content of this sequence', S['b'])]

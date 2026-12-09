@@ -1,5 +1,6 @@
-"""Stage 9c — the CTD One Submission package (ctd.zip): what EDA receives today (NP.CAPP.065 v5), as the full program's export
-writes it (`writers/ctd.py`: «Module N/NN section title/…», 00-navigator.html, 00-checklist.csv).
+"""Stage 9c — the CTD One Submission package (ctd.zip): the CTD content numbered per NP.CAPP.065 v5, wrapped for the EDA
+Marketing Authorization Submission Portal (EDREX NP.BioInn/CAPP.001 v1/2026, effective 20/12/2026), as the full program's
+export writes it (`writers/ctd.py`: «Module N/NN section title/…», 00-navigator.html, 00-checklist.csv).
 
 The documents are the eCTD sequence's own (the same files, byte for byte, as the 3.2.2 and 4.0 sequences). Each is given the
 item of EDA's matrix whose eCTD headings hold it (`resolver.resolve` on the EDA pack, with the product's case read from the
@@ -29,9 +30,13 @@ LICENCE = {v: k for k, v in ectd32.REG_TYPE.items()}
 
 BIO_PACK = 'eda.bio.gl004.v5'
 
+# The EDA MA Submission Portal instructions the package is wrapped for (published; effective 20/12/2026).
+PORTAL = 'EDREX NP.BioInn/CAPP.001 v1/2026'
+PORTAL_EFFECTIVE = '20/12/2026'
+
 
 def portal_folder(env):
-    """The MA Submission Portal's single root folder for this submission (EDREX:NP.BioInn/CAPP.001 v1/2026, §5–6): the
+    """The MA Submission Portal's single root folder for this submission (EDREX NP.BioInn/CAPP.001 v1/2026, effective 20/12/2026, §5–6): the
     «regulatory activity» number and the «submission» suffix, e.g. 00_1. A new marketing-authorisation application (submission
     type «maa…») is the New Registration activity «00»; every other activity starts at «01» (§5.2). The program builds the
     initial/complete submission, so the suffix is «1»."""
@@ -161,6 +166,7 @@ def run(work, rec=None):
     shutil.rmtree(root)                                          # the zip is the output: the folder it was made from is a second copy
     req = [s for s in slots if s.level == 'R']
     out = {'zip': str(zpath), 'activity': code.split('_')[0], 'submission': code,
+           'portal': PORTAL, 'portal_effective': PORTAL_EFFECTIVE,
            'documents': len(docs) - len(unplaced), 'unplaced': unplaced,
            'required': len(req), 'required_missing': [{'id': s.slot_id, 'ctd': s.ctd, 'en': s.title['en'], 'ar': s.title['ar']}
                                                       for s in req if s.slot_id in r['missing']],
@@ -171,7 +177,7 @@ def run(work, rec=None):
            # each of them, the sequence's file it is a copy of (byte for byte): what a page he chose in the review is read against
            'from': copied_from(r.get('plan') or {}, files, root.name, rec['sequence'])}
     w.save('ctdzip.json', out)
-    say(f"ctd.zip: المجلد الجذر «{code}» وفق بوابة تقديم طلبات التسجيل (رقم النشاط التنظيمي ورقم التقديم) · "
+    say(f"ctd.zip: المجلد الجذر «{code}» وفق بوابة تقديم طلبات التسجيل بالهيئة ({PORTAL}، تسري اعتبارًا من {PORTAL_EFFECTIVE}؛ رقم النشاط التنظيمي ورقم التقديم) · "
         f"{out['documents']} مستندًا في بنودها · بنود مطلوبة ناقصة: {len(out['required_missing'])} · "
         f"مستندات بلا بند: {len(unplaced)}" + (f" · غير منطبقة بقرار صاحب الملف: {len(out['waived'])}" if out['waived'] else ''))
     return out
