@@ -1,7 +1,7 @@
 """The dossier's steps as tabs (steps/index.html) — his words of 3/12: a tab for each step with the base program's results; the next
 tab does not show until he presses «التالي»; the program asks him for what it needs. In Chromium, served from a made-up https origin
 under a policy like the artifact frame's, with a stand-in for claude.ai's runtime: its database (documents and nested collections),
-the comments sent to Claude, the page's store of files, his Google Drive and the downloads it offers; and the PDF reader the page loads
+the comments sent to eBOX, the page's store of files, his Google Drive and the downloads it offers; and the PDF reader the page loads
 from a script host (pdf.js, the very build both hosts serve). The step records the page draws are made up here in the shape
 steps/driver.py writes them; no paper, company or product is real."""
 import base64
@@ -88,7 +88,7 @@ STAND_IN = r"""
     delete: async (id) => { if (window.__assetFail) throw { code: 'store_unavailable', message: 'store_unavailable' }; window.__deleted.push(id); window.__blobs.delete(id); return { deleted: true }; },
     list: async () => { const live = window.__uploads.filter((u) => !window.__deleted.includes(u.id));
       return { assets: live, usage: { files: live.length, bytes: live.reduce((a, u) => a + u.size, 0), maxFiles: window.__maxFiles || 500, maxBytes: window.__room || 1e9 } }; } };
-  window.__sent = []; window.__canSend = 'available'; window.__sendFail = null;      // the shell's comments, sent to Claude
+  window.__sent = []; window.__canSend = 'available'; window.__sendFail = null;      // the shell's comments, sent to eBOX
   const comments = { canSendToClaude: async () => window.__canSend,
     anchorFor: async (node) => { if (!node || !node.isConnected) throw { code: 'invalid', message: 'the element left the document' };
       return { at: node.id || Object.keys(node.dataset).join(',') }; },
@@ -358,7 +358,7 @@ def test_only_the_first_tab_shows_and_next_opens_the_one_after_it(make):
     assert tabs(pg) == ['track', 'product', 'company', 'files']
     run = doc(pg, 'runs/' + sid)
     assert run['reached'] == 'files' and run['company'] == pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('companies/'))").split('/')[1]
-    assert sent(pg) == []                                                 # nothing is asked of Claude before the files are handed over
+    assert sent(pg) == []                                                 # nothing is asked of eBOX before the files are handed over
     assert 'أضف ملفات المستحضر' in pg.inner_text('#next-files')
     assert pg.is_disabled('#next-files button[data-read]')
 
@@ -626,7 +626,7 @@ def test_a_long_folder_is_listed_page_by_page_and_kept_within_the_store(make):
     assert 0 < len(src['files']) <= 600 and d['more'] == d['total'] - len(src['files']) and d['total'] > len(src['files'])
     assert d['name'] is None                                              # the folder's own name was not given: it is listed all the same
     assert len(json.dumps(doc(pg, 'runs/' + SID), ensure_ascii=False).encode('utf-8')) < 200 * 1024          # a document of the store holds 256 KiB
-    assert 'يقرأ Claude المجلد كله' in pg.inner_text('#fl-files')
+    assert 'يقرأ eBOX المجلد كله' in pg.inner_text('#fl-files')
     assert rows(pg) <= 300
 
 
@@ -772,7 +772,7 @@ def test_the_reading_is_asked_for_in_the_files_tab_and_each_file_shows_its_resul
     at(pg, 'files')
     assert 'لديك ٤ ملفات' in pg.inner_text('#next-files')
     keep = pg.inner_text('#fl-keep')                                      # what the reading means for his files, said before he presses
-    assert 'يقرأ Claude هذه الملفات' in keep and 'الصفحة الخاصة بك' in keep and 'لا يُنشر منها شيء في مكان آخر' in keep
+    assert 'يقرأ eBOX هذه الملفات' in keep and 'الصفحة الخاصة بك' in keep and 'لا يُنشر منها شيء في مكان آخر' in keep
     assert not pg.query_selector('#fl-files .chip')                       # nothing was read yet
     pg.click('#next-files button[data-read]')
     pg.wait_for_selector('#next-files [data-working]')
@@ -781,19 +781,19 @@ def test_the_reading_is_asked_for_in_the_files_tab_and_each_file_shows_its_resul
     assert run['reached'] == 's1' and re.fullmatch(r'r[0-9a-z]+', run['asked']['1']['id']) and isinstance(run['asked']['1']['src'], str)
     assert all(run['asked'][str(k)] is None for k in range(2, 11))        # the steps after it are his to hand over, one by one
     assert len(sent(pg)) == 1 and sent(pg)[0]['text'] == f'نفّذ الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and sent(pg)[0]['anchor']
-    assert 'أُرسل الطلب' in pg.inner_text('#next-files [data-working]') and 'أُرسل إلى Claude' in pg.inner_text('#next-files .msg')
+    assert 'أُرسل الطلب' in pg.inner_text('#next-files [data-working]') and 'أُرسل إلى eBOX' in pg.inner_text('#next-files .msg')
     assert not pg.query_selector('#fl-keep') and not pg.query_selector('#next-files button[data-read]')
     assert pg.evaluate("[...document.querySelectorAll('#fl-files li[data-file]')].every((x) => x.dataset.state === 'reading')")
     assert pg.get_attribute('#tab-s1', 'data-st') == 'sent'
     rid = run['asked']['1']['id']
     seed = "(r) => window.__seed('runs/%s/steps/1', r)" % SID
-    # Claude's session brings the files: what arrived, and what is still to come
-    pg.evaluate(seed, record(1, 'running', request=rid, headline='يُحضر Claude ملفاتك: وصل ٢ من ٤.', said=['وصل: Module 3.pdf'], inputs=[
+    # eBOX's session brings the files: what arrived, and what is still to come
+    pg.evaluate(seed, record(1, 'running', request=rid, headline='يُحضر eBOX ملفاتك: وصل ٢ من ٤.', said=['وصل: Module 3.pdf'], inputs=[
         {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'fetched'}, {'id': 'f3', 'name': 'licence.pdf', 'state': 'waiting'},
         {'id': 'a' * 32, 'name': 'papers.rar', 'state': 'fetched'}, {'id': 'b' * 32, 'name': 'old letter.doc', 'state': 'waiting'}]))
     pg.wait_for_selector('#fl-files li[data-file="f1"][data-state="fetched"]')
-    assert 'وصل إلى Claude' in pg.inner_text('#fl-files li[data-file="f1"]') and 'ينتظر الإحضار' in pg.inner_text('#fl-files li[data-file="f3"]')
-    assert 'يُحضر Claude ملفاتك' in pg.inner_text('#next-files [data-working]')
+    assert 'وصل إلى eBOX' in pg.inner_text('#fl-files li[data-file="f1"]') and 'ينتظر الإحضار' in pg.inner_text('#fl-files li[data-file="f3"]')
+    assert 'يُحضر eBOX ملفاتك' in pg.inner_text('#next-files [data-working]')
     # read: every file with what the reading gave for it
     pg.evaluate(seed, record(1, request=rid, headline='قُرئت 47 صفحة من 4 ملفات.', alerts=[{'tone': 'bad', 'text': 'ملف واحد لم يُقرأ.'}], inputs=[
         {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40},
@@ -816,12 +816,12 @@ def test_the_reading_is_asked_for_in_the_files_tab_and_each_file_shows_its_resul
     assert len(sent(pg)) == 1
     # a reading that failed: the fault where the files are, and the way to ask again
     pg.click('#tab-files')
-    pg.evaluate(seed, record(1, 'failed', request=rid, fault='لم يصل ملف واحد إلى Claude: licence.pdf.', inputs=[
+    pg.evaluate(seed, record(1, 'failed', request=rid, fault='لم يصل ملف واحد إلى eBOX: licence.pdf.', inputs=[
         {'id': 'f1', 'name': 'Module 3.pdf', 'state': 'fetched'}, {'id': 'f3', 'name': 'licence.pdf', 'state': 'missing', 'note': 'أكبر من ١٠ ميجابايت والمجلد غير مشارك بالرابط.'}]))
     pg.wait_for_selector('#next-files [data-failed]')
-    assert 'لم يصل ملف واحد إلى Claude' in pg.inner_text('#next-files [data-failed]') and pg.inner_text('#next-files button[data-read]') == 'أعد المحاولة'
+    assert 'لم يصل ملف واحد إلى eBOX' in pg.inner_text('#next-files [data-failed]') and pg.inner_text('#next-files button[data-read]') == 'أعد المحاولة'
     miss = pg.inner_text('#fl-files li[data-file="f3"][data-state="missing"]')
-    assert 'لم يصل إلى Claude' in miss and 'غير مشارك بالرابط' in miss
+    assert 'لم يصل إلى eBOX' in miss and 'غير مشارك بالرابط' in miss
     pg.click('#next-files button[data-read]')
     pg.wait_for_selector('#next-files [data-working]')
     assert len(sent(pg)) == 2 and sent(pg)[1]['text'] == f'أعد الخطوة 1 (القراءة) — الملف «Examplin» ({SID}).' and doc(pg, 'runs/' + SID)['asked']['1']['id'] != rid
@@ -856,10 +856,10 @@ def test_files_added_after_the_reading_show_as_new_and_the_reading_is_asked_agai
 
 
 def test_a_file_that_did_not_arrive_is_said_and_the_reading_is_asked_again(make, tmp_path):
-    """A file that did not reach Claude may be seen to outside the page (its sharing on Google Drive), so nothing in the list
+    """A file that did not reach eBOX may be seen to outside the page (its sharing on Google Drive), so nothing in the list
     changes: the reading is done on what arrived, the reason stands beside the file, and the reading is asked again from here.
     The record of a very long dossier names its first files only: a file it does not name is not called new for that."""
-    told = 'لم يصل إلى Claude سليمًا ملفان من ملفاتك، وقُرئ ما وصل. السبب أمام كل ملف في تبويب «الملفات».'
+    told = 'لم يصل إلى eBOX سليمًا ملفان من ملفاتك، وقُرئ ما وصل. السبب أمام كل ملف في تبويب «الملفات».'
     lost = record(1, headline='قُرئ ما استُلم: ملفان، 45 صفحة.', alerts=[{'tone': 'bad', 'text': told}], inputs=[
         {'id': 'f1', 'state': 'read', 'pages': 40, 'from': 1, 'to': 40},
         {'id': 'f3', 'state': 'missing', 'note': 'تعذّر إحضاره من Google Drive.'},
@@ -874,7 +874,7 @@ def test_a_file_that_did_not_arrive_is_said_and_the_reading_is_asked_again(make,
     assert not pg.query_selector('#fl-changed') and not pg.query_selector('#fl-files li[data-state="new"]')
     miss = pg.inner_text('#fl-files li[data-file="f3"][data-state="missing"]')
     bad = pg.inner_text('#fl-files li[data-file="%s"][data-state="bad"]' % ('b' * 32))
-    assert 'لم يصل إلى Claude' in miss and 'تعذّر إحضاره من Google Drive.' in miss and 'وصل غير سليم' in bad and 'غير مطابق' in bad
+    assert 'لم يصل إلى eBOX' in miss and 'تعذّر إحضاره من Google Drive.' in miss and 'وصل غير سليم' in bad and 'غير مطابق' in bad
     pg.click('#next-files button[data-read="again"]')
     assert 'تُعاد القراءة من أولها بكل الملفات' in pg.inner_text('#next-files') and sent(pg) == []
     pg.click('#next-files button[data-sure]')
@@ -993,7 +993,7 @@ def test_a_step_shows_its_record_and_next_hands_over_with_his_remark(make):
     pg.click('#look [data-remark]')
     until(pg, "document.querySelector('#next-step .msg') && document.querySelector('#next-step .msg').textContent.includes('حُفظت ملاحظتك')")
     assert doc(pg, 'runs/' + SID)['remarks']['1'].endswith('والنشرة قديمة')
-    assert len(sent(pg)) == 1                                             # a remark alone asks nothing of Claude
+    assert len(sent(pg)) == 1                                             # a remark alone asks nothing of eBOX
 
 
 def test_a_record_of_an_older_request_is_not_shown(make):
@@ -1001,7 +1001,7 @@ def test_a_record_of_an_older_request_is_not_shown(make):
     at(pg, 's1')
     assert pg.get_attribute('#step-state', 'data-state') == 'sent'
     assert not pg.query_selector('#headline') and not pg.query_selector('#next-step button')
-    pg.evaluate("(r) => window.__seed('runs/%s/steps/1', r)" % SID, record(1))          # Claude writes the record of his request: the tab follows by itself
+    pg.evaluate("(r) => window.__seed('runs/%s/steps/1', r)" % SID, record(1))          # eBOX writes the record of his request: the tab follows by itself
     pg.wait_for_selector('#headline')
     assert pg.get_attribute('#step-state', 'data-state') == 'done' and pg.is_enabled('#next-step [data-hand="2"]')
 
@@ -1050,7 +1050,7 @@ def test_reading_again_takes_the_later_tabs_back(make):
 def test_a_request_that_cannot_reach_claude_is_kept_for_the_chat(make):
     pg = make(seed=seeded(run_of('s1', 1), {1: record(1)}), init="window.__canSend = 'no_session';")
     at(pg, 's1')
-    assert 'لا يصل الطلب إلى Claude من هذا العرض' in pg.inner_text('#next-step')
+    assert 'لا يصل الطلب إلى eBOX من هذا العرض' in pg.inner_text('#next-step')
     pg.click('#next-step [data-hand="2"]')
     at(pg, 's2')
     assert doc(pg, 'runs/' + SID)['asked']['2']['id'] and sent(pg) == []
@@ -1191,16 +1191,16 @@ def test_the_assessment_waits_for_his_answers_and_his_approval(make):
     run = doc(pg, 'runs/' + SID)
     assert run['approved']['held'] == '2026-12-02T10:00:00Z' and run['approved']['note'] == 'الصنف يُسوَّق محليًا' and run['approved']['at']
     assert sent(pg)[-1]['text'] == f'اعتمدتُ التقييم الأولي — أكمل الخطوة 7 — الملف «Examplin» ({SID}).'
-    assert 'اعتمدتَ التقييم، ويكمل Claude الآن' in pg.inner_text('[data-working]')
+    assert 'اعتمدتَ التقييم، ويكمل eBOX الآن' in pg.inner_text('[data-working]')
     assert not pg.query_selector('#assess [data-choice]') and not pg.query_selector('#go')       # approved: his choices are locked
     assert pg.get_attribute('#assess', 'data-open') == 'false'
-    # his answers went with his approval: the page does not say in the same breath that they have not reached Claude
-    assert not pg.query_selector('[data-send-answers]') and 'لم تصل إلى Claude' not in pg.inner_text('#step-body')
-    # Claude took the approval up (the record no longer waits) and he changes an answer: that one is his to send
+    # his answers went with his approval: the page does not say in the same breath that they have not reached eBOX
+    assert not pg.query_selector('[data-send-answers]') and 'لم تصل إلى eBOX' not in pg.inner_text('#step-body')
+    # eBOX took the approval up (the record no longer waits) and he changes an answer: that one is his to send
     taken = dict(step7(), state='running', questions=[dict(QUESTIONS[0], state='answered', answer='36 شهرًا'),
                                                       dict(QUESTIONS[1], state='answered', answer='يُحفظ في الثلاجة')])
     pg.evaluate("(r) => window.__seed('runs/%s/steps/7', r)" % SID, taken)
-    until(pg, "document.querySelector('[data-working] b').textContent.includes('يعمل Claude الآن')")
+    until(pg, "document.querySelector('[data-working] b').textContent.includes('يعمل eBOX الآن')")
     assert not pg.query_selector('[data-send-answers]')
     pg.click('[data-q="q1a2b3c4d"] [data-answer]:has-text("24 شهرًا")')
     pg.wait_for_selector('[data-send-answers]')
@@ -1274,7 +1274,7 @@ def test_answers_given_after_the_approval_are_sent_by_their_own_button(make):
 # ------------------------------------------------------------------ step 8: a choice only he makes
 def test_step_8_waits_for_his_choice_and_goes_on_after_it(make):
     done = {n: record(n) for n in range(1, 8)}
-    q = [{'id': 'q9a8b7c6d', 'item': 'خطاب التفويض', 'value': '', 'why': 'يكتب Claude «خطاب التفويض» باختيارك.', 'state': 'open', 'answer': None,
+    q = [{'id': 'q9a8b7c6d', 'item': 'خطاب التفويض', 'value': '', 'why': 'يكتب eBOX «خطاب التفويض» باختيارك.', 'state': 'open', 'answer': None,
           'options': [{'value': 'باسم المدير العام'}, {'value': 'باسم مدير التسجيل'}]}]
     rec = record(8, state='needs', held='2026-12-02T12:00:00Z', headline='ينتظر مراجعتك.', questions=q, alerts=[{'tone': 'ask', 'text': 'تتوقف كتابة بعض مستندات الشركة.'}])
     pg = make(seed=seeded(run_of('s8', *range(1, 9)), {**done, 8: rec}))
@@ -1287,7 +1287,7 @@ def test_step_8_waits_for_his_choice_and_goes_on_after_it(make):
     run = doc(pg, 'runs/' + SID)
     assert run['resumed']['8']['held'] == '2026-12-02T12:00:00Z' and run['answers'] == {'q9a8b7c6d': 'باسم مدير التسجيل'}
     assert sent(pg)[-1]['text'] == f'أرسلتُ إجاباتي — أكمل الخطوة 8 — الملف «Examplin» ({SID}).'
-    assert 'وصلت إجاباتك، ويكمل Claude الآن' in pg.inner_text('[data-working]')
+    assert 'وصلت إجاباتك، ويكمل eBOX الآن' in pg.inner_text('[data-working]')
     assert not pg.query_selector('[data-send-answers]')                    # they went with his go-ahead
 
 
@@ -1344,7 +1344,7 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
 
 
 def test_a_package_the_store_had_no_room_for_says_so(make):
-    """His vaccine's of 7/12: a package none of whose outputs had room in the page's store — the tab says which, to ask Claude
+    """His vaccine's of 7/12: a package none of whose outputs had room in the page's store — the tab says which, to ask eBOX
     for them, and offers nothing to download."""
     late = ['ملف CTD للتقديم (ctd.zip)', 'تسلسل eCTD 3.2.2', 'تسلسل eCTD 4.0']
     rec = record(10, headline='اكتمل التقرير بالعربية، Word و PDF، ومعه حزمة التسليم.', tables=[], numbers=[], alerts=[],
@@ -1355,7 +1355,7 @@ def test_a_package_the_store_had_no_room_for_says_so(make):
     at(pg, 's10')
     box = pg.inner_text('#package')
     assert 'حزمة التقديم' in box and 'الملف جاهز للتقديم.' in box and 'نزّل' not in box and 'التنزيل غير متاح' not in box
-    assert pg.inner_text('#package [data-late]') == 'لم تتسع مساحة الصفحة لـ: ' + '، '.join(late) + '؛ اطلبها من Claude في المحادثة.'
+    assert pg.inner_text('#package [data-late]') == 'لم تتسع مساحة الصفحة لـ: ' + '، '.join(late) + '؛ اطلبها من eBOX في المحادثة.'
     assert not pg.query_selector('#package ul') and not pg.query_selector('#package [data-output]')
     assert pg.query_selector('#results [data-result="تقرير الملف (PDF)"]')
 
@@ -1469,14 +1469,14 @@ def test_a_package_that_stops_coming_in_is_not_waited_on_for_ever(make):
             pg.clock.fast_forward(2000 * t + 500)
     pg.wait_for_selector('#package li .msg.bad')
     assert pg.inner_text('#package li .msg') == ('توقّف وصول الملف من مخزن الصفحة عند ٦٦٪: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة؛ '
-                                                 'وإن تكرّر فأخبر Claude بهذه الرسالة.')
+                                                 'وإن تكرّر فأخبر eBOX بهذه الرسالة.')
     assert pg.evaluate('window.__saved.length') == 0 and not pg.is_disabled('#package [data-output=ectd32]')
     # a part the store refuses stops the others with it, and its reason stays
     SEEN.clear()
     ANSWER[assets[0]], ANSWER[assets[2]] = ['hold'], [403]
     pg.click('#package [data-output=ectd32]')
     pg.wait_for_selector('#package li .msg.bad')
-    refused = 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
+    refused = 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر eBOX بهذه الرسالة.'
     assert pg.inner_text('#package li .msg') == refused
     pg.clock.fast_forward(70000)
     pg.wait_for_timeout(200)
@@ -1681,7 +1681,7 @@ def shown_items(pg):
 
 def test_after_the_ten_steps_the_dossier_opens_for_his_review_as_a_tree(make):
     """His words of 6/12: «بعد الخطوة العاشرة تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر في المراجعة واضافة الناقص». Once step 10
-    is done and Claude has made the record of the review, a tab after it holds the dossier's items under their modules: the state of
+    is done and eBOX has made the record of the review, a tab after it holds the dossier's items under their modules: the state of
     each, who issues what is missing, his word, its first problem; what he looks for is shown by a press or a word typed, the rest is
     hidden, nothing is drawn again. The tab is not there for a record of an earlier run."""
     out, files, _ = ctd_copy()
@@ -1780,7 +1780,7 @@ def test_a_document_of_the_dossier_is_shown_beside_the_list_from_the_package_the
     other.click('.room-mod[data-module="3"] > summary')
     other.click('.room-it[data-slot="S-01@Examplinol (IN)|Example API Co."] [data-doc]')
     other.wait_for_selector('#room-front .msg.bad')
-    assert other.inner_text('#room-front .msg.bad') == 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.'
+    assert other.inner_text('#room-front .msg.bad') == 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر eBOX بهذه الرسالة.'
     assert not other.query_selector('#room-front canvas') and other.is_disabled('#room-front [data-keep="room:keep"]')
     # another run's package in the page: the documents are named and do not show, and the record says why — beside the item too
     note = 'نسخة CTD في الصفحة من تشغيل سابق: تُفتح مستنداتها بعد أن تُرفع حزمة هذا التشغيل.'
@@ -2164,17 +2164,17 @@ def picks(pg, slot):
 def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_press_sends_them(make, tmp_path):
     """His words of 6/12: «تفتح الملف بكل الكنترول المتاح لمساعدة اليوزر ليك في المراجعه و اضافه الناقص». An item he can act on takes
     his choice — «غير منطبق» with its reason, «نطلبه», «نكتبه» (not for what an authority issues), or «موجود في الملف» with where it
-    is — its file when it is missing, and any item a note to Claude. They wait in the page, each said as not sent yet, until one press
-    sends them all; Claude's record then holds them, and his answer to a note shows beside it."""
+    is — its file when it is missing, and any item a note to eBOX. They wait in the page, each said as not sent yet, until one press
+    sends them all; eBOX's record then holds them, and his answer to a note shows beside it."""
     out, files, _ = ctd_copy()
     room = room_record(out, files)
     pg = room_page(make, room, out, hash='#room')
     at(pg, 'room')
-    assert 'ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه' in pg.inner_text('#room-body > .hint')          # the tab's own word, not a box's in it
+    assert 'ثم «أرسل إلى eBOX» مرة واحدة لكل ما أضفتَه' in pg.inner_text('#room-body > .hint')          # the tab's own word, not a box's in it
     pg.click('.room-mod[data-module="1"] > summary')
     assert picks(pg, 'M1-01') == ['موجود في الملف', 'نطلبه*', 'نكتبه', 'غير منطبق']        # his word in the first assessment, pressed
     assert picks(pg, 'M1-03') == ['موجود في الملف', 'نطلبه', 'غير منطبق']                  # the authority issues it: not the program's to write
-    assert picks(pg, 'M1-09') == [] and pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ Claude'
+    assert picks(pg, 'M1-09') == [] and pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ eBOX'
     assert not pg.query_selector(room_item('M1-09') + ' [data-room-add]:not([data-beside])') and not pg.query_selector('#room-send [data-room-send], #room-send [data-room-update]')
     assert pg.inner_text(room_item('M1-09') + ' [data-room-add][data-beside]') == 'أضف مستندًا بجانبه'      # a document beside its own
     # «غير منطبق»: its reason first, or nothing is kept
@@ -2211,7 +2211,7 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     (fid, e), = gaps_now(pg).items()
     assert (e['slot'], e['ctd'], e['title'], e['from'], e['name']) == ('P-05', '3.2.P.5', 'ضبط المستحضر النهائي', 'شركتك', 'fpp-spec.pdf')
     assert stored(pg, fid) == spec.read_bytes() and 'لم يُرسل بعد' in pg.inner_text(room_item('P-05') + ' li[data-gap]')
-    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملف واحد. اضغط «أرسل إلى Claude» حين تنتهي.'
+    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملف واحد. اضغط «أرسل إلى eBOX» حين تنتهي.'
     # a note on a document in the dossier
     pg.click(room_item('M1-09') + ' [data-room-note]')
     assert pg.evaluate('document.activeElement.tagName') == 'TEXTAREA'
@@ -2224,18 +2224,18 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     assert 'ملاحظتك: النشرة العربية في ملف منفصل؛ ضعها مع هذا البند. لم يُرسل بعد' in pg.inner_text(room_item('M1-09'))
     assert pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'عدّل ملاحظتك' and not pg.query_selector(room_item('M1-09') + ' textarea')
     # one press sends them all
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: اختياران وملاحظة واحدة وملف واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: اختياران وملاحظة واحدة وملف واحد.'
     pg.click('[data-room-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
     assert [x['text'] for x in sent(pg)] == [f'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).']
     assert re.fullmatch(r'r[0-9a-z]+', run['review']['id']) and run['supply'] == run['review']      # his file goes with it
     pg.wait_for_selector('#room-send [data-msg=room].ok')
-    assert pg.inner_text('#room-send [data-msg=room]') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert pg.inner_text('#room-send [data-msg=room]') == 'أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
     assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['حدّث الملف بما أضفت', 'صحّح ملاحظات المراجعة']    # built again with it, once read
-    assert pg.inner_text(room_item('M1-03') + ' .mine-t .chip') == 'أُرسل إلى Claude' and 'لم يُرسل' not in pg.inner_text(room_item('M1-03'))
+    assert pg.inner_text(room_item('M1-03') + ' .mine-t .chip') == 'أُرسل إلى eBOX' and 'لم يُرسل' not in pg.inner_text(room_item('M1-03'))
     assert pg.get_attribute(room_item('P-05') + ' li[data-gap]', 'data-state') == 'sent'
-    # Claude's record: his choices are in it, his file is in its item, his note is answered
+    # eBOX's record: his choices are in it, his file is in its item, his note is answered
     later = json.loads(json.dumps(room))
     its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
     its['M1-03'].update(st='waived', a='الرسوم تُسدَّد عند التقديم.', ch=['na', 'الرسوم تُسدَّد عند التقديم.'], w=1)
@@ -2258,24 +2258,24 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     m101 = pg.inner_text(room_item('M1-01'))
     assert 'اختيارك: نكتبه' in m101 and 'يُستكمل: بقرارك: يكتبه البرنامج حين يُعاد بناء الملف' in m101 and 'اخترتَ' not in m101
     m109 = pg.inner_text(room_item('M1-09'))
-    assert 'ملاحظتك: النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.' in m109 and 'ردّ Claude: ' + answer in m109 and 'لم يُرسل' not in m109
+    assert 'ملاحظتك: النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.' in m109 and 'ردّ eBOX: ' + answer in m109 and 'لم يُرسل' not in m109
     row = room_item('P-05') + ' li[data-gap]'
     assert pg.get_attribute(row, 'data-state') == 'placed' and 'وُضع في بنده' in pg.inner_text(row) and not pg.query_selector(row + ' [data-ungap]')
-    # his note changed: waits again, Claude's answer to the old one is not shown for it; taken away: said, and sent as well
+    # his note changed: waits again, eBOX's answer to the old one is not shown for it; taken away: said, and sent as well
     pg.click(room_item('M1-09') + ' [data-room-note]')
     assert pg.input_value(room_item('M1-09') + ' textarea') == 'النشرة العربية في ملف منفصل؛ ضعها مع هذا البند.'
     pg.fill(room_item('M1-09') + ' textarea', 'النشرة العربية في الدرايف.')
     pg.click('[data-room-note-ok="M1-09"]')
     until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === 'النشرة العربية في الدرايف.'" % SID)
-    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى Claude بعد: ملاحظة واحدة.'")
-    assert 'ردّ Claude' not in pg.inner_text(room_item('M1-09'))
-    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى Claude', 'حدّث الملف بما أضفت', 'صحّح ملاحظات المراجعة']
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى eBOX بعد: ملاحظة واحدة.'")
+    assert 'ردّ eBOX' not in pg.inner_text(room_item('M1-09'))
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى eBOX', 'حدّث الملف بما أضفت', 'صحّح ملاحظات المراجعة']
     pg.click(room_item('M1-09') + ' [data-room-note]')
     pg.click('[data-room-note-del="M1-09"]')
     until(pg, "((window.__docs.get('runs/%s') || {}).notes || {})['M1-09'].text === ''" % SID)
     pg.wait_for_selector(room_item('M1-09') + ' .mine-t')
     assert 'حذفتَ ملاحظتك على هذا البند. لم يُرسل بعد' in pg.inner_text(room_item('M1-09'))
-    assert pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ Claude'
+    assert pg.inner_text(room_item('M1-09') + ' [data-room-note]') == 'ملاحظة لـ eBOX'
     # on a phone, with his lines open, the page does not widen
     pg.click(room_item('P-05') + ' [data-room-pick="na"]')
     pg.click(room_item('M1-01') + ' [data-room-note]')
@@ -2286,7 +2286,7 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
 
 def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_items_or_write_one(make, tmp_path):
     """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب او انت
-    تستفاد منه في إنشاء مستند ناقص». Files whose items he does not know go into one box in the review, several at once; Claude reads
+    تستفاد منه في إنشاء مستند ناقص». Files whose items he does not know go into one box in the review, several at once; eBOX reads
     each whole and gives each document in it to its item — one file of several documents by its pages — or writes a missing item's
     document from it; an item he chose to have written takes a file to write it from. What became of each shows under each item it
     went to, and in the files tab."""
@@ -2303,8 +2303,8 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
     a = next(k for k, x in ups.items() if x['name'] == 'approvals.pdf')
     c = next(k for k, x in ups.items() if x['name'] == 'coa.pdf')
     assert stored(pg, a) == ap.read_bytes() and stored(pg, c) == coa.read_bytes()
-    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملفان. اضغط «أرسل إلى Claude» حين تنتهي.'
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملفان.'
+    assert pg.inner_text('#room-send [data-msg=room]') == 'رُفع ملفان. اضغط «أرسل إلى eBOX» حين تنتهي.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ملفان.'
     assert 'لم يُرسل بعد' in pg.inner_text('#room-free-list li[data-gap="%s"]' % a)
     # «نكتبه»: the file he gives for the item is what its document is written from
     pg.click('.room-mod[data-module="1"] > summary')
@@ -2317,9 +2317,9 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
     assert run['supply'] == run['review'] and pg.get_attribute('#room-free-list li[data-gap="%s"]' % a, 'data-state') == 'sent'
-    # Claude's answer: the approvals held two documents — pages 1–2 are 3.2.P.5's, page 3 the assessment report's; the certificate
+    # eBOX's answer: the approvals held two documents — pages 1–2 are 3.2.P.5's, page 3 the assessment report's; the certificate
     # is what the application form is written from
-    source = 'يكتب منه Claude مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
+    source = 'يكتب منه eBOX مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
         a: {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 3, 'taken': '1-2', 'word': 'وُضع في بنده',
             'parts': [{'state': 'placed', 'slot': 'M1-17', 'ctd': '1.1.16', 'item': 'تقرير التقييم غير المحجوب', 'pages': 1, 'taken': '3', 'word': 'وُضع في بنده'}]},
@@ -2331,7 +2331,7 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
     assert 'coa.pdf' in m101 and 'يُكتب منه مستند بنده' in m101 and source in m101
     pg.click('.room-mod[data-module="3"] > summary')
     p05 = room_item('P-05') + ' li[data-gap="%s"]' % a
-    assert pg.get_attribute(p05, 'data-state') == 'placed' and not pg.query_selector(p05 + ' [data-ungap]')   # in the dossier: taken out only through Claude
+    assert pg.get_attribute(p05, 'data-state') == 'placed' and not pg.query_selector(p05 + ' [data-ungap]')   # in the dossier: taken out only through eBOX
     t = pg.inner_text(p05)
     assert 'وُضع في بنده' in t and 'أُخذت منه لهذا البند الصفحات ١–٢.' in t and 'وفي هذا الملف مستندات لبنود أخرى: بند واحد.' in t
     m117 = room_item('M1-17') + ' li[data-gap="%s"]' % a
@@ -2354,7 +2354,7 @@ def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_
 
 
 GD_BIG = ('أكبر من ١٠ ميجابايت ولم يُتَح إحضاره بالرابط: اجعل مشاركته على Google Drive «أي شخص لديه الرابط» (مُشاهد)، ثم اضغط «حدّث القائمة» '
-          'وأرسله إلى Claude؛ أو ارفعه من جهازك في «ملفات لا تعرف بنودها».')
+          'وأرسله إلى eBOX؛ أو ارفعه من جهازك في «ملفات لا تعرف بنودها».')
 
 
 def gd_files(pg):
@@ -2363,7 +2363,7 @@ def gd_files(pg):
 
 def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file_lacks(make):
     """His words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف لتحديث النواقص». In the review, the link of a folder (or of one file) on his
-    Google Drive, listed with his connector: its files go to Claude with «أرسل إلى Claude», each read whole and given to the item it is for,
+    Google Drive, listed with his connector: its files go to eBOX with «أرسل إلى eBOX», each read whole and given to the item it is for,
     or what a missing document is written from, or refused with the reason beside it. He adds to the folder and presses «حدّث القائمة»:
     only what is new is sent, and one that did not come is sent again. A file the dossier's own files hold is not taken twice; a link
     taken away takes with it only what was not sent."""
@@ -2403,12 +2403,12 @@ def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file
         ('GDcoa000001', 'coa.pdf', None, 'GDfold00001'), ('GDcep000001', 'cep.docx', None, 'GDfold00001'), ('GDscan00001', 'gmp scan.pdf', 'Module 1', 'GDfold00001')]
     assert all(f['at'] for f in g['files']) and pg.input_value('#room-link') == '' and 'GDown000001' not in json.dumps(g)
     msg = pg.inner_text('#room-drive [data-msg=gd]')
-    assert 'أُضيف من Google Drive: ٣ ملفات.' in msg and 'لم يُكرَّر: ملف واحد' in msg and msg.endswith('ثم اضغط «أرسل إلى Claude».')
+    assert 'أُضيف من Google Drive: ٣ ملفات.' in msg and 'لم يُكرَّر: ملف واحد' in msg and msg.endswith('ثم اضغط «أرسل إلى eBOX».')
     li = pg.inner_text('#room-drive-list li[data-gd="GDfold00001"]')
     assert 'Examplin missing papers' in li and 'مجلد، ٣ ملفات' in li and 'مستندات Google في المجلد لا تُنزَّل كما هي: ١' in li
     assert gd_files(pg) == ['GDcoa000001:new', 'GDcep000001:new', 'GDscan00001:new']
     assert 'من Google Drive' in pg.inner_text('#room-drive-list li[data-gap="GDcoa000001"]') and 'لم يُرسل بعد' in pg.inner_text('#room-drive-list li[data-gap="GDcoa000001"]')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ٣ ملفات.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ٣ ملفات.'
     # one file by its own link, given with Enter; a Google document is said, not taken
     pg.fill('#room-link', 'https://drive.google.com/file/d/GDone000001/view?usp=drive_link')
     pg.press('#room-link', 'Enter')
@@ -2423,14 +2423,14 @@ def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file
     pg.click('#room-drive-list [data-gd-drop="GDone000001"]')                 # not sent yet: it goes with its link
     until(pg, "document.querySelectorAll('#room-drive-list li[data-gap]').length === 3")
     assert [d['id'] for d in doc(pg, 'runs/' + SID)['gap_drive']['drives']] == ['GDfold00001']
-    # «أرسل إلى Claude»
+    # «أرسل إلى eBOX»
     pg.click('[data-room-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
     assert run['supply'] == run['review'] and gd_files(pg) == ['GDcoa000001:sent', 'GDcep000001:sent', 'GDscan00001:sent']
     first = {f['id']: f['at'] for f in run['gap_drive']['files']}
-    # Claude's answer: the certificate went into 3.2.P.5, the other is what the application form is written from, the scan did not come
-    source = 'يكتب منه Claude مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
+    # eBOX's answer: the certificate went into 3.2.P.5, the other is what the application form is written from, the scan did not come
+    source = 'يكتب منه eBOX مستند بنده حين يُبنى الملف من جديد (الخطوة ٨).'
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
         'GDcoa000001': {'state': 'placed', 'slot': 'P-05', 'ctd': '3.2.P.5', 'item': 'ضبط المستحضر النهائي', 'pages': 2, 'word': 'وُضع في بنده', 'at': first['GDcoa000001']},
         'GDcep000001': {'state': 'source', 'slot': 'M1-01', 'ctd': '1.1.1', 'item': 'نموذج الطلب + التعهد', 'pages': 1, 'note': source, 'word': 'يُكتب منه مستند بنده',
@@ -2455,18 +2455,18 @@ def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file
     assert (at2['GDcoa000001'], at2['GDcep000001']) == (first['GDcoa000001'], first['GDcep000001']) and at2['GDscan00001'] > first['GDscan00001']
     assert sorted(gd_files(pg)) == ['GDnew000001:new', 'GDscan00001:new'] and GD_BIG not in pg.inner_text('#room-drive-list')
     msg = pg.inner_text('#room-drive [data-msg=gd]')
-    assert 'حُدّثت قائمة المجلد: ٤ ملفات، منها الجديد: ١.' in msg and 'ويُحاول Claude من جديد إحضار ما لم يصل منه: ملف واحد.' in msg
-    assert msg.endswith('ثم اضغط «أرسل إلى Claude».') and pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملفان.'
+    assert 'حُدّثت قائمة المجلد: ٤ ملفات، منها الجديد: ١.' in msg and 'ويُحاول eBOX من جديد إحضار ما لم يصل منه: ملف واحد.' in msg
+    assert msg.endswith('ثم اضغط «أرسل إلى eBOX».') and pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ملفان.'
     pg.click('[data-room-send]')
     until(pg, "(window.__docs.get('runs/%s') || {}).review.id !== %s" % (SID, json.dumps(run['review']['id'])))
     assert sorted(gd_files(pg)) == ['GDnew000001:sent', 'GDscan00001:sent']
-    # the link taken away: what was sent stays, with Claude's answer on it
+    # the link taken away: what was sent stays, with eBOX's answer on it
     pg.click('#room-drive-list [data-gd-drop="GDfold00001"]')
     pg.wait_for_selector('#room-drive-list li[data-gd-left]')
     g = doc(pg, 'runs/' + SID)['gap_drive']
     assert g['drives'] == [] and sorted((f['id'], f['from']) for f in g['files']) == [(k, None) for k in sorted(at2)]
-    assert 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى Claude: ٤ ملفات.' in pg.inner_text('#room-drive [data-msg=gd]')
-    assert 'أُرسل منها إلى Claude قبل إزالتها: ملفان' in pg.inner_text('#room-drive-list li[data-gd-left]')
+    assert 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى eBOX: ٤ ملفات.' in pg.inner_text('#room-drive [data-msg=gd]')
+    assert 'أُرسل منها إلى eBOX قبل إزالتها: ملفان' in pg.inner_text('#room-drive-list li[data-gd-left]')
     assert pg.get_attribute(room_item('P-05') + ' li[data-gap="GDcoa000001"]', 'data-state') == 'placed'
     pg.set_viewport_size({'width': 390, 'height': 800})
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
@@ -2475,7 +2475,7 @@ def test_in_the_review_a_drive_folder_he_links_sends_its_files_for_what_the_file
 def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to_claude_to_take_its_place(make, tmp_path):
     """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب». An
     item whose document came with the dossier (or was a file of his) takes one file of his in its place: «استبدل مستنده» beside it,
-    the file marked as given for that, and what Claude made of it shown under the item. An item without such a document (one the
+    the file marked as given for that, and what eBOX made of it shown under the item. An item without such a document (one the
     program writes) has no such button; a missing item keeps «أضف ملفه»."""
     out, files, _ = ctd_copy()
     room = room_record(out, files)
@@ -2500,7 +2500,7 @@ def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to
     row = room_item('P-01') + ' li[data-gap="%s"]' % k
     t = pg.inner_text(row)
     assert 'أضفتَه ليحلّ محلّ مستند البند.' in t and 'لم يُرسل بعد' in t and pg.query_selector(row + ' [data-ungap]')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملف واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ملف واحد.'
     assert chooser(pg, swap, newer) is False                               # the same file again for the same item: not twice
     pg.wait_for_selector('#room-send [data-msg=room]:has-text("مرفوع من قبل لهذا البند")')
     assert len(gaps_now(pg)) == 1
@@ -2508,7 +2508,7 @@ def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
     assert run['supply'] == run['review'] and pg.get_attribute(row, 'data-state') == 'sent' and 'أضفتَه ليحلّ محلّ مستند البند.' in pg.inner_text(row)
-    # Claude's answer: it is the item's document, newer — it took the place of the one in the dossier
+    # eBOX's answer: it is the item's document, newer — it took the place of the one in the dossier
     swapped = 'حلّ محلّ مستند البند الذي كان في الملف. قُرئت صفحة واحدة بالتعرف الضوئي فصارت قابلة للبحث.'
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
         k: {'state': 'placed', 'slot': 'P-01', 'ctd': '3.2.P.1', 'item': 'وصف المستحضر وتركيبه', 'pages': 1, 'note': swapped, 'word': 'وُضع في بنده'}},
@@ -2527,7 +2527,7 @@ def test_in_the_review_a_file_he_gives_in_the_place_of_an_items_document_goes_to
 
 
 def later_than(iso, seconds=1):
-    """A moment after `iso` (the page's own clock wrote it): Claude's work on his press began after it."""
+    """A moment after `iso` (the page's own clock wrote it): eBOX's work on his press began after it."""
     t = datetime.datetime.fromisoformat(iso.replace('Z', '+00:00')) + datetime.timedelta(seconds=seconds)
     return t.strftime('%Y-%m-%dT%H:%M:%SZ')
 
@@ -2535,7 +2535,7 @@ def later_than(iso, seconds=1):
 def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows_how_far_it_went(make):
     """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب». What he
     added since the package was built goes into it by one press, «حدّث الملف بما أضفت», asked once more before it goes: steps 9 and 10
-    are asked again with the press's own id (step 8 first, by Claude, when an item waits to be written). Meanwhile the review tab
+    are asked again with the press's own id (step 8 first, by eBOX, when an item waits to be written). Meanwhile the review tab
     stays and shows how far it went — a step that waits for him or failed with the way to its tab, and his press again for one that
     failed, from where it stopped — and its items come back with the new package's record."""
     out, files, _ = ctd_copy()
@@ -2565,7 +2565,7 @@ def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows
     assert (u['of10'], u['review'], u['write'], u['began']) == ('r-made-10', None, True, u['at']) and re.fullmatch(r'r[0-9a-z]+', u['id'])
     a9, a10 = run['asked']['9'], run['asked']['10']
     assert a9['update'] == a10['update'] == u['id'] and a9['id'] not in ('r-made-9', a10['id']) and a10['id'] != 'r-made-10'
-    assert run['asked']['8']['id'] == 'r-made-8' and 'review' not in run and 'supply' not in run       # step 8 is Claude's to run again
+    assert run['asked']['8']['id'] == 'r-made-8' and 'review' not in run and 'supply' not in run       # step 8 is eBOX's to run again
     # the tab stays and shows how far it went; the other tabs say the steps are asked
     pg.wait_for_selector('#room-upd')
     assert 'room' in tabs(pg) and open_tab(pg) == 'room' and pg.inner_text('#room-state') == 'يُحدَّث الملف بما أضفتَ'
@@ -2573,11 +2573,11 @@ def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)")   # noqa: E731
     assert rows() == ['8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
     assert 'يكتب البرنامج ما اخترتَ أن يكتبه (الخطوة ٨)' in pg.inner_text('#room-upd') and 'الملف الإلكتروني (الخطوة ٩)' in pg.inner_text('#room-upd')
-    assert pg.inner_text('#room-body [data-msg=room]') == 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
+    assert pg.inner_text('#room-body [data-msg=room]') == 'أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.'
     assert pg.get_attribute('#tab-s9', 'data-st') == 'sent' and pg.get_attribute('#tab-s10', 'data-st') == 'sent'
     seed = lambda n, r: pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/{n}', r])     # noqa: E731
     began = later_than(u['at'])
-    seed(8, record(8, state='running', started=began))                     # Claude runs step 8 again: its request stands
+    seed(8, record(8, state='running', started=began))                     # eBOX runs step 8 again: its request stands
     seed(9, record(9, state='waiting', request=None))
     until(pg, "document.querySelector('#room-upd [data-upd=\"8\"]').dataset.st === 'running'")
     assert rows() == ['8:يعمل الآن', '9:في الانتظار', '10:في الانتظار']
@@ -2617,11 +2617,11 @@ def test_his_press_builds_the_file_again_with_what_he_added_and_the_review_shows
     seed('room', new)
     pg.wait_for_selector('#room-tree')
     assert not pg.query_selector('#room-upd') and not pg.query_selector('#room-send [data-room-update]') and pg.inner_text('#room-state') == 'بنود مطلوبة ناقصة: ٣'
-    assert 'عالج Claude' not in pg.inner_text('#room-notes')                     # no round of Claude's on the notes in this press
+    assert 'عالج eBOX' not in pg.inner_text('#room-notes')                     # no round of eBOX's on the notes in this press
 
 
 def test_his_press_sends_what_he_added_first_then_the_file_is_built_again_with_it(make, tmp_path):
-    """What he added and did not send goes with the press: his send and the press are one, and the review shows Claude reading it
+    """What he added and did not send goes with the press: his send and the press are one, and the review shows eBOX reading it
     first. The press stays out of reach where nothing he added waits."""
     out, files, _ = ctd_copy()
     room = room_record(out, files)
@@ -2634,10 +2634,10 @@ def test_his_press_sends_what_he_added_first_then_the_file_is_built_again_with_i
     spec = made_pdf(tmp_path / 'fees.pdf')
     assert chooser(pg, room_item('M1-03') + ' [data-room-add]', spec) is False
     pg.wait_for_selector(room_item('M1-03') + ' li[data-gap]')
-    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى Claude بعد: اختيار واحد وملف واحد.'")
-    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى Claude', 'حدّث الملف بما أضفت', 'صحّح ملاحظات المراجعة']
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'لم يُرسل إلى eBOX بعد: اختيار واحد وملف واحد.'")
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['أرسل إلى eBOX', 'حدّث الملف بما أضفت', 'صحّح ملاحظات المراجعة']
     pg.click('#room-send [data-room-update]')
-    assert pg.inner_text('#room-send p').startswith('يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ، ويُرسل إلى Claude معه ما لم يُرسل بعد، '
+    assert pg.inner_text('#room-send p').startswith('يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ، ويُرسل إلى eBOX معه ما لم يُرسل بعد، '
                                                      'ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج.')
     pg.click('#room-send [data-room-update][data-sure]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).update" % SID)
@@ -2647,8 +2647,8 @@ def test_his_press_sends_what_he_added_first_then_the_file_is_built_again_with_i
     assert run['review']['id'] == run['supply']['id'] == u['review'] == u['id'] and u['write'] is True
     pg.wait_for_selector('#room-upd')
     assert pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)") == \
-        ['review:أُرسل إلى Claude', '8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
-    # Claude read what he sent: the record before the package, with his send answered
+        ['review:أُرسل إلى eBOX', '8:في الانتظار', '9:في الانتظار', '10:في الانتظار']
+    # eBOX read what he sent: the record before the package, with his send answered
     later = json.loads(json.dumps(room))
     later['request'] = u['id']
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
@@ -2660,8 +2660,8 @@ def test_his_press_sends_what_he_added_first_then_the_file_is_built_again_with_i
 def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_builds_the_file_again(make):
     """His order of 7/12: «لو فيه ملاحظات … عدلها حتي لو عملت زرار عام اني التقرير اللي طلعه اداة المراجعة يتم تصلحيها منك من مستند ناقص
     او ملاحظة تتعدل». While the review has a note or a required item missing, «صحّح ملاحظات المراجعة» is at its foot, asked once more
-    before it goes: steps 9 and 10 are asked again with the press's id and `fix` — Claude's round on every note first. The tab shows how
-    far it went: Claude's round, step 8 when the round writes anything, step 9, what is left settled after it, step 10; «أعد المحاولة»
+    before it goes: steps 9 and 10 are asked again with the press's id and `fix` — eBOX's round on every note first. The tab shows how
+    far it went: eBOX's round, step 8 when the round writes anything, step 9, what is left settled after it, step 10; «أعد المحاولة»
     keeps the round. The review of the new package says what the round made of the notes, and the questions it left for him in step
     7's tab, with the way to it."""
     out, files, _ = ctd_copy()
@@ -2671,11 +2671,11 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
     assert pg.inner_text('#room-send p') == 'بقي في المراجعة: بند واحد عليه ملاحظات، و٣ بنود مطلوبة ناقصة.'
     assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['صحّح ملاحظات المراجعة']
     assert pg.get_attribute('#room-send [data-room-fix]', 'class') == 'btn primary' and not pg.query_selector('#room-asks')
-    assert '«صحّح ملاحظات المراجعة» يعالج Claude به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج' in pg.inner_text('#room-send')
+    assert '«صحّح ملاحظات المراجعة» يعالج eBOX به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج' in pg.inner_text('#room-send')
     # asked once more: what it does, and that it takes minutes
     pg.click('#room-send [data-room-fix]')
     said = pg.inner_text('#room-send p')
-    assert said.startswith('يقرأ Claude كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها') and said.endswith('يستغرق ذلك دقائق، '
+    assert said.startswith('يقرأ eBOX كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها') and said.endswith('يستغرق ذلك دقائق، '
                                                                                                                  'وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟')
     assert 'يُطلب منها في قائمتها' in said and 'يُسأل عنه في تبويب «القرار»' in said
     pg.click('#room-send [data-room-cancel]')
@@ -2691,11 +2691,11 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
     assert a9['update'] == a10['update'] == u['id'] and run['asked']['8']['id'] == 'r-made-8' and 'review' not in run
     pg.wait_for_selector('#room-upd')
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#room-upd li')].map((x) => x.dataset.upd + ':' + x.querySelector('.chip').textContent)")   # noqa: E731
-    assert rows() == ['fix:أُرسل إلى Claude', '9:في الانتظار', 'left:في الانتظار', '10:في الانتظار']
-    assert 'أن يعالج Claude ملاحظات المراجعة، ثم يُبنى الملف من جديد' in pg.inner_text('#room-body') and pg.inner_text('#room-state') == 'تُصحَّح ملاحظات المراجعة'
+    assert rows() == ['fix:أُرسل إلى eBOX', '9:في الانتظار', 'left:في الانتظار', '10:في الانتظار']
+    assert 'أن يعالج eBOX ملاحظات المراجعة، ثم يُبنى الملف من جديد' in pg.inner_text('#room-body') and pg.inner_text('#room-state') == 'تُصحَّح ملاحظات المراجعة'
     assert not pg.query_selector('#room-send [data-room-fix], #room-tree')       # once: the items come back with the new package
     seed = lambda n, r: pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/{n}', r])     # noqa: E731
-    # Claude's round done (the record of the review says it): step 8 writes what it named
+    # eBOX's round done (the record of the review says it): step 8 writes what it named
     done = json.loads(json.dumps(room))
     done.update(fix={'request': u['id'], 'at': later_than(u['at']), 'write': 1, 'how': {'handed': 1, 'asked': 1}}, asks=1)
     seed('room', done)
@@ -2730,16 +2730,16 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
     new.update(fix={'request': u['id'], 'at': later_than(u['at']), 'write': 1, 'how': {'handed': 2, 'asked': 1}}, asks=1)
     seed('room', new)
     pg.wait_for_selector('#room-tree')
-    line = next(x for x in pg.inner_text('#room-notes').split('\n') if 'عالج Claude' in x)
-    assert line.startswith('عالج Claude ملاحظات المراجعة ') and line.endswith(': كُتب من جديد بند واحد، وملاحظتان طُلب استكمالهما ممن يصدر بياناتها، '
+    line = next(x for x in pg.inner_text('#room-notes').split('\n') if 'عالج eBOX' in x)
+    assert line.startswith('عالج eBOX ملاحظات المراجعة ') and line.endswith(': كُتب من جديد بند واحد، وملاحظتان طُلب استكمالهما ممن يصدر بياناتها، '
                                                                               'وسؤال واحد لك في تبويب «القرار». وكل ملاحظة مكتوب بجانبها في بندها ما صار إليه أمرها.')
-    assert pg.inner_text('#room-asks p') == 'سؤال واحد ينتظر قرارك في تبويب «القرار»: اختر فيه بضغطة، ثم أرسل إجابتك إلى Claude.'
+    assert pg.inner_text('#room-asks p') == 'سؤال واحد ينتظر قرارك في تبويب «القرار»: اختر فيه بضغطة، ثم أرسل إجابتك إلى eBOX.'
     assert not pg.query_selector('#room-upd') and pg.inner_text('#room-send [data-room-fix]') == 'صحّح ملاحظات المراجعة'    # and his next press
     pg.click('#room-asks [data-goto]')
     assert open_tab(pg) == 's7'
     pg.click('#tab-room')
     seed('room', dict(new, asks=3))
-    until(pg, "(document.querySelector('#room-asks p') || {}).textContent === '٣ أسئلة تنتظر قرارك في تبويب «القرار»: اختر في كلٍّ منها بضغطة، ثم أرسل إجاباتك إلى Claude.'")
+    until(pg, "(document.querySelector('#room-asks p') || {}).textContent === '٣ أسئلة تنتظر قرارك في تبويب «القرار»: اختر في كلٍّ منها بضغطة، ثم أرسل إجاباتك إلى eBOX.'")
     from test_formal_arabic import colloquial
     assert not colloquial(pg.inner_text('#room-body'))
 
@@ -2747,7 +2747,7 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
 def test_his_retry_in_a_steps_own_tab_keeps_his_press(make):
     """A step that failed inside his «صحّح ملاحظات المراجعة»: «أعد المحاولة» in that step's own tab asks again what the press asked —
     that step and the ones after it, with the press's id — as «أعد تصحيح ملاحظات المراجعة» in the review does. On 8/12 it asked the step
-    alone: step 10 fell out of the press, the review tab went, and Claude's round was not asked again. A request left so is mended by the
+    alone: step 10 fell out of the press, the review tab went, and eBOX's round was not asked again. A request left so is mended by the
     same press; «التالي» from a step done in it goes on with it; outside a press, no press's id stays on a step asked again."""
     out, files, _ = ctd_copy()
     U = {'id': 'r-press', 'at': '2026-12-02T10:00:00.000Z', 'began': '2026-12-02T10:00:00.000Z', 'of10': 'r-made-10', 'review': None,
@@ -2983,7 +2983,7 @@ def gaps_now(pg):
 def test_an_item_he_is_to_provide_takes_his_file_and_what_claude_made_of_it_shows_beside_it(make, tmp_path):
     """His words of 2/12: «اربط ما بين … اضافه ملفات اخري لسد اي ملفات ناقصه … و اظهار النتايج لليوزر». After the first assessment each
     item he is to provide has its place in the files tab for its file; a file whose item he does not know goes under «ملف لبند آخر».
-    They go to Claude together, and what Claude made of each shows beside it."""
+    They go to eBOX together, and what eBOX made of each shows beside it."""
     done = {n: record(n) for n in range(1, 7)}
     pg = make(seed=seeded(run_of('s7', *range(1, 8)), {**done, 7: step7()}))
     at(pg, 's7')
@@ -3010,7 +3010,7 @@ def test_an_item_he_is_to_provide_takes_his_file_and_what_claude_made_of_it_show
     letter, table = tmp_path / 'letter.docx', tmp_path / 'table.xlsx'
     letter.write_bytes(b'PK\x03\x04 a made-up letter ' + bytes(range(256)) * 4)
     table.write_bytes(b'PK\x03\x04 a made-up table ' + bytes(range(256)) * 4)
-    assert chooser(pg, '#fl-gap-list [data-gap-other] [data-gap-add]', letter, table) is True       # several, each placed by Claude
+    assert chooser(pg, '#fl-gap-list [data-gap-other] [data-gap-add]', letter, table) is True       # several, each placed by eBOX
     until(pg, "document.querySelectorAll('#fl-gap-list li[data-gap]').length === 2")
     msg = pg.inner_text('#fl-gaps [data-msg=gaps]')
     assert 'رُفع ملف واحد' in msg and '«table.xlsx»: نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.' in msg
@@ -3021,16 +3021,16 @@ def test_an_item_he_is_to_provide_takes_his_file_and_what_claude_made_of_it_show
     assert chooser(pg, '[data-gap-add="M1-05"]', cert) is False                  # the same file for the same item is not uploaded twice
     pg.wait_for_selector('#fl-gaps [data-msg=gaps]:has-text("«certificate.pdf» مرفوع من قبل لهذا البند")')
     assert len(pg.evaluate('window.__uploads')) == 2
-    # sent together: Claude is told, and the run document says which files the send carries
-    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى Claude (٢)'
+    # sent together: eBOX is told, and the run document says which files the send carries
+    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى eBOX (٢)'
     pg.click('#fl-gaps [data-gap-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).supply" % SID)
     sup = doc(pg, 'runs/' + SID)['supply']
     assert [x['text'] for x in sent(pg)] == [f'أضفتُ ملفات لبنود ناقصة — الملف «Examplin» ({SID}).']
     assert re.fullmatch(r'r[0-9a-z]+', sup['id']) and sup['at'] >= max(x['at'] for x in gaps_now(pg).values())
     pg.wait_for_selector('#fl-gaps-wait')
-    assert pg.get_attribute(row, 'data-state') == 'sent' and 'أُرسل إلى Claude' in pg.inner_text(row) and pg.is_disabled('#fl-gaps [data-gap-send]')
-    # Claude's answer: the certificate waits for step 9, the letter is not for an item of this dossier, and why
+    assert pg.get_attribute(row, 'data-state') == 'sent' and 'أُرسل إلى eBOX' in pg.inner_text(row) and pg.is_disabled('#fl-gaps [data-gap-send]')
+    # eBOX's answer: the certificate waits for step 9, the letter is not for an item of this dossier, and why
     why = 'ليس مستندًا لبند ناقص في هذا الملف: صفحاته مذكرة داخلية.'
     pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/gaps', gap_record({
         fid: {'state': 'waiting', 'slot': 'M1-05', 'ctd': '1.2.1', 'item': 'شهادة المستحضر الصيدلاني', 'pages': 2, 'word': 'قُبل: يدخل بنده مع الخطوة ٩'},
@@ -3048,7 +3048,7 @@ def test_an_item_he_is_to_provide_takes_his_file_and_what_claude_made_of_it_show
     assert chooser(pg, pg.locator('#fl-gap-list [data-gap-item] [data-gap-add]').nth(2), photo) is False
     until(pg, "document.querySelectorAll('#fl-gap-list li[data-gap]').length === 2")
     assert [x['slot'] for x in gaps_now(pg).values() if x['name'] == 'photo.png'] == ['M3.S@Examplinol|Example API Co. (IN)']
-    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى Claude (١)'
+    assert pg.inner_text('#fl-gaps [data-gap-send]') == 'أرسل الملفات إلى eBOX (١)'
     pg.set_viewport_size({'width': 390, 'height': 800})
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
 
@@ -3069,7 +3069,7 @@ def test_once_the_dossier_is_built_the_list_is_what_is_still_missing_and_step_9_
     row = '#fl-gap-list li[data-gap="%s"]' % fid
     text = pg.inner_text(row)
     assert pg.get_attribute(row, 'data-state') == 'placed' and 'وُضع في بنده' in text and 'بنده: 1.1.2 — توكيل ممثل الشركة' in text and 'أُصلح رأس الملف.' in text
-    assert not pg.query_selector(row + ' [data-ungap]')                     # in the dossier now: taken out only through Claude
+    assert not pg.query_selector(row + ' [data-ungap]')                     # in the dossier now: taken out only through eBOX
     assert 'وُضع ملف واحد في بنوده بعد بناء الملف' in pg.inner_text('#fl-gaps-after') and pg.is_disabled('#fl-gaps [data-gap-send]')
     pg.click('#fl-gaps [data-gap-redo]')                                     # into the outputs: step 9 again
     at(pg, 's9')
@@ -3124,7 +3124,7 @@ def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.ok')
     done = pg.inner_text('#save-msg')
-    assert 'أُلغي الملف «Examplin» وحُذف من الصفحة' in done and 'أُبلغ Claude' in done and 'بيانات الشركة باقية' in done
+    assert 'أُلغي الملف «Examplin» وحُذف من الصفحة' in done and 'أُبلغ eBOX' in done and 'بيانات الشركة باقية' in done
     assert of(pg, SID) == []                                               # its sheet, its run, each step's record, what was kept of it
     assert sorted(pg.evaluate('window.__deleted')) == sorted([A_UP, A_RES, A_PART, A_KEPT, A_GAP, A_GAP2])    # its own files; not the one the other dossier shows
     assert of(pg, SID2) == other and doc(pg, 'companies/' + CID)['stamp']['id'] == A_STAMP          # the other dossier and the company's sheet as they were
@@ -3150,7 +3150,7 @@ def test_a_sheet_that_never_began_is_cancelled_and_nobody_is_told(make):
     pg.click('#cancel')
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.ok')
-    assert 'أُلغي الملف «Examplin»' in pg.inner_text('#save-msg') and 'Claude' not in pg.inner_text('#save-msg')
+    assert 'أُلغي الملف «Examplin»' in pg.inner_text('#save-msg') and 'eBOX' not in pg.inner_text('#save-msg')
     assert of(pg, SID) == [] and sent(pg) == [] and pg.evaluate('window.__deleted') == []
     assert doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية' and pg.is_hidden('#cancel')
     pg.fill('#f-name', 'A new one')                                        # a sheet not saved yet has nothing to cancel
@@ -3165,7 +3165,7 @@ def test_a_cancelling_cut_short_is_finished_by_the_same_button(make):
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.bad')
     assert 'لم يكتمل حذف الملف' in pg.inner_text('#save-msg') and 'اضغط «إلغاء الملف» مرة أخرى' in pg.inner_text('#save-msg')
-    assert doc(pg, 'sheets/' + SID) and doc(pg, 'runs/' + SID)['cancelled']['at']                  # still listed, and marked for Claude's session
+    assert doc(pg, 'sheets/' + SID) and doc(pg, 'runs/' + SID)['cancelled']['at']                  # still listed, and marked for eBOX's session
     assert tabs(pg) == ['product'] and pg.input_value('#f-name') == 'Examplin'                    # no step of a cancelled dossier is shown or asked
     bar = pg.inner_text('#next-product')
     assert 'أُلغي هذا الملف ولم يكتمل حذفه' in bar and pg.is_disabled('#next-product button[data-next]')
@@ -3490,8 +3490,8 @@ def test_home_is_on_every_tab_and_opens_the_manager(make):
 
 
 # ------------------------------------------------------------------ a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي
-# الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم قرايته في مكانه و استخلاص البيانات منه»): the page asks Claude — a comment, and the request in
-# the store — and fills the sheet with what Claude writes back; nothing of the files comes into the page. Claude's part is played here as
+# الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم قرايته في مكانه و استخلاص البيانات منه»): the page asks eBOX — a comment, and the request in
+# the store — and fills the sheet with what eBOX writes back; nothing of the files comes into the page. eBOX's part is played here as
 # STEPS.md §8 has the session write it.
 READ_ANSWER = {'name': 'Examplin', 'dosage_form': 'Film-coated tablet', 'applicant': 'Example Pharma S.A.E.', 'registration': 'imported',
                'substances': [{'name': 'Examplinol', 'strength': '500 mg', 'maker': 'Example API Co.', 'maker_country': 'India'}],
@@ -3525,7 +3525,7 @@ def test_a_drive_link_is_read_where_it_is_and_what_claude_found_fills_the_sheet(
     assert 'أيًّا كان حجمه' in how and 'ولا يُنقل منه شيء إلى هذه الصفحة' in how and 'حتى ١٠ ميجابايت' in how
     assert 'ضع رابط ملف أو مجلد' in ask_read(pg, 'https://example.com/folders/FOLDERmadeup01', 'bad') and not sent(pg) and not reads(pg)
     msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
-    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
+    assert msg == 'أُرسل إلى eBOX: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
     [rid] = reads(pg)
     [c] = sent(pg)
     assert c['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات المستحضر» — الطلب ({rid}).'
@@ -3539,12 +3539,12 @@ def test_a_drive_link_is_read_where_it_is_and_what_claude_found_fills_the_sheet(
     assert {x['tool'] for x in pg.evaluate('window.__mcpCalls')} == {'get_file_metadata', 'search_files'}   # listed with his connector, nothing brought
     pg.wait_for_selector('#drive-stop', state='visible')            # once the store gives the request back as asked
     assert pg.input_value('#drive-link') == '' and pg.is_visible('#drive-stop') and not pg.query_selector('#files li')
-    assert 'ما زال Claude يعمل عليه' in ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01', '') and len(sent(pg)) == 1
-    claude(pg, rid, state='reading', say='يقرأ Claude ثلاثة مستندات من المجلد (٤٢ صفحة)…')
+    assert 'ما زال eBOX يعمل عليه' in ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01', '') and len(sent(pg)) == 1
+    claude(pg, rid, state='reading', say='يقرأ eBOX ثلاثة مستندات من المجلد (٤٢ صفحة)…')
     pg.wait_for_selector('#drive-msg.run:has-text("ثلاثة مستندات")')
-    claude(pg, rid, state='done', answer=READ_ANSWER, papers=APPROVAL, said='ولم يجد Claude في المجلد سعر المستحضر.')
-    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
-    assert pg.inner_text('#drive-msg') == 'مُلئت ٥ خانات مما قرأه Claude من الرابط. راجع الخانات المعلَّمة ثم احفظ. ولم يجد Claude في المجلد سعر المستحضر.'
+    claude(pg, rid, state='done', answer=READ_ANSWER, papers=APPROVAL, said='ولم يجد eBOX في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه eBOX")')
+    assert pg.inner_text('#drive-msg') == 'مُلئت ٥ خانات مما قرأه eBOX من الرابط. راجع الخانات المعلَّمة ثم احفظ. ولم يجد eBOX في المجلد سعر المستحضر.'
     assert pg.input_value('#f-name') == 'Examplin' and pg.input_value('#f-substances-0-maker') == 'Example API Co.'
     assert 'Examplin approval.pdf' in pg.inner_text('#marks-name') and 'ما زالت مبدئية' in pg.inner_text('#read-notes')
     assert reads(pg)[rid]['applied'] and pg.is_hidden('#drive-stop') and pg.inner_text('#state') != 'محفوظة'
@@ -3560,7 +3560,7 @@ def test_a_drive_link_is_read_where_it_is_and_what_claude_found_fills_the_sheet(
     assert [(f['id'], f['path'], f['from']) for f in src['files']] == [('f1', None, 'FOLDERmadeup01'), ('f2', None, 'FOLDERmadeup01'), ('f3', 'Module 1', 'FOLDERmadeup01')]
     assert src['joined'] == [rid] and 'reached' not in doc(pg, 'runs/' + sid)
     pg.fill('#f-name', '')                                                   # applied once: the request seen again fills nothing again
-    claude(pg, rid, said='ولم يجد Claude في المجلد سعر المستحضر.')
+    claude(pg, rid, said='ولم يجد eBOX في المجلد سعر المستحضر.')
     pg.wait_for_timeout(150)
     assert pg.input_value('#f-name') == ''
 
@@ -3624,7 +3624,7 @@ def test_an_answer_fills_only_the_sheet_it_was_asked_for(make):
     until(pg, "document.querySelector('#cf-tax').value === '123-456-789'")
     assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.'             # a value he wrote stays, and the paper's is shown beside it
     assert 'Example Pharma Egypt' in pg.inner_text('form[data-t=company]') and reads(pg)[rid]['applied']
-    assert 'مُلئت خانة واحدة مما قرأه Claude من الرابط' in pg.inner_text('#drive-msg') and 'يختلف ما فيه عمّا كتبتَه في خانة واحدة' in pg.inner_text('#drive-msg')
+    assert 'مُلئت خانة واحدة مما قرأه eBOX من الرابط' in pg.inner_text('#drive-msg') and 'يختلف ما فيه عمّا كتبتَه في خانة واحدة' in pg.inner_text('#drive-msg')
 
 
 CO_ANSWER = {'name_en': 'Example Biologicals Ltd.', 'address_en': 'Plot 1, Example Road, Example City, India', 'license': 'Manufacturing licence No. 0000 (made up)',
@@ -3635,19 +3635,19 @@ LICENCE = {'name': 'licence.pdf', 'drive': 'https://drive.google.com/open?id=f3'
 
 
 def test_the_first_reading_of_the_products_link_fills_the_company_sheet_too(make):
-    """His words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة». The product sheet's link is read once: Claude's
+    """His words of 7/12: «لازم اول قرايه بياناتها تتسجل عندك و تستخدمها طول الرحلة». The product sheet's link is read once: eBOX's
     answer carries the data of the company the dossier is made in the name of, and the company sheet fills by itself with it — no
     button, no second request — once; the box above it says where it came from, with its remarks, until he saves it."""
     pg = make()
     drive(pg)
     msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01?usp=sharing')
-    assert msg == 'أُرسل إلى Claude: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
+    assert msg == 'أُرسل إلى eBOX: يقرأ المجلد من مكانه على Google Drive، ثم تمتلئ الخانات هنا وفي «بيانات الشركة» بما يجده.'
     [rid] = reads(pg)
     claude(pg, rid, state='done', answer=dict(READ_ANSWER, applicant='', holder='Example Biologicals Ltd.'), company=CO_ANSWER,
-           papers=APPROVAL + [LICENCE], said='ولم يجد Claude في المجلد سعر المستحضر.')
-    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
-    assert pg.inner_text('#drive-msg') == ('مُلئت ٥ خانات مما قرأه Claude من الرابط. راجع الخانات المعلَّمة ثم احفظ. '
-                                           'ومنه مُلئت «بيانات الشركة» ببيانات «Example Biologicals Ltd.» لتراجعها. ولم يجد Claude في المجلد سعر المستحضر.')
+           papers=APPROVAL + [LICENCE], said='ولم يجد eBOX في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه eBOX")')
+    assert pg.inner_text('#drive-msg') == ('مُلئت ٥ خانات مما قرأه eBOX من الرابط. راجع الخانات المعلَّمة ثم احفظ. '
+                                           'ومنه مُلئت «بيانات الشركة» ببيانات «Example Biologicals Ltd.» لتراجعها. ولم يجد eBOX في المجلد سعر المستحضر.')
     r = reads(pg)[rid]
     assert r['applied'] and r['co_applied']
     until(pg, "JSON.parse(localStorage.getItem('ebox-company-draft') || '{}').co === %s" % json.dumps(rid))    # kept as his unsaved sheet is
@@ -3658,10 +3658,10 @@ def test_the_first_reading_of_the_products_link_fills_the_company_sheet_too(make
     assert pg.input_value('#cf-address_en') == 'Plot 1, Example Road, Example City, India' and pg.input_value('#cf-cr') == ''
     assert 'licence.pdf' in pg.inner_text('#cmarks-license') and pg.inner_text('#cstate') == 'ورقة جديدة لم تُحفظ'
     top = pg.inner_text('#co-read')
-    assert ('ملأ Claude هذه الورقة مما وجده في «Examplin papers» حين قرأه أول مرة: ٣ خانات من بيانات «Example Biologicals Ltd.». '
+    assert ('ملأ eBOX هذه الورقة مما وجده في «Examplin papers» حين قرأه أول مرة: ٣ خانات من بيانات «Example Biologicals Ltd.». '
             'راجع الخانات المعلَّمة ثم احفظ.') in top
     assert 'لا سجل تجاري ولا بطاقة ضريبية في المجلد.' in top and 'شهادة GMP في المجلد انتهت صلاحيتها.' in top
-    assert not pg.query_selector('[data-coread]') and len(sent(pg)) == 1 and len(reads(pg)) == 1          # nothing asked of Claude again
+    assert not pg.query_selector('[data-coread]') and len(sent(pg)) == 1 and len(reads(pg)) == 1          # nothing asked of eBOX again
     pg.click('#next-company button[data-next]')
     at(pg, 'files')
     sid = pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('sheets/'))")[7:]
@@ -3672,7 +3672,7 @@ def test_the_first_reading_of_the_products_link_fills_the_company_sheet_too(make
     pg.click('#tab-company')
     assert pg.is_hidden('#co-read')                                                     # saved: the sheet speaks for itself
     pg.fill('#cf-name_en', '')                                                           # applied once: the reading seen again fills nothing again
-    claude(pg, rid, said='ولم يجد Claude في المجلد سعر المستحضر.')
+    claude(pg, rid, said='ولم يجد eBOX في المجلد سعر المستحضر.')
     pg.wait_for_timeout(200)
     assert pg.input_value('#cf-name_en') == ''
     clean(pg)
@@ -3688,8 +3688,8 @@ def test_the_company_found_by_the_first_reading_waits_for_a_free_sheet_and_never
     pg.click('#tab-product')
     ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03')
     [rid] = reads(pg)
-    claude(pg, rid, state='done', answer=dict(READ_ANSWER, holder='Example Biologicals Ltd.'), company=CO_ANSWER, papers=[LICENCE], said='ولم يجد Claude في المجلد سعر المستحضر.')
-    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه Claude")')
+    claude(pg, rid, state='done', answer=dict(READ_ANSWER, holder='Example Biologicals Ltd.'), company=CO_ANSWER, papers=[LICENCE], said='ولم يجد eBOX في المجلد سعر المستحضر.')
+    pg.wait_for_selector('#drive-msg.ok:has-text("مما قرأه eBOX")')
     assert 'بيانات الشركة' not in pg.inner_text('#drive-msg') and not reads(pg)[rid].get('co_applied')
     pg.click('#tab-company')
     assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.' and pg.is_hidden('#co-read')      # the dossier's own company, as it was
@@ -3701,7 +3701,7 @@ def test_the_company_found_by_the_first_reading_waits_for_a_free_sheet_and_never
                                      'at': '2026-12-07T09:00:00.000Z', 'off': False}])
     pg2 = make(seed={**seeded(dict(run_of('company', source=EMPTY), company=None)), 'sheets/' + SID: kept, 'reads/' + CO_RID: asked_read})
     at(pg2, 'company')
-    pg2.click(f'#next-company [data-company="{CID}"]')                                   # he opens a saved company while Claude reads
+    pg2.click(f'#next-company [data-company="{CID}"]')                                   # he opens a saved company while eBOX reads
     until(pg2, "document.querySelector('#cf-name_en').value === 'Example Pharma S.A.E.'")
     claude(pg2, CO_RID, state='done', answer=READ_ANSWER, company=CO_ANSWER, papers=[LICENCE], applied='2026-12-07T09:30:00.000Z')
     pg2.wait_for_timeout(300)
@@ -3720,7 +3720,7 @@ def test_the_company_found_by_the_first_reading_waits_for_a_free_sheet_and_never
                                          'company': None, 'papers': APPROVAL, 'applied': '2026-12-07T09:30:00.000Z'}})
     at(pg3, 'company')
     pg3.wait_for_selector('#co-read:not([hidden])')
-    assert pg3.inner_text('#co-read').endswith('لم يجد Claude في «Examplin papers» أوراقَ الشركة التي يُقدَّم الملف باسمها. '
+    assert pg3.inner_text('#co-read').endswith('لم يجد eBOX في «Examplin papers» أوراقَ الشركة التي يُقدَّم الملف باسمها. '
                                                'املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
     assert not pg3.query_selector('[data-coread]') and pg3.input_value('#cf-name_en') == ''
     clean(pg3)
@@ -3753,9 +3753,9 @@ def co_asked(pg):
 
 
 def test_a_dossier_read_from_a_drive_link_offers_the_same_link_for_its_company(make):
-    """His choice of 7/12, a vaccine made in its maker's name: «Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة». While the
+    """His choice of 7/12, a vaccine made in its maker's name: «eBOX يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة». While the
     dossier has no company, the company sheet offers the link the product sheet was read from, read where it is for the dossier's applicant,
-    else its holder; Claude's answer fills the sheet; «التالي» saves it, links it and shows the files from the top."""
+    else its holder; eBOX's answer fills the sheet; «التالي» saves it, links it and shows the files from the top."""
     pg = co_offered(make)
     top = pg.inner_text('#co-read')
     assert 'قُرئت بيانات المستحضر من «Examplin papers» على Google Drive' in top and 'صاحب الترخيص «Example Biologicals Ltd.»' in top
@@ -3767,18 +3767,18 @@ def test_a_dossier_read_from_a_drive_link_offers_the_same_link_for_its_company(m
     assert (r['tab'], r['link'], r['id'], r['kind'], r['sheet'], r['state'], r['dossier'], r['company'], r['role']) == (
         'company', CO_LINK, 'FOLDERmadeup01', 'folder', None, 'asked', SID, 'Example Biologicals Ltd.', 'holder')
     assert sent(pg)[-1]['text'] == f'اقرأ من مكانه على Google Drive ما يملأ «بيانات الشركة» — الطلب ({rid}).'
-    pg.wait_for_selector('#co-read .msg.ok:has-text("أُرسل إلى Claude")')
+    pg.wait_for_selector('#co-read .msg.ok:has-text("أُرسل إلى eBOX")')
     assert not pg.query_selector('#co-read [data-coread]') and not pg.query_selector('#next-company [data-coread]')      # asked once
     assert pg.is_visible('#co-read [data-costop]') and pg.inner_text('#drive-msg') == '' and pg.is_hidden('#drive-stop')   # said once, where he asked
-    claude(pg, rid, state='reading', say='يقرأ Claude الرابط الآن على Google Drive (٤ ملفات).')
-    pg.wait_for_selector('#co-read .msg.run:has-text("يقرأ Claude الرابط الآن")')
+    claude(pg, rid, state='reading', say='يقرأ eBOX الرابط الآن على Google Drive (٤ ملفات).')
+    pg.wait_for_selector('#co-read .msg.run:has-text("يقرأ eBOX الرابط الآن")')
     claude(pg, rid, state='done', answer={'name_en': 'Example Biologicals Ltd.', 'address_en': 'Plot 1, Example Road, Example City, India',
                                           'license': 'Manufacturing licence No. 0000 (made up)',
                                           'where': {'name_en': {'file': 'licence.pdf', 'page': 1}, 'address_en': {'file': 'licence.pdf', 'page': 1}}},
-           papers=[{'name': 'licence.pdf', 'drive': 'https://drive.google.com/open?id=f3'}], said='ولم يجد Claude في المجلد الختم ولا التوقيع.')
+           papers=[{'name': 'licence.pdf', 'drive': 'https://drive.google.com/open?id=f3'}], said='ولم يجد eBOX في المجلد الختم ولا التوقيع.')
     until(pg, "document.querySelector('#cf-name_en').value === 'Example Biologicals Ltd.'")
     assert pg.input_value('#cf-address_en') == 'Plot 1, Example Road, Example City, India' and reads(pg)[rid]['applied']
-    pg.wait_for_selector('#co-read .msg.ok:has-text("مُلئت ٣ خانات مما قرأه Claude من الرابط")')
+    pg.wait_for_selector('#co-read .msg.ok:has-text("مُلئت ٣ خانات مما قرأه eBOX من الرابط")')
     assert not pg.query_selector('#co-read [data-costop]') and pg.inner_text('#drive-msg') == ''
     pg.evaluate('window.scrollTo(0, document.body.scrollHeight)')
     pg.click('#next-company button[data-next]')
@@ -3810,7 +3810,7 @@ def test_a_request_withdrawn_or_failed_is_said_and_where_claude_cannot_be_reache
     pg = make(init="window.__canSend = 'no_session';")
     drive(pg)
     msg = ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03', 'bad')
-    assert msg == 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. قل لـ Claude في المحادثة: «كمل».' and not sent(pg)
+    assert msg == 'حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. قل لـ eBOX في المحادثة: «كمل».' and not sent(pg)
     [rid] = reads(pg)
     assert reads(pg)[rid]['sent'] is False and reads(pg)[rid]['state'] == 'asked'
     until(pg, "!!localStorage.getItem('ebox-sheet-draft')")
@@ -3823,12 +3823,12 @@ def test_a_request_withdrawn_or_failed_is_said_and_where_claude_cannot_be_reache
     pg.wait_for_timeout(200)
     assert pg.input_value('#f-name') == '' and pg.is_hidden('#drive-stop')
     pg.evaluate("window.__canSend = 'available'")
-    pg.click('#tab-product')                                                  # shown again: whether Claude can be asked is looked at again
+    pg.click('#tab-product')                                                  # shown again: whether eBOX can be asked is looked at again
     pg.wait_for_timeout(100)
     ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup01')
     rid2 = [r for r in reads(pg) if r != rid][0]
-    claude(pg, rid2, state='failed', why='لا يصل Claude إلى هذا المجلد: شاركه مع حسابك، ثم اطلب القراءة مرة أخرى.')
-    pg.wait_for_selector('#drive-msg.bad:has-text("لا يصل Claude إلى هذا المجلد")')
+    claude(pg, rid2, state='failed', why='لا يصل eBOX إلى هذا المجلد: شاركه مع حسابك، ثم اطلب القراءة مرة أخرى.')
+    pg.wait_for_selector('#drive-msg.bad:has-text("لا يصل eBOX إلى هذا المجلد")')
     assert pg.is_hidden('#drive-stop') and pg.input_value('#f-name') == ''
 
 
@@ -3992,7 +3992,7 @@ def test_in_the_review_he_chooses_pages_of_the_document_in_front_of_him_and_take
     assert marks(pg) == {1: 'تُحذف', 2: 'تُحذف', 3: 'تُدار نصف دورة', 5: 'تُنقل إلى بند آخر'} and faint(pg) == [1, 2, 5]     # a page turned stays
     assert ed_rows(pg)[1:] == [['تُدار الصفحة ٣ من «3.2.S.1 General information» نصف دورة', 'لم يُرسل بعد', 'تراجع'],
                                ['تُنقل الصفحة ٥ من «3.2.S.1 General information» إلى البند 3.2.P.5 «ضبط المستحضر النهائي»', 'لم يُرسل بعد', 'تراجع']]
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ٣ تعديلات.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ٣ تعديلات.'
     assert 'تعديلاتك على مستنداته: ٣' in pg.inner_text(room_item(S01)) and 'تعديلاتك على مستنداته: ١' in pg.inner_text(room_item('P-05'))
     # the item his page goes to says it too, and «تراجع» there takes it back
     pg.click(room_item('P-05') + ' .room-acts [data-room-at]')
@@ -4001,12 +4001,12 @@ def test_in_the_review_he_chooses_pages_of_the_document_in_front_of_him_and_take
     pg.click('#room-front .room-eds [data-room-unedit]')
     edits_are(pg, 2)
     pg.wait_for_selector('#room-front .room-eds', state='detached')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: تعديلان.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: تعديلان.'
     # one press sends them with the rest
     pg.click('[data-room-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     in_front(pg, S01, '3')
-    assert [r[1:] for r in ed_rows(pg)] == [['أُرسل إلى Claude', 'تراجع']] * 2 and marks(pg) == {1: 'تُحذف', 2: 'تُحذف', 3: 'تُدار نصف دورة'}
+    assert [r[1:] for r in ed_rows(pg)] == [['أُرسل إلى eBOX', 'تراجع']] * 2 and marks(pg) == {1: 'تُحذف', 2: 'تُحذف', 3: 'تُدار نصف دورة'}
     # on a phone, choosing pages: the page does not widen
     pg.click('[data-ed-sel]')
     pg.set_viewport_size({'width': 390, 'height': 800})
@@ -4018,8 +4018,8 @@ def test_in_the_review_he_chooses_pages_of_the_document_in_front_of_him_and_take
 
 def test_in_the_review_a_document_taken_out_of_its_item_and_what_claude_made_of_his_edits(make):
     """A whole document taken out of its item («أخرج المستند من البند») is asked first — as is taking out all its pages, which says
-    the document leaves its item. Once Claude has read his edits its record says each beside its item and whether it is in the file
-    yet; «تراجع» on one is an edit of his that takes it back («ألغِ التراجع» lets go of that before it is sent); one Claude could not
+    the document leaves its item. Once eBOX has read his edits its record says each beside its item and whether it is in the file
+    yet; «تراجع» on one is an edit of his that takes it back («ألغِ التراجع» lets go of that before it is sent); one eBOX could not
     take says why, and «أزله» lets go of it. What the file was made with is let go of from the run document when he next edits."""
     out, files, _ = ctd_copy()
     room = room_record(out, files)
@@ -4059,7 +4059,7 @@ def test_in_the_review_a_document_taken_out_of_its_item_and_what_claude_made_of_
     pg.click('[data-room-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
-    # Claude's record: the one taken, waiting for the file to be built again; the other refused, and why
+    # eBOX's record: the one taken, waiting for the file to be built again; the other refused, and why
     why = 'الصفحة الأولى غلاف المستند، وحذفها يُسقط عنوانه.'
     later = json.loads(json.dumps(room))
     its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
@@ -4082,7 +4082,7 @@ def test_in_the_review_a_document_taken_out_of_its_item_and_what_claude_made_of_
     assert {k: v for k, v in eu.items() if k != 'at'} == {'op': 'undo', 'u': rm, 's': 'M1-09'}
     pg.wait_for_selector('#room-front .room-eds [data-room-unedit]')
     assert ed_rows(pg) == [['أخرجتَ «1.1.9 SmPC (English)» من هذا البند.', 'تراجعتَ عنه — لم يُرسل بعد', 'ألغِ التراجع']] and marks(pg) == {}
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: تعديل واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: تعديل واحد.'
     pg.click('#room-front .room-eds [data-room-unedit]')
     edits_are(pg, 1)
     pg.wait_for_selector('#room-front .room-eds [data-room-undo]')
@@ -4115,16 +4115,16 @@ def reqs_now(pg):
 
 def test_in_the_review_he_asks_claude_for_a_content_change_on_a_document_and_sees_it_as_before_after(make):
     """His words of 6/12: «عايزها تعرض المستند و تديني كنترول ازيد جدا عليها تعديل». A change in a document's content he cannot make
-    himself — a wrong date, name or number — he asks Claude for, in the document in front of him: he writes the request, may name its
-    pages, and one press keeps it. It waits said «لم يُرسل بعد» until he sends his review; then Claude's record carries it back as
-    «بعد ← قبل» once done. He takes one back before Claude reads it with «تراجع»."""
+    himself — a wrong date, name or number — he asks eBOX for, in the document in front of him: he writes the request, may name its
+    pages, and one press keeps it. It waits said «لم يُرسل بعد» until he sends his review; then eBOX's record carries it back as
+    «بعد ← قبل» once done. He takes one back before eBOX reads it with «تراجع»."""
     out, files, _ = ctd_copy()
     room = room_record(out, files)
     smpc = files['Examplin/m1/eg/1.1.9 SmPC (English).pdf']
     pg = room_page(make, room, out, hash='#room')
     at(pg, 'room')
     in_front(pg, 'M1-09', '1')                                             # the SmPC in front of him (three pages)
-    assert 'اطلب من Claude تعديلًا في محتوى هذا المستند' in pg.inner_text('#room-ed .room-req-new')
+    assert 'اطلب من eBOX تعديلًا في محتوى هذا المستند' in pg.inner_text('#room-ed .room-req-new')
     req = '#room-ed .room-req-new textarea'
     # nothing typed: nothing kept, and he is told
     pg.click('#room-ed [data-room-req]')
@@ -4148,24 +4148,24 @@ def test_in_the_review_he_asks_claude_for_a_content_change_on_a_document_and_see
     pg.wait_for_selector(row)
     assert 'طلبتَ: صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.' in pg.inner_text(row) and 'صفحات' in pg.inner_text(row)
     assert pg.inner_text(row + ' .chip') == 'لم يُرسل بعد' and pg.query_selector(row + ' [data-room-req-undo]')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: طلب واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: طلب واحد.'
     # «تراجع» before it is sent: gone from the item, nothing waits to be sent
     pg.click(row + ' [data-room-req-undo]')
     until(pg, "!document.querySelector('#room-front .room-reqs')")
     assert not pg.query_selector('#room-send [data-room-send]')             # nothing left to send; the review's own buttons stay
-    # another request, this one sent with his review; its chip flips to «أُرسل إلى Claude»
+    # another request, this one sent with his review; its chip flips to «أُرسل إلى eBOX»
     before = set(reqs_now(pg))
     pg.fill(req, 'غيّر اسم المستحضر إلى Examplin 500.')
     pg.click('#room-ed [data-room-req]')
     until(pg, "Object.keys((window.__docs.get('runs/%s') || {}).reqs || {}).length === %d" % (SID, len(before) + 1))
     rid2 = (set(reqs_now(pg)) - before).pop()
     row2 = '#room-front .room-reqs li[data-req="%s"]' % rid2
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: طلب واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: طلب واحد.'
     pg.click('[data-room-send]')
     until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
     run = doc(pg, 'runs/' + SID)
-    pg.wait_for_selector(row2 + ' .chip:has-text("أُرسل إلى Claude")')
-    # Claude's record carries the request back as done, with its before/after and what it changed
+    pg.wait_for_selector(row2 + ' .chip:has-text("أُرسل إلى eBOX")')
+    # eBOX's record carries the request back as done, with its before/after and what it changed
     later = json.loads(json.dumps(room))
     its = {i['s']: i for m in later['modules'] for g in m['groups'] for i in g['items']}
     its['M1-09']['rq'] = [[rid2, 'غيّر اسم المستحضر إلى Examplin 500.', '1', 'done',
@@ -4203,5 +4203,5 @@ def test_in_the_review_a_document_he_adds_beside_an_items_own_goes_to_claude_as_
     assert (e['slot'], e['ctd'], e['title'], e['name'], e.get('beside'), e.get('replace')) == ('P-01', '3.2.P.1', 'وصف المستحضر وتركيبه', 'p1-annex.pdf', True, None)
     assert stored(pg, fid) == annex.read_bytes()
     assert 'أضفتَه ليوضع بجانب مستندات البند.' in pg.inner_text(room_item('P-01') + ' li[data-gap]')
-    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملف واحد.'
+    assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ملف واحد.'
 

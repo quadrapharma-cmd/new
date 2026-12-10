@@ -514,7 +514,7 @@ body.pv-on { overflow: hidden; }
   </header>
   <main>
     <section class="panel reader" id="reader" aria-labelledby="reader-h">
-      <h2 id="reader-h">ارفع ورقة يقرؤها Claude</h2>
+      <h2 id="reader-h">ارفع ورقة يقرؤها eBOX</h2>
       <p class="hint" id="read-hint"></p>
       <label class="drop" id="drop">
         <b>اختر ملفًا أو اسحبه إلى هنا</b>
@@ -553,7 +553,7 @@ body.pv-on { overflow: hidden; }
       </div>
       <div class="pane" data-pane="product">
         <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
-        <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها Claude. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
+        <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها eBOX. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
         <form id="sheet" data-t="product" novalidate>
           <div id="pr-needs" class="pane" hidden></div>
           <div class="next" id="next-product"></div>
@@ -586,7 +586,7 @@ body.pv-on { overflow: hidden; }
       <div class="pane" data-pane="files" hidden>
         <div class="sheet-h"><h2 id="fl-h">ملفات المستحضر</h2><span class="pill" id="fl-for"></span></div>
         <div id="fl-needs" class="pane" hidden></div>
-        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب. أضف من Google Drive أو ارفع من جهازك، على أي عدد من الدفعات: كل ما تضيفه يُضاف إلى ما قبله، ولك أن تضيف ملفات بعد القراءة أيضًا. ثم يقرؤها Claude صفحةً صفحة، وتظهر هنا نتيجة كل ملف.</p>
+        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب. أضف من Google Drive أو ارفع من جهازك، على أي عدد من الدفعات: كل ما تضيفه يُضاف إلى ما قبله، ولك أن تضيف ملفات بعد القراءة أيضًا. ثم يقرؤها eBOX صفحةً صفحة، وتظهر هنا نتيجة كل ملف.</p>
         <div class="give" id="fl-add">
           <label for="fl-link"><b>أضف من Google Drive</b></label>
           <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="رابط مجلد أو ملف: https://drive.google.com/…">
@@ -595,7 +595,7 @@ body.pv-on { overflow: hidden; }
           <b id="fl-up-h">ارفع من جهازك</b>
           <label class="drop" id="fl-drop">
             <b>اختر ملفات أو اسحبها إلى هنا</b>
-            <span>أي نوع وأي حجم: PDF و Word و Excel والصور والملفات المضغوطة (ZIP و RAR و 7z). الملف الكبير يُرفع على أجزاء ويتحقق Claude من سلامته.</span>
+            <span>أي نوع وأي حجم: PDF و Word و Excel والصور والملفات المضغوطة (ZIP و RAR و 7z). الملف الكبير يُرفع على أجزاء ويتحقق eBOX من سلامته.</span>
             <input type="file" id="fl-pick" class="vh" multiple aria-labelledby="fl-up-h">
           </label>
           <p class="hint" id="fl-up-off" hidden>رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.</p>
@@ -654,7 +654,7 @@ body.pv-on { overflow: hidden; }
     ['BH', 'البحرين'], ['OM', 'عُمان'], ['QA', 'قطر'], ['JO', 'الأردن'], ['IQ', 'العراق'], ['LB', 'لبنان'], ['DE', 'ألمانيا'], ['FR', 'فرنسا'],
     ['IT', 'إيطاليا'], ['ES', 'إسبانيا'], ['NL', 'هولندا'], ['US', 'الولايات المتحدة الأمريكية'], ['XX', 'دولة أخرى']];
   const ROLES = { finished: 'تصنيع المستحضر النهائي', packaging: 'التعبئة والتغليف', release: 'الإفراج عن التشغيلات' };
-  const CONSENT = 'أوافق على أن يضع Claude صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.';
+  const CONSENT = 'أوافق على أن يضع eBOX صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.';
   const PRODUCT_PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
 Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
 Write names exactly as the documents write them; do not translate names of products, companies or substances.
@@ -699,8 +699,8 @@ Answer with one JSON object of exactly this shape:
       savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
       fresh: 'ورقة جديدة فارغة لملف جديد.', kept: 'الملف السابق باقٍ في «الأوراق المحفوظة».',
       empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات المستحضر، أو اضغط «التالي» لتبدأ الملف دونها.',
-      later: 'ما يبقى فارغًا يأخذه Claude من ملفات المستحضر في الخطوة ٧، ويعرضه عليك لتعتمده.',
-      readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه Claude كله. يملأ Claude من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
+      later: 'ما يبقى فارغًا يأخذه eBOX من ملفات المستحضر في الخطوة ٧، ويعرضه عليك لتعتمده.',
+      readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه eBOX كله. يملأ eBOX من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
       rows: [
         { k: 'country', type: 'select', label: 'الدولة المقدَّم إليها الملف', hint: 'تُبنى المتطلبات على هيئة هذه الدولة.', options: COUNTRIES, dflt: 'EG' },
@@ -708,7 +708,7 @@ Answer with one JSON object of exactly this shape:
         { k: 'dosage_form', type: 'text', list: 'forms', label: 'الشكل الصيدلي', hint: 'اختر من القائمة، أو اكتبه كما في النشرة.' },
         { k: 'product_class', type: 'radio', req: true, label: 'نوع المستحضر', options: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' } },
         { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل', variation: 'تغيير على مستحضر مسجّل' } },
-        { k: 'variations', type: 'text', label: 'بنود التغيير في أداة الهيئة', hint: 'إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها Claude من الأوراق.' },
+        { k: 'variations', type: 'text', label: 'بنود التغيير في أداة الهيئة', hint: 'إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها eBOX من الأوراق.' },
         { k: 'registration', type: 'radio', req: true, label: 'التصنيع', options: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } },
         { k: 'applicant', type: 'text', req: true, label: 'مقدِّم الطلب', hint: 'الشركة التي تتقدّم بالملف إلى الهيئة.' },
         { k: 'holder', type: 'text', label: 'صاحب الترخيص', hint: 'الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.' },
@@ -723,14 +723,14 @@ Answer with one JSON object of exactly this shape:
           show: (s) => s.name + (s.strength ? ' ' + s.strength : '') + (s.maker ? ' — ' + s.maker : '') + (s.maker_country ? ' (' + s.maker_country + ')' : '') },
         { k: 'packs', type: 'list', req: true, label: 'العبوات المقدَّمة', hint: 'كل عبوة في سطر.', cols: [['', 'العبوة']], blank: () => '', add: 'إضافة عبوة',
           ph: 'مثال: علبة بها ٣ شرائط × ١٠ أقراص', fromPaper: (p) => clean(p, 200) || null, show: (p) => p },
-        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن هذا الملف.' },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه eBOX عن هذا الملف.' },
       ] },
     company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
       savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
       fresh: 'ورقة شركة جديدة فارغة.', kept: 'الشركة السابقة باقية في «الشركات المحفوظة».',
       empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات الشركة، أو اضغط «التالي» لتكمل دونها الآن.',
       later: 'ما يلزم منه لمستندات الشركة يُترك فراغًا فيها، ويُذكر لك في الخطوة ٨ لتكمله.',
-      readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ Claude ما يجده، وتراجعه أنت قبل الحفظ.',
+      readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ eBOX ما يجده، وتراجعه أنت قبل الحفظ.',
       title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
       rows: [
         { k: 'name_ar', type: 'text', req: true, label: 'اسم الشركة بالعربية', hint: 'كما في السجل التجاري.' },
@@ -751,7 +751,7 @@ Answer with one JSON object of exactly this shape:
         { k: 'consent', type: 'consent', label: 'الموافقة على الختم والتوقيع', hint: 'بدون الموافقة تبقى مستندات الشركة مسودات تطبعها وتوقّعها بنفسك.' },
         { k: 'agent', type: 'group', label: 'الوكيل', hint: 'إن كان للشركة وكيل في البلد يتقدّم بالملفات أو يستورد المستحضرات.',
           fields: [['name', 'اسم الوكيل'], ['address', 'العنوان'], ['license', 'الترخيص أو السجل التجاري'], ['contact', 'المسؤول للتواصل'], ['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']] },
-        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه Claude عن الشركة.' },
+        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه eBOX عن الشركة.' },
       ] },
   };
   const TABS = Object.keys(SPECS);
@@ -962,7 +962,7 @@ Answer with one JSON object of exactly this shape:
   }
   // What a sheet still lacks of the dossier's basic data is said and marked, and stops neither «حفظ» nor «التالي» (his words of 3/12:
   // «دع امكانيه ان البرنانج يتحرك للامام في التالي حتي لو هناك معلومات نقاصة سوف يتم مليها من التبويبات القادمة»): the base program takes what
-  // the product sheet leaves out from the dossier's own pages (Claude's decisions, shown to him at step 7), and a company document
+  // the product sheet leaves out from the dossier's own pages (eBOX's decisions, shown to him at step 7), and a company document
   // written without a fact keeps that gap and says it at step 8.
   const missOf = (t) => SPECS[t].rows.filter((r) => r.req && (r.need ? !r.need(S.f[t].form[r.k]) : emptyVal(r, S.f[t].form[r.k])));
   const blankSheet = (t) => SPECS[t].rows.every((r) => r.type === 'select' || emptyVal(r, S.f[t].form[r.k]));
@@ -1052,7 +1052,7 @@ Answer with one JSON object of exactly this shape:
     openSaved(t, b.dataset.open, () => $('[data-pane="' + t + '"] h2').scrollIntoView({ block: 'start' }), null, $('#saved-list'));
   });
 
-  // ------------------------------------------------------------------ a paper, read by Claude for the open sheet
+  // ------------------------------------------------------------------ a paper, read by eBOX for the open sheet
   const kindOf = (f) => { const ext = (f.name.split('.').pop() || '').toLowerCase();
     if (f.type === 'application/pdf' || ext === 'pdf') return 'pdf';
     if (ext === 'docx' || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx';
@@ -1261,11 +1261,11 @@ Answer with one JSON object of exactly this shape:
   });
 
   // ---- a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي الدرايف ما يتمش احضاره الا لو اليوزر طلب انما يتم
-  // قرايته في مكانه و استخلاص البيانات منه»): «اقرأه من مكانه» asks Claude — a comment that wakes the session that watches this page, and the
-  // request in the store, reads/<id> — and Claude reads the folder or the file on his Drive, whatever its size, and writes back what fills
+  // قرايته في مكانه و استخلاص البيانات منه»): «اقرأه من مكانه» asks eBOX — a comment that wakes the session that watches this page, and the
+  // request in the store, reads/<id> — and eBOX reads the folder or the file on his Drive, whatever its size, and writes back what fills
   // the sheet: nothing of the files comes into the page («أحضره إلى الصفحة» is his own choice). The page names and lists the link with his
-  // connector where this view has it: Claude then knows the files at once, and a link of the product sheet joins the dossier's files
-  // (his word «فمش هتحطه تاني»); without it, Claude lists the link itself. The answer fills the sheet the request was made for as a
+  // connector where this view has it: eBOX then knows the files at once, and a link of the product sheet joins the dossier's files
+  // (his word «فمش هتحطه تاني»); without it, eBOX lists the link itself. The answer fills the sheet the request was made for as a
   // paper read here does — an empty field takes it, a field he wrote is marked where they differ — and once only (`applied`).
   // reads/<id>: {tab, link, id, kind, name, sheet, at, sent, listed, files, state: asked | reading | done | failed | withdrawn,
   //              say (reading), answer (the sheet's reading, as the paper reader's), papers [{name, drive, pages}], said (done), why (failed), applied,
@@ -1273,7 +1273,7 @@ Answer with one JSON object of exactly this shape:
   //              sheet's shape; null when they hold none of its papers) and co_applied}
   // reads/<id>/listing/0: {drive: {id, kind, name}, listed, files [{id, name, size, path}], more, native [names], gdocs [{id, name, mime, path}]}
   // A sheet keeps its requests (drive_reads [{rid, link, id, kind, name, at, off}]) in its draft, and in the store once it is saved.
-  // What the store and Claude give is set as text only.
+  // What the store and eBOX give is set as text only.
   const READS_KEPT = 10, LIST_BYTES = 200 * 1024;
   S.reads = {}; S.rmsg = {}; S.applied = new Set(); S.coApplied = new Set(); S.rsend = false; S.joining = false;
   const readsOf = (v) => (Array.isArray(v) ? v : []).filter((e) => e && typeof e === 'object' && /^rd-[a-z0-9-]{6,40}$/.test(String(e.rid || '')))
@@ -1292,8 +1292,8 @@ Answer with one JSON object of exactly this shape:
     if (S.rmsg[t]) return S.rmsg[t];
     const e = lastRead(t), r = readOf(e);
     if (!r) return null;
-    if (r.state === 'asked') return r.sent ? ['run', 'أُرسل الطلب إلى Claude، ولم يبدأ القراءة بعد.'] : ['bad', 'حُفظ طلب قراءة الرابط، ولم يصل إلى Claude من الصفحة. ' + CHAT];
-    if (r.state === 'reading') return ['run', clean(r.say, 400) || 'يقرأ Claude ' + (e.kind === 'file' ? 'الملف' : 'المجلد') + ' من مكانه على Google Drive…'];
+    if (r.state === 'asked') return r.sent ? ['run', 'أُرسل الطلب إلى eBOX، ولم يبدأ القراءة بعد.'] : ['bad', 'حُفظ طلب قراءة الرابط، ولم يصل إلى eBOX من الصفحة. ' + CHAT];
+    if (r.state === 'reading') return ['run', clean(r.say, 400) || 'يقرأ eBOX ' + (e.kind === 'file' ? 'الملف' : 'المجلد') + ' من مكانه على Google Drive…'];
     if (r.state === 'failed') return ['bad', clean(r.why, 500) || 'تعذّرت قراءة الرابط؛ اطلبها مرة أخرى.'];
     return null;
   }
@@ -1303,7 +1303,7 @@ Answer with one JSON object of exactly this shape:
     const go = $('#drive-read');
     go.hidden = !inPlace; go.disabled = !!(S.rsend || S.busy || S.fetching); go.textContent = S.rsend ? 'يُرسل الطلب…' : 'اقرأه من مكانه';
     $('#drive-go').hidden = !bring;
-    $('#drive-how').textContent = [inPlace ? '«اقرأه من مكانه»: يقرؤه Claude على Google Drive أيًّا كان حجمه، ولا يُنقل منه شيء إلى هذه الصفحة، ثم تمتلئ الخانات هنا بما يجده.' : '',
+    $('#drive-how').textContent = [inPlace ? '«اقرأه من مكانه»: يقرؤه eBOX على Google Drive أيًّا كان حجمه، ولا يُنقل منه شيء إلى هذه الصفحة، ثم تمتلئ الخانات هنا بما يجده.' : '',
       bring ? '«أحضره إلى الصفحة»: يُنقل الملف إلى هنا (حتى ١٠ ميجابايت)، ثم تضغط «اقرأ الورقة».' : ''].filter(Boolean).join(' ');
     const co = paintCoRead();                  // the company sheet's request for the product's link speaks in its own box, not twice
     const m = on && !co ? noteOf(t) : null;
@@ -1317,7 +1317,7 @@ Answer with one JSON object of exactly this shape:
     const link = driveLink($('#drive-link').value), url = clean($('#drive-link').value, 600);
     if (!link) return tell('bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
     if (!S.db) return tell('bad', NO_STORE);
-    if (pendingRead(t) && lastRead(t).id === link.id) return tell('', 'طلبتَ قراءة هذا الرابط، وما زال Claude يعمل عليه.');
+    if (pendingRead(t) && lastRead(t).id === link.id) return tell('', 'طلبتَ قراءة هذا الرابط، وما زال eBOX يعمل عليه.');
     S.rsend = true; paintFiles();
     try {
       let kind = link.folder ? 'folder' : 'file', name = null, list = null;
@@ -1337,15 +1337,15 @@ Answer with one JSON object of exactly this shape:
           }
         } catch (e) {
           if (gen !== S.gen) return;
-          if (e && e.code === 'tool_error') return tell('bad', driveWhy(e));      // his Drive does not give this link: nothing is asked of Claude
-          list = null;                                                            // his connector cannot be used in this view: Claude lists the link
+          if (e && e.code === 'tool_error') return tell('bad', driveWhy(e));      // his Drive does not give this link: nothing is asked of eBOX
+          list = null;                                                            // his connector cannot be used in this view: eBOX lists the link
         }
         if (gen !== S.gen) return;
         if (list && !list.files.length && !list.gdocs.length) return tell('bad', list.native.length
           ? 'ما في هذا الرابط لا يُقرأ: لا PDF فيه ولا Word ولا صورة ولا مستند Google.' : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
       }
       const rid = uid('rd'), what = kind === 'file' ? 'الملف' : 'المجلد';
-      tell('run', 'يُرسل الطلب إلى Claude…');
+      tell('run', 'يُرسل الطلب إلى eBOX…');
       const how = await wake($('#drive-read'), 'اقرأ من مكانه على Google Drive ما يملأ «' + SHEET_AR[t] + '» — الطلب (' + rid + ').', tell);
       if (how === 'stop' || gen !== S.gen) return;
       const at = new Date().toISOString();
@@ -1364,9 +1364,9 @@ Answer with one JSON object of exactly this shape:
       if (gen !== S.gen) return;                                 // he opened another dossier meanwhile: the answer fills no other sheet
       st.reads = [...st.reads, { rid, link: url, id: link.id, kind, name, at, off: false }].slice(-READS_KEPT);
       keepReads(t); $('#drive-link').value = '';
-      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى Claude: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا'
+      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى eBOX: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا'
         + (t === 'product' ? ' وفي «بيانات الشركة»' : '') + ' بما يجده.'
-        : 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. ' + CHAT);
+        : 'حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ' + CHAT);
       if (t === 'product') joinLinks();
     } finally { S.rsend = false; paintFiles(); }
   }
@@ -1379,7 +1379,7 @@ Answer with one JSON object of exactly this shape:
         S.applied.add(e.rid);
         let res = null;
         try { res = apply(t, r.answer); }
-        catch (err) { S.rmsg[t] = ['bad', 'جاء رد Claude على قراءة الرابط بصيغة غير متوقعة؛ اطلب القراءة مرة أخرى.']; continue; }
+        catch (err) { S.rmsg[t] = ['bad', 'جاء رد eBOX على قراءة الرابط بصيغة غير متوقعة؛ اطلب القراءة مرة أخرى.']; continue; }
         const at = new Date().toISOString();
         const papers = (Array.isArray(r.papers) ? r.papers : []).filter(isMap).slice(0, 20)
           .map((p) => Object.assign({ name: clean(p.name, 150) || e.name || 'Google Drive', at }, driveUrl(p.drive) ? { drive: driveUrl(p.drive) } : {}));
@@ -1390,9 +1390,9 @@ Answer with one JSON object of exactly this shape:
         if (t === 'product') serveCompany();
         const co = t === 'product' && S.f.company.co === e.rid ? coName(r.company) : null;        // the company sheet filled from the same reading
         const said = [], note = clean(r.said, 500);
-        if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه Claude من الرابط');
+        if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه eBOX من الرابط');
         if (res.differs) said.push('ويختلف ما فيه عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
-        S.rmsg[t] = [said.length || co !== null ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الرابط بيانات لهذه الخانات.')
+        S.rmsg[t] = [said.length || co !== null ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد eBOX في الرابط بيانات لهذه الخانات.')
           + (co !== null ? ' ومنه مُلئت «بيانات الشركة»' + (co ? ' ببيانات «' + co + '»' : '') + ' لتراجعها.' : '') + (note ? ' ' + note : '')];
       }
     }
@@ -1429,7 +1429,7 @@ Answer with one JSON object of exactly this shape:
     } finally { S.joining = false; }
   }
   // the company of a dossier whose product sheet was read from a Drive link (his choice of 7/12, a vaccine made in its maker's name: «Serum
-  // Institute of India» — «Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة»): while the dossier has no company, the
+  // Institute of India» — «eBOX يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة»): while the dossier has no company, the
   // company sheet offers that link, read where it is for the company the dossier is made in the name of — its applicant, else its holder
   function coFor() {
     const sid = sidNow(), kept = (sid && S.f.product.items.find((x) => x.id === sid)) || {};
@@ -1446,7 +1446,7 @@ Answer with one JSON object of exactly this shape:
   }
   const coReadBtn = (cls) => el('button', { type: 'button', class: 'btn ' + cls, 'data-coread': '1', disabled: S.rsend || S.busy || S.fetching || null },
     'اقرأ بيانات الشركة من رابط المستحضر');
-  function coReadNow() {                      // the company sheet's request for the product's own link: while Claude reads it, and what it filled
+  function coReadNow() {                      // the company sheet's request for the product's own link: while eBOX reads it, and what it filled
     const e = S.tab === 'company' ? lastRead('company') : null, c = S.f.company;
     if (!e || !S.f.product.reads.some((x) => x.id === e.id) || (c.id && !c.dirty)) return null;        // saved: the sheet speaks for itself
     return noteOf('company');
@@ -1460,8 +1460,8 @@ Answer with one JSON object of exactly this shape:
     box.dataset.sig = sig;
     if (d) {
       box.replaceChildren(...[el('h3', { text: 'بيانات الشركة من رابط المستحضر' }),
-        d.none ? el('p', {}, 'لم يجد Claude في «', el('bdi', { text: d.folder }), '» أوراقَ الشركة التي يُقدَّم الملف باسمها. املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
-          : el('p', { class: 'msg ok' }, 'ملأ Claude هذه الورقة مما وجده في «', el('bdi', { text: d.folder }), '» حين قرأه أول مرة: ',
+        d.none ? el('p', {}, 'لم يجد eBOX في «', el('bdi', { text: d.folder }), '» أوراقَ الشركة التي يُقدَّم الملف باسمها. املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
+          : el('p', { class: 'msg ok' }, 'ملأ eBOX هذه الورقة مما وجده في «', el('bdi', { text: d.folder }), '» حين قرأه أول مرة: ',
             counted(d.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة'), d.name ? [' من بيانات «', el('bdi', { text: d.name }), '»'] : '', '. راجع الخانات المعلَّمة ثم احفظ.'),
         rem.length ? el('ul', { class: 'remarks', 'aria-label': 'ملاحظات القراءة' }, rem.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x })))) : null].filter(Boolean));
       box.hidden = false;
@@ -1476,7 +1476,7 @@ Answer with one JSON object of exactly this shape:
     if (!o) { box.replaceChildren(); box.hidden = true; return false; }
     box.replaceChildren(el('h3', { text: 'بيانات الشركة من رابط المستحضر' }),
       el('p', {}, 'قُرئت بيانات المستحضر من «', el('bdi', { text: o.e.name || 'Google Drive' }), '» على Google Drive. ',
-        o.who ? ['يقرأ Claude منه بيانات ', o.role === 'applicant' ? 'مقدِّم الطلب' : 'صاحب الترخيص', ' «', el('bdi', { text: o.who }), '»'] : 'يقرأ Claude منه بيانات الشركة التي يُقدَّم الملف باسمها',
+        o.who ? ['يقرأ eBOX منه بيانات ', o.role === 'applicant' ? 'مقدِّم الطلب' : 'صاحب الترخيص', ' «', el('bdi', { text: o.who }), '»'] : 'يقرأ eBOX منه بيانات الشركة التي يُقدَّم الملف باسمها',
         '، فتمتلئ بها هذه الورقة لتراجعها ثم تحفظها.'),
       el('div', { class: 'acts' }, coReadBtn('primary')),
       el('p', { class: 'hint', text: 'أو افتح شركة من «الشركات المحفوظة»، أو املأ الورقة بنفسك.' }));
@@ -1490,7 +1490,7 @@ Answer with one JSON object of exactly this shape:
   const coPart = (r) => (r && isMap(r.company) ? r.company : null);
   const coName = (co) => (isMap(co) ? clean(co.name_en, 150) || clean(co.name_ar, 150) : '');
   const coHas = (co) => !!co && Object.entries(co).some(([k, v]) => k !== 'where' && k !== 'remarks' && (isMap(v) ? Object.values(v).some((x) => clean(x)) : !!clean(v)));
-  function coFromRead() {                     // the product sheet's last reading Claude answered
+  function coFromRead() {                     // the product sheet's last reading eBOX answered
     const e = [...S.f.product.reads].reverse().find((x) => (readOf(x) || {}).state === 'done');
     return e ? { e, r: readOf(e) } : null;
   }
@@ -1533,7 +1533,7 @@ Answer with one JSON object of exactly this shape:
     if (b && !b.disabled) (b.dataset.costop ? stopRead : coRead)();
   });
   $('#drive-read').addEventListener('click', () => readInPlace());
-  async function stopRead() {                 // he withdraws the open sheet's request: Claude reads nothing of it, and its answer is not applied
+  async function stopRead() {                 // he withdraws the open sheet's request: eBOX reads nothing of it, and its answer is not applied
     const t = S.tab, e = lastRead(t);
     if (!e || !pendingRead(t)) return;
     e.off = true; keepReads(t);
@@ -1551,7 +1551,7 @@ Answer with one JSON object of exactly this shape:
   const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return [c, x]; };
   // A paper is read whole: every page of a PDF (up to MAX_PAGES), its text as text and a scanned page as its picture, in parts of
-  // as many pictures as one call may carry; when there is more than one part, Claude puts the parts together in a last call (a later
+  // as many pictures as one call may carry; when there is more than one part, eBOX puts the parts together in a last call (a later
   // approval changes what an earlier paper said: his combined files hold the licence, its variations and the certificates in one PDF).
   const MAX_PAGES = 80, MAX_PARTS = 10, PART_BYTES = 120000, AT_ONCE = 2, enc = new TextEncoder();
   const stopped = () => { if (S.abort && S.abort.signal.aborted) throw { code: 'cancelled' }; };
@@ -1568,7 +1568,7 @@ Answer with one JSON object of exactly this shape:
         const tc = await page.getTextContent();
         const text = tc.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+/g, ' ').trim();
         if (text.replace(/\s/g, '').length >= 60) { units.push({ file: f.name, pages: n, page: p, text: text.slice(0, 6000) }); continue; }
-        if (!can) { units.push({ file: f.name, pages: n, page: p, scan: true }); continue; }      // this view sends no pictures to Claude
+        if (!can) { units.push({ file: f.name, pages: n, page: p, scan: true }); continue; }      // this view sends no pictures to eBOX
         const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: Math.min(2.5, 1600 / Math.max(1, v1.width)) });
         const [c, x] = canvasOf(vp.width, vp.height);
         await page.render({ canvasContext: x, viewport: vp }).promise;
@@ -1874,16 +1874,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
     } catch (e) { throw { code: 'doc_failed', why: (e && e.why) || 'damaged', file: f.name }; }
   }
   const FINAL = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled'];
-  const WHY = { not_granted: 'لم يُؤذَن لهذه الصفحة باستعمال Claude. اسمح بذلك من «الأذونات» في الصفحة، أو املأ الخانات بنفسك.',
+  const WHY = { not_granted: 'لم يُؤذَن لهذه الصفحة باستعمال eBOX. اسمح بذلك من «الأذونات» في الصفحة، أو املأ الخانات بنفسك.',
                 sampling_disabled: 'قراءة الأوراق غير متاحة في هذا الحساب الآن؛ املأ الخانات بنفسك.',
                 not_declared: 'قراءة الأوراق غير مفعّلة في هذه الصفحة؛ املأ الخانات بنفسك.',
                 capability_disabled: 'قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.',
                 rate_limited: 'بلغتَ حدّ الاستخدام الآن؛ أعد المحاولة بعد قليل.',
                 session_expired: 'انتهت جلستك في claude.ai؛ حدّث الصفحة ثم أعد المحاولة.',
                 cancelled: 'أُلغيت القراءة.',
-                no_images: 'في الورقة صفحات ممسوحة، وهذا العرض لا يرسل الصور إلى Claude. ارفع نسخة فيها نص، أو املأ الخانات بنفسك.',
+                no_images: 'في الورقة صفحات ممسوحة، وهذا العرض لا يرسل الصور إلى eBOX. ارفع نسخة فيها نص، أو املأ الخانات بنفسك.',
                 empty: 'لم يُقرأ من الورقة نص ولا صورة.',
-                bad_answer: 'جاء رد Claude بصيغة غير متوقعة؛ أعد المحاولة.' };
+                bad_answer: 'جاء رد eBOX بصيغة غير متوقعة؛ أعد المحاولة.' };
   const whyAr = (e) => { const c = (e && e.code) || '';
     if (c === 'pdf_failed') return 'تعذّر فتح ملف PDF «' + e.file + '». تأكّد من أنه غير محمي بكلمة مرور، أو املأ الخانات بنفسك.';
     if (c === 'docx_failed') return 'تعذّرت قراءة ملف Word «' + e.file + '». احفظه بصيغة PDF وارفعه مرة أخرى.';
@@ -1916,7 +1916,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return { filled, differs };
   }
   async function read() {
-    if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while Claude reads
+    if (S.busy) { if (S.abort) S.abort.abort(); return; }                // the button reads «إيقاف القراءة» while eBOX reads
     if (!S.files.length || !S.sample || S.fetching) return;
     const t = S.tab, files = S.files.slice(), units = [], gen = S.gen;
     S.busy = true; S.abort = new AbortController(); paintFiles(); S.f[t].remarks = []; paintRemarks(t);
@@ -1937,8 +1937,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const parts = all.slice(0, MAX_PARTS), k = parts.length, got = [], unread = all.slice(MAX_PARTS).flatMap((p) => p.units);
       const opts = { modelTier: 'default', cache: false, signal: S.abort.signal };
       let done = 0, next = 0, last = null;
-      const progress = () => say('#read-msg', 'run', k === 1 ? 'يقرأ Claude ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…'
-        : 'يقرأ Claude الأوراق في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + (done ? '، وانتهى من ' + AR(done) + ' منها' : '') + '…');
+      const progress = () => say('#read-msg', 'run', k === 1 ? 'يقرأ eBOX ' + (files.length > 1 ? 'الأوراق' : 'الورقة') + '…'
+        : 'يقرأ eBOX الأوراق في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + (done ? '، وانتهى من ' + AR(done) + ' منها' : '') + '…');
       const one = async (i) => {
         const { prompt, images } = partPrompt(t, parts[i], i + 1, k);
         try { got[i] = await S.sample.json(prompt, images.length ? Object.assign({ images }, opts) : opts); }
@@ -1960,7 +1960,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       if (!answers.length) throw last || { code: 'bad_answer' };
       let answer = answers[0];
       if (answers.length > 1) {
-        say('#read-msg', 'run', 'يجمع Claude ما وجده في الأجزاء، على تاريخ كل موافقة…');
+        say('#read-msg', 'run', 'يجمع eBOX ما وجده في الأجزاء، على تاريخ كل موافقة…');
         answer = await S.sample.json(MERGE(answers.length) + SPECS[t].prompt + '\n\nTHE PARTS\n'
           + answers.map((a, j) => '=== PART ' + (j + 1) + ' ===\n' + JSON.stringify(a)).join('\n\n'), opts);
       }
@@ -1972,14 +1972,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const said = [];
       if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' من الورقة');
       if (res.differs) said.push('وتختلف الورقة عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
-      let text = said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد Claude في الورقة بيانات لهذه الخانات.';
+      let text = said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد eBOX في الورقة بيانات لهذه الخانات.';
       const pages = units.filter((u) => u.page && (u.text != null || u.image)).length - unread.filter((u) => u.page).length;
       if (pages > 0 && k > 1) text += ' قرأ ' + counted(pages, 'صفحة واحدة', 'صفحتين', 'صفحات', 'صفحة') + ' في ' + counted(k, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + '.';
       const miss = {};                                           // what was not read, said by file and page
       for (const u of unread.concat(units.filter((x) => x.scan))) (miss[u.file] = miss[u.file] || []).push(u.page);
       for (const u of units.filter((x) => x.beyond)) (miss[u.file] = miss[u.file] || []).push(...Array.from({ length: u.beyond[1] - u.beyond[0] + 1 }, (_, j) => u.beyond[0] + j));
       const lost = Object.entries(miss).map(([f, ps]) => { const q = ps.filter(Boolean).sort((a, b) => a - b); return '«' + f + '»' + (q.length ? ' (ص ' + span(q, true) + ')' : ''); });
-      if (lost.length) text += ' ولم تُقرأ: ' + lost.join('، ') + (scans ? '؛ لأن هذا العرض لا يرسل صور الصفحات الممسوحة إلى Claude' : '؛ ارفع الأوراق التي فيها البيانات وحدها') + '.';
+      if (lost.length) text += ' ولم تُقرأ: ' + lost.join('، ') + (scans ? '؛ لأن هذا العرض لا يرسل صور الصفحات الممسوحة إلى eBOX' : '؛ ارفع الأوراق التي فيها البيانات وحدها') + '.';
       say('#read-msg', said.length ? 'ok' : 'bad', text);
     } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', whyAr(e)); }
     finally { S.busy = false; S.abort = null; paintFiles(); }
@@ -2004,7 +2004,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     ['التقسيم', 'يقسم الورق إلى مستندات، ويقترح لكل مستند اسمه ومكانه.'],
     ['التجميع', 'يبني مجلدات الملف بترتيب CTD، ويطابق كل صفحة بأصلها.'],
     ['الفحص', 'يُخرج الملاحظات على الملف.'],
-    ['القرار', 'يقرر Claude ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.'],
+    ['القرار', 'يقرر eBOX ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.'],
     ['التصحيح وبناء الناقص', 'يصحّح ما يمكن تصحيحه داخل المستندات والنشرات، ويكتب مستندات الشركة الناقصة.'],
     ['الملف الإلكتروني', 'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'],
     ['التقرير', 'تقرير بالعربية، Word و PDF.']];
@@ -2032,7 +2032,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (!r || !['running', 'needs', 'done', 'failed'].includes(r.state)) return 'sent';
     return r.state === 'needs' && went(n, run, r) ? 'running' : r.state;
   }
-  // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is Claude's, made once step 10 of his last request is done
+  // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is eBOX's, made once step 10 of his last request is done
   const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
   const OUT = 'outputs';                                       // «المخرجات»: a standing download place for this dossier's deliverables
   const TRACK = 'track';                                       // «المسار»: the company-level 33-month registration-completion track, the first tab
@@ -2055,9 +2055,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     pending: ['نموذج عمود «المُلحق 1» (الهدف / الدليل) لكل محطة.', 'قائمة اعتماد لكل مستحضر وعمود رقم الصندوق (Box ID).',
               'رابط مخصَّص للمسار.', 'إيقاع «آخر شهرين» قبل كل محطة.', 'التحقّق من توقيع رئيس الشركة واعتماد البنك.', 'رسم مقداره 1000 جنيه.'],
   };
-  const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى Claude', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
+  const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى eBOX', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
   // «حدّث الملف بما أضفت»: his press that builds the file again with what he added — steps 9 and 10 asked again, each with the press's id
-  // (step 8 first, by Claude, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
+  // (step 8 first, by eBOX, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
   const updOf = (run) => { const u = run && isMap(run.update) && run.update.id ? run.update : null, a = askedOf(run, STEPS_N);
     return u && a && a.update === u.id ? u : null; };
   // the press still going: until the review of the package it builds has come (step 10 done, and the record made from it)
@@ -2183,11 +2183,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const val = (v) => { const s = v == null ? '' : String(v); return el('bdi', { dir: dirOf(s), text: s }); };
   const put = (box, ...kids) => box.replaceChildren(...kids.flat(Infinity).filter((c) => c != null && c !== false));   // as el() takes its children: nothing for a part that is absent
 
-  // sending a request to Claude from the page (his words of 2/12: «مينفعش اشتغل هناك و اجي اقولك هنا»): a comment sent to Claude at his
+  // sending a request to eBOX from the page (his words of 2/12: «مينفعش اشتغل هناك و اجي اقولك هنا»): a comment sent to eBOX at his
   // click wakes the session that watches this page. Where it cannot be sent, the request is kept in the page and he says «كمل» in the chat.
   S.ask = null;                                               // 'available' | 'writers_only' | 'no_session' | 'off'; null: not known yet
   const canAsk = () => S.ask === 'available';
-  const CHAT = 'قل لـ Claude في المحادثة: «كمل».';
+  const CHAT = 'قل لـ eBOX في المحادثة: «كمل».';
   let asking = false;
   async function refreshAsk() {                               // a cheap snapshot, taken again whenever a control that sends is shown
     if (!S.comments || asking) return;
@@ -2210,7 +2210,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return 'chat';
     }
   }
-  const sentWord = (how) => (how === 'sent' ? ['ok', 'أُرسل إلى Claude: يعمل الآن، ويحدّث هذا التبويب بنفسه.'] : ['bad', 'حُفظ طلبك، ولم يصل إلى Claude من الصفحة. ' + CHAT]);
+  const sentWord = (how) => (how === 'sent' ? ['ok', 'أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.'] : ['bad', 'حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ' + CHAT]);
 
   // the run document: one write at a time, each a merge of what the press changed (a key set to null is taken away)
   let runQueue = Promise.resolve();
@@ -2368,7 +2368,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         offer.map((x) => el('button', { type: 'button', class: 'btn sm', 'data-company': x.id, disabled: S.R.busy || null }, val(SPECS.company.title(x)))),
         st.items.length > offer.length ? el('span', { class: 'hint', text: 'وغيرها في «الشركات المحفوظة».' }) : null) : null,
       miss.length ? el('p', { class: 'hint wide', 'data-miss': miss.length, text: missWord(t, miss) }) : null,
-      late && !gone ? el('p', { class: 'hint wide', text: 'بدأ Claude قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
+      late && !gone ? el('p', { class: 'hint wide', text: 'بدأ eBOX قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
       msgOf(t));
   }
   async function nextFromSheet(t) {
@@ -2394,7 +2394,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
   // ---- a dossier cancelled (his words of 3/12: «الغاء الملف غير موجود»). Everything the page holds for the open dossier goes, and nothing
   // else: its sheet, its run, the steps' records, the files he uploaded for it, its results and what was kept of it. The company's sheet
-  // stays, and nothing of his on Google Drive is touched. An asset goes only when nothing else in the page points at it. Claude's
+  // stays, and nothing of his on Google Drive is touched. An asset goes only when nothing else in the page points at it. eBOX's
   // session is told first, at his press, when it may hold work of this dossier; then the run is marked (`cancelled`: what the session
   // goes by — STEPS.md §3), the files go, and the sheet last: a cancelling cut short is still listed, and the same button finishes it.
   const HEX32 = /^[0-9a-f]{32}$/;
@@ -2432,7 +2432,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     flow('product', '', ''); say(msg, 'run', 'جارٍ إلغاء الملف…');
     let how = 'none';
     try {
-      if (askedAny(run) || Object.keys(S.R.steps).length) {      // a step was asked of Claude at some time: his session may hold work of this dossier
+      if (askedAny(run) || Object.keys(S.R.steps).length) {      // a step was asked of eBOX at some time: his session may hold work of this dossier
         how = await wake($('#cancel'), 'ألغيتُ هذا الملف وحذفتُه من الصفحة: أوقف العمل عليه واحذف ما بقي منه — الملف «' + name + '» (' + sid + ').', 'product');
         if (how === 'stop') return say(msg, '', '');             // nothing was sent, and the bar says why: nothing is deleted, he presses again
       }
@@ -2443,7 +2443,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       try {
         for (const a of plan.assets) await S.assets.delete(a);
         for (const n of plan.steps) await S.db.doc('runs/' + sid + '/steps/' + n).delete();
-        for (const e of S.f.product.reads) {                      // what Claude was asked to read for its sheet, and the listing it was given
+        for (const e of S.f.product.reads) {                      // what eBOX was asked to read for its sheet, and the listing it was given
           await S.db.doc('reads/' + e.rid + '/listing/0').delete(); await S.db.doc('reads/' + e.rid).delete(); }
         await S.db.doc('kept/' + sid).delete();
         await runQueue.then(() => S.db.doc('runs/' + sid).delete());
@@ -2452,7 +2452,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       delete S.R.runs[sid]; S.f.product.items = S.f.product.items.filter((x) => x.id !== sid);
       if (sidNow() === sid) turnTo(null);
       say(msg, 'ok', 'أُلغي الملف «' + name + '» وحُذف من الصفحة. بيانات الشركة باقية في «الشركات المحفوظة».'
-        + (how === 'sent' ? ' وأُبلغ Claude ليوقف العمل عليه.' : how === 'chat' ? ' لم يصل ذلك إلى Claude من الصفحة: قل له في المحادثة: «ألغِ الملف ' + name + '».' : ''));
+        + (how === 'sent' ? ' وأُبلغ eBOX ليوقف العمل عليه.' : how === 'chat' ? ' لم يصل ذلك إلى eBOX من الصفحة: قل له في المحادثة: «ألغِ الملف ' + name + '».' : ''));
       $('[data-pane="product"] h2').scrollIntoView({ block: 'start' });
     } finally { S.R.busy = false; S.dropping = null; DROP_BTNS.forEach((b) => { $('#' + b).disabled = false; }); paintSaved(); paintFlow(); }
   }
@@ -2678,8 +2678,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // ---- what the tab shows: the dossier's files in one list, each with what the reading gave for it, and the reading itself
   // (step 1's record; `inputs` in it names each file by its id here: read with its pages, opened — an archive — with what was in it,
   // not read and why, or never arrived and what he does about it)
-  const IN_STATE = { read: ['ready', 'قُرئ'], opened: ['ready', 'فُتح وقُرئ ما فيه'], aside: ['', 'وُضع جانبًا'], unread: ['bad', 'لم يُقرأ'], missing: ['bad', 'لم يصل إلى Claude'],
-    bad: ['bad', 'وصل غير سليم'], fetched: ['wait', 'وصل إلى Claude'], waiting: ['wait', 'ينتظر الإحضار'] };
+  const IN_STATE = { read: ['ready', 'قُرئ'], opened: ['ready', 'فُتح وقُرئ ما فيه'], aside: ['', 'وُضع جانبًا'], unread: ['bad', 'لم يُقرأ'], missing: ['bad', 'لم يصل إلى eBOX'],
+    bad: ['bad', 'وصل غير سليم'], fetched: ['wait', 'وصل إلى eBOX'], waiting: ['wait', 'ينتظر الإحضار'] };
   const inputsOf = (rec) => new Map((rec && Array.isArray(rec.inputs) ? rec.inputs : []).filter((x) => isMap(x) && x.id).map((x) => [String(x.id), x]));
   // the files added after the reading he asked for last, and the ones of that reading that are no longer here
   function sinceRead(run) {
@@ -2692,7 +2692,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const fresh = new Set(all.filter((f) => !by.has(String(f.id)) && (whole || later(f))).map((f) => String(f.id)));
     const here = new Set(all.map((f) => String(f.id))), gone = [...by.keys()].filter((id) => !here.has(id)).length;
     const sig = typeof a1.src === 'string' && a1.src !== srcSig(run) && a1.src !== oldSig(run);
-    // his files that did not reach Claude, or not sound, and are still listed: the reading is offered again once he has seen to them
+    // his files that did not reach eBOX, or not sound, and are still listed: the reading is offered again once he has seen to them
     const lost = all.filter((f) => ['missing', 'bad'].includes((by.get(String(f.id)) || {}).state)).length;
     return { fresh, gone, changed: fresh.size > 0 || gone > 0 || (!whole && sig), lost, cut };
   }
@@ -2735,11 +2735,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const a1 = askedOf(run, 1), st = stateOf(1), rec = recOf(1), on = !!sidNow() && !!S.db, late = !!askedOf(run, 7), out = [];
     const more = [since.fresh.size ? 'أُضيف ' + files_(since.fresh.size) : '', since.gone ? 'أُزيل ' + files_(since.gone) : ''].filter(Boolean).join('، و');
     if (!n) out.push(el('p', {}, 'أضف ملفات المستحضر: رابطًا من Google Drive، أو ارفعها من جهازك.'), el('div', { class: 'acts' }, nextBtn({ 'data-read': 'first', disabled: true }, 'اقرأ الملفات ←')));
-    else if (!a1) out.push(el('p', {}, 'لديك ' + files_(n) + (total ? ' (' + size(total) + ')' : '') + '. «اقرأ الملفات» يسلّمها إلى Claude ليقرأها صفحةً صفحة (الخطوة ١)، وتظهر هنا نتيجة كل ملف.'),
+    else if (!a1) out.push(el('p', {}, 'لديك ' + files_(n) + (total ? ' (' + size(total) + ')' : '') + '. «اقرأ الملفات» يسلّمها إلى eBOX ليقرأها صفحةً صفحة (الخطوة ١)، وتظهر هنا نتيجة كل ملف.'),
       el('div', { class: 'acts' }, nextBtn({ 'data-read': 'first', disabled: S.R.busy || !on || null }, 'اقرأ الملفات ←')),
       // what the reading means for his files and for what comes of them: said before he presses
-      el('p', { class: 'hint wide', id: 'fl-keep', text: 'يقرأ Claude هذه الملفات في جلسة عمله، وتُحفظ نتيجة كل خطوة، وفي آخرها التقارير وحزمة التقديم، في هذه الصفحة الخاصة بك؛ ولا يُنشر منها شيء في مكان آخر.' }),
-      S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «اقرأ الملفات» ' + CHAT }) : null);
+      el('p', { class: 'hint wide', id: 'fl-keep', text: 'يقرأ eBOX هذه الملفات في جلسة عمله، وتُحفظ نتيجة كل خطوة، وفي آخرها التقارير وحزمة التقديم، في هذه الصفحة الخاصة بك؛ ولا يُنشر منها شيء في مكان آخر.' }),
+      S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد «اقرأ الملفات» ' + CHAT }) : null);
     else if (S.db && !S.R.stepsLoaded) out.push(el('p', {}, 'جارٍ تحميل نتيجة القراءة…'));
     else if (st === 'sent' || st === 'running') {
       const w = workBox(1, a1, rec, run); w.classList.add('wide'); out.push(w);
@@ -2748,7 +2748,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const w = failBox(rec); w.classList.add('wide');
       out.push(w, el('p', {}, 'لم تكتمل القراءة. بعد معالجة السبب اضغط «أعد المحاولة».'), el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', 'data-sure': '1', disabled: S.R.busy || !on || null }, 'أعد المحاولة')));
     } else if (S.R.confirm === 'files') out.push(el('p', {}, 'تُعاد القراءة من أولها بكل الملفات' + (reachedIdx(run) > ORDER.indexOf('s1') ? '، وتُسلَّم الخطوات التي بعدها من جديد واحدةً واحدة' : '')
-        + (late ? '، وتُترك قرارات Claude التي بُنيت على القراءة السابقة' : '') + '. أتريد ذلك؟'),
+        + (late ? '، وتُترك قرارات eBOX التي بُنيت على القراءة السابقة' : '') + '. أتريد ذلك؟'),
       el('div', { class: 'acts' }, nextBtn({ 'data-read': 'again', 'data-sure': '1' }, 'نعم، أعد القراءة'), el('button', { type: 'button', class: 'btn', 'data-cancel': '1' }, 'إلغاء')));
     else {
       if (rec && rec.headline) out.push(el('p', { class: 'wide', id: 'fl-read', text: rec.headline }));
@@ -2758,26 +2758,26 @@ Write the one sheet they give together, as the documents stand at the latest dat
         el('button', { type: 'button', class: 'btn', 'data-goto': 's1' }, 'إلى الخطوة ١ ←'));
       if (since.changed) out.push(el('p', { id: 'fl-changed' }, (more || 'تغيّرت الملفات') + ' بعد القراءة. «اقرأ الملفات من جديد» يجعل القراءة على ملفاتك كما هي الآن.'), anew());
       // a file that did not arrive may be seen to outside this page (its sharing on Google Drive): the reading is asked again here
-      else if (since.lost) out.push(el('p', { id: 'fl-lost' }, 'عالج السبب المذكور أمام كل ملف لم يصل (' + AR(since.lost) + ')، ثم اضغط «اقرأ الملفات من جديد» ليُحضر Claude ملفاتك كلها ويقرأها. ولك أن تمضي بما قُرئ.'), anew());
+      else if (since.lost) out.push(el('p', { id: 'fl-lost' }, 'عالج السبب المذكور أمام كل ملف لم يصل (' + AR(since.lost) + ')، ثم اضغط «اقرأ الملفات من جديد» ليُحضر eBOX ملفاتك كلها ويقرأها. ولك أن تمضي بما قُرئ.'), anew());
       else out.push(el('p', {}, (inputsOf(rec).size ? 'قُرئت ملفاتك: نتيجة كل ملف أمامه، وتفاصيل القراءة في تبويب «١ القراءة».' : 'قُرئت ملفاتك؛ تفاصيل القراءة في تبويب «١ القراءة».')
           + ' ما تضيفه بعد الآن يظهر هنا «جديدًا» إلى أن تُعاد القراءة.'),
         el('div', { class: 'acts' }, nextBtn({ 'data-goto': 's1', disabled: null }, 'إلى الخطوة ١ ←')));
     }
     const m = S.R.msg.files, over = m && st !== 'sent' && st !== 'running' && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);
-    if (!over) out.push(msgOf('files'));                         // «أُرسل إلى Claude» says nothing once the reading has ended
+    if (!over) out.push(msgOf('files'));                         // «أُرسل إلى eBOX» says nothing once the reading has ended
     return out;
   }
   // ---- files for the items still missing (his words of 2/12: «اضافه ملفات اخري لسد اي ملفات ناقصه»). Once the first assessment
   // named what he is to provide, each such item has its place here to upload its file; a file whose item he does not know goes under
-  // «ملف لبند آخر», and Claude finds its item. They go to Claude together («أرسل الملفات إلى Claude»): Claude checks each and gives it
+  // «ملف لبند آخر», and eBOX finds its item. They go to eBOX together («أرسل الملفات إلى eBOX»): eBOX checks each and gives it
   // to its item, or says why not (driver `gaps`). Given before step 9, a file waits and goes in when step 9 runs; given after it, it is
   // in its item at once, and goes into the outputs when step 9 is asked again.
-  // run document: gaps: {the file's id: the upload, as source.uploads, + slot (null: Claude finds it), ctd, title, from};
+  // run document: gaps: {the file's id: the upload, as source.uploads, + slot (null: eBOX finds it), ctd, title, from};
   //               supply: {id, at} — his last send: a file added after it goes with the next one
   // record runs/<sid>/steps/gaps: {request, step9, entries: {id: {state, slot, ctd, item, note, warn, pages, word}}, after9, open, open_more}
   const GAP_ACCEPT = '.pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt', GAP_UP_MOST = 500 * 1048576, GAPS_MOST = 200, GAPS_BYTES = 60 * 1024;
   const GAP_KIND = 'نوع لا يصير مستندًا في الملف: قدّمه PDF، أو صورة PNG أو JPEG، أو ملف Word.';
-  const GAP_CHIP = { new: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى Claude'], taken: ['wait', 'وصل إلى Claude'], waiting: ['ready', 'قُبل: يدخل بنده مع الخطوة ٩'],
+  const GAP_CHIP = { new: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى eBOX'], taken: ['wait', 'وصل إلى eBOX'], waiting: ['ready', 'قُبل: يدخل بنده مع الخطوة ٩'],
     placed: ['ready', 'وُضع في بنده'], refused: ['bad', 'لم يُوضع'], replaced: ['bad', 'حلّ محلّه غيره'], missing: ['bad', 'لم يصل'], bad: ['bad', 'لم يصل سليمًا'],
     source: ['make', 'يُكتب منه مستند بنده'] };
   const items_ = (n) => counted(n, 'بند واحد', 'بندان', 'بنود', 'بندًا');
@@ -2785,7 +2785,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const gapRec = () => (isMap(S.R.steps.gaps) ? S.R.steps.gaps : null);
   // a Google Drive link he gives in the review for the items still missing (his words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف
   // لتحديث النواقص»): run document gap_drive: {drives: [{id, kind, name, listed, total, more, native}], files: [{id, name, size, path, from,
-  // at}]} — as the files tab's links. Each file of it goes to Claude as a file he added for an item Claude finds (driver `gaps`)
+  // at}]} — as the files tab's links. Each file of it goes to eBOX as a file he added for an item eBOX finds (driver `gaps`)
   const DRIVE_RE = /^[A-Za-z0-9_-]{8,200}$/, GD_MOST = 300, GD_BYTES = 48 * 1024;
   const GD_STAY = ['sent', 'taken', 'waiting', 'placed', 'source'];       // a file of a link that stays when the link goes: on its way, or in the file
   const gapDrive = (run) => { const s = isMap(run) && isMap(run.gap_drive) ? run.gap_drive : {}, ok = (x) => isMap(x) && typeof x.id === 'string' && DRIVE_RE.test(x.id);
@@ -2796,7 +2796,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // the items a file of his is shown under: the one it went to (or he chose), and the item of each part of it (one file of several documents)
   const gapSlots = (u, G) => { const r = gapEntry(u, G), first = (r && r.slot) || u.slot || null; return [...(first ? [first] : []), ...gapParts(r).map((x) => x.slot)]; };
   const takenAr = (t) => String(t).replace(/\d+/g, (n) => AR(+n)).replace(/-/g, '–').replace(/,/g, '، ');
-  function gapOf(u, run, G) {                                  // [its state, Claude's record of it]: not sent yet, sent, then what Claude made of it
+  function gapOf(u, run, G) {                                  // [its state, eBOX's record of it]: not sent yet, sent, then what eBOX made of it
     const r = G && isMap(G.entries) && isMap(G.entries[u.id]) ? G.entries[u.id] : null, sup = isMap(run.supply) ? run.supply : null;
     const sent = sup && typeof sup.at === 'string' && typeof u.at === 'string' && u.at <= sup.at ? 'sent' : 'new';
     if (r && typeof r.state === 'string' && r.state) {        // a Drive file that did not come, listed again since («حدّث القائمة»): tried anew
@@ -2855,23 +2855,23 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     if (L && L.more) rows.push(el('li', { class: 'in' }, el('span', { text: 'وبنود أخرى ناقصة: ' + AR(L.more) + '؛ أضف ملفاتها في «ملف لبند آخر».' })));
     const rest = ups.filter((u) => !gapSlots(u, G).some((x) => here.has(String(x))));
-    rows.push(el('li', { class: 'src', 'data-gap-other': '1' }, el('div', {}, 'ملف لبند آخر', el('br'), el('span', { text: 'ملف لا تعرف بنده، أو لبند غير مذكور هنا: يقرؤه Claude ويضعه في بنده.' })),
+    rows.push(el('li', { class: 'src', 'data-gap-other': '1' }, el('div', {}, 'ملف لبند آخر', el('br'), el('span', { text: 'ملف لا تعرف بنده، أو لبند غير مذكور هنا: يقرؤه eBOX ويضعه في بنده.' })),
       el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-gap-add': '', disabled: !can || null }, 'أضف ملفًا'))));
     rows.push(...rest.map((u) => gapRow(u, run, G, false)));
     const fresh = ups.filter((u) => gapOf(u, run, G)[0] === 'new').length, waits = !!(sup && sup.id) && !(G && G.request === sup.id);
     const after = G && stateOf(9) === 'done' ? +G.after9 || 0 : 0, out = [
       el('h3', { id: 'fl-gaps-h', text: 'ملفات البنود الناقصة' }),
-      el('p', { class: 'hint' }, 'لكل بند يلزم أن توفّره مكانٌ ترفع فيه ملفه: PDF، أو صورة PNG أو JPEG، أو ملف Word، ملفًا واحدًا لكل بند (الأحدث يحلّ محلّ ما قبله). ثم اضغط «أرسل الملفات إلى Claude»: يفحص Claude كل ملف ويضعه في بنده، أو يذكر سبب ردّه أمامه. '
+      el('p', { class: 'hint' }, 'لكل بند يلزم أن توفّره مكانٌ ترفع فيه ملفه: PDF، أو صورة PNG أو JPEG، أو ملف Word، ملفًا واحدًا لكل بند (الأحدث يحلّ محلّ ما قبله). ثم اضغط «أرسل الملفات إلى eBOX»: يفحص eBOX كل ملف ويضعه في بنده، أو يذكر سبب ردّه أمامه. '
         + (L && L.built ? 'الملف مبنيّ (الخطوة ٩): ما يُوضع الآن يدخل ملفات التقديم حين تُعاد الخطوة ٩.' : 'ما يُقبل الآن يدخل بنده حين تعمل الخطوة ٩.')),
       L && !items.length ? el('p', { class: 'hint', id: 'fl-gaps-none', text: L.built ? 'لا بند ناقص يلزم أن توفّره الآن.' : 'لم يذكر التقييم بندًا يلزم أن توفّره.' }) : null,
       el('div', { class: 'fscroll' + (rows.length > 14 ? ' long' : ''), 'data-scroll': 'fl-gaps' }, el('ul', { class: 'files', id: 'fl-gap-list' }, rows)),
       S.R.up && S.R.up.gap ? upNow(S.R.up, 'fl-gap-now') : null];
-    const acts = [nextBtn({ 'data-gap-send': '1', disabled: !fresh || !can || null }, fresh ? 'أرسل الملفات إلى Claude (' + AR(fresh) + ')' : 'أرسل الملفات إلى Claude')];
+    const acts = [nextBtn({ 'data-gap-send': '1', disabled: !fresh || !can || null }, fresh ? 'أرسل الملفات إلى eBOX (' + AR(fresh) + ')' : 'أرسل الملفات إلى eBOX')];
     if (after) acts.push(el('button', { type: 'button', class: 'btn', 'data-gap-redo': '1', disabled: S.R.busy || !S.db || null }, 'أعد الخطوة ٩'));
     out.push(el('div', { class: 'acts' }, acts));
     if (after) out.push(el('p', { class: 'hint wide', id: 'fl-gaps-after' }, 'وُضع ' + files_(after) + ' في بنوده بعد بناء الملف: «أعد الخطوة ٩» يُدخلها ملفات التقديم، ثم اطلب الخطوة ١٠ لتقريرها.'));
-    if (waits) out.push(el('p', { class: 'hint wide', id: 'fl-gaps-wait' }, 'أُرسلت الملفات ' + when(sup.at) + '، ويفحصها Claude ويضعها في بنودها؛ ويحدّث هذا القسم بنفسه. ' + (S.ask === 'no_session' ? 'لا تتصل الآن جلسة Claude بهذه الصفحة. ' : 'إن طال الانتظار ف') + CHAT));
-    else if (fresh && S.ready && !canAsk()) out.push(el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «أرسل الملفات إلى Claude» ' + CHAT }));
+    if (waits) out.push(el('p', { class: 'hint wide', id: 'fl-gaps-wait' }, 'أُرسلت الملفات ' + when(sup.at) + '، ويفحصها eBOX ويضعها في بنودها؛ ويحدّث هذا القسم بنفسه. ' + (S.ask === 'no_session' ? 'لا تتصل الآن جلسة eBOX بهذه الصفحة. ' : 'إن طال الانتظار ف') + CHAT));
+    else if (fresh && S.ready && !canAsk()) out.push(el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد «أرسل الملفات إلى eBOX» ' + CHAT }));
     if (!S.assets && S.ready) out.push(el('p', { class: 'hint wide', text: UP_OFF }));
     out.push(msgOf('gaps'));
     return out;
@@ -2886,7 +2886,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const back = keeping(box);
     box.hidden = false; put(box, gapsBox(run, L, ups, G)); back();
   }
-  async function ungap(id, key) {                              // a file of his for an item, taken away before Claude placed it
+  async function ungap(id, key) {                              // a file of his for an item, taken away before eBOX placed it
     const sid = sidNow(), run = runNow(), u = isMap(run && run.gaps) ? run.gaps[id] : null;
     if (!sid || S.R.busy) return;
     if (!isMap(u)) {                                             // a file of a Drive link he gave in the review: out of its list, his Drive untouched
@@ -2905,7 +2905,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       else flow(key, 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
     } finally { S.R.busy = false; paintFlow(); }
   }
-  async function addGaps(list, it, key = 'gaps') {             // his files for an item (`it`), or for an item Claude finds (null); `key`: the
+  async function addGaps(list, it, key = 'gaps') {             // his files for an item (`it`), or for an item eBOX finds (null); `key`: the
     const sid = sidNow(), shown = () => (key === ROOM ? paintRoom() : paintSource());      // tab he adds them from (the files tab, or the review)
     if (!sid || S.R.busy || !list.length) return;
     if (!S.assets || !S.db) return flow(key, 'bad', UP_OFF);
@@ -2939,7 +2939,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
           if (UP_STOP.includes(code)) break;
         }
       }
-      flow(key, notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + (key === ROOM ? '. اضغط «أرسل إلى Claude» حين تنتهي.' : '. اضغط «أرسل الملفات إلى Claude» حين تنتهي.') : '', ...notes].filter(Boolean).join(' '));
+      flow(key, notes.length ? 'bad' : 'ok', [done ? 'رُفع ' + files_(done) + (key === ROOM ? '. اضغط «أرسل إلى eBOX» حين تنتهي.' : '. اضغط «أرسل الملفات إلى eBOX» حين تنتهي.') : '', ...notes].filter(Boolean).join(' '));
     } finally { S.R.busy = false; S.R.up = null; S.R.stopUp = false; refreshUsage(); paintFlow(); }
   }
   function paintSource() {
@@ -2967,10 +2967,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
         el('span', { text: (d.kind === 'file' ? '' : files_(+d.total || mine.length) + (sum && !+d.more ? ' (' + size(sum) + ')' : '') + '، ') + 'قُرئت قائمته ' + when(d.listed) + '.' })),
         el('div', { class: 'fact' }, el('button', { type: 'button', class: 'btn sm', 'data-redrive': d.id, disabled: S.R.busy || !S.mcp || null }, 'حدّث القائمة'),
           el('button', { type: 'button', class: 'del', 'data-undrive': d.id, disabled: S.R.busy || null, 'aria-label': 'أزل ' + (d.name || 'الرابط') }, 'أزل'))));
-      if (+d.more) rows.push(el('li', { class: 'in' }, el('span', { text: 'يُعرض هنا ' + files_(mine.length) + ' منها؛ ويقرأ Claude المجلد كله.' })));
+      if (+d.more) rows.push(el('li', { class: 'in' }, el('span', { text: 'يُعرض هنا ' + files_(mine.length) + ' منها؛ ويقرأ eBOX المجلد كله.' })));
       if (Array.isArray(d.native) && d.native.length) rows.push(el('li', { class: 'in', 'data-native': d.native.length }, el('span', { class: 'fnote warn-t',
         text: 'مستندات Google (' + AR(d.native.length) + ') لا تُنزَّل كما هي: نزّلها PDF وضعها في المجلد، ثم اضغط «حدّث القائمة».' })));
-      if (big) rows.push(el('li', { class: 'in', 'data-big': big }, el('span', { class: 'fnote warn-t', text: 'ما زاد على ١٠ ميجابايت (' + files_(big) + ') يحضره Claude بالرابط ما دامت مشاركة ' + (d.kind === 'file' ? 'الملف' : 'المجلد')
+      if (big) rows.push(el('li', { class: 'in', 'data-big': big }, el('span', { class: 'fnote warn-t', text: 'ما زاد على ١٠ ميجابايت (' + files_(big) + ') يحضره eBOX بالرابط ما دامت مشاركة ' + (d.kind === 'file' ? 'الملف' : 'المجلد')
         + ' «أي شخص لديه الرابط» (مُشاهد)، ولك أن تُلغي المشاركة بعد القراءة؛ أو ارفعه من جهازك هنا.' })));
       const left = mine.filter(() => room());
       rows.push(...left.map((f) => fileRow(f, false, by, since.fresh, a1, st)));
@@ -3009,7 +3009,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return handOver(1, b, 'files', d.read === 'again');
     }
     if (d.redrive) { const x = srcOf(run).drives.find((y) => y.id === d.redrive); return x ? addDrive(x) : null; }
-    if (d.gapAdd !== undefined) {                                // the picker for this item's file (one), or for files Claude places (several)
+    if (d.gapAdd !== undefined) {                                // the picker for this item's file (one), or for files eBOX places (several)
       const L = gapItems(run || {}), p = $('#fl-gap-pick');
       S.R.gapFor = d.gapAdd ? (L && L.items.find((x) => String(x.slot) === d.gapAdd)) || null : null;
       if (d.gapAdd && !S.R.gapFor) return;
@@ -3075,7 +3075,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
 
   // ---- a step's tab, drawn from its record
-  const STATE_AR = { none: 'لم تُطلب بعد', sent: 'أُرسل الطلب إلى Claude', running: 'يعمل الآن', needs: 'تنتظر مراجعتك', done: 'تمّت', failed: 'تعذّرت' };
+  const STATE_AR = { none: 'لم تُطلب بعد', sent: 'أُرسل الطلب إلى eBOX', running: 'يعمل الآن', needs: 'تنتظر مراجعتك', done: 'تمّت', failed: 'تعذّرت' };
   const STATE_PILL = { done: 'saved', needs: 'dirty', failed: 'dirty' };
   const muted = (t) => el('p', { class: 'muted', text: t });
   function keeping(box) {                                      // his typing place and the lists' scroll, kept across a redraw of the pane
@@ -3119,13 +3119,13 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (S.comments) refreshAsk();
   }
   function workBox(n, a, rec, run) {
-    const waited = rec && rec.state === 'needs';                // he gave his go-ahead; Claude has not taken it up yet
+    const waited = rec && rec.state === 'needs';                // he gave his go-ahead; eBOX has not taken it up yet
     return el('div', { class: 'work', 'data-working': n },
       el('div', {}, el('span', { class: 'spin', 'aria-hidden': 'true' }),
-        el('b', { text: waited ? (n === 7 ? 'اعتمدتَ التقييم، ويكمل Claude الآن' : 'وصلت إجاباتك، ويكمل Claude الآن') : rec ? 'يعمل Claude الآن على هذه الخطوة' : 'أُرسل الطلب ' + when(a.at) + '، وينتظر أن يبدأ Claude' })),
+        el('b', { text: waited ? (n === 7 ? 'اعتمدتَ التقييم، ويكمل eBOX الآن' : 'وصلت إجاباتك، ويكمل eBOX الآن') : rec ? 'يعمل eBOX الآن على هذه الخطوة' : 'أُرسل الطلب ' + when(a.at) + '، وينتظر أن يبدأ eBOX' })),
       rec && !waited && rec.headline ? el('p', { class: 'msg', text: rec.headline }) : null,
       rec && !waited && Array.isArray(rec.said) && rec.said.length ? el('ul', {}, rec.said.slice(-6).map((x) => el('li', {}, val(String(x))))) : null,
-      el('p', { class: 'hint', text: (S.ask === 'no_session' ? 'لا تتصل الآن جلسة Claude بهذه الصفحة. ' : 'يحدّث Claude هذا التبويب بنفسه حين ينتهي. إن طال الانتظار ف') + CHAT }));
+      el('p', { class: 'hint', text: (S.ask === 'no_session' ? 'لا تتصل الآن جلسة eBOX بهذه الصفحة. ' : 'يحدّث eBOX هذا التبويب بنفسه حين ينتهي. إن طال الانتظار ف') + CHAT }));
   }
   const failBox = (rec) => el('div', { class: 'pane', 'data-failed': '1' },
     el('ul', { class: 'alerts' }, el('li', { class: 'bad', text: (rec && rec.fault) || 'تعذّرت هذه الخطوة.' })),
@@ -3154,20 +3154,20 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return fold(el('details', { class: 'tbl', id: 'tree' }, el('summary', {}, el('span', { text: 'شجرة الملف' }), el('small', { text: counted(tree.reduce((a, x) => a + total(x), 0), 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا') })),
       el('ul', { class: 'tree' }, tree.map((x, i) => node(x, String(i), 0)))), sidNow() + ':' + n + ':tree', true);
   }
-  function lookBox(n, rec, run) {                              // what he is asked to look at, and his remark for Claude's decisions (steps 1–6)
+  function lookBox(n, rec, run) {                              // what he is asked to look at, and his remark for eBOX's decisions (steps 1–6)
     if (!rec.look && n > 6) return null;
     const sid = sidNow(), saved = isMap(run.remarks) && typeof run.remarks[n] === 'string' ? run.remarks[n] : '', dk = sid + ':r:' + n;
     const box = el('div', { class: 'look', id: 'look' }, el('h3', { text: 'المطلوب منك في هذه الخطوة' }), rec.look ? el('p', { text: rec.look }) : null);
     if (n > 6) return box;
     if (askedOf(run, 7)) {
       box.append(...[saved ? el('p', { id: 'remark-said' }, el('b', { text: 'ملاحظتك: ' }), val(saved)) : null,
-        el('p', { class: 'hint', text: 'بدأ Claude قراراته بما كتبتَه؛ ما تريد تغييره بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' })].filter(Boolean));
+        el('p', { class: 'hint', text: 'بدأ eBOX قراراته بما كتبتَه؛ ما تريد تغييره بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' })].filter(Boolean));
       return box;
     }
-    const ta = typed('textarea', dk, { id: 'remark', maxlength: 2000, 'aria-label': 'ملاحظتك على هذه الخطوة', placeholder: 'ملاحظتك لـ Claude على هذه الخطوة (اختياري)' }, saved);
+    const ta = typed('textarea', dk, { id: 'remark', maxlength: 2000, 'aria-label': 'ملاحظتك على هذه الخطوة', placeholder: 'ملاحظتك لـ eBOX على هذه الخطوة (اختياري)' }, saved);
     const sv = el('button', { type: 'button', class: 'btn sm', 'data-remark': n, disabled: ta.value.trim() === saved || !S.db || null }, 'حفظ الملاحظة');
     ta.addEventListener('input', () => { sv.disabled = ta.value.trim() === saved || !S.db; });
-    box.append(ta, el('div', { class: 'read-acts' }, sv, el('span', { class: 'hint', text: saved ? 'محفوظة: تصل إلى Claude مع قراراته في الخطوة ٧.' : 'تصل ملاحظتك إلى Claude مع قراراته في الخطوة ٧.' })));
+    box.append(ta, el('div', { class: 'read-acts' }, sv, el('span', { class: 'hint', text: saved ? 'محفوظة: تصل إلى eBOX مع قراراته في الخطوة ٧.' : 'تصل ملاحظتك إلى eBOX مع قراراته في الخطوة ٧.' })));
     return box;
   }
   function resultOf(n, rec, run, st) {
@@ -3178,7 +3178,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       el('b', {}, val(typeof x.value === 'number' ? AR(x.value) : String(x.value == null ? '—' : x.value))), el('span', { text: x.label || '' })))));
     const alerts = Array.isArray(rec.alerts) ? rec.alerts.filter(isMap) : [];
     if (alerts.length) out.push(el('ul', { class: 'alerts', id: 'alerts' }, alerts.map((x) => el('li', { class: ['ok', 'note', 'warn', 'bad', 'ask'].includes(x.tone) ? x.tone : 'note', text: x.text || '' }))));
-    if (rec.error) out.push(muted('تعذّر عرض بعض تفاصيل هذه الخطوة؛ نتائجها محفوظة لدى Claude.'));
+    if (rec.error) out.push(muted('تعذّر عرض بعض تفاصيل هذه الخطوة؛ نتائجها محفوظة لدى eBOX.'));
     if (n === 7 && isMap(rec.assessment)) out.push(assessBox(rec, run, st));
     if ((n === 7 || n === 8) && Array.isArray(rec.questions) && rec.questions.length) out.push(questionsBox(n, rec, run));
     if (n === 7 && st === 'needs' && isMap(rec.assessment)) out.push(goBox(7, rec, run));
@@ -3254,7 +3254,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       (Array.isArray(A.type) ? A.type : []).length ? el('dl', { class: 'case' }, A.type.filter(isMap).flatMap((v) => [el('dt', { text: v.label || '' }), el('dd', {}, val(v.value || ''))])) : null,
       open ? el('p', { class: 'hint', text: 'إن كان في نوع الملف خطأ فاذكره في ملاحظتك مع الاعتماد؛ فالقائمة كلها تُبنى عليه.' }) : null,
       el('div', { class: 'counts' }, ['have', 'make', 'provide', 'exempt', 'optional'].filter((w) => k[w]).map((w) => el('span', { class: 'count ' + (w === 'make' ? 'make' : w === 'have' ? 'ready' : ''), 'data-count': w }, el('b', { text: AR(k[w]) }), TRI_AR[w]))),
-      +A.claimed ? el('p', { class: 'hint', text: 'قلتَ إن ' + AR(+A.claimed) + ' منها موجود في الملف: يبحث عنه Claude فيما ورد ويضعه في مكانه.' }) : null,
+      +A.claimed ? el('p', { class: 'hint', text: 'قلتَ إن ' + AR(+A.claimed) + ' منها موجود في الملف: يبحث عنه eBOX فيما ورد ويضعه في مكانه.' }) : null,
       give.length ? el('p', { class: 'hint', id: 'assess-gaps' }, 'لكل بند يلزم أن توفّره مكانٌ ترفع فيه ملفه: قسم «ملفات البنود الناقصة» في تبويب «الملفات». ',
         el('button', { type: 'button', class: 'btn sm', 'data-goto': 'files', 'data-at': 'fl-gaps' }, 'إلى ملفات البنود الناقصة')) : null,
       open ? groups : fold(el('details', { class: 'tbl' }, el('summary', {}, 'تفاصيل التقييم'), el('div', { class: 'pane pad' }, groups)), sid + ':7:details', false));
@@ -3278,14 +3278,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
           applied ? el('div', { class: 'why' }, 'طُبِّق: «', val(q.answer), '»', q.note ? [' — ', val(q.note)] : null)
             : chosen != null ? el('div', { class: 'why', 'data-chosen': q.id }, 'اخترتَ: «', val(chosen), '»') : null);
       }),
-      // while the record itself waits for him his answers travel with his go-ahead, also in the moment after it, before Claude has taken it up
-      rec.state !== 'needs' && wait ? el('div', { class: 'next' }, el('p', {}, 'لديك إجابات لم تصل إلى Claude بعد.'), el('div', { class: 'acts' }, nextBtn({ 'data-send-answers': n }, 'أرسل إجاباتي إلى Claude'))) : null);
+      // while the record itself waits for him his answers travel with his go-ahead, also in the moment after it, before eBOX has taken it up
+      rec.state !== 'needs' && wait ? el('div', { class: 'next' }, el('p', {}, 'لديك إجابات لم تصل إلى eBOX بعد.'), el('div', { class: 'acts' }, nextBtn({ 'data-send-answers': n }, 'أرسل إجاباتي إلى eBOX'))) : null);
   }
   function goBox(n, rec, run) {                                // his go-ahead for the record he sees; every question answered first
     const sid = sidNow(), qs = Array.isArray(rec.questions) ? rec.questions.filter(isMap) : [], left = qs.filter((q) => answerOf(q, run) == null).length;
-    const note = n === 7 ? typed('input', sid + ':ok-note', { type: 'text', class: 'why-in', maxlength: 400, placeholder: 'ملاحظة لـ Claude مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم' }) : null;
+    const note = n === 7 ? typed('input', sid + ':ok-note', { type: 'text', class: 'why-in', maxlength: 400, placeholder: 'ملاحظة لـ eBOX مع اعتمادك (اختياري)', 'aria-label': 'ملاحظة مع اعتماد التقييم' }) : null;
     return el('div', { class: 'next', id: 'go' },
-      el('p', {}, left ? 'أجب عن الأسئلة كلها أولًا (الباقي: ' + AR(left) + ').' : n === 7 ? 'راجعتَ التقييم وأجبتَ عن الأسئلة؟ اعتمده ليكمل Claude قراراته.' : 'أجبتَ عن الأسئلة: أرسلها ليكتب Claude مستنداتها.'),
+      el('p', {}, left ? 'أجب عن الأسئلة كلها أولًا (الباقي: ' + AR(left) + ').' : n === 7 ? 'راجعتَ التقييم وأجبتَ عن الأسئلة؟ اعتمده ليكمل eBOX قراراته.' : 'أجبتَ عن الأسئلة: أرسلها ليكتب eBOX مستنداتها.'),
       note, el('div', { class: 'acts' }, nextBtn({ 'data-go': n, 'data-held': rec.held || '', disabled: S.R.busy || !!left || !rec.held || !S.db || null }, n === 7 ? 'اعتمدتُ التقييم — أكمل' : 'أرسلتُ إجاباتي — أكمل')));
   }
 
@@ -3293,15 +3293,15 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // together and saved with the downloads capability) and every result in its section
   const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const VERDICT_AR = { ready: 'جاهز', ready_with_risks: 'جاهز مع مخاطر (جولة استيفاء متوقعة)', not_ready: 'غير جاهز' };
-  const SAVE_WHY = { declined: 'لم يُحفظ.', rate_limited: 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.', missing_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.',
-    bad_part: 'جزء من الملف لم يصل سليمًا: اطلب من Claude رفعه من جديد.', rejected_extension: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.',
-    extension_not_enabled: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.', too_large: 'الملف أكبر مما يُحفظ من الصفحة: اطلبه من Claude في المحادثة.',
+  const SAVE_WHY = { declined: 'لم يُحفظ.', rate_limited: 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.', missing_part: 'جزء من الملف لم يصل سليمًا: اطلب من eBOX رفعه من جديد.',
+    bad_part: 'جزء من الملف لم يصل سليمًا: اطلب من eBOX رفعه من جديد.', rejected_extension: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.',
+    extension_not_enabled: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.', too_large: 'الملف أكبر مما يُحفظ من الصفحة: اطلبه من eBOX في المحادثة.',
     host_unavailable: 'لا يحفظ هذا التطبيق الملفات: افتح الصفحة في المتصفح أو على الحاسوب.',
     unavailable: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
     not_granted: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
     capability_disabled: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
     capability_removed: 'الحفظ غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.',
-    refused: 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.' };
+    refused: 'رفض مخزن الصفحة طلب جزء من الملف: أعد تحميل الصفحة ثم أعد المحاولة؛ وإن تكرّر فأخبر eBOX بهذه الرسالة.' };
   // a file offered to him: made first (fetched, put together, checked), then handed to the downloads capability, which asks where to save it
   async function offer(filename, btn, msg, make, ready) {
     if (!S.downloads) return;
@@ -3370,7 +3370,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         } catch (err) {
           if (failed) throw failed;
           if (!(err instanceof TypeError || (err && (err.name === 'AbortError' || err.code === 'again')))) throw err;
-          if (t >= PART_TRIES) throw { code: 'stalled', text: 'توقّف وصول الملف من مخزن الصفحة عند ' + AR(pct()) + '٪: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.' };
+          if (t >= PART_TRIES) throw { code: 'stalled', text: 'توقّف وصول الملف من مخزن الصفحة عند ' + AR(pct()) + '٪: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة؛ وإن تكرّر فأخبر eBOX بهذه الرسالة.' };
           got[i] = 0; again = Math.max(again, t + 1); show();
         } finally { clearTimeout(timer); live.delete(ctl); }
         await new Promise((ok) => setTimeout(ok, 2000 * t));
@@ -3410,7 +3410,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     })());
   }
   const VIEW_WHY = { no_file: 'لم يصل الملف من مخزن الصفحة: أعد المحاولة بعد لحظة.', bad_file: 'تعذّر عرض هذا الملف في الصفحة.',
-    bad_part: 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر Claude بهذه الرسالة.',
+    bad_part: 'لم يصل هذا المستند من حزمة التقديم سليمًا: أعد المحاولة؛ وإن تكرّر فأخبر eBOX بهذه الرسالة.',
     stalled: 'توقّف وصول المستند من مخزن الصفحة: تحقّق من اتصالك بالإنترنت، ثم أعد المحاولة.',
     old_package: 'حزمة التقديم في الصفحة ليست حزمة هذا التشغيل: يُفتح المستند بعد أن تُرفع حزمته.',
     no_inflate: 'لا يفتح هذا المتصفح المستندات المضغوطة داخل الحزمة: حدِّثه، أو افتح الصفحة في Chrome أو Edge.',
@@ -3530,7 +3530,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         b.addEventListener('click', () => saveParts(name, Array.isArray(o.parts) ? o.parts : [], 'application/zip', b, msg));
         return el('li', {}, el('div', {}, el('b', { text: o.title || name }), el('br'), el('span', { text: (o.note ? o.note + ' — ' : '') + size(+o.bytes || 0) }), msg), S.downloads ? b : null); })) : null,
       S.downloads || !outs.length ? null : el('p', { class: 'hint', text: 'التنزيل غير متاح في هذا العرض: افتح الصفحة من حسابك على claude.ai في المتصفح.' }),
-      late.length ? el('p', { class: 'hint', 'data-late': '', text: 'لم تتسع مساحة الصفحة لـ: ' + late.join('، ') + '؛ اطلبها من Claude في المحادثة.' }) : null);
+      late.length ? el('p', { class: 'hint', 'data-late': '', text: 'لم تتسع مساحة الصفحة لـ: ' + late.join('، ') + '؛ اطلبها من eBOX في المحادثة.' }) : null);
   }
   const RESULT_GROUPS = [['reports', 'التقارير'], ['outputs', 'مخرجات التقديم'], ['country', 'مخرجات الدولة الأخرى'], ['written', 'مستندات كتبها البرنامج'],
     ['pi', 'معلومات المستحضر (النشرة والملخص والعبوات)'], ['review', 'مراجعة المقيّم'], ['', 'نتائج أخرى']];
@@ -3599,7 +3599,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
 
   // ---- ١١ «مراجعة الملف واستكماله»: the dossier opened for his review once the ten steps are done (his words of 6/12: «تفتح الملف بكل
-  // الكنترول المتاح لمساعدة اليوزر في المراجعة واضافة الناقص»). Claude makes its record after step 10 (`driver.py room <dir> view`): every
+  // الكنترول المتاح لمساعدة اليوزر في المراجعة واضافة الناقص»). eBOX makes its record after step 10 (`driver.py room <dir> view`): every
   // item of the list under its module and group — its state, who issues what is missing and how it is had, his word on it, its first
   // problem — and its documents in the CTD copy, each opened here out of the submission package the page keeps: only the parts that hold
   // it are read, as far as it goes, and it is checked against the zip's own size and CRC-32 before it shows
@@ -3610,7 +3610,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const ROOM_SHOW = [['all', 'الكل'], ['missing', 'الناقص'], ['issue', 'عليه ملاحظات'], ['waived', 'غير منطبق'], ['unseen', 'لم تراجعه']];
   // «راجعتُه»: his own mark on an item he went through, kept in the run document (`seen`) with what the item was when he marked it —
   // its state, its problems, its documents (each one's name, CRC-32 and size in the package): an item that changed since says so, and
-  // is not counted as reviewed. Claude does nothing with it; it only tells him how far he went
+  // is not counted as reviewed. eBOX does nothing with it; it only tells him how far he went
   const seenFp = (it) => { const f = (Array.isArray(it.f) ? it.f.filter(Array.isArray) : []).map((x) => [x[0], x[4], x[5]]);
     const t = JSON.stringify([it.st, +it.ni || 0, f, +it.fm || 0]); let h = 0x811c9dc5;
     for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -3803,8 +3803,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   // his word on each item (his words of 6/12: «اضافه الناقص»): his choice, as in the first assessment — «موجود في الملف» (and where it is),
   // «نطلبه»، «نكتبه» (never an authority's paper nor a substance maker's), «غير منطبق» with his reason; the file of an item still missing (as
-  // in the files tab: one file an item); a note of his to Claude on any item. Each is kept in the page as he gives it and goes to Claude with
-  // one press («أرسل إلى Claude»: run.review = {id, at}, and run.supply with it when files go); Claude's record then says what became of each
+  // in the files tab: one file an item); a note of his to eBOX on any item. Each is kept in the page as he gives it and goes to eBOX with
+  // one press («أرسل إلى eBOX»: run.review = {id, at}, and run.supply with it when files go); eBOX's record then says what became of each
   const ROOM_PICK = { have: 'موجود في الملف', request: 'نطلبه', write: 'نكتبه', na: 'غير منطبق' };
   const roomPicks = (it) => ['have', 'request', 'write', 'na'].filter((k) => !(k === 'write' && ['authority', 'api'].includes(it.k)));
   const roomCan = (it) => it.st === 'missing' || it.st === 'optional' || (it.st === 'waived' && Array.isArray(it.ch) && it.ch[0] === 'na');
@@ -3812,31 +3812,31 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const choiceIn = (run, s) => { const c = isMap(run.choices) ? run.choices[slotKey(s)] : null; return isMap(c) && ROOM_PICK[c.choice] ? c : null; };
   const noteIn = (run, s) => { const x = isMap(run.notes) ? run.notes[slotKey(s)] : null; return isMap(x) ? x : null; };
   const reviewAt = (run) => (isMap(run.review) && typeof run.review.at === 'string' ? run.review.at : '');
-  // his word on an item that Claude's record does not hold yet: [['c' his choice | 'n' his note, 'unsent' (given after his last send) | 'sent']]
+  // his word on an item that eBOX's record does not hold yet: [['c' his choice | 'n' his note, 'unsent' (given after his last send) | 'sent']]
   function roomWait(it, run) {
     const at = reviewAt(run), c = choiceIn(run, it.s), n = noteIn(run, it.s), out = [];
     if (c && !sameChoice(c, it.ch)) out.push(['c', String(c.at || '') > at ? 'unsent' : 'sent']);
     if (n && clean(n.text, 1000) !== (Array.isArray(it.nt) ? it.nt[0] || '' : '')) out.push(['n', String(n.at || '') > at ? 'unsent' : 'sent']);
     return out;
   }
-  const WAIT_W = { unsent: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى Claude'] };      // as his files are marked
+  const WAIT_W = { unsent: ['mine', 'لم يُرسل بعد'], sent: ['wait', 'أُرسل إلى eBOX'] };      // as his files are marked
   const waitChip = (st) => [' ', el('span', { class: 'chip ' + WAIT_W[st][0], text: WAIT_W[st][1] })];     // a space first: read as a word of its own
   // his own edits of the document in front of him (his words of 6/12: «تديني كنترول ازيد جدا عليها تعديل استبدال رفع»): pages he
   // chooses taken out («احذفها»), turned («دوّرها»), moved to another item («انقلها إلى البند»), or the whole document taken out of its
   // item — each kept in the run document as he makes it (`edits`: {id: {s, k, crc, size, op, p, a, to, u, name, at}}: the item, the
   // document's place among its documents and its CRC-32 and size in the package he saw, his pages as the package shows them ('1-3,5'),
-  // the turn, the item the pages go to, or the edit he takes back) and read by Claude with his other words; nothing of the file changes
-  // until it is built again («حدّث الملف بما أضفت»), and he takes any of them back («تراجع»). Claude's record then says each item's
+  // the turn, the item the pages go to, or the edit he takes back) and read by eBOX with his other words; nothing of the file changes
+  // until it is built again («حدّث الملف بما أضفت»), and he takes any of them back («تراجع»). eBOX's record then says each item's
   // edits (`ed`: [[id, what he did, wait | done | out]]) and what became of those the page still keeps (`eds`: {id: [state, why]})
   const EDIT_MOST = 300, EDITS_BYTES = 64 * 1024, EDIT_ID = /^[A-Za-z0-9_-]{1,60}$/;
   const ROOM_TURN = { 90: 'ربع دورة باتجاه عقارب الساعة', 180: 'نصف دورة', 270: 'ربع دورة عكس اتجاه عقارب الساعة' };
   const TURN_MARK = { 90: 'تُدار ربع دورة', 180: 'تُدار نصف دورة', 270: 'تُدار ربع دورة' };
   const ED_ST = { wait: ['mine', 'لم يدخل الملف بعد'], done: ['ready', 'في الملف'], out: ['bad', 'لم يُطبَّق'] };
-  const ED_FULL = 'امتلأت قائمة تعديلاتك على هذا الملف: أرسل ما أضفتَ إلى Claude، ثم حدِّث الملف به، ثم تابع.';
+  const ED_FULL = 'امتلأت قائمة تعديلاتك على هذا الملف: أرسل ما أضفتَ إلى eBOX، ثم حدِّث الملف به، ثم تابع.';
   const GAP_BESIDE_KIND = 'يوضع بجانب مستندات البند ملف PDF أو Word فقط.', BESIDE_ACCEPT = '.pdf,.doc,.docx,.rtf,.odt';
-  const REQ_MOST = 200, REQ_TEXT_MAX = 1000;                   // his edit-requests to Claude kept, and one request's words
+  const REQ_MOST = 200, REQ_TEXT_MAX = 1000;                   // his edit-requests to eBOX kept, and one request's words
   const REQ_ST = { done: ['ready', 'نُفِّذ'], cannot: ['bad', 'تعذّر'] };
-  const REQ_FULL = 'امتلأت قائمة طلباتك على الملف: أرسِلها إلى Claude، ثم تابع.';
+  const REQ_FULL = 'امتلأت قائمة طلباتك على الملف: أرسِلها إلى eBOX، ثم تابع.';
   const editsOf = (run) => (isMap(run) && isMap(run.edits) ? Object.entries(run.edits).filter(([i, e]) => EDIT_ID.test(i) && isMap(e)) : []);
   const reqsOf = (run) => (isMap(run) && isMap(run.reqs) ? Object.entries(run.reqs).filter(([i, e]) => EDIT_ID.test(i) && isMap(e)) : []);
   const edRec = (rec) => (rec && isMap(rec.eds) ? rec.eds : {});
@@ -3853,12 +3853,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return [...out].sort((x, y) => x - y);
   }
   const spans = (ps) => ps.reduce((o, x) => { const l = o[o.length - 1]; if (l && x === l[1] + 1) l[1] = x; else o.push([x, x]); return o; }, []);
-  const pagesText = (ps) => spans(ps).map(([a, b]) => (a === b ? String(a) : a + '-' + b)).join(',');            // as Claude reads them
+  const pagesText = (ps) => spans(ps).map(([a, b]) => (a === b ? String(a) : a + '-' + b)).join(',');            // as eBOX reads them
   const pagesAr = (ps) => spans(ps).map(([a, b]) => (a === b ? AR(a) : AR(a) + '–' + AR(b))).join('، ');           // as he reads them
   const pagesWord = (ps) => (ps.length > 1 ? 'الصفحات ' : 'الصفحة ') + pagesAr(ps);
   const itemNamed = (rec, s) => { const t = allItems(rec).find((x) => x.s === s);
     return t ? [t.c ? [el('bdi', { class: 'code', dir: 'ltr', text: t.c }), ' '] : null, '«', val(t.t || t.s), '»'] : ['«', val(s), '»']; };
-  function edWords(e, here, rec) {                             // an edit of his that Claude has not read yet, as the item `here` says it
+  function edWords(e, here, rec) {                             // an edit of his that eBOX has not read yet, as the item `here` says it
     const doc = ['«', val(clean(e.name, 120) || 'المستند'), '»'], ps = pagesIn(e.p, 99999) || [];
     if (e.op === 'drop') return ['تُحذف من ', doc, ' ', pagesWord(ps)];
     if (e.op === 'turn') return ['تُدار ', pagesWord(ps), ' من ', doc, ' ', ROOM_TURN[e.a] || ''];
@@ -3867,14 +3867,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
       : ['تُنقل إليه ', pagesWord(ps), ' من ', doc, ' (البند ', itemNamed(rec, e.s), ')'];
     return [];
   }
-  // his edits on an item (its documents, or pages moved to it): [{id, what, chip, the press on it}] — those in Claude's record first, each
-  // with «تراجع» (or what he took back and has not sent yet), then those Claude has not read, and those it could not take, with why
+  // his edits on an item (its documents, or pages moved to it): [{id, what, chip, the press on it}] — those in eBOX's record first, each
+  // with «تراجع» (or what he took back and has not sent yet), then those eBOX has not read, and those it could not take, with why
   function roomEds(it, run, rec) {
     const R = edRec(rec), mine = editsOf(run), at = reviewAt(run), rows = [];
     const back = new Map(mine.filter(([i, e]) => e.op === 'undo' && edState(R, i) !== 'refused').map(([i, e]) => [e.u, [i, e]]));
     for (const r of Array.isArray(it.ed) ? it.ed.filter((x) => Array.isArray(x) && EDIT_ID.test(String(x[0]))) : []) {
       const u = back.get(r[0]), w = u && !edState(R, u[0]) ? (String(u[1].at || '') > at ? 'unsent' : 'sent') : null;
-      if (u && !w) continue;                                   // taken back, and Claude has it: gone when the record is made again
+      if (u && !w) continue;                                   // taken back, and eBOX has it: gone when the record is made again
       rows.push({ id: r[0], what: [val(clean(r[1], 300))], chip: u ? [WAIT_W[w][0], 'تراجعتَ عنه — ' + WAIT_W[w][1]] : ED_ST[r[2]] || ED_ST.wait,
         act: u ? (w === 'unsent' ? ['unedit', u[0], 'ألغِ التراجع'] : null) : ['undo', r[0], 'تراجع'] });
     }
@@ -3888,8 +3888,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     return rows;
   }
-  // the edits the run document keeps: those Claude has not read or refused, and those it took while their document is still the one the
-  // package shows (they mark its pages); one taken back with them. The rest are in Claude's record, and let go of here when he adds one
+  // the edits the run document keeps: those eBOX has not read or refused, and those it took while their document is still the one the
+  // package shows (they mark its pages); one taken back with them. The rest are in eBOX's record, and let go of here when he adds one
   function edKeep(run, rec) {
     const R = edRec(rec), all = editsOf(run), keep = new Set(), items = new Map(allItems(rec).map((x) => [x.s, x]));
     const shown = (e) => { const it = items.get(e.s); return !!it && Array.isArray(it.f) && it.f.some((f) => Array.isArray(f) && (+f[4] >>> 0) === (+e.crc >>> 0) && +f[5] === +e.size); };
@@ -3897,9 +3897,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
     for (const [i, e] of all) if (e.op === 'undo' && (edState(R, i) !== 'taken' || keep.has(e.u))) keep.add(i);
     return keep;
   }
-  // his edit-requests to Claude on a document (6/12: «تعديل»): in Claude's record (the item's `rq` = [[id, text, pages, state, edits,
+  // his edit-requests to eBOX on a document (6/12: «تعديل»): in eBOX's record (the item's `rq` = [[id, text, pages, state, edits,
   // note]]) with its before/after once done or the reason once it cannot, then those the record has not caught up with yet (just typed,
-  // or just sent); one he withdrew before Claude read it is gone. `canUndo`: «تراجع» while it still waits.
+  // or just sent); one he withdrew before eBOX read it is gone. `canUndo`: «تراجع» while it still waits.
   let reqRecFor = null, reqRecMap = null;                      // the record's requests by id, built once per record (the tree asks it per item)
   function reqRec(rec) {                                        // {id: {state, edits, note}}
     if (rec && reqRecFor === rec) return reqRecMap;
@@ -3910,7 +3910,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return by;
   }
   // the requests the run document keeps: those the record has not answered (done/cannot/withdrawn), and a withdraw whose request is kept.
-  // The rest are in Claude's record, and let go of here when he sends one (bounding the run document's size, like his edits)
+  // The rest are in eBOX's record, and let go of here when he sends one (bounding the run document's size, like his edits)
   function reqKeep(run, rec) {
     const R = reqRec(rec), all = reqsOf(run), keep = new Set(), live = (i) => { const s = R.get(i); return !s || s.state === 'wait'; };
     for (const [i, e] of all) if (!e.u && live(i)) keep.add(i);
@@ -3940,7 +3940,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const line = (cls, ...kids) => el('span', { class: 's' + (cls ? ' ' + cls : '') }, ...kids);
     const c = choiceIn(run, it.s), n = noteIn(run, it.s), wait = new Map(roomWait(it, run)), mine = n ? clean(n.text, 1000) : '';
     const ups = gapFilesOf(run).filter((u) => gapSlots(u, G).includes(it.s)), eds = roomEds(it, run, roomRec()), seen = seenNow(run, it);
-    const reqs = roomReqs(it, run);                            // his edit-requests to Claude on this item's documents, with their before/after
+    const reqs = roomReqs(it, run);                            // his edit-requests to eBOX on this item's documents, with their before/after
     const ask = isMap(S.R.room.ask) && S.R.room.ask.s === it.s ? S.R.room.ask : null, editing = S.R.room.note === it.s;
     let acts = null;
     const show = mode ? null : el('button', { type: 'button', class: 'btn sm', 'data-room-at': it.s, 'data-room-doc': 0, 'aria-label': 'اعرض البند ' + (it.t || it.s) }, 'اعرضه');
@@ -3955,7 +3955,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         disabled: !can || !S.assets || null, 'aria-label': 'استبدل مستند ' + (it.t || it.s) }, 'استبدل مستنده'));
       if (it.st === 'present' || it.st === 'issue') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-add': it.s, 'data-beside': '1',
         disabled: !can || !S.assets || null, 'aria-label': 'أضف مستندًا بجانب مستندات ' + (it.t || it.s) }, 'أضف مستندًا بجانبه'));
-      kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-note': it.s, 'aria-expanded': String(editing), disabled: !can || null }, mine ? 'عدّل ملاحظتك' : 'ملاحظة لـ Claude'));
+      kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-note': it.s, 'aria-expanded': String(editing), disabled: !can || null }, mine ? 'عدّل ملاحظتك' : 'ملاحظة لـ eBOX'));
       kids.push(el('button', { type: 'button', class: 'btn sm seen-b', 'data-room-seen': it.s, 'aria-pressed': String(seen === 'yes'), disabled: !can || null,
         'aria-label': (seen === 'yes' ? 'راجعتَه؛ اضغط لترفع العلامة عن ' : 'علّم أنك راجعتَ ') + (it.t || it.s) }, seen === 'yes' ? '✓ راجعتُه' : 'راجعتُه'));
       if (front && seen !== 'yes') kids.push(el('button', { type: 'button', class: 'btn sm', 'data-room-seen-next': it.s, disabled: !can || null }, 'راجعتُه، والتالي'));
@@ -3967,8 +3967,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
           el('button', { type: 'button', class: 'btn sm', 'data-room-no': it.s }, 'إلغاء'),
           ask.bad ? el('span', { class: 'msg bad', text: 'اكتب السبب أولًا.' }) : null);
       }
-      if (editing) kids.push(typed('textarea', sid + ':rn:' + it.s, { maxlength: 1000, 'aria-label': 'ملاحظتك لـ Claude على البند ' + [it.c, it.t].filter(Boolean).join(' '),
-        placeholder: 'ملاحظتك لـ Claude على هذا البند: ما تراه في مستنده، أو أين تجده، أو ما تريده فيه.' }, mine),
+      if (editing) kids.push(typed('textarea', sid + ':rn:' + it.s, { maxlength: 1000, 'aria-label': 'ملاحظتك لـ eBOX على البند ' + [it.c, it.t].filter(Boolean).join(' '),
+        placeholder: 'ملاحظتك لـ eBOX على هذا البند: ما تراه في مستنده، أو أين تجده، أو ما تريده فيه.' }, mine),
         el('button', { type: 'button', class: 'btn sm', 'data-room-note-ok': it.s, disabled: !can || null }, 'حفظ الملاحظة'),
         mine ? el('button', { type: 'button', class: 'btn sm', 'data-room-note-del': it.s, disabled: !can || null }, 'احذف الملاحظة') : null,
         el('button', { type: 'button', class: 'btn sm', 'data-room-note-no': it.s }, 'إلغاء'));
@@ -4006,7 +4006,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       it.w ? line('warn-t', 'تغيّر بعد بناء حزمة التقديم، ولم يدخلها بعد.') : null,
       mine ? line(wait.has('n') ? 'mine-t' : '', 'ملاحظتك: ', val(mine), wait.has('n') ? waitChip(wait.get('n')) : null)
         : wait.has('n') ? line('mine-t', 'حذفتَ ملاحظتك على هذا البند.', waitChip(wait.get('n'))) : null,
-      mine && !wait.has('n') ? line('', answer ? ['ردّ Claude: ', val(answer)] : 'وصلت ملاحظتك إلى Claude، ولم يردّ عليها بعد.') : null,
+      mine && !wait.has('n') ? line('', answer ? ['ردّ eBOX: ', val(answer)] : 'وصلت ملاحظتك إلى eBOX، ولم يردّ عليها بعد.') : null,
       docs.length && !front ? el('ul', { class: 'ilinks room-docs' }, docs.map((f, k) => roomDoc(f, parts, it, k))) : null,
       it.fm && !front ? line('', 'ومستندات أخرى في هذا البند لم تُعرض هنا: ' + AR(it.fm)) : null,
       ups.length ? el('ul', { class: 'files room-gaps' }, ups.map((u) => gapRow(u, run, G, it.s))) : null,
@@ -4015,14 +4015,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
         r.act && S.db && sid ? el('button', { type: 'button', class: 'btn sm', ['data-room-' + r.act[0]]: r.act[1], 'data-slot': it.s, disabled: S.R.busy || null }, r.act[2]) : null))) : null,
       front && +it.em > 0 ? line('', 'ولك تعديلات أقدم على هذا البند: ' + AR(+it.em) + '.') : null,
       eds.length && !front ? line('', 'تعديلاتك على مستنداته: ' + AR(eds.length + (+it.em || 0))) : null,
-      reqs.length && front ? el('ul', { class: 'room-reqs', 'aria-label': 'طلباتك من Claude على مستنداته' }, reqs.map((r) =>
+      reqs.length && front ? el('ul', { class: 'room-reqs', 'aria-label': 'طلباتك من eBOX على مستنداته' }, reqs.map((r) =>
         el('li', { 'data-req': r.id }, el('span', {}, 'طلبتَ: ', val(r.text), r.pages ? el('span', { class: 's' }, ' (صفحات ', val(r.pages), ')') : null),
           el('span', { class: 'chip ' + r.chip[0], text: r.chip[1] }),
           r.edits && r.edits.length ? el('ul', { class: 'room-ba', 'aria-label': 'قبل وبعد' }, r.edits.map((pr) =>
             el('li', {}, '«', el('ins', {}, val(String(pr[0]))), '» ← «', el('del', {}, val(String(pr[1]))), '»'))) : null,
           r.note ? line('', (r.state === 'cannot' ? 'تعذّر: ' : 'ما غُيِّر: '), val(r.note)) : null,
           r.canUndo && S.db && sid ? el('button', { type: 'button', class: 'btn sm', 'data-room-req-undo': r.id, 'data-slot': it.s, disabled: S.R.busy || null }, 'تراجع') : null))) : null,
-      reqs.length && !front ? line('', 'طلباتك من Claude على مستنداته: ' + AR(reqs.length)) : null,
+      reqs.length && !front ? line('', 'طلباتك من eBOX على مستنداته: ' + AR(reqs.length)) : null,
       acts);
   }
   // «المطلوب منك تجهيزه» (his words of 6/12: «في اول التبويب لازم تذكر اليوزر ما عليه ان يجهزه من مستندات و ما هي مواصفاتها او يعطيك
@@ -4066,7 +4066,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       el('summary', {}, el('span', { text: 'المطلوب منك تجهيزه' }), el('small', { text: counted(its.length, 'مستند واحد', 'مستندان', 'مستندات', 'مستندًا')
         + ' من ' + counted(groups.length, 'جهة واحدة', 'جهتين', 'جهات', 'جهةً') })),
       el('p', { class: 'hint', text: 'لكل مستند مواصفاته كما يطلبها جدول الهيئة، ومن يُصدره. إن كان عندك فـ«أضف ملفه»؛ وما تُصدره شركتك يكفي فيه أن تضيف ما يُكتب منه '
-        + '(بيانات أو شهادة أو تقرير أو مسودة) فيكتبه Claude بمواصفاته. ثم «أرسل إلى Claude» في أسفل الصفحة مرة واحدة لكل ما أضفتَه.'
+        + '(بيانات أو شهادة أو تقرير أو مسودة) فيكتبه eBOX بمواصفاته. ثم «أرسل إلى eBOX» في أسفل الصفحة مرة واحدة لكل ما أضفتَه.'
         + (open ? '' : ' افتح كل جهة لترى مستنداتها ومواصفاتها.')
         + (others ? ' ولا يُطلب منك شيء في بقية البنود الناقصة (' + AR(others) + '): يكتبها البرنامج.' : '') }),
       groups.map((g) => fold(el('details', { class: 'tbl prep-by', 'data-prep': g.k },
@@ -4176,7 +4176,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       it.specs.length ? el('span', { class: 'prep-spec-h', text: 'مواصفاته:' }) : null,
       it.specs.length ? el('ul', { class: 'prep-spec', 'aria-label': 'مواصفات ' + it.title }, it.specs.map((x) => el('li', {}, val(x)))) : null);
     const hint = 'من جدول ' + (N.au || 'الهيئة') + ' لهذا المستحضر كما في «بيانات المستحضر»، قبل قراءة أي ملف: لكل مستند مواصفاته ومن يُصدره. '
-      + 'أضف ما عندك منها إلى «ملفات المستحضر» دون ترتيب؛ وما تُصدره شركتك يكفي فيه ما يُكتب منه (بيانات أو شهادة أو تقرير أو مسودة)، فيكتبه Claude بمواصفاته.'
+      + 'أضف ما عندك منها إلى «ملفات المستحضر» دون ترتيب؛ وما تُصدره شركتك يكفي فيه ما يُكتب منه (بيانات أو شهادة أو تقرير أو مسودة)، فيكتبه eBOX بمواصفاته.'
       + (N.make ? ' ويكتب البرنامج بنفسه ' + counted(N.make, 'مستندًا واحدًا', 'مستندين', 'مستندات', 'مستندًا') + ' من مستندات شركتك، من الورقتين ومن بيانات ملفاتك.' : '')
       + ' وتُراجَع القائمة على ملفاتك في الخطوة ٧.' + (open || !groups.length ? '' : ' افتح كل جهة لترى مستنداتها ومواصفاتها.');
     return fold(el('details', { class: 'room-prep needs', id: where + '-needs-list', 'data-make': String(N.make) },
@@ -4221,7 +4221,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const R = edRec(rec), at = reviewAt(run);
     for (const [i, e] of editsOf(run)) if (!edState(R, i)) { if (String(e.at || '') > at) out.e++; else out.sent++; }
     const Q = reqRec(rec), pulledR = new Set(reqsOf(run).filter(([, e]) => e.u && EDIT_ID.test(String(e.u))).map(([, e]) => String(e.u)));
-    for (const [i, e] of reqsOf(run)) {                        // an edit-request Claude has not answered (done/cannot) and he has not withdrawn
+    for (const [i, e] of reqsOf(run)) {                        // an edit-request eBOX has not answered (done/cannot) and he has not withdrawn
       if (e.u || pulledR.has(i)) continue; const s = Q.get(i); if (s && s.state !== 'wait') continue;
       if (String(e.at || '') > at) out.r++; else out.sent++;
     }
@@ -4256,7 +4256,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     kids.push(roomPrep(rec, run, G));
     kids.push(roomDrive(run, rec, G));
     kids.push(el('p', { class: 'hint', text: 'كل بنود الملف في موديولاته: حالة كل بند، ومن يُصدر ما ينقص منه، وما قلتَه فيه، ومستنداته تُفتح هنا من حزمة التقديم. اختر ما تعرضه، أو ابحث برقم البند أو باسمه.'
-      + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملف يحلّ محلّ مستنده («استبدل مستنده»)، أو ملاحظة لـ Claude؛ ثم «أرسل إلى Claude» مرة واحدة لكل ما أضفتَه.' : '') }),
+      + (S.db ? ' ولكل بند ما تقوله فيه: اختيارك، أو ملفه إن كان ناقصًا، أو ملف يحلّ محلّ مستنده («استبدل مستنده»)، أو ملاحظة لـ eBOX؛ ثم «أرسل إلى eBOX» مرة واحدة لكل ما أضفتَه.' : '') }),
       el('div', { class: 'counts', id: 'room-counts' }, Object.keys(ROOM_ST).filter((k) => +counts[k] > 0).map((k) => el('span', { class: 'count ' + ROOM_ST[k][1], 'data-count': k },
         el('b', { text: AR(+counts[k]) }), ROOM_ST[k][0]))));
     if (S.db) {                                                   // «راجعتُه»: how many of the items he went through
@@ -4273,10 +4273,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const fixed = fixSaid(rec);
     if (fixed) notes.push(fixed);
     if (notes.length) kids.push(el('ul', { class: 'alerts', id: 'room-notes' }, notes.map((t) => el('li', { class: 'note', text: t }))));
-    const asks = +rec.asks > 0 ? +rec.asks : 0;                     // what Claude asked of him in its round on the notes: in step 7's tab
+    const asks = +rec.asks > 0 ? +rec.asks : 0;                     // what eBOX asked of him in its round on the notes: in step 7's tab
     if (asks) kids.push(el('div', { class: 'next', id: 'room-asks' }, el('p', {}, counted(asks, 'سؤال واحد ينتظر قرارك', 'سؤالان ينتظران قرارك', 'أسئلة تنتظر قرارك', 'سؤالًا ينتظر قرارك')
-        + ' في تبويب «' + STEP[7][0] + '»: ' + (asks === 1 ? 'اختر فيه بضغطة، ثم أرسل إجابتك إلى Claude.' : asks === 2 ? 'اختر في كلٍّ منهما بضغطة، ثم أرسل إجابتيك إلى Claude.'
-        : 'اختر في كلٍّ منها بضغطة، ثم أرسل إجاباتك إلى Claude.')),
+        + ' في تبويب «' + STEP[7][0] + '»: ' + (asks === 1 ? 'اختر فيه بضغطة، ثم أرسل إجابتك إلى eBOX.' : asks === 2 ? 'اختر في كلٍّ منهما بضغطة، ثم أرسل إجابتيك إلى eBOX.'
+        : 'اختر في كلٍّ منها بضغطة، ثم أرسل إجاباتك إلى eBOX.')),
       el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-goto': 's7' }, 'افتح تبويبها'))));
     const q = el('input', { type: 'text', id: 'room-q', 'data-keep': 'room:q', dir: 'auto', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': 'ابحث في البنود',
       placeholder: 'ابحث برقم البند أو باسمه أو بمُصدره' });
@@ -4407,11 +4407,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
           el('div', { class: 'acts' }, to, el('button', { type: 'button', class: 'btn sm', 'data-ed-op': 'move', disabled: true }, 'انقلها إلى البند')));
       }
     }
-    if (!ask) {                                               // ask Claude for a content change only it can make — shown back as «قبل ← بعد»
+    if (!ask) {                                               // ask eBOX for a content change only it can make — shown back as «قبل ← بعد»
       const tkey = sidNow() + ':rq:' + V.key, pkey = sidNow() + ':rqp:' + V.key;
-      kids.push(el('div', { class: 'room-req-new', role: 'group', 'aria-label': 'اطلب تعديلًا من Claude على «' + name + '»' },
-        el('p', { class: 's', text: 'اطلب من Claude تعديلًا في محتوى هذا المستند لا تستطيع إجراءه بنفسك — تصحيح تاريخ أو اسم أو رقم. ينفّذه Claude ويعرض لك «قبل ← بعد».' }),
-        typed('textarea', tkey, { maxlength: REQ_TEXT_MAX, rows: '2', 'aria-label': 'طلبك لـ Claude على «' + name + '»',
+      kids.push(el('div', { class: 'room-req-new', role: 'group', 'aria-label': 'اطلب تعديلًا من eBOX على «' + name + '»' },
+        el('p', { class: 's', text: 'اطلب من eBOX تعديلًا في محتوى هذا المستند لا تستطيع إجراءه بنفسك — تصحيح تاريخ أو اسم أو رقم. ينفّذه eBOX ويعرض لك «قبل ← بعد».' }),
+        typed('textarea', tkey, { maxlength: REQ_TEXT_MAX, rows: '2', 'aria-label': 'طلبك لـ eBOX على «' + name + '»',
           placeholder: 'مثال: صحّح تاريخ الإصدار في الصفحة الأولى إلى 1 ديسمبر 2026.' }),
         el('div', { class: 'acts' }, typed('input', pkey, { type: 'text', id: 'room-rq-p', class: 'why-in', dir: 'ltr', inputmode: 'numeric', autocomplete: 'off',
           placeholder: 'صفحات (اختياري): 1-3, 5', 'aria-label': 'أرقام الصفحات التي يخصّها طلبك (اختياري)' }),
@@ -4500,21 +4500,21 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (a.op === 'move') e.to = a.to;
     if (await roomEdit(e)) { S.R.room.edit = null; S.R.room.sel = null; S.R.roomSig = ''; paintFlow(); }
   }
-  async function roomEdit(e) {                                 // one edit of his kept (or one he takes back); those Claude has read let go of here
+  async function roomEdit(e) {                                 // one edit of his kept (or one he takes back); those eBOX has read let go of here
     const run = runNow() || {}, keep = edKeep(run, roomRec()), patch = {}, left = editsOf(run).filter(([i]) => keep.has(i));
     for (const [i] of editsOf(run)) if (!keep.has(i)) patch[i] = null;
     if (left.length >= EDIT_MOST || new TextEncoder().encode(JSON.stringify(Object.fromEntries(left))).length + 400 > EDITS_BYTES) { flow(ROOM, 'bad', ED_FULL); return false; }
     patch[rid()] = e;
     return roomSave({ edits: patch }, 'تعذّر حفظ تعديلك الآن. أعد المحاولة.');
   }
-  async function roomReqSave(entry) {                          // one edit-request of his kept (or a withdraw); those Claude has answered let go of here
+  async function roomReqSave(entry) {                          // one edit-request of his kept (or a withdraw); those eBOX has answered let go of here
     const run = runNow() || {}, keep = reqKeep(run, roomRec()), patch = {}, left = reqsOf(run).filter(([i]) => keep.has(i));
     for (const [i] of reqsOf(run)) if (!keep.has(i)) patch[i] = null;
     if (left.length >= REQ_MOST || new TextEncoder().encode(JSON.stringify(Object.fromEntries(left))).length + 1200 > EDITS_BYTES) { flow(ROOM, 'bad', REQ_FULL); return false; }
     patch[rid()] = entry;
     return roomSave({ reqs: patch }, 'تعذّر حفظ طلبك الآن. أعد المحاولة.');
   }
-  async function roomReq(key) {                                // his new edit-request to Claude on the document in front of him
+  async function roomReq(key) {                                // his new edit-request to eBOX on the document in front of him
     const x = edNow();
     if (!x || x.V.key !== key) return;
     const tkey = sidNow() + ':rq:' + key, pkey = sidNow() + ':rqp:' + key, tf = keptField(tkey), pf = keptField(pkey);
@@ -4551,11 +4551,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (how === 'pick') { const h = $('#room-front-h'); if (h) h.focus({ preventScroll: true }); }
   }
   try { matchMedia('(min-width: 1100px)').addEventListener('change', () => { if (S.tab === ROOM) paintRoom(); }); } catch (e) { /* an old browser: drawn as it opened */ }
-  // files whose items he leaves to Claude (his words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه
-  // و تجهيزه ليطابق البند المطلوب او انت تستفاد منه في إنشاء مستند ناقص»): any number, each read whole by Claude — its documents
+  // files whose items he leaves to eBOX (his words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه
+  // و تجهيزه ليطابق البند المطلوب او انت تستفاد منه في إنشاء مستند ناقص»): any number, each read whole by eBOX — its documents
   // each into its item (one file of several documents is cut by its pages), or what a missing document is written from, or why not
   // his Google Drive link for what the file lacks (8/12): a folder (or one file) of his Drive, listed here with his connector; each file goes
-  // to Claude with «أرسل إلى Claude» — read whole, given to its item, or what a missing item is written from, or refused with the reason
+  // to eBOX with «أرسل إلى eBOX» — read whole, given to its item, or what a missing item is written from, or refused with the reason
   // beside it (driver `gaps`). He adds to the folder and presses «حدّث القائمة»: what is new goes with the next send, nothing twice
   function roomDrive(run, rec, G) {
     if (!S.db || !sidNow()) return null;
@@ -4577,12 +4577,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     });
     const ids = new Set(g.drives.map((d) => d.id)), left = g.files.filter((f) => !ids.has(f.from)).map((f) => Object.assign({}, f, { slot: null, drive: true }))
       .filter((u) => !gapSlots(u, G).some((x) => here.has(x)));
-    if (left.length) links.push(el('li', { class: 'src', 'data-gd-left': '1' }, el('div', {}, 'من روابط أزلتَها', el('br'), el('span', { text: 'أُرسل منها إلى Claude قبل إزالتها: ' + files_(left.length) }),
+    if (left.length) links.push(el('li', { class: 'src', 'data-gd-left': '1' }, el('div', {}, 'من روابط أزلتَها', el('br'), el('span', { text: 'أُرسل منها إلى eBOX قبل إزالتها: ' + files_(left.length) }),
       el('ul', { class: 'files' }, left.map((u) => gapRow(u, run, G, false))))));
     return el('section', { class: 'room-free', id: 'room-drive', 'aria-labelledby': 'room-drive-h' },
       el('h3', { id: 'room-drive-h', text: 'ما ينقص الملف من Google Drive' }),
-      el('p', { class: 'hint', text: 'ضع ما ينقص الملف في مجلد على Google Drive، بأي عدد من الملفات ودون ترتيب، وأضف رابطه هنا. يقرأ Claude كل ملف فيه كله، فيضع كل مستند في بنده، '
-        + 'أو يكتب منه مستندًا ناقصًا، أو يذكر سبب ردّه أمامه. وكلما أضفتَ إلى المجلد اضغط «حدّث القائمة»: يُرسل إلى Claude ما جدّ فيه فقط.' }),
+      el('p', { class: 'hint', text: 'ضع ما ينقص الملف في مجلد على Google Drive، بأي عدد من الملفات ودون ترتيب، وأضف رابطه هنا. يقرأ eBOX كل ملف فيه كله، فيضع كل مستند في بنده، '
+        + 'أو يكتب منه مستندًا ناقصًا، أو يذكر سبب ردّه أمامه. وكلما أضفتَ إلى المجلد اضغط «حدّث القائمة»: يُرسل إلى eBOX ما جدّ فيه فقط.' }),
       el('div', { class: 'line' }, field, el('button', { type: 'button', class: 'btn sm', 'data-gd-add': '1', disabled: !can || null }, 'أضف الرابط')),
       !S.mcp && S.ready ? el('p', { class: 'hint', text: 'Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ارفع الملفات من جهازك في «ملفات لا تعرف بنودها».' }) : null,
       links.length ? el('ul', { class: 'files', id: 'room-drive-list' }, links) : null, msgOf('gd'));
@@ -4631,14 +4631,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
       flow('gd', mine.length ? 'ok' : '', (!mine.length ? (again ? 'حُدّثت القائمة: لا ملفات جديدة فيه.' : 'لا ملفات جديدة في هذا الرابط.')
         : again ? 'حُدّثت قائمة ' + (kind === 'folder' ? 'المجلد' : 'الملف') + ': ' + files_(mine.length) + (added ? '، منها الجديد: ' + AR(added) : '، ولا جديد فيها') + '.'
           : 'أُضيف من Google Drive: ' + files_(mine.length) + '.')
-        + (retry > 0 ? ' ويُحاول Claude من جديد إحضار ما لم يصل منه: ' + files_(retry) + '.' : '')
+        + (retry > 0 ? ' ويُحاول eBOX من جديد إحضار ما لم يصل منه: ' + files_(retry) + '.' : '')
         + (twice > 0 ? ' ما هو في ملفات المستحضر أو في رابط آخر من قبل لم يُكرَّر: ' + files_(twice) + '.' : '')
         + (more > 0 ? ' لم تتسع القائمة لـ ' + files_(more) + ': ضعها في مجلد آخر وأضف رابطه بعد أن يُرسل هذا.' : '')
-        + (added || retry ? ' ثم اضغط «أرسل إلى Claude».' : ''));
+        + (added || retry ? ' ثم اضغط «أرسل إلى eBOX».' : ''));
     } catch (e) { flow('gd', 'bad', driveWhy(e)); }
     finally { S.R.busy = false; paintFlow(); }
   }
-  // a link taken out of the review: its files not sent yet go with it; one sent stays (Claude's answer on it stands beside it)
+  // a link taken out of the review: its files not sent yet go with it; one sent stays (eBOX's answer on it stands beside it)
   async function dropGapDrive(id) {
     const sid = sidNow(), run = runNow(), g = gapDrive(run);
     if (!sid || S.R.busy || !g.drives.some((x) => x.id === id)) return;
@@ -4646,7 +4646,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     S.R.busy = true;
     try {
       const gap_drive = { drives: g.drives.filter((x) => x.id !== id), files: [...g.files.filter((f) => f.from !== id), ...stay.map((f) => Object.assign({}, f, { from: null }))] };
-      if (await saveRun(sid, { gap_drive })) flow('gd', '', stay.length ? 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى Claude: ' + files_(stay.length) + '.' : '');
+      if (await saveRun(sid, { gap_drive })) flow('gd', '', stay.length ? 'أُزيل الرابط؛ وبقي ما أُرسل منه إلى eBOX: ' + files_(stay.length) + '.' : '');
       else flow('gd', 'bad', 'تعذّرت الإزالة الآن. أعد المحاولة.');
     } finally { S.R.busy = false; paintFlow(); }
   }
@@ -4657,11 +4657,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return el('section', { class: 'room-free', id: 'room-free', 'aria-labelledby': 'room-free-h' },
       el('div', { class: 'line' }, el('h3', { id: 'room-free-h', text: 'ملفات لا تعرف بنودها' }),
         el('button', { type: 'button', class: 'btn sm', 'data-room-add': '', disabled: !can || null }, 'أضف ملفات')),
-      el('p', { class: 'hint', text: 'أي ملف لديك: يقرؤه Claude كله، فيضع كل مستند فيه في بنده — وإن جمع الملف أكثر من مستند أخذ لكل بند صفحاته — أو يكتب منه مستندًا ناقصًا، أو يذكر سبب ردّه أمامه. PDF، أو صورة PNG أو JPEG، أو ملف Word.' }),
+      el('p', { class: 'hint', text: 'أي ملف لديك: يقرؤه eBOX كله، فيضع كل مستند فيه في بنده — وإن جمع الملف أكثر من مستند أخذ لكل بند صفحاته — أو يكتب منه مستندًا ناقصًا، أو يذكر سبب ردّه أمامه. PDF، أو صورة PNG أو JPEG، أو ملف Word.' }),
       !S.assets && S.ready ? el('p', { class: 'hint', text: 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.' }) : null,
       mine.length ? el('ul', { class: 'files', id: 'room-free-list' }, mine.map((u) => gapRow(u, run, G, false))) : null);
   }
-  // one press sends to Claude all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
+  // one press sends to eBOX all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
   function roomSendBox(run, rec, G) {
     if (!S.db || !sidNow()) return null;
     const p = roomPending(run, rec, G), unsent = p.c + p.n + p.f + p.e + p.r, rv = isMap(run.review) && run.review.id ? run.review : null;
@@ -4669,57 +4669,57 @@ Write the one sheet they give together, as the documents stand at the latest dat
       p.f ? files_(p.f) : '', p.e ? counted(p.e, 'تعديل واحد', 'تعديلان', 'تعديلات', 'تعديلًا') : '',
       p.r ? counted(p.r, 'طلب واحد', 'طلبان', 'طلبات', 'طلبًا') : ''].filter(Boolean).join(' و');
     const waits = !unsent && !!rv && rv.id !== rec.request, m = S.R.msg.room;
-    const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once Claude answered
+    const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);       // what his send became: said once, gone once eBOX answered
     const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
     const late = +rec.since10 > 0 || +rec.write > 0, can = unsent || waits || late, sure = S.R.confirm === ROOM && can;   // what he added, not in the package yet
     const counts = isMap(rec.counts) ? rec.counts : {}, issues = +counts.issue || 0, miss = +counts.missing || 0;
     const fixable = issues + miss > 0, sureFix = S.R.confirm === 'fix' && fixable;   // «صحّح ملاحظات المراجعة»: what the review says is left
     if (!can && !fixable && !msg && !up) return null;
     if (sureFix) return el('div', { class: 'next stick', id: 'room-send' },
-      el('p', {}, 'يقرأ Claude كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها، وما تُصدره الشركة ويكتبه البرنامج يُكتب من جديد أو يُكتب إن كان ناقصًا، '
+      el('p', {}, 'يقرأ eBOX كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها، وما تُصدره الشركة ويكتبه البرنامج يُكتب من جديد أو يُكتب إن كان ناقصًا، '
         + 'وما لا يُصحَّح إلا ببيانات تملكها جهة أخرى يُطلب منها في قائمتها، وما لا يقرّره غيرك يُسأل عنه في تبويب «' + STEP[7][0] + '». ثم يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم'
-        + (unsent ? '، ويُرسل إلى Claude معه ما لم يُرسل بعد' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'),
+        + (unsent ? '، ويُرسل إلى eBOX معه ما لم يُرسل بعد' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'),
       el('div', { class: 'acts' }, nextBtn({ 'data-room-fix': '1', 'data-sure': '1' }, 'نعم، صحّح الملاحظات'), el('button', { type: 'button', class: 'btn', 'data-room-cancel': '1' }, 'إلغاء')),
-      S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد الضغط ' + CHAT }) : null);
+      S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد الضغط ' + CHAT }) : null);
     const writes = +rec.write > 0 || allItems(rec).some((it) => { const c = choiceIn(run, it.s); return !!c && c.choice === 'write' && !sameChoice(c, it.ch); });
-    const text = sure ? 'يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ' + (unsent ? '، ويُرسل إلى Claude معه ما لم يُرسل بعد' : '')
+    const text = sure ? 'يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم بكل ما أضفتَ' + (unsent ? '، ويُرسل إلى eBOX معه ما لم يُرسل بعد' : '')
         + (writes ? '، ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'
-      : unsent ? 'لم يُرسل إلى Claude بعد: ' + what + '.' : waits ? (said ? '' : 'أُرسل ما أضفتَه إلى Claude ' + when(rv.at) + '، ويحدّث هذا التبويب بنفسه.')
+      : unsent ? 'لم يُرسل إلى eBOX بعد: ' + what + '.' : waits ? (said ? '' : 'أُرسل ما أضفتَه إلى eBOX ' + when(rv.at) + '، ويحدّث هذا التبويب بنفسه.')
       : late ? 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: ' + items_(Math.max(+rec.since10 || 0, +rec.write || 0)) + '.'
       : fixable ? 'بقي في المراجعة: ' + [issues ? counted(issues, 'بند واحد عليه ملاحظات', 'بندان عليهما ملاحظات', 'بنود عليها ملاحظات', 'بندًا عليها ملاحظات') : '',
         miss ? counted(miss, 'بند واحد مطلوب ناقص', 'بندان مطلوبان ناقصان', 'بنود مطلوبة ناقصة', 'بندًا مطلوبًا ناقصًا') : ''].filter(Boolean).join('، و') + '.' : '';
     const acts = sure ? [nextBtn({ 'data-room-update': '1', 'data-sure': '1' }, 'نعم، حدّث الملف'), el('button', { type: 'button', class: 'btn', 'data-room-cancel': '1' }, 'إلغاء')]
-      : [unsent ? nextBtn({ 'data-room-send': '1' }, 'أرسل إلى Claude') : null,
+      : [unsent ? nextBtn({ 'data-room-send': '1' }, 'أرسل إلى eBOX') : null,
         can ? el('button', { type: 'button', class: unsent ? 'btn' : 'btn primary', 'data-room-update': '1', disabled: S.R.busy || null }, UPD) : null,
         fixable ? el('button', { type: 'button', class: unsent || can ? 'btn' : 'btn primary', 'data-room-fix': '1', disabled: S.R.busy || null }, FIX) : null].filter(Boolean);
     return el('div', { class: 'next stick', id: 'room-send' }, text ? el('p', {}, text) : null,
       acts.length ? el('div', { class: 'acts' }, acts) : null,
       !sure && can ? el('p', { class: 'hint wide', text: '«' + UPD + '» يبني الملف الإلكتروني والتقرير وحزمة التقديم من جديد بكل ما أضفتَ، دون أن تطلب الخطوات واحدةً واحدة.' }) : null,
-      !sure && fixable ? el('p', { class: 'hint wide', text: '«' + FIX + '» يعالج Claude به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج، ثم يُبنى الملف من جديد؛ وما لا يُصحَّح إلا ببيانات جهة أخرى يُطلب منها، وما لا يقرّره غيرك يُسأل عنه.' }) : null,
-      waits && !said && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة Claude بهذه الصفحة: ' + CHAT }) : null,
-      (unsent || sure) && S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد الضغط ' + CHAT }) : null,
+      !sure && fixable ? el('p', { class: 'hint wide', text: '«' + FIX + '» يعالج eBOX به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج، ثم يُبنى الملف من جديد؛ وما لا يُصحَّح إلا ببيانات جهة أخرى يُطلب منها، وما لا يقرّره غيرك يُسأل عنه.' }) : null,
+      waits && !said && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة eBOX بهذه الصفحة: ' + CHAT }) : null,
+      (unsent || sure) && S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد الضغط ' + CHAT }) : null,
       up, msg ? el('p', { class: 'msg ' + msg[0], role: 'status', 'data-msg': ROOM, text: msg[1] }) : null);
   }
-  // while the file is built again with what he added: each part of it as it goes — his send read by Claude, step 8 when an item waits
+  // while the file is built again with what he added: each part of it as it goes — his send read by eBOX, step 8 when an item waits
   // to be written, then 9 and 10 — a part that waits for him or failed with the way to it, and his press again for one that failed
   function roomUpd(run, rec) {
     const u = updOf(run), since = String(u.began || u.at || ''), r8 = recOf(8), p8 = !!r8 && String(r8.started || '') > since;
-    const fx = u.fix ? (isMap(rec.fix) && rec.fix.request === u.fix ? rec.fix : false) : null;       // «صحّح ملاحظات المراجعة»: Claude's round, once done
+    const fx = u.fix ? (isMap(rec.fix) && rec.fix.request === u.fix ? rec.fix : false) : null;       // «صحّح ملاحظات المراجعة»: eBOX's round, once done
     const rows = [];
-    if (u.review) rows.push(['review', 'ما أضفتَه: يقرؤه Claude ويضع كل ملف في بنده', rec.request === u.review ? 'done' : 'sent', null]);
-    if (fx !== null) rows.push(['fix', 'يعالج Claude كل ملاحظة: ما يُصحَّح، وما يُكتب من جديد، وما يُطلب ممن يصدر بياناته، وما تُسأل عنه', fx ? 'done' : 'sent', null]);
+    if (u.review) rows.push(['review', 'ما أضفتَه: يقرؤه eBOX ويضع كل ملف في بنده', rec.request === u.review ? 'done' : 'sent', null]);
+    if (fx !== null) rows.push(['fix', 'يعالج eBOX كل ملاحظة: ما يُصحَّح، وما يُكتب من جديد، وما يُطلب ممن يصدر بياناته، وما تُسأل عنه', fx ? 'done' : 'sent', null]);
     const at = (n) => { const st = stateOf(n); return st === 'sent' ? 'none' : st; };       // a step asked with the press: waits its turn
     if (u.write || p8 || (fx && +fx.write > 0)) rows.push(['8', (fx ? 'يكتب البرنامج ما يُصحَّح وما ينقص' : 'يكتب البرنامج ما اخترتَ أن يكتبه') + ' (الخطوة ' + AR(8) + ')', p8 ? at(8) : 'none', 's8']);
     rows.push(['9', STEP[9][0] + ' (الخطوة ' + AR(9) + ')', at(9), 's9']);
     if (fx !== null) {                                              // after step 9 of the press: what is left, settled before the report
       const r9 = recOf(9), r10 = recOf(STEPS_N), p9 = !!r9 && String(r9.started || '') > since && stateOf(9) === 'done', p10 = !!r10 && String(r10.started || '') > since;
-      rows.push(['left', 'يسوّي Claude ما بقي من الملاحظات بعد إعادة البناء', p10 ? 'done' : p9 ? 'running' : 'none', null]);
+      rows.push(['left', 'يسوّي eBOX ما بقي من الملاحظات بعد إعادة البناء', p10 ? 'done' : p9 ? 'running' : 'none', null]);
     }
     rows.push(['10', STEP[STEPS_N][0] + ' وحزمة التقديم (الخطوة ' + AR(STEPS_N) + ')', at(STEPS_N), 's' + STEPS_N]);
     const bad = rows.find((x) => x[2] === 'failed'), needs = rows.find((x) => x[2] === 'needs'), last = stateOf(STEPS_N) === 'done';
     const started = rows.some((x) => x[0] !== 'review' && x[2] !== 'none'), m = S.R.msg.room;
     const said = !!m && [sentWord('sent')[1], sentWord('chat')[1]].includes(m[1]);
-    return [el('p', { class: 'hint', text: 'طلبتَ ' + when(since) + (fx !== null ? ' أن يعالج Claude ملاحظات المراجعة، ثم يُبنى الملف من جديد' : ' أن يُبنى الملف من جديد بما أضفتَ')
+    return [el('p', { class: 'hint', text: 'طلبتَ ' + when(since) + (fx !== null ? ' أن يعالج eBOX ملاحظات المراجعة، ثم يُبنى الملف من جديد' : ' أن يُبنى الملف من جديد بما أضفتَ')
         + ': الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم. يظهر هنا سيره خطوةً بعد خطوة، وتعود البنود إلى هذا التبويب بعد أن تُرفع حزمة التقديم الجديدة.' }),
       el('ol', { class: 'upd', id: 'room-upd' }, rows.map(([k, t, st, tab]) => { const w = UPD_ST[st] || UPD_ST.sent;
         return el('li', { 'data-upd': k, 'data-st': st }, el('span', { text: t }), ' ', el('span', { class: 'chip ' + w[1], text: w[0] }),
@@ -4729,7 +4729,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       bad ? el('div', { class: 'next stick', id: 'room-send' }, el('p', {}, 'تعذّرت الخطوة ' + AR(+bad[0]) + ' («' + STEP[+bad[0]][0] + '»): سببها في تبويبها. بعد معالجته اضغط «أعد المحاولة» فيُستأنف تحديث الملف من حيث توقّف.'),
         el('div', { class: 'acts' }, nextBtn({ 'data-room-update': 'again', 'data-sure': '1' }, 'أعد المحاولة'),
           el('button', { type: 'button', class: 'btn', 'data-goto': bad[3] }, 'افتح تبويبها'))) : null,
-      !started && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة Claude بهذه الصفحة: ' + CHAT }) : null,
+      !started && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة eBOX بهذه الصفحة: ' + CHAT }) : null,
       !bad || !said ? msgOf(ROOM) : null];                       // what his press became: not said again under a step that failed since
   }
   // what he looks for: the items of one state, or those whose number, name or issuer holds what he typed — the modules and groups that
@@ -4788,7 +4788,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       S.R.msg.room = sentWord(how);
     } finally { S.R.busy = false; paintFlow(); }
   }
-  // what Claude's last «صحّح ملاحظات المراجعة» did, once the file was built again with it: one line of the tab's notes
+  // what eBOX's last «صحّح ملاحظات المراجعة» did, once the file was built again with it: one line of the tab's notes
   function fixSaid(rec) {
     const f = isMap(rec.fix) ? rec.fix : null, how = f && isMap(f.how) ? f.how : {};
     if (!f || !f.at) return '';
@@ -4797,7 +4797,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       +how.not_carried > 0 ? counted(+how.not_carried, 'ملاحظة واحدة لا تنتقل', 'ملاحظتان لا تنتقلان', 'ملاحظات لا تنتقل', 'ملاحظةً لا تنتقل') + ' إلى نسخة البرنامج' : '',
       +how.handed > 0 ? counted(+how.handed, 'ملاحظة واحدة طُلب استكمالها', 'ملاحظتان طُلب استكمالهما', 'ملاحظات طُلب استكمالها', 'ملاحظةً طُلب استكمالها') + ' ممن يصدر بياناتها' : '',
       +how.asked > 0 ? counted(+how.asked, 'سؤال واحد لك', 'سؤالان لك', 'أسئلة لك', 'سؤالًا لك') + ' في تبويب «' + STEP[7][0] + '»' : ''].filter(Boolean);
-    return 'عالج Claude ملاحظات المراجعة ' + when(f.at) + (parts.length ? ': ' + parts.join('، و') : '') + '. وكل ملاحظة مكتوب بجانبها في بندها ما صار إليه أمرها.';
+    return 'عالج eBOX ملاحظات المراجعة ' + when(f.at) + (parts.length ? ': ' + parts.join('، و') : '') + '. وكل ملاحظة مكتوب بجانبها في بندها ما صار إليه أمرها.';
   }
   async function roomUpdate(b, again, fix) {
     const sid = sidNow(), run = runNow() || {}, rec = roomRec(), u0 = updOf(run);
@@ -4866,8 +4866,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.edOk !== undefined) return edGo();
     if (d.roomUndo) { if (EDIT_ID.test(d.roomUndo)) await roomEdit({ op: 'undo', u: d.roomUndo, s: d.slot || null, at: new Date().toISOString() }); return; }
     if (d.roomUnedit) { if (EDIT_ID.test(d.roomUnedit)) await roomSave({ edits: { [d.roomUnedit]: null } }, 'تعذّر ذلك الآن. أعد المحاولة.'); return; }
-    if (d.roomReq) return roomReq(d.roomReq);                          // «أرسل الطلب»: his edit-request to Claude on the document in front of him
-    if (d.roomReqUndo) { if (EDIT_ID.test(d.roomReqUndo)) await roomReqSave({ u: d.roomReqUndo, at: new Date().toISOString() }); return; }    // «تراجع» before Claude reads it
+    if (d.roomReq) return roomReq(d.roomReq);                          // «أرسل الطلب»: his edit-request to eBOX on the document in front of him
+    if (d.roomReqUndo) { if (EDIT_ID.test(d.roomReqUndo)) await roomReqSave({ u: d.roomReqUndo, at: new Date().toISOString() }); return; }    // «تراجع» before eBOX reads it
     if (d.roomSeen || d.roomSeenNext) {                                // «راجعتُه» (or takes it back), then the next item the list shows
       const it = item(d.roomSeen || d.roomSeenNext); if (!it) return;
       const on = d.roomSeenNext ? true : b.getAttribute('aria-pressed') !== 'true', nx = $('#room-nav [data-step="next"]');
@@ -4896,7 +4896,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       return roomChoice(it, ask.c, reason);
     }
     if (d.roomAdd !== undefined) {                                     // the picker: this item's file (one) — in its document's place («استبدل
-      const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;      // مستنده») — or files whose items Claude finds
+      const it = d.roomAdd ? item(d.roomAdd) : null; if (d.roomAdd && !it) return;      // مستنده») — or files whose items eBOX finds
       S.R.roomFor = it ? { it, swap: d.swap === '1', beside: d.beside === '1', write: d.write === '1' } : { free: true }; const p = $('#room-pick'); p.value = ''; p.multiple = !it;
       p.accept = it && d.beside === '1' ? BESIDE_ACCEPT : GAP_ACCEPT; return p.click();
     }
@@ -4964,7 +4964,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     else if (st === 'none') { text = 'لم يُحفظ طلب هذه الخطوة.'; acts.push(nextBtn({ 'data-again': n, 'data-sure': '1', disabled: S.R.busy || !on || null }, 'اطلبها الآن')); }
     else text = 'يظهر «التالي» حين تنتهي هذه الخطوة.';
     return el('div', { class: 'next' + (acts.length || S.R.msg[key] ? ' stick' : ''), id: 'next-step' }, el('p', {}, text), acts.length ? el('div', { class: 'acts' }, acts) : null,
-      st === 'done' && n < STEPS_N && !askedOf(run, n + 1) && S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى Claude من هذا العرض: بعد «التالي» ' + CHAT }) : null,
+      st === 'done' && n < STEPS_N && !askedOf(run, n + 1) && S.ready && !canAsk() ? el('p', { class: 'hint wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد «التالي» ' + CHAT }) : null,
       msgOf(key));
   }
   async function saveChoice(slot, choice, reason) {
@@ -5021,7 +5021,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (d.sendAnswers) {
       S.R.busy = true; b.disabled = true;
       try { const how = await wake(b, 'إجاباتي عن أسئلة الخطوة ' + n + ' (' + STEP[n][0] + ') محفوظة في الصفحة — الملف «' + nameNow() + '» (' + sid + ').', key);
-        if (how !== 'stop') { const w = sentWord(how); flow(key, w[0], how === 'sent' ? 'أُرسلت إجاباتك إلى Claude: يطبّقها ويحدّث هذا التبويب.' : w[1]); } }
+        if (how !== 'stop') { const w = sentWord(how); flow(key, w[0], how === 'sent' ? 'أُرسلت إجاباتك إلى eBOX: يطبّقها ويحدّث هذا التبويب.' : w[1]); } }
       finally { S.R.busy = false; paintFlow(); }
       return;
     }
@@ -5046,7 +5046,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     else if (b.dataset.company && !S.R.busy) openSaved('company', b.dataset.company, (c) => flow('company', 'ok', 'فُتحت بيانات «' + SPECS.company.title(c) + '». راجعها، ثم اضغط «التالي».'), $('#company .foot'));
   });
 
-  // ------------------------------------------------------------------ start: the sheets at once; the store, Claude and the dossier's steps when they answer
+  // ------------------------------------------------------------------ start: the sheets at once; the store, eBOX and the dossier's steps when they answer
   for (const t of TABS) { build(t); wire(t); }
   const restore = (t, d) => { if (!d || !d.form) return false; load(t, Object.assign({}, d.form, { from_paper: d.from, papers: d.papers, drive_reads: d.reads }));
     Object.assign(S.f[t], { id: d.id || null, created: d.created || null, co: /^rd-[a-z0-9-]{6,40}$/.test(String(d.co || '')) ? d.co : null, dirty: true }); return true; };
@@ -5084,11 +5084,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
       }, () => { clearTimeout(timer); st.loading = false; if (t === S.tab) paintSaved(); settle(); paintFlow(); });
     }
     const timer = setTimeout(() => { if (!S.R.loaded) { S.R.stale = true; paintFlow(); } }, 10000);
-    db.collection('reads').onSnapshot((snap) => {                // what Claude made of the links he asked it to read where they are
+    db.collection('reads').onSnapshot((snap) => {                // what eBOX made of the links he asked it to read where they are
       const was = S.reads;
       S.reads = Object.fromEntries(snap.docs.map((x) => [x.id, x.data()]));
       for (const t of TABS) { const e = lastRead(t), a = e && was[e.rid], b = e && S.reads[e.rid];
-        if (b && b.state !== 'asked' && b.state !== 'withdrawn' && (!a || a.state !== b.state || a.say !== b.say)) S.rmsg[t] = null; }    // a word of Claude's replaces what the page said (his own withdrawal stays said)
+        if (b && b.state !== 'asked' && b.state !== 'withdrawn' && (!a || a.state !== b.state || a.say !== b.say)) S.rmsg[t] = null; }    // a word of eBOX's replaces what the page said (his own withdrawal stays said)
       serveReads();
     }, () => { /* the requests stay as they were */ });
     db.collection('runs').onSnapshot((snap) => {                 // where each dossier stands: what he asked, and what he said
