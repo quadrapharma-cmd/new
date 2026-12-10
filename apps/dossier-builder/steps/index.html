@@ -219,8 +219,13 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   box-shadow: 0 10px 28px -14px rgb(0 0 0 / .55); }
 .bar-list-h { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .bar-list h2 { margin: 0; font-size: 17px; }
-.bar-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  max-height: min(60vh, 520px); overflow: auto; }
+.bar-mine { display: grid; gap: 14px; max-height: min(60vh, 520px); overflow: auto; }   /* ملفاتي مجمّعة حسب الشركة: المجموعات تتمرّر معًا */
+.bar-co { display: grid; gap: 8px; }
+.bar-co-h { display: flex; gap: 6px 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--ink); }
+.bar-co-h .count { font-weight: 500; font-size: 12.5px; color: var(--soft); }
+.bar-search input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.bar-search input:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.bar-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .bar-items .sv .now { color: var(--accent); font-weight: 700; }
 /* «تعديلات لم تُحفظ» asked under the bar, where he pressed: on a step's tab the sheets are not shown */
 .top > .ask { max-width: 1180px; margin: 14px auto 0; color: var(--ink); }
@@ -481,7 +486,8 @@ body.pv-on { overflow: hidden; }
     </div>
     <section class="bar-list" id="bar-list" hidden aria-labelledby="bar-list-h">
       <div class="bar-list-h"><h2 id="bar-list-h">ملفاتي</h2><button type="button" class="btn sm" id="bar-close">إغلاق</button></div>
-      <ul class="bar-items" id="bar-items"></ul>
+      <div class="bar-search" id="bar-search" hidden><input type="search" id="bar-q" autocomplete="off" aria-label="ابحث بالمنتج أو الشركة أو المادة الفعّالة" placeholder="ابحث بالمنتج أو الشركة أو المادة الفعّالة"></div>
+      <div class="bar-mine" id="bar-items"></div>
     </section>
     <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs"></div>
   </header>
@@ -2071,16 +2077,38 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (barOpen()) paintBarList();
   }
   function paintBarList() {
-    const st = S.f.product, sid = sidNow(), box = $('#bar-items'), note = (text) => box.replaceChildren(el('li', { class: 'muted', text }));
+    const st = S.f.product, co = S.f.company, sid = sidNow(), box = $('#bar-items'), search = $('#bar-search');
+    const note = (text) => { search.hidden = true; box.replaceChildren(el('p', { class: 'muted', text })); };
     if (!S.ready) return note('جارٍ تحميل ملفاتك…');
     if (!S.db) return note('لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.');
     if (st.loading) return note(st.stale ? 'تعذّر الوصول إلى ملفاتك الآن.' : 'جارٍ تحميل ملفاتك…');
     if (!st.items.length) return note('لا ملفات محفوظة بعد: يُحفظ هنا كل ملف تبدؤه.');
-    box.replaceChildren(...st.items.map((s) => { const run = S.R.runs[s.id] || null, on = s.id === sid;
+    // «الشركة» و«البحث» (نُقلا من المكتب إلى المكان الواحد): كل ملف تحت شركته، وصندوق بحث بالمنتج أو الشركة أو المادة الفعّالة.
+    // الشركة من ورقة الشركة المرتبطة بالملف (S.R.runs[id].company)، والمواد الفعّالة من ورقة المستحضر؛ لا شيء يُستنتج من غير مصدره في الورقتين.
+    search.hidden = false;
+    const coOf = (s) => { const r = S.R.runs[s.id]; return r && r.company ? co.items.find((x) => x.id === r.company) : null; };
+    const coName = (s) => { const c = coOf(s); return c ? SPECS.company.title(c) : ''; };
+    const acts = (s) => (Array.isArray(s.substances) ? s.substances.map((x) => x && x.name).filter(Boolean) : []);
+    const hay = (s) => { const c = coOf(s); return [SPECS.product.title(s), SPECS.product.sub(s), c ? SPECS.company.title(c) : '', c ? (c.name_en || '') : '', acts(s).join(' ')].join(' ').toLowerCase(); };
+    const q = (S.barQ || '').trim().toLowerCase();
+    const shown = q ? st.items.filter((s) => hay(s).includes(q)) : st.items;
+    if (!shown.length) return box.replaceChildren(el('p', { class: 'muted', text: 'لا ملف يطابق «' + (S.barQ || '').trim() + '».' }));
+    const NO_CO = '\u0000', order = [], groups = new Map();
+    for (const s of shown) { const key = coName(s) || NO_CO; if (!groups.has(key)) { groups.set(key, []); order.push(key); } groups.get(key).push(s); }
+    order.sort((a, b) => (a === NO_CO ? 1 : b === NO_CO ? -1 : String(a).localeCompare(String(b), 'ar')));
+    const row = (s) => { const run = S.R.runs[s.id] || null, on = s.id === sid;
       return el('li', {}, el('button', { type: 'button', class: 'sv' + (on ? ' on' : ''), 'data-bar-open': s.id, 'aria-current': on ? 'true' : null },
         el('b', { dir: 'auto', text: SPECS.product.title(s) }), SPECS.product.sub(s) ? el('span', { dir: 'auto', text: SPECS.product.sub(s) }) : null,
         el('span', {}, on ? el('span', { class: 'now', text: 'مفتوح الآن · ' }) : null, on && roomRec() ? ROOM_NAME : whereOf(run)),
-        el('span', { text: 'آخر تحديث ' + when((run && run.updated) || s.updated) }))); }));
+        el('span', { text: 'آخر تحديث ' + when((run && run.updated) || s.updated) }))); };
+    const bare = order.length === 1 && order[0] === NO_CO;                 // ملف واحد بلا شركة: قائمة بسيطة بلا ترويسة مجموعة
+    box.replaceChildren(...order.map((key) => {
+      const ds = groups.get(key), list = el('ul', { class: 'bar-items' }, ...ds.map(row));
+      if (bare) return list;
+      const count = el('span', { class: 'count', text: '(' + AR(ds.length) + (ds.length === 1 ? ' ملف' : ' ملفات') + ')' });
+      const name = key === NO_CO ? 'ملفات بلا شركة محدّدة' : key;
+      return el('div', { class: 'bar-co' }, el('div', { class: 'bar-co-h' }, el('b', { dir: 'auto', text: name }), count), list);
+    }));
   }
   function closeBar(focus) {
     if (!barOpen()) return;
@@ -2092,6 +2120,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     $('#bar-list').hidden = false; $('#bar-mine').setAttribute('aria-expanded', 'true'); paintBarList();
     ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus();
   });
+  $('#bar-q').addEventListener('input', (e) => { S.barQ = e.target.value; paintBarList(); });   // only #bar-items يُعاد رسمه؛ صندوق البحث ومؤشّره يبقيان
   $('#bar-close').addEventListener('click', () => closeBar(true));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && barOpen()) closeBar(true); });
   document.addEventListener('click', (e) => { if (barOpen() && !e.target.closest('#bar-list, #bar-mine, #ask')) closeBar(false); });

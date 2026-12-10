@@ -3346,6 +3346,70 @@ def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
     assert bar(pg) == ['Examplin', ROOM_AR]
 
 
+def grouped(pg):
+    return pg.evaluate("[...document.querySelectorAll('#bar-items .bar-co')].map((g) => "
+                       "[g.querySelector('.bar-co-h b').textContent, g.querySelector('.bar-co-h .count').textContent, "
+                       "[...g.querySelectorAll('.sv')].map((s) => s.dataset.barOpen)])")
+
+
+def two_companies():
+    """His dossiers across two companies, and one with no company yet — «ملفاتي» groups them by company and searches them."""
+    CID2, SID3, SID4 = 'c-20261203-made02', 's-20261203-made03', 's-20261203-made04'
+    seed = seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 11)}, 'room': ROOM_LIGHT})   # SID «Examplin» under CID
+    seed['companies/' + CID2] = dict(COMPANY, name_ar='شركة ثانية للأدوية', name_en='Second Pharma', updated='2026-12-01T09:00:00.000Z')
+    seed['sheets/' + SID4] = dict(SHEET, name='Examplin Forte', applicant='Example Pharma S.A.E.',
+                                  substances=[{'name': 'Examplinol', 'strength': '1000 mg', 'maker': 'Example API Co.', 'maker_country': 'India'}],
+                                  updated='2026-11-30T12:00:00.000Z')                                     # a second product of the same company
+    seed['runs/' + SID4] = dict(run_of('s2', 1, 2), sheet=SID4, name='Examplin Forte', company=CID, updated='2026-11-30T12:30:00.000Z')
+    seed['sheets/' + SID2] = dict(SHEET, name='Otherin', applicant='Other Pharma',
+                                  substances=[{'name': 'Otherinol', 'strength': '', 'maker': '', 'maker_country': ''}], updated='2026-11-30T08:00:00.000Z')
+    seed['runs/' + SID2] = dict(run_of('s3', 1, 2, 3), sheet=SID2, name='Otherin', company=CID2, updated='2026-11-30T09:00:00.000Z')
+    seed['sheets/' + SID3] = dict(SHEET, name='Thirdin', applicant='Third Pharma',
+                                  substances=[{'name': 'Thirdinol', 'strength': '', 'maker': '', 'maker_country': ''}], updated='2026-11-29T08:00:00.000Z')   # no run yet → no company
+    return seed, CID2, SID3, SID4
+
+
+def test_my_files_are_grouped_by_their_company_each_with_a_count(make):
+    seed, CID2, SID3, SID4 = two_companies()
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click('#bar-mine')
+    groups = grouped(pg)
+    names = [g[0] for g in groups]
+    assert names[-1] == 'ملفات بلا شركة محدّدة'                              # a file with no company groups apart, shown last
+    assert set(names[:-1]) == {'شركة المثال للأدوية', 'شركة ثانية للأدوية'}
+    by = {g[0]: g for g in groups}
+    assert by['شركة المثال للأدوية'][2] == [SID, SID4] and by['شركة المثال للأدوية'][1] == '(٢ ملفات)'   # two products of one company, latest first
+    assert by['شركة ثانية للأدوية'][2] == [SID2] and by['شركة ثانية للأدوية'][1] == '(١ ملف)'
+    assert by['ملفات بلا شركة محدّدة'][2] == [SID3]
+
+
+def test_my_files_can_be_searched_by_product_company_or_active_ingredient(make):
+    seed, CID2, SID3, SID4 = two_companies()
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click('#bar-mine')
+    shown = lambda: pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((s) => s.dataset.barOpen)")
+    only = lambda sid: "[...document.querySelectorAll('#bar-items .sv')].map((s)=>s.dataset.barOpen).join() === '%s'" % sid
+    pg.fill('#bar-q', 'Otherin')                                           # by product name
+    until(pg, only(SID2))
+    assert shown() == [SID2] and pg.evaluate("document.activeElement.id") == 'bar-q'   # typing keeps the box and its caret
+    pg.fill('#bar-q', 'ثانية')                                             # by company name (Arabic)
+    until(pg, only(SID2))
+    pg.fill('#bar-q', 'Second')                                            # by company name (English)
+    until(pg, only(SID2))
+    pg.fill('#bar-q', 'Thirdinol')                                         # by active ingredient
+    until(pg, only(SID3))
+    pg.fill('#bar-q', 'Examplinol')                                        # an active shared by two products of one company
+    until(pg, "document.querySelectorAll('#bar-items .sv').length === 2")
+    assert set(shown()) == {SID, SID4}
+    pg.fill('#bar-q', 'زقزقة')                                             # nothing matches: said, and no file shown
+    until(pg, "document.querySelectorAll('#bar-items .sv').length === 0")
+    assert 'لا ملف يطابق' in pg.inner_text('#bar-items')
+    pg.fill('#bar-q', '')                                                  # cleared: all return
+    until(pg, "document.querySelectorAll('#bar-items .sv').length === 4")
+
+
 def test_unsaved_edits_are_asked_about_under_the_bar_before_he_leaves_the_dossier(make):
     pg = make(seed=mine())
     at(pg, 's10')
