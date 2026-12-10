@@ -3280,25 +3280,25 @@ def listed(pg):
 def test_the_bar_names_the_dossier_open_on_every_tab_and_lists_his_dossiers(make):
     pg = make(seed=mine())
     at(pg, 's10')
-    assert tabs(pg)[-1] == 'room' and bar(pg) == ['Examplin', ROOM_AR] and pg.text_content('#bar-mine') == 'ملفاتي (٢)'
-    for tab in ('room', 's4', 'files', 'company', 'product'):                 # on every tab, the same bar
+    assert tabs(pg)[-1] == 'room' and bar(pg) == ['Examplin', ROOM_AR] and pg.text_content('#bar-home') == 'الرئيسية'
+    for tab in ('room', 's4', 'files', 'company', 'product'):                 # on every tab, the same bar — only «الرئيسية» now
         pg.click('#tab-' + tab)
-        assert pg.is_visible('#bar') and pg.is_visible('#bar-home') and pg.is_visible('#bar-new') and pg.is_visible('#bar-mine'), tab
+        assert pg.is_visible('#bar') and pg.is_visible('#bar-home') and pg.evaluate("!document.querySelector('#bar-new') && !document.querySelector('#bar-mine')"), tab
     pg.click('#tab-s10')
-    assert pg.is_hidden('#bar-list') and pg.get_attribute('#bar-mine', 'aria-expanded') == 'false'
-    pg.click('#bar-mine')
-    assert pg.is_visible('#bar-list') and pg.get_attribute('#bar-mine', 'aria-expanded') == 'true'
+    assert pg.is_hidden('#bar-list') and pg.get_attribute('#bar-home', 'aria-expanded') == 'false'
+    pg.click('#bar-home')                                                    # «الرئيسية» تفتح «مدير المنتجات»
+    assert pg.is_visible('#bar-list') and pg.get_attribute('#bar-home', 'aria-expanded') == 'true'
     rows = listed(pg)
     assert [r[0] for r in rows] == [SID, SID2]                              # the latest first, as the saved sheets are
     assert rows[0][1] == 'true' and rows[0][2][0] == 'Examplin' and rows[0][2][-2] == 'مفتوح الآن · ' + ROOM_AR
     assert rows[1][1] is None and rows[1][2][:3] == ['Otherin', 'Other Pharma', 'الخطوة ٣ — الصفحات المصوّرة']
     assert rows[1][2][-1].startswith('آخر تحديث ') and pg.evaluate("document.activeElement.dataset.barOpen") == SID
-    pg.keyboard.press('Escape')                                              # closed by Escape, and the focus back on «ملفاتي»
-    assert pg.is_hidden('#bar-list') and pg.evaluate("document.activeElement.id") == 'bar-mine'
-    pg.click('#bar-mine')
+    pg.keyboard.press('Escape')                                              # closed by Escape, and the focus back on «الرئيسية»
+    assert pg.is_hidden('#bar-list') and pg.evaluate("document.activeElement.id") == 'bar-home'
+    pg.click('#bar-home')
     pg.click('#bar-close')                                                   # or by the toolbar's «إغلاق»
     assert pg.is_hidden('#bar-list')
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     pg.click(f'#bar-items [data-bar-open="{SID}"]')                         # the dossier already open: the list only closes
     assert pg.is_hidden('#bar-list') and open_tab(pg) == 's10'
 
@@ -3307,14 +3307,14 @@ def test_another_dossier_opens_from_the_bar_where_it_stands_and_the_one_left_sta
     pg = make(seed=mine())
     at(pg, 's10')
     before = pg.evaluate('window.__writes.length')
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     pg.click(f'#bar-items [data-bar-open="{SID2}"]')
     at(pg, 's3')                                                             # its furthest tab: step 3 of Otherin
     assert tabs(pg) == ['track', 'product', 'company', 'files', 's1', 's2', 's3'] and pg.is_hidden('#bar-list')
     assert bar(pg) == ['Otherin', 'الخطوة ٣ — الصفحات المصوّرة']
     pg.click('#tab-product')
     assert pg.input_value('#f-name') == 'Otherin'
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     rows = listed(pg)
     assert rows[1][0] == SID2 and rows[1][1] == 'true' and rows[1][2][2] == 'مفتوح الآن · الخطوة ٣ — الصفحات المصوّرة'
     assert rows[0][2][2] == 'الخطوة ١٠ — التقرير'                           # the one left: as its run says, and nothing of it changed
@@ -3330,15 +3330,17 @@ def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
     at(pg, 's10')
     before = pg.evaluate('window.__writes.length')
     was = of(pg, SID)
-    pg.click('#bar-new')
+    pg.click('#bar-home')                                                    # «ملف جديد» الآن من داخل «مدير المنتجات»
+    pg.click('#pm-new')
     pg.wait_for_selector('#save-msg.ok')
     assert tabs(pg) == ['track', 'product'] and open_tab(pg) == 'product' and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
-    assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد. الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.'
-    assert bar(pg) == ['ملف جديد', 'لم يُحفظ بعد'] and pg.inner_text('#state') == 'ورقة جديدة'
+    assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد. الملف الذي كان مفتوحًا محفوظ في «الرئيسية» كما هو، وتعود إليه متى شئت.'
+    assert bar(pg) == ['ملف جديد', 'لم يُحفظ بعد'] and pg.inner_text('#state') == 'ورقة جديدة' and pg.is_hidden('#bar-list')
     assert of(pg, SID) == was and pg.evaluate('window.__writes.length') == before and sent(pg) == []
-    pg.click('#bar-new')                                                     # nothing was open: a fresh sheet, and nothing said of another
+    pg.click('#bar-home')                                                    # nothing was open: a fresh sheet, and nothing said of another
+    pg.click('#pm-new')
     assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     assert [r[1] for r in listed(pg)] == [None, None]                        # no dossier is open now
     pg.click(f'#bar-items [data-bar-open="{SID}"]')
     at(pg, 's10')
@@ -3356,7 +3358,7 @@ def companies(pg):
 
 
 def two_companies():
-    """His dossiers across two companies, and one with no company yet — «ملفاتي» groups them by company and searches them."""
+    """His dossiers across two companies, and one with no company yet — «مدير المنتجات» groups them by company and searches them."""
     CID2, SID3, SID4 = 'c-20261203-made02', 's-20261203-made03', 's-20261203-made04'
     seed = seeded(run_of('s10', *range(1, 11)), {**{n: record(n) for n in range(1, 11)}, 'room': ROOM_LIGHT})   # SID «Examplin» under CID
     seed['companies/' + CID2] = dict(COMPANY, name_ar='شركة ثانية للأدوية', name_en='Second Pharma', updated='2026-12-01T09:00:00.000Z')
@@ -3376,7 +3378,7 @@ def test_the_products_are_managed_by_company_each_company_with_its_count(make):
     seed, CID2, SID3, SID4 = two_companies()
     pg = make(seed=seed)
     at(pg, 's10')
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     cos = companies(pg)                                                      # the companies down the side, «بلا شركة محدّدة» last
     assert [c[0] for c in cos] == ['شركة المثال للأدوية', 'شركة ثانية للأدوية', 'بلا شركة محدّدة']
     assert [c[1] for c in cos] == ['٢ ملفات', '١ ملف', '١ ملف']
@@ -3391,7 +3393,7 @@ def test_products_can_be_searched_by_product_company_or_active_ingredient(make):
     seed, CID2, SID3, SID4 = two_companies()
     pg = make(seed=seed)
     at(pg, 's10')
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     only = lambda sid: "[...document.querySelectorAll('#bar-items .sv')].map((s)=>s.dataset.barOpen).join() === '%s'" % sid
     pg.fill('#bar-q', 'Otherin')                                           # by product name — across every company
     until(pg, only(SID2))
@@ -3421,23 +3423,26 @@ def test_unsaved_edits_are_asked_about_under_the_bar_before_he_leaves_the_dossie
     pg.click('#tab-s10')
     assert pg.inner_text('#bar-name') == 'Examplin'                           # the name as saved, not as he types it
     pg.set_viewport_size({'width': 1280, 'height': 700})
-    pg.click('#bar-new')
+    pg.click('#bar-home')                                                    # «ملف جديد» من المدير: المدير يُغلق، والسؤال يظهر في رأس الصفحة بجانب التبويبات
+    pg.click('#pm-new')
     pg.wait_for_selector('#ask:not([hidden])')
-    assert pg.evaluate("!!document.querySelector('#ask').closest('header')") and in_view(pg, '#ask')    # where he pressed, on a step's tab too
+    assert pg.is_hidden('#bar-list')
+    assert pg.evaluate("!!document.querySelector('#ask').closest('header')") and in_view(pg, '#ask')    # on a step's tab too
     assert pg.inner_text('#ask-t') == 'في بيانات المستحضر تعديلات لم تُحفظ.' and pg.evaluate("document.activeElement.id") == 'ask-save'
     assert pg.evaluate("getComputedStyle(document.querySelector('#ask')).color") == 'rgb(24, 35, 31)'   # the page's ink, not the bar's
     pg.click('#ask-no')                                                      # back to his edits: nothing left, nothing written
     assert pg.is_hidden('#ask') and open_tab(pg) == 's10' and doc(pg, 'sheets/' + SID)['name'] == 'Examplin'
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     pg.click(f'#bar-items [data-bar-open="{SID2}"]')
-    pg.wait_for_selector('#bar-list #ask:not([hidden])')                     # asked in the list, where he pressed
+    pg.wait_for_selector('#bar-list #ask:not([hidden])')                     # another dossier from the list: asked inside the list, where he pressed
     pg.click('#ask-go')                                                      # left without them: the other dossier opens
     at(pg, 's3')
     assert bar(pg) == ['Otherin', 'الخطوة ٣ — الصفحات المصوّرة'] and pg.is_hidden('#bar-list')
     assert doc(pg, 'sheets/' + SID)['name'] == 'Examplin'
     pg.click('#tab-product')
     pg.fill('#f-name', 'Otherin Plus')
-    pg.click('#bar-new')
+    pg.click('#bar-home')
+    pg.click('#pm-new')
     pg.click('#ask-save')                                                    # kept first, then the new sheet
     pg.wait_for_selector('#save-msg.ok')
     until(pg, "document.querySelector('#f-name').value === ''")
@@ -3448,15 +3453,14 @@ def test_unsaved_edits_are_asked_about_under_the_bar_before_he_leaves_the_dossie
 def test_the_bar_on_a_phone_and_in_the_dark(make, width):
     pg = make(width=width, dark=True, seed=mine())
     at(pg, 's10')
-    pg.click('#bar-mine')
+    pg.click('#bar-home')
     assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     assert pg.evaluate("getComputedStyle(document.querySelector('#bar-list')).backgroundColor") == 'rgb(24, 32, 29)'
     boxes = pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((b) => Math.round(b.getBoundingClientRect().left))")
     assert (len(set(boxes)) == 1) == (width == 390)                         # one column on a phone, side by side on a wide screen
-    for b in ('#bar-new', '#bar-mine'):
-        assert pg.evaluate("(s) => document.querySelector(s).getBoundingClientRect().height", b) >= 44
+    assert pg.evaluate("document.querySelector('#bar-home').getBoundingClientRect().height") >= 44   # «الرئيسية» hittable on a phone
     pg.click('#bar-close')                                                   # the full-screen manager covers the appbar: it closes by its own «إغلاق»
-    for b in ('#bar-name', '#bar-where', '#bar-new', '#bar-mine'):           # each drawn whole inside the bar, and on top: nothing of it cut off or covered
+    for b in ('#bar-name', '#bar-where', '#bar-home'):                       # each drawn whole inside the bar, and on top: nothing of it cut off or covered
         assert pg.evaluate("""(s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), n = document.querySelector('#bar').getBoundingClientRect();
             const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             return r.top >= n.top && r.bottom <= n.bottom && r.left >= n.left && r.right <= n.right && !!h && (h === e || e.contains(h)); }""", b), b
@@ -3464,25 +3468,25 @@ def test_the_bar_on_a_phone_and_in_the_dark(make, width):
 
 def test_the_bar_in_a_view_without_the_store(make):
     bare = make(bare=True)
-    assert bar(bare) == ['ملف جديد', 'لم يُحفظ بعد'] and bare.text_content('#bar-mine') == 'ملفاتي'
-    bare.click('#bar-mine')
+    assert bar(bare) == ['ملف جديد', 'لم يُحفظ بعد'] and bare.text_content('#bar-home') == 'الرئيسية'
+    bare.click('#bar-home')
     assert bare.inner_text('#bar-items') == 'لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.'
     bare.click('#pm-new')                                                    # «ملف جديد» من شريط أدوات المدير، والمدير يملأ الشاشة فوق شريط البرنامج
     assert bare.is_hidden('#bar-list') and bare.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
 
 
-def test_home_is_on_every_tab_and_returns_to_the_start(make):
+def test_home_is_on_every_tab_and_opens_the_manager(make):
     pg = make(seed=mine())
     at(pg, 's10')
-    assert tabs(pg)[0] == 'track'                                            # «المسار» أول تبويب: بداية البرنامج
     for tab in tabs(pg):                                                     # «الرئيسية» حاضر على كل تبويب
         pg.click('#tab-' + tab)
         assert pg.is_visible('#bar-home'), tab
-    pg.click('#tab-s10')                                                     # من عمق الملف، والصفحة منزّلة لأسفل
-    pg.evaluate('window.scrollTo(0, 500)')
-    pg.click('#bar-home')
-    assert open_tab(pg) == 'track' and pg.inner_text('#bar-name') == 'Examplin'   # يعود لأول تبويب، والملف المفتوح كما هو
-    until(pg, 'window.scrollY === 0')                                        # وإلى أعلى الصفحة
+    pg.click('#tab-s10')
+    was = of(pg, SID)
+    pg.click('#bar-home')                                                    # «الرئيسية» تفتح «مدير المنتجات» — لا تبدأ ملفًا جديدًا ولا تنقله لتبويب آخر
+    assert pg.is_visible('#bar-list') and open_tab(pg) == 's10'              # ما زال في مكانه من الملف المفتوح
+    assert pg.inner_text('#bar-name') == 'Examplin' and of(pg, SID) == was   # والملف المفتوح لم يتغيّر
+    assert pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].length") >= 1   # وكل ملفاته أمامه في المدير
 
 
 # ------------------------------------------------------------------ a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي

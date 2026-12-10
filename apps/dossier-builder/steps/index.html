@@ -215,7 +215,7 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   padding: 8px 14px; min-height: 44px; cursor: pointer; font-weight: 700; background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--accent-ink); }
 .bar-btn:hover, .bar-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-ink) 28%, transparent); }
 .bar-btn:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
-/* «مدير المنتجات»: شاشة كاملة تُفتح من زر «ملفاتي» — شريط أدوات أعلى (بحث وملف جديد)، والشركات على جانب ومنتجاتها أمامها */
+/* «مدير المنتجات»: شاشة كاملة تُفتح من زر «الرئيسية» — شريط أدوات أعلى (بحث وملف جديد)، والشركات على جانب ومنتجاتها أمامها */
 .bar-list { position: fixed; inset: 0; z-index: 60; margin: 0; max-width: none; border-radius: 0; box-shadow: none;
   background: var(--card); color: var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr);
   padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -494,9 +494,7 @@ body.pv-on { overflow: hidden; }
       <nav class="appbar" id="bar" aria-label="ملفاتك">
         <div class="bar-now"><span>الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
         <div class="bar-acts">
-          <button type="button" class="bar-btn" id="bar-home" title="العودة إلى بداية البرنامج">الرئيسية</button>
-          <button type="button" class="bar-btn" id="bar-new">ملف جديد</button>
-          <button type="button" class="bar-btn" id="bar-mine" aria-expanded="false" aria-controls="bar-list">ملفاتي<span id="bar-n"></span></button>
+          <button type="button" class="bar-btn" id="bar-home" title="افتح مدير المنتجات: كل ملفاتك وأدوات البرنامج" aria-expanded="false" aria-controls="bar-list">الرئيسية</button>
         </div>
       </nav>
     </div>
@@ -2096,7 +2094,6 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
     $('#bar-name').textContent = !sid ? 'ملف جديد' : kept ? SPECS.product.title(kept) : nameNow();
     $('#bar-where').textContent = !sid ? 'لم يُحفظ بعد' : roomRec() ? ROOM_NAME : whereOf(runNow());
-    $('#bar-n').textContent = S.db && !st.loading && st.items.length ? ' (' + AR(st.items.length) + ')' : '';
     if (barOpen()) paintBarList();
   }
   function paintBarList() {
@@ -2143,18 +2140,18 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   function closeBar(focus) {
     if (!barOpen()) return;
-    $('#bar-list').hidden = true; $('#bar-mine').setAttribute('aria-expanded', 'false');
-    if (focus) $('#bar-mine').focus();
+    $('#bar-list').hidden = true; $('#bar-home').setAttribute('aria-expanded', 'false');
+    if (focus) $('#bar-home').focus();
   }
-  $('#bar-mine').addEventListener('click', () => {
+  $('#bar-home').addEventListener('click', () => {            // «الرئيسية»: تفتح «مدير المنتجات» — كل الملفات وأدوات البرنامج — وتُغلقه إن كان مفتوحًا، دون المساس بالورقة المفتوحة
     if (barOpen()) return closeBar(true);
-    $('#bar-list').hidden = false; $('#bar-mine').setAttribute('aria-expanded', 'true'); paintBarList();
+    $('#bar-list').hidden = false; $('#bar-home').setAttribute('aria-expanded', 'true'); paintBarList();
     ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus();
   });
   $('#bar-q').addEventListener('input', (e) => { S.barQ = e.target.value; paintBarList(); });   // only #bar-items يُعاد رسمه؛ صندوق البحث ومؤشّره يبقيان
   $('#bar-close').addEventListener('click', () => closeBar(true));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && barOpen()) closeBar(true); });
-  document.addEventListener('click', (e) => { if (barOpen() && !e.target.closest('#bar-list, #bar-mine, #ask')) closeBar(false); });
+  document.addEventListener('click', (e) => { if (barOpen() && !e.target.closest('#bar-list, #bar-home, #ask')) closeBar(false); });
   $('#bar-items').addEventListener('click', (e) => {          // another dossier: opened where it stands (the furthest tab it reached)
     const b = e.target.closest('[data-bar-open]'); if (!b) return;
     if (b.dataset.barOpen === sidNow() && !S.f.product.dirty) return closeBar(true);
@@ -2165,18 +2162,11 @@ Write the one sheet they give together, as the documents stand at the latest dat
     guard(TABS, () => {
       const had = !!sidNow();
       turnTo(null); setTab('product');
-      say('#save-msg', 'ok', SPECS.product.fresh + (had ? ' الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.' : ''));
+      say('#save-msg', 'ok', SPECS.product.fresh + (had ? ' الملف الذي كان مفتوحًا محفوظ في «الرئيسية» كما هو، وتعود إليه متى شئت.' : ''));
       $('#sheet-h').scrollIntoView({ block: 'start' });
     }, null, $('#tabs'));
   };
-  $('#bar-new').addEventListener('click', newDossier);
   $('#pm-new').addEventListener('click', newDossier);         // «ملف جديد» من شريط أدوات «مدير المنتجات»
-  $('#bar-home').addEventListener('click', () => {            // «الرئيسية»: العودة إلى أول تبويب — بداية البرنامج — من أي صفحة، دون المساس بالورقة المفتوحة
-    closeBar(false);
-    S.R.want = null;
-    setTab(tabsOf(runNow())[0]);                              // أول تبويب: «المسار» حين يظهر، وإلا «بيانات المستحضر»
-    try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
-  });
   $('#bar-cos').addEventListener('click', (e) => {            // شركة من الجانب: تظهر منتجاتها أمامها، ويُلغى البحث إن كان جاريًا
     const b = e.target.closest('[data-co]'); if (!b) return;
     e.stopPropagation();                                      // النقرة مُعالَجة هنا؛ وإعادة الرسم تفصل الزر فلا يبلغ مُغلِق النقر بالخارج، والمدير يظل مفتوحًا
