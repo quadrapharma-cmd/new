@@ -611,14 +611,14 @@ body.pv-on { overflow: hidden; }
         <div id="fl-all" class="pane"></div>
         <div class="next" id="next-files"></div>
         <div id="fl-gaps" class="pane" hidden></div>
-        <input type="file" id="fl-gap-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند ناقص" tabindex="-1">
+        <input type="file" id="fl-gap-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند ناقص" data-en-aria="File for a missing item" tabindex="-1">
       </div>
       <div class="pane" data-pane="step" hidden>
         <div id="step-body" class="pane"></div>
       </div>
       <div class="pane" data-pane="room" hidden>
         <div id="room-body" class="pane"></div>
-        <input type="file" id="room-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند" tabindex="-1">
+        <input type="file" id="room-pick" class="vh" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.rtf,.odt" aria-label="ملف لبند" data-en-aria="File for an item" tabindex="-1">
       </div>
       <div class="pane" data-pane="outputs" hidden>
         <div id="out-body" class="pane"></div>
@@ -1099,7 +1099,7 @@ Answer with one JSON object of exactly this shape:
     S.files.forEach((f, i) => box.append(el('li', {}, el('div', {}, el('bdi', { text: f.name }), el('br'),
       el('span', { text: KIND[kindOf(f)] + '، ' + size(f.size) + (f.drive ? '، من Google Drive' : '') })),
       el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
-    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
+    const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? T('إيقاف القراءة', 'Stop reading') : T('اقرأ الورقة', 'Read the sheet');
     $('#read-off').hidden = !S.ready || !!S.sample;
     $('#read-off').textContent = S.db ? T('قراءة الأوراق المرفوعة غير متاحة في هذا العرض؛ ضع رابطها على Google Drive واضغط «اقرأه من مكانه»، أو املأ الخانات بنفسك.', 'Reading uploaded papers is not available in this view; put their link on Google Drive and press «Read it in place», or fill the fields yourself.')
       : T('قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.', 'Reading papers is not available in this view; fill the fields yourself.');
@@ -1143,23 +1143,23 @@ Answer with one JSON object of exactly this shape:
     if ((m = u.match(/\/d\/([A-Za-z0-9_-]{10,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{10,})/))) return { id: m[1], folder: false };
     return null;
   }
-  const ALLOW = 'لم يُسمح لهذه الصفحة باستعمال Google Drive؛ اسمح بذلك حين تسألك claude.ai، أو من «الأذونات» في الصفحة، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
-  const NOT_HERE = 'إحضار الملفات من Google Drive غير متاح في هذا العرض؛ افتح الصفحة في claude.ai، أو نزّل الملف وارفعه هنا.';
-  const ADD_DRIVE = 'Google Drive غير موصول بحسابك في claude.ai؛ أضِفه من الإعدادات ← الموصلات (Connectors)، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.';
-  const BUSY_DRIVE = 'لا يستجيب Google Drive الآن؛ أعد المحاولة بعد قليل.';
+  const ALLOW = T('لم يُسمح لهذه الصفحة باستعمال Google Drive؛ اسمح بذلك حين تسألك claude.ai، أو من «الأذونات» في الصفحة، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.', 'This page has not been allowed to use Google Drive; allow it when claude.ai asks, or from «Permissions» on the page, then try again; or download the file and upload it here.');
+  const NOT_HERE = T('إحضار الملفات من Google Drive غير متاح في هذا العرض؛ افتح الصفحة في claude.ai، أو نزّل الملف وارفعه هنا.', 'Fetching files from Google Drive is not available in this view; open the page in claude.ai, or download the file and upload it here.');
+  const ADD_DRIVE = T('Google Drive غير موصول بحسابك في claude.ai؛ أضِفه من الإعدادات ← الموصلات (Connectors)، ثم أعد المحاولة؛ أو نزّل الملف وارفعه هنا.', 'Google Drive is not connected to your claude.ai account; add it from Settings → Connectors, then try again; or download the file and upload it here.');
+  const BUSY_DRIVE = T('لا يستجيب Google Drive الآن؛ أعد المحاولة بعد قليل.', 'Google Drive is not responding right now; try again in a moment.');
   const DRIVE_WHY = { server_not_connected: ADD_DRIVE, server_not_found: ADD_DRIVE,
-    needs_reauth: 'انقطع اتصال Google Drive بحسابك؛ أعد وصله من إعدادات claude.ai ← الموصلات (Connectors)، ثم أعد المحاولة.',
-    selection_required: 'في حسابك أكثر من موصل باسم Google Drive؛ اختر واحدًا حين تسألك claude.ai، ثم أعد المحاولة.',
+    needs_reauth: T('انقطع اتصال Google Drive بحسابك؛ أعد وصله من إعدادات claude.ai ← الموصلات (Connectors)، ثم أعد المحاولة.', 'Google Drive has been disconnected from your account; reconnect it from claude.ai Settings → Connectors, then try again.'),
+    selection_required: T('في حسابك أكثر من موصل باسم Google Drive؛ اختر واحدًا حين تسألك claude.ai، ثم أعد المحاولة.', 'Your account has more than one connector named Google Drive; choose one when claude.ai asks, then try again.'),
     not_in_manifest: ALLOW, approval_required: ALLOW, consent_required: ALLOW,
-    blocked_by_policy: 'تمنع سياسة مؤسستك هذه الصفحة من استعمال Google Drive؛ نزّل الملف وارفعه هنا.',
+    blocked_by_policy: T('تمنع سياسة مؤسستك هذه الصفحة من استعمال Google Drive؛ نزّل الملف وارفعه هنا.', 'Your organization’s policy prevents this page from using Google Drive; download the file and upload it here.'),
     server_unavailable: BUSY_DRIVE, rate_limited: BUSY_DRIVE, not_granted: NOT_HERE, capability_disabled: NOT_HERE, capability_removed: NOT_HERE,
-    cancelled: 'أُلغي الإحضار.' };
+    cancelled: T('أُلغي الإحضار.', 'The fetch was cancelled.') };
   const DRIVE_STOP = ['server_not_connected', 'server_not_found', 'needs_reauth', 'selection_required', 'not_in_manifest', 'approval_required',
     'consent_required', 'blocked_by_policy', 'not_granted', 'capability_disabled', 'capability_removed', 'user_changed'];   // no use trying the next file
   const driveWhy = (e) => { const c = (e && e.code) || '';
     if (c === 'tool_error') { const m = clean(e.message, 160);
-      return 'لم يُعطِ Google Drive الملف' + (m ? ' («' + m + '»)' : '') + '؛ تأكّد أن الرابط صحيح وأنك تصل إليه بحسابك.'; }
-    return DRIVE_WHY[c] || 'تعذّر الإحضار من Google Drive' + (c ? ' (' + c + ')' : '') + '؛ أعد المحاولة، أو نزّل الملف وارفعه هنا.'; };
+      return T('لم يُعطِ Google Drive الملف', 'Google Drive did not provide the file') + (m ? ' («' + m + '»)' : '') + T('؛ تأكّد أن الرابط صحيح وأنك تصل إليه بحسابك.', '; make sure the link is correct and that you can reach it with your account.'); }
+    return DRIVE_WHY[c] || T('تعذّر الإحضار من Google Drive', 'Fetching from Google Drive failed') + (c ? ' (' + c + ')' : '') + T('؛ أعد المحاولة، أو نزّل الملف وارفعه هنا.', '; try again, or download the file and upload it here.'); };
   const payloadOf = (r) => {
     let p = r && typeof r === 'object' && 'payload' in r ? r.payload : undefined;
     if (p === undefined && r && Array.isArray(r.content)) { const t = r.content.find((c) => c && c.type === 'text'); p = t ? t.text : undefined; }
@@ -1177,12 +1177,12 @@ Answer with one JSON object of exactly this shape:
   }
   const asFile = (x) => ({ name: String((x && x.title) || ''), type: String((x && x.mimeType) || '') });
   const readable = (x) => !!x && typeof x.id === 'string' && !x.trashed && (NATIVE.test(x.mimeType || '') || (!String(x.mimeType || '').startsWith(GAPPS) && !!kindOf(asFile(x))));
-  const kindAr = (x) => (NATIVE.test(x.mimeType || '') ? 'مستند Google، يُحضَر بصيغة PDF' : { pdf: 'PDF', docx: 'Word', doc: 'Word', image: 'صورة' }[kindOf(asFile(x))] || '');
+  const kindAr = (x) => (NATIVE.test(x.mimeType || '') ? T('مستند Google، يُحضَر بصيغة PDF', 'Google document, fetched as PDF') : { pdf: 'PDF', docx: 'Word', doc: 'Word', image: T('صورة', 'Image') }[kindOf(asFile(x))] || '');
   // Google Drive sends this page no file over 10 MB («over Google's 10 MB limit for downloads through this connector»): such a file is not
   // asked for; a Google document's size is known only once exported, so its refusal is told by the connector's own words
   const DRIVE_MAX = 10 * 1048576, tooBig = (x) => !NATIVE.test(x.mimeType || '') && +x.fileSize > DRIVE_MAX;
   const overMax = (e) => !!e && e.code === 'tool_error' && /\b10 ?MB\b/i.test(String(e.message || ''));
-  const BIG = 'أكبر من ١٠ ميجابايت، ولا يرسل Google Drive إلى هذه الصفحة ما يزيد على ذلك؛ نزّله من Drive وارفعه هنا.';
+  const BIG = T('أكبر من ١٠ ميجابايت، ولا يرسل Google Drive إلى هذه الصفحة ما يزيد على ذلك؛ نزّله من Drive وارفعه هنا.', 'larger than 10 MB, and Google Drive does not send this page more than that; download it from Drive and upload it here.');
   // the file's bytes as the connector sends them: beside its JSON as a resource of their own (the JSON's «content» then says «(file sent
   // separately)»), as a picture, or as the JSON's «content» itself
   function b64Of(r) {
@@ -1216,26 +1216,26 @@ Answer with one JSON object of exactly this shape:
     for (let i = 0; i < list.length; i++) {
       const x = list[i], name = clean(x.title, 150);
       if (gen !== S.gen) return;
-      if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + '» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.'); continue; }
+      if (+x.fileSize > 50 * 1048576) { notes.push('«' + name + T('» أكبر من ٥٠ ميجابايت؛ ارفع الصفحات التي فيها البيانات فقط.', '» is larger than 50 MB; upload only the pages that contain the data.')); continue; }
       if (tooBig(x)) { notes.push('«' + name + '» ' + BIG); continue; }
-      say('#read-msg', 'run', 'يُحضر «' + name + '» من Google Drive' + (list.length > 1 ? ' (' + AR(i + 1) + ' من ' + AR(list.length) + ')' : '') + '…');
+      say('#read-msg', 'run', T('يُحضر «', 'Fetching «') + name + T('» من Google Drive', '» from Google Drive') + (list.length > 1 ? ' (' + AR(i + 1) + T(' من ', ' of ') + AR(list.length) + ')' : '') + '…');
       try { got.push(await fetchOne(x)); }
       catch (e) {
         if (DRIVE_STOP.includes(e && e.code)) throw e;
-        notes.push(e && e.code === 'no_content' ? 'لم يُرسل Google Drive محتوى «' + name + '».' : overMax(e) ? '«' + name + '» ' + BIG : '«' + name + '»: ' + driveWhy(e));
+        notes.push(e && e.code === 'no_content' ? T('لم يُرسل Google Drive محتوى «', 'Google Drive sent no content for «') + name + '».' : overMax(e) ? '«' + name + '» ' + BIG : '«' + name + '»: ' + driveWhy(e));
       }
     }
     if (gen !== S.gen) return;                                         // he opened another dossier meanwhile: fetched for the one he left
     const r = takeFiles(got), took = r.took.map((f) => '«' + f.name + '»');
     if (took.length) $('#drive-link').value = '';
-    say('#read-msg', took.length ? 'ok' : 'bad', [took.length ? 'أُحضر من Google Drive: ' + took.join('، ') + '. اضغط «اقرأ الورقة».' : '', ...notes, ...r.notes].filter(Boolean).join(' '));
+    say('#read-msg', took.length ? 'ok' : 'bad', [took.length ? T('أُحضر من Google Drive: ', 'Fetched from Google Drive: ') + took.join(T('، ', ', ')) + T('. اضغط «اقرأ الورقة».', '. Press «Read the sheet».') : '', ...notes, ...r.notes].filter(Boolean).join(' '));
   }
   function closePick() { S.pick = null; $('#drive-pick').hidden = true; $('#drive-list').replaceChildren(); }
   function limitPick() {                                               // as many as the reading still takes
     const room = MAX_FILES - S.files.length, boxes = [...document.querySelectorAll('#drive-list input[data-pick]')], on = boxes.filter((b) => b.checked).length;
     for (const b of boxes) { b.disabled = b.hasAttribute('data-big') || (!b.checked && on >= room); b.closest('li').classList.toggle('off', b.disabled); }
     const t = $('#drive-take'); t.disabled = !on || on > room || !!S.fetching || !!S.busy;
-    t.textContent = on ? 'أحضر المختار (' + AR(on) + ')' : 'أحضر المختار';
+    t.textContent = on ? T('أحضر المختار (', 'Fetch the chosen (') + AR(on) + ')' : T('أحضر المختار', 'Fetch the chosen');
   }
   function showPick(list, others) {
     S.pick = list;
@@ -1253,16 +1253,16 @@ Answer with one JSON object of exactly this shape:
     $('#drive-list').replaceChildren(...list.map((x, i) => { const off = tooBig(x), on = !off && n++ < room;
       return el('li', {}, el('input', { type: 'checkbox', id: 'dp-' + i, 'data-pick': i, 'data-big': off, disabled: off, checked: on }),
         el('label', { for: 'dp-' + i }, el('bdi', { text: clean(x.title, 150) }), el('br'),
-          el('span', { text: kindAr(x) + (+x.fileSize ? '، ' + size(+x.fileSize) : '') + (off ? '؛ أكبر من ١٠ ميجابايت: نزّله من Drive وارفعه هنا' : '') }))); }));
+          el('span', { text: kindAr(x) + (+x.fileSize ? T('، ', ', ') + size(+x.fileSize) : '') + (off ? T('؛ أكبر من ١٠ ميجابايت: نزّله من Drive وارفعه هنا', '; larger than 10 MB: download it from Drive and upload it here') : '') }))); }));
     $('#drive-pick').hidden = false; limitPick();
   }
   async function fromDrive() {
     if (S.busy || S.fetching) return;
     const link = driveLink($('#drive-link').value);
-    if (!link) return say('#read-msg', 'bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!link) return say('#read-msg', 'bad', T('ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.', 'Paste a link to a file or folder on Google Drive, starting with https://drive.google.com/ or https://docs.google.com/.'));
     if (!S.mcp) return say('#read-msg', 'bad', NOT_HERE);
-    if (S.files.length >= MAX_FILES) return say('#read-msg', 'bad', 'تُقرأ ٤ ملفات على الأكثر في المرة الواحدة؛ أزل ملفًا، أو اقرأ ما اخترته أولًا.');
-    closePick(); S.fetching = true; paintFiles(); say('#read-msg', 'run', 'يفتح Google Drive الرابط…');
+    if (S.files.length >= MAX_FILES) return say('#read-msg', 'bad', T('تُقرأ ٤ ملفات على الأكثر في المرة الواحدة؛ أزل ملفًا، أو اقرأ ما اخترته أولًا.', 'At most ' + AR(MAX_FILES) + ' files are read at a time; remove a file, or read what you chose first.'));
+    closePick(); S.fetching = true; paintFiles(); say('#read-msg', 'run', T('يفتح Google Drive الرابط…', 'Opening the link in Google Drive…'));
     const gen = S.gen;
     try {
       const item = link.folder ? null : await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true });
@@ -1273,13 +1273,13 @@ Answer with one JSON object of exactly this shape:
         if (gen !== S.gen) return;
         const all = (res && Array.isArray(res.files) ? res.files : []).filter((x) => x && typeof x.id === 'string' && !x.trashed);
         const ok = all.filter(readable).sort((a, b) => String(a.title).localeCompare(String(b.title), 'ar', { numeric: true }));
-        if (!ok.length) return say('#read-msg', 'bad', all.length ? 'لا ملف في هذا المجلد يُقرأ هنا (PDF أو Word أو صورة أو مستند Google)؛ ضع رابط الملف نفسه.'
-          : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+        if (!ok.length) return say('#read-msg', 'bad', all.length ? T('لا ملف في هذا المجلد يُقرأ هنا (PDF أو Word أو صورة أو مستند Google)؛ ضع رابط الملف نفسه.', 'No file in this folder can be read here (PDF, Word, an image or a Google document); paste the link to the file itself.')
+          : T('المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.', 'The folder is empty, or your Google Drive account cannot reach it.'));
         if (ok.length === 1) return await take(ok);
         showPick(ok, all.length - ok.length);
-        return say('#read-msg', '', 'اختر من ملفات المجلد ما يُقرأ، ثم اضغط «أحضر المختار».');
+        return say('#read-msg', '', T('اختر من ملفات المجلد ما يُقرأ، ثم اضغط «أحضر المختار».', 'Choose the readable files in the folder, then press «Fetch the chosen».'));
       }
-      if (!readable(item)) return say('#read-msg', 'bad', '«' + clean(item.title, 150) + '»: نوع لا يُقرأ هنا؛ ضع رابط ملف PDF أو Word أو صورة أو مستند Google.');
+      if (!readable(item)) return say('#read-msg', 'bad', '«' + clean(item.title, 150) + '»: ' + T('نوع لا يُقرأ هنا؛ ضع رابط ملف PDF أو Word أو صورة أو مستند Google.', 'a type that cannot be read here; paste a link to a PDF, Word, image or Google document.'));
       await take([item]);
     } catch (e) { if (gen === S.gen) say('#read-msg', 'bad', driveWhy(e)); }
     finally { S.fetching = false; paintFiles(); }
@@ -1330,9 +1330,9 @@ Answer with one JSON object of exactly this shape:
     if (S.rmsg[t]) return S.rmsg[t];
     const e = lastRead(t), r = readOf(e);
     if (!r) return null;
-    if (r.state === 'asked') return r.sent ? ['run', 'أُرسل الطلب إلى eBOX، ولم يبدأ القراءة بعد.'] : ['bad', 'حُفظ طلب قراءة الرابط، ولم يصل إلى eBOX من الصفحة. ' + CHAT];
-    if (r.state === 'reading') return ['run', clean(r.say, 400) || 'يقرأ eBOX ' + (e.kind === 'file' ? 'الملف' : 'المجلد') + ' من مكانه على Google Drive…'];
-    if (r.state === 'failed') return ['bad', clean(r.why, 500) || 'تعذّرت قراءة الرابط؛ اطلبها مرة أخرى.'];
+    if (r.state === 'asked') return r.sent ? ['run', T('أُرسل الطلب إلى eBOX، ولم يبدأ القراءة بعد.', 'The request was sent to eBOX, and reading has not started yet.')] : ['bad', T('حُفظ طلب قراءة الرابط، ولم يصل إلى eBOX من الصفحة. ', 'The request to read the link was saved, and did not reach eBOX from the page. ') + CHAT];
+    if (r.state === 'reading') return ['run', clean(r.say, 400) || T('يقرأ eBOX ' + (e.kind === 'file' ? 'الملف' : 'المجلد') + ' من مكانه على Google Drive…', 'eBOX is reading the ' + (e.kind === 'file' ? 'file' : 'folder') + ' in place on Google Drive…')];
+    if (r.state === 'failed') return ['bad', clean(r.why, 500) || T('تعذّرت قراءة الرابط؛ اطلبها مرة أخرى.', 'Reading the link failed; ask for it again.')];
     return null;
   }
   function paintDrive() {
@@ -1353,21 +1353,21 @@ Answer with one JSON object of exactly this shape:
     if (!SPECS[t] || S.rsend || S.busy || S.fetching) return;
     const tell = (k, x) => { if (gen === S.gen) { S.rmsg[t] = k || x ? [k, x] : null; paintDrive(); } };
     const link = driveLink($('#drive-link').value), url = clean($('#drive-link').value, 600);
-    if (!link) return tell('bad', 'ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.');
+    if (!link) return tell('bad', T('ضع رابط ملف أو مجلد على Google Drive، يبدأ بـ https://drive.google.com/ أو https://docs.google.com/.', 'Paste a link to a file or folder on Google Drive, starting with https://drive.google.com/ or https://docs.google.com/.'));
     if (!S.db) return tell('bad', NO_STORE);
-    if (pendingRead(t) && lastRead(t).id === link.id) return tell('', 'طلبتَ قراءة هذا الرابط، وما زال eBOX يعمل عليه.');
+    if (pendingRead(t) && lastRead(t).id === link.id) return tell('', T('طلبتَ قراءة هذا الرابط، وما زال eBOX يعمل عليه.', 'You asked to read this link, and eBOX is still working on it.'));
     S.rsend = true; paintFiles();
     try {
       let kind = link.folder ? 'folder' : 'file', name = null, list = null;
       if (S.mcp) {                                              // his own connector names the link and lists it, where this view has it
         try {
-          tell('run', 'يفتح Google Drive الرابط…');
+          tell('run', T('يفتح Google Drive الرابط…', 'Opening the link in Google Drive…'));
           let item = null;
           try { item = await drive('get_file_metadata', { fileId: link.id, excludeContentSnippets: true }); }
           catch (e) { if (!link.folder || DRIVE_STOP.includes(e && e.code)) throw e; }          // a folder is listed even when its own name is not given
           if (gen !== S.gen) return;
           if (isMap(item)) { name = clean(item.title || item.name, 150) || null; if (item.mimeType === GAPPS + 'folder') kind = 'folder'; }
-          if (kind === 'folder') { tell('run', 'يقرأ Google Drive قائمة ملفات المجلد…'); list = await listDrive(link.id); }
+          if (kind === 'folder') { tell('run', T('يقرأ Google Drive قائمة ملفات المجلد…', 'Google Drive is reading the list of files in the folder…')); list = await listDrive(link.id); }
           else if (isMap(item)) {
             const mime = String(item.mimeType || ''), native = NATIVE.test(mime), other = !native && mime.startsWith(GAPPS);
             list = { files: native || other ? [] : [{ id: link.id, name: clean(name, 120) || link.id, size: Number(item.fileSize || item.size) || null, path: null }],
@@ -1380,10 +1380,10 @@ Answer with one JSON object of exactly this shape:
         }
         if (gen !== S.gen) return;
         if (list && !list.files.length && !list.gdocs.length) return tell('bad', list.native.length
-          ? 'ما في هذا الرابط لا يُقرأ: لا PDF فيه ولا Word ولا صورة ولا مستند Google.' : 'المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.');
+          ? T('ما في هذا الرابط لا يُقرأ: لا PDF فيه ولا Word ولا صورة ولا مستند Google.', 'What is in this link cannot be read: no PDF, no Word, no image and no Google document.') : T('المجلد فارغ، أو لا تصل إليه بحسابك في Google Drive.', 'The folder is empty, or your Google Drive account cannot reach it.'));
       }
-      const rid = uid('rd'), what = kind === 'file' ? 'الملف' : 'المجلد';
-      tell('run', 'يُرسل الطلب إلى eBOX…');
+      const rid = uid('rd'), what = T(kind === 'file' ? 'الملف' : 'المجلد', kind === 'file' ? 'file' : 'folder');
+      tell('run', T('يُرسل الطلب إلى eBOX…', 'Sending the request to eBOX…'));
       const how = await wake($('#drive-read'), 'اقرأ من مكانه على Google Drive ما يملأ «' + SHEET_AR[t] + '» — الطلب (' + rid + ').', tell);
       if (how === 'stop' || gen !== S.gen) return;
       const at = new Date().toISOString();
@@ -1398,13 +1398,13 @@ Answer with one JSON object of exactly this shape:
         const co = t === 'company' ? coFor() : {};              // whose data the company sheet is read for: the dossier's applicant, else its holder
         await S.db.doc('reads/' + rid).set(Object.assign({ tab: t, link: url, id: link.id, kind, name, sheet: st.id || null, at, sent: how === 'sent', listed: !!list,
           files: list ? list.files.length + list.gdocs.length : null, state: 'asked' }, co));
-      } catch (e) { return tell('bad', 'تعذّر حفظ الطلب في الصفحة (' + errOf(e) + ')؛ اضغط «اقرأه من مكانه» مرة أخرى.'); }
+      } catch (e) { return tell('bad', T('تعذّر حفظ الطلب في الصفحة (', 'Saving the request in the page failed (') + errOf(e) + T(')؛ اضغط «اقرأه من مكانه» مرة أخرى.', '); press «Read it in place» again.')); }
       if (gen !== S.gen) return;                                 // he opened another dossier meanwhile: the answer fills no other sheet
       st.reads = [...st.reads, { rid, link: url, id: link.id, kind, name, at, off: false }].slice(-READS_KEPT);
       keepReads(t); $('#drive-link').value = '';
-      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? 'أُرسل إلى eBOX: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا'
-        + (t === 'product' ? ' وفي «بيانات الشركة»' : '') + ' بما يجده.'
-        : 'حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ' + CHAT);
+      tell(how === 'sent' ? 'ok' : 'bad', how === 'sent' ? T('أُرسل إلى eBOX: يقرأ ' + what + ' من مكانه على Google Drive، ثم تمتلئ الخانات هنا', 'Sent to eBOX: it reads the ' + what + ' in place on Google Drive, then the fields here')
+        + (t === 'product' ? T(' وفي «بيانات الشركة»', ' and in «Company data»') : '') + T(' بما يجده.', ' fill with what it finds.')
+        : T('حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ', 'Your request was saved, and did not reach eBOX from the page. ') + CHAT);
       if (t === 'product') joinLinks();
     } finally { S.rsend = false; paintFiles(); }
   }
@@ -1417,7 +1417,7 @@ Answer with one JSON object of exactly this shape:
         S.applied.add(e.rid);
         let res = null;
         try { res = apply(t, r.answer); }
-        catch (err) { S.rmsg[t] = ['bad', 'جاء رد eBOX على قراءة الرابط بصيغة غير متوقعة؛ اطلب القراءة مرة أخرى.']; continue; }
+        catch (err) { S.rmsg[t] = ['bad', T('جاء رد eBOX على قراءة الرابط بصيغة غير متوقعة؛ اطلب القراءة مرة أخرى.', 'The reply from eBOX to the link reading came in an unexpected form; ask for the reading again.')]; continue; }
         const at = new Date().toISOString();
         const papers = (Array.isArray(r.papers) ? r.papers : []).filter(isMap).slice(0, 20)
           .map((p) => Object.assign({ name: clean(p.name, 150) || e.name || 'Google Drive', at }, driveUrl(p.drive) ? { drive: driveUrl(p.drive) } : {}));
@@ -1428,10 +1428,10 @@ Answer with one JSON object of exactly this shape:
         if (t === 'product') serveCompany();
         const co = t === 'product' && S.f.company.co === e.rid ? coName(r.company) : null;        // the company sheet filled from the same reading
         const said = [], note = clean(r.said, 500);
-        if (res.filled) said.push('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه eBOX من الرابط');
-        if (res.differs) said.push('ويختلف ما فيه عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'));
-        S.rmsg[t] = [said.length || co !== null ? 'ok' : 'bad', (said.length ? said.join('، ') + '. راجع الخانات المعلَّمة ثم احفظ.' : 'لم يجد eBOX في الرابط بيانات لهذه الخانات.')
-          + (co !== null ? ' ومنه مُلئت «بيانات الشركة»' + (co ? ' ببيانات «' + co + '»' : '') + ' لتراجعها.' : '') + (note ? ' ' + note : '')];
+        if (res.filled) said.push(T('مُلئت ' + counted(res.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة') + ' مما قرأه eBOX من الرابط', cnt(res.filled, 'field', 'fields') + ' filled from what eBOX read in the link'));
+        if (res.differs) said.push(T('ويختلف ما فيه عمّا كتبتَه في ' + counted(res.differs, 'خانة واحدة', 'خانتين', 'خانات', 'خانة'), 'and it differs from what you wrote in ' + cnt(res.differs, 'field', 'fields')));
+        S.rmsg[t] = [said.length || co !== null ? 'ok' : 'bad', (said.length ? said.join(T('، ', ', ')) + T('. راجع الخانات المعلَّمة ثم احفظ.', '. Review the marked fields, then save.') : T('لم يجد eBOX في الرابط بيانات لهذه الخانات.', 'eBOX found no data in the link for these fields.'))
+          + (co !== null ? T(' ومنه مُلئت «بيانات الشركة»', ' and from it «Company data» was filled') + (co ? T(' ببيانات «', ' with the data of «') + co + '»' : '') + T(' لتراجعها.', ' for you to review.') : '') + (note ? ' ' + note : '')];
       }
     }
     serveCompany();                           // a reading answered before: its company part, once the company sheet is free for it
@@ -1483,7 +1483,7 @@ Answer with one JSON object of exactly this shape:
     return { e, who: applicant || holder, role: applicant ? 'applicant' : holder ? 'holder' : '' };
   }
   const coReadBtn = (cls) => el('button', { type: 'button', class: 'btn ' + cls, 'data-coread': '1', disabled: S.rsend || S.busy || S.fetching || null },
-    'اقرأ بيانات الشركة من رابط المستحضر');
+    T('اقرأ بيانات الشركة من رابط المستحضر', 'Read the company data from the product link'));
   function coReadNow() {                      // the company sheet's request for the product's own link: while eBOX reads it, and what it filled
     const e = S.tab === 'company' ? lastRead('company') : null, c = S.f.company;
     if (!e || !S.f.product.reads.some((x) => x.id === e.id) || (c.id && !c.dirty)) return null;        // saved: the sheet speaks for itself
@@ -1497,27 +1497,27 @@ Answer with one JSON object of exactly this shape:
     if (box.dataset.sig === sig) return !!w;
     box.dataset.sig = sig;
     if (d) {
-      box.replaceChildren(...[el('h3', { text: 'بيانات الشركة من رابط المستحضر' }),
-        d.none ? el('p', {}, 'لم يجد eBOX في «', el('bdi', { text: d.folder }), '» أوراقَ الشركة التي يُقدَّم الملف باسمها. املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».')
-          : el('p', { class: 'msg ok' }, 'ملأ eBOX هذه الورقة مما وجده في «', el('bdi', { text: d.folder }), '» حين قرأه أول مرة: ',
-            counted(d.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة'), d.name ? [' من بيانات «', el('bdi', { text: d.name }), '»'] : '', '. راجع الخانات المعلَّمة ثم احفظ.'),
-        rem.length ? el('ul', { class: 'remarks', 'aria-label': 'ملاحظات القراءة' }, rem.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x })))) : null].filter(Boolean));
+      box.replaceChildren(...[el('h3', { text: T('بيانات الشركة من رابط المستحضر', 'Company data from the product link') }),
+        d.none ? el('p', {}, T('لم يجد eBOX في «', 'eBOX did not find in «'), el('bdi', { text: d.folder }), T('» أوراقَ الشركة التي يُقدَّم الملف باسمها. املأ بياناتها في الورقة، أو ضع رابط أوراقها واضغط «اقرأه من مكانه».', '» the papers of the company the file is submitted in the name of. Fill its data in the sheet, or paste a link to its papers and press «Read it in place».'))
+          : el('p', { class: 'msg ok' }, T('ملأ eBOX هذه الورقة مما وجده في «', 'eBOX filled this sheet from what it found in «'), el('bdi', { text: d.folder }), T('» حين قرأه أول مرة: ', '» when it first read it: '),
+            T(counted(d.filled, 'خانة واحدة', 'خانتان', 'خانات', 'خانة'), cnt(d.filled, 'field', 'fields')), d.name ? [T(' من بيانات «', ' from the data of «'), el('bdi', { text: d.name }), '»'] : '', T('. راجع الخانات المعلَّمة ثم احفظ.', '. Review the marked fields, then save.')),
+        rem.length ? el('ul', { class: 'remarks', 'aria-label': T('ملاحظات القراءة', 'Reading notes') }, rem.map((x) => el('li', {}, el('bdi', { dir: 'auto', text: x })))) : null].filter(Boolean));
       box.hidden = false;
       return false;
     }
     if (w) {
-      box.replaceChildren(...[el('h3', { text: 'بيانات الشركة من رابط المستحضر' }), el('p', { class: 'msg ' + w[0], text: w[1] }),
-        stop ? el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-costop': '1' }, 'إلغاء الطلب')) : null].filter(Boolean));
+      box.replaceChildren(...[el('h3', { text: T('بيانات الشركة من رابط المستحضر', 'Company data from the product link') }), el('p', { class: 'msg ' + w[0], text: w[1] }),
+        stop ? el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-costop': '1' }, T('إلغاء الطلب', 'Cancel the request'))) : null].filter(Boolean));
       box.hidden = false;
       return true;
     }
     if (!o) { box.replaceChildren(); box.hidden = true; return false; }
-    box.replaceChildren(el('h3', { text: 'بيانات الشركة من رابط المستحضر' }),
-      el('p', {}, 'قُرئت بيانات المستحضر من «', el('bdi', { text: o.e.name || 'Google Drive' }), '» على Google Drive. ',
-        o.who ? ['يقرأ eBOX منه بيانات ', o.role === 'applicant' ? 'مقدِّم الطلب' : 'صاحب الترخيص', ' «', el('bdi', { text: o.who }), '»'] : 'يقرأ eBOX منه بيانات الشركة التي يُقدَّم الملف باسمها',
-        '، فتمتلئ بها هذه الورقة لتراجعها ثم تحفظها.'),
+    box.replaceChildren(el('h3', { text: T('بيانات الشركة من رابط المستحضر', 'Company data from the product link') }),
+      el('p', {}, T('قُرئت بيانات المستحضر من «', 'The product data was read from «'), el('bdi', { text: o.e.name || 'Google Drive' }), T('» على Google Drive. ', '» on Google Drive. '),
+        o.who ? [T('يقرأ eBOX منه بيانات ', 'eBOX reads from it the data of '), T(o.role === 'applicant' ? 'مقدِّم الطلب' : 'صاحب الترخيص', o.role === 'applicant' ? 'the applicant' : 'the licence holder'), ' «', el('bdi', { text: o.who }), '»'] : T('يقرأ eBOX منه بيانات الشركة التي يُقدَّم الملف باسمها', 'eBOX reads from it the data of the company the file is submitted in the name of'),
+        T('، فتمتلئ بها هذه الورقة لتراجعها ثم تحفظها.', ', so this sheet fills with it for you to review and then save.')),
       el('div', { class: 'acts' }, coReadBtn('primary')),
-      el('p', { class: 'hint', text: 'أو افتح شركة من «الشركات المحفوظة»، أو املأ الورقة بنفسك.' }));
+      el('p', { class: 'hint', text: T('أو افتح شركة من «الشركات المحفوظة»، أو املأ الورقة بنفسك.', 'Or open a company from «Saved companies», or fill the sheet yourself.') }));
     box.hidden = false;
     return false;
   }
@@ -1575,7 +1575,7 @@ Answer with one JSON object of exactly this shape:
     const t = S.tab, e = lastRead(t);
     if (!e || !pendingRead(t)) return;
     e.off = true; keepReads(t);
-    S.rmsg[t] = ['', 'أُلغي طلب قراءة الرابط.']; paintDrive();
+    S.rmsg[t] = ['', T('أُلغي طلب قراءة الرابط.', 'The link reading request was cancelled.')]; paintDrive();
     try { await S.db.doc('reads/' + e.rid).update({ state: 'withdrawn', withdrawn: new Date().toISOString() }); } catch (err) { /* its answer is not applied here */ }
   }
   $('#drive-stop').addEventListener('click', stopRead);
