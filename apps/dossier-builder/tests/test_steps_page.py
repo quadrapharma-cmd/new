@@ -4253,3 +4253,28 @@ def test_the_completion_ring_reads_in_english_with_latin_numerals(make):
     assert pg.inner_text('#bar-pct') == '100%'
     assert 'File completion' in pg.get_attribute('#bar-prog', 'title')
 
+
+def test_the_product_sheet_and_panels_read_in_english(make):
+    """The first screen reads in English: the sheet heading and state, its field labels, the reader, and the saved list —
+    and the company and files panels carry their English headings even before they open."""
+    pg = make(lang='en')
+    assert pg.inner_text('#sheet-h') == 'Product data' and pg.inner_text('#state') == 'New sheet'
+    assert pg.inner_text('#reader-h') == 'Upload a sheet for eBOX to read'
+    assert pg.inner_text('#saved-h') == 'Saved sheets'
+    main = pg.inner_text('main')
+    for label in ('Product trade name', 'Dosage form', 'Active substances', 'Manufacturing sites', 'Required'):
+        assert label in main, label
+    assert 'Next' in pg.inner_text('#next-product')
+    assert pg.evaluate("document.querySelector('#csheet-h').textContent") == 'Company data'
+    assert pg.evaluate("document.querySelector('#fl-h').textContent") == 'Product files'
+    assert pg.evaluate("document.querySelector('#fl-up-h').textContent") == 'Upload from your device'
+
+
+def test_the_tab_strip_and_step_heading_read_in_english(make):
+    """Once the file has run, the steps along the tab strip and the open step's heading read in English."""
+    pg = make(lang='en', seed=seeded(run_of('s10', *range(1, 11)), {str(n): record(n) for n in range(1, 11)}))
+    at(pg, 's10')
+    tabs = pg.inner_text('#tabs')
+    assert 'Reading' in tabs and 'The report' in tabs and 'Product data' in tabs
+    assert pg.inner_text('#step-h') == 'Step 10 — The report'
+

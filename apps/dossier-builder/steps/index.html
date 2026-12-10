@@ -521,91 +521,91 @@ body.pv-on { overflow: hidden; }
   </header>
   <main>
     <section class="panel reader" id="reader" aria-labelledby="reader-h">
-      <h2 id="reader-h">ارفع ورقة يقرؤها eBOX</h2>
+      <h2 id="reader-h" data-en="Upload a sheet for eBOX to read">ارفع ورقة يقرؤها eBOX</h2>
       <p class="hint" id="read-hint"></p>
       <label class="drop" id="drop">
-        <b>اختر ملفًا أو اسحبه إلى هنا</b>
-        <span>PDF أو Word (.docx أو .doc) أو صورة، حتى ٤ ملفات</span>
+        <b data-en="Choose a file or drag it here">اختر ملفًا أو اسحبه إلى هنا</b>
+        <span data-en="PDF, Word (.docx or .doc), or an image — up to 4 files">PDF أو Word (.docx أو .doc) أو صورة، حتى ٤ ملفات</span>
         <input type="file" id="paper" class="vh" multiple
           accept=".pdf,.docx,.doc,.rtf,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/rtf,image/jpeg,image/png,image/webp">
       </label>
       <div class="drive" id="drive" hidden>
-        <label for="drive-link">أو ضع رابط ملف أو مجلد على Google Drive</label>
+        <label for="drive-link" data-en="Or paste a link to a file or folder on Google Drive">أو ضع رابط ملف أو مجلد على Google Drive</label>
         <div class="line"><input type="text" id="drive-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/…">
-          <button type="button" class="btn sm primary" id="drive-read" hidden>اقرأه من مكانه</button>
-          <button type="button" class="btn sm" id="drive-go">أحضره إلى الصفحة</button></div>
+          <button type="button" class="btn sm primary" id="drive-read" hidden data-en="Read it in place">اقرأه من مكانه</button>
+          <button type="button" class="btn sm" id="drive-go" data-en="Bring it to the page">أحضره إلى الصفحة</button></div>
         <p class="hint" id="drive-how"></p>
         <div class="dnow"><p class="msg" id="drive-msg" role="status" aria-live="polite"></p>
-          <button type="button" class="btn sm" id="drive-stop" hidden>إلغاء الطلب</button></div>
-        <fieldset class="dpick" id="drive-pick" hidden><legend>ملفات المجلد</legend><p class="hint" id="drive-pick-h"></p><ul class="files" id="drive-list"></ul>
-          <div class="read-acts"><button type="button" class="btn sm" id="drive-take">أحضر المختار</button>
-            <button type="button" class="btn sm" id="drive-close">إلغاء</button></div></fieldset>
+          <button type="button" class="btn sm" id="drive-stop" hidden data-en="Cancel the request">إلغاء الطلب</button></div>
+        <fieldset class="dpick" id="drive-pick" hidden><legend data-en="Folder files">ملفات المجلد</legend><p class="hint" id="drive-pick-h"></p><ul class="files" id="drive-list"></ul>
+          <div class="read-acts"><button type="button" class="btn sm" id="drive-take" data-en="Bring the selected">أحضر المختار</button>
+            <button type="button" class="btn sm" id="drive-close" data-en="Cancel">إلغاء</button></div></fieldset>
       </div>
       <ul class="files" id="files"></ul>
-      <div class="read-acts"><button type="button" class="btn primary" id="read" disabled>اقرأ الورقة</button></div>
+      <div class="read-acts"><button type="button" class="btn primary" id="read" disabled data-en="Read the sheet">اقرأ الورقة</button></div>
       <p class="msg" id="read-msg" role="status" aria-live="polite"></p>
-      <ul class="remarks" id="read-notes" hidden aria-label="ملاحظات القراءة"></ul>
-      <p class="hint" id="read-off" hidden>قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.</p>
+      <ul class="remarks" id="read-notes" hidden aria-label="ملاحظات القراءة" data-en-aria="Reading notes"></ul>
+      <p class="hint" id="read-off" hidden data-en="Reading papers is not available in this view; fill the fields yourself.">قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.</p>
     </section>
 
-    <section class="panel sheet" aria-label="التبويب المفتوح">
+    <section class="panel sheet" aria-label="التبويب المفتوح" data-en-aria="The open tab">
       <div class="ask" id="ask" hidden role="alert">
-        <span id="ask-t">في الورقة الحالية تعديلات لم تُحفظ.</span>
-        <button type="button" class="btn sm primary" id="ask-save">احفظها ثم تابِع</button>
-        <button type="button" class="btn sm" id="ask-go">تابِع دون حفظها</button>
-        <button type="button" class="btn sm" id="ask-no">ارجع إليها</button>
+        <span id="ask-t" data-en="The current sheet has unsaved edits.">في الورقة الحالية تعديلات لم تُحفظ.</span>
+        <button type="button" class="btn sm primary" id="ask-save" data-en="Save it, then continue">احفظها ثم تابِع</button>
+        <button type="button" class="btn sm" id="ask-go" data-en="Continue without saving">تابِع دون حفظها</button>
+        <button type="button" class="btn sm" id="ask-no" data-en="Go back to it">ارجع إليها</button>
       </div>
       <div class="pane" data-pane="track" hidden>
         <div id="track-body" class="pane"></div>
       </div>
       <div class="pane" data-pane="product">
-        <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
-        <p class="hint">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها eBOX. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
+        <div class="sheet-h"><h2 id="sheet-h" data-en="Product data">بيانات المستحضر</h2><span class="pill" id="state" data-en="New sheet">ورقة جديدة</span></div>
+        <p class="hint" data-en="Fill the fields yourself, or upload a sheet for eBOX to read. What is filled from the sheet appears in blue, and where the sheet differs from what you wrote appears under its field.">املأ الخانات بنفسك، أو ارفع ورقة يقرؤها eBOX. ما يُملأ من الورقة يظهر بالأزرق، وما تختلف فيه الورقة عمّا كتبتَه يظهر تحت خانته.</p>
         <form id="sheet" data-t="product" novalidate>
           <div id="pr-needs" class="pane" hidden></div>
           <div class="next" id="next-product"></div>
           <div class="foot">
             <div class="ask" id="cancel-ask" hidden role="alert">
               <span id="cancel-t"></span>
-              <button type="button" class="btn sm danger on" id="cancel-yes">نعم، احذف الملف</button>
-              <button type="button" class="btn sm" id="cancel-no">لا، أبقِه</button>
+              <button type="button" class="btn sm danger on" id="cancel-yes" data-en="Yes, delete the file">نعم، احذف الملف</button>
+              <button type="button" class="btn sm" id="cancel-no" data-en="No, keep it">لا، أبقِه</button>
             </div>
-            <button type="submit" class="btn" id="save">حفظ الورقة</button>
-            <button type="button" class="btn" id="new" data-fresh="product">ورقة جديدة</button>
-            <button type="button" class="btn danger" id="cancel" hidden>إلغاء الملف</button>
+            <button type="submit" class="btn" id="save" data-en="Save the sheet">حفظ الورقة</button>
+            <button type="button" class="btn" id="new" data-fresh="product" data-en="New sheet">ورقة جديدة</button>
+            <button type="button" class="btn danger" id="cancel" hidden data-en="Cancel the file">إلغاء الملف</button>
             <p class="msg" id="save-msg" role="status" aria-live="polite"></p>
           </div>
         </form>
       </div>
       <div class="pane" data-pane="company" hidden>
-        <div class="sheet-h"><h2 id="csheet-h">بيانات الشركة</h2><span class="pill" id="cstate">ورقة جديدة</span></div>
-        <p class="hint">تُكتب بها مستندات الشركة: باسم المفوَّض بالتوقيع ووظيفته، وبالختم والتوقيع إن وافقتَ على ذلك. إن كانت الشركة محفوظة فافتحها من «الشركات المحفوظة».</p>
+        <div class="sheet-h"><h2 id="csheet-h" data-en="Company data">بيانات الشركة</h2><span class="pill" id="cstate" data-en="New sheet">ورقة جديدة</span></div>
+        <p class="hint" data-en="The company documents are written from it: in the name and title of the authorized signatory, and with the stamp and signature if you consent. If the company is saved, open it from «Saved companies».">تُكتب بها مستندات الشركة: باسم المفوَّض بالتوقيع ووظيفته، وبالختم والتوقيع إن وافقتَ على ذلك. إن كانت الشركة محفوظة فافتحها من «الشركات المحفوظة».</p>
         <div class="look" id="co-read" hidden></div>
         <form id="company" data-t="company" novalidate>
           <div class="next" id="next-company"></div>
           <div class="foot">
-            <button type="submit" class="btn" id="csave">حفظ بيانات الشركة</button>
-            <button type="button" class="btn" id="cnew" data-fresh="company">شركة جديدة</button>
+            <button type="submit" class="btn" id="csave" data-en="Save company data">حفظ بيانات الشركة</button>
+            <button type="button" class="btn" id="cnew" data-fresh="company" data-en="New company">شركة جديدة</button>
             <p class="msg" id="csave-msg" role="status" aria-live="polite"></p>
           </div>
         </form>
       </div>
       <div class="pane" data-pane="files" hidden>
-        <div class="sheet-h"><h2 id="fl-h">ملفات المستحضر</h2><span class="pill" id="fl-for"></span></div>
+        <div class="sheet-h"><h2 id="fl-h" data-en="Product files">ملفات المستحضر</h2><span class="pill" id="fl-for"></span></div>
         <div id="fl-needs" class="pane" hidden></div>
-        <p class="hint">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب. أضف من Google Drive أو ارفع من جهازك، على أي عدد من الدفعات: كل ما تضيفه يُضاف إلى ما قبله، ولك أن تضيف ملفات بعد القراءة أيضًا. ثم يقرؤها eBOX صفحةً صفحة، وتظهر هنا نتيجة كل ملف.</p>
+        <p class="hint" data-en="Everything you have of the product papers, as is and in no order. Add from Google Drive or upload from your device, in any number of batches: everything you add joins what came before, and you may add files after the reading too. Then eBOX reads them page by page, and the result of each file appears here.">كل ما لديك من ورق المستحضر، كما هو ودون ترتيب. أضف من Google Drive أو ارفع من جهازك، على أي عدد من الدفعات: كل ما تضيفه يُضاف إلى ما قبله، ولك أن تضيف ملفات بعد القراءة أيضًا. ثم يقرؤها eBOX صفحةً صفحة، وتظهر هنا نتيجة كل ملف.</p>
         <div class="give" id="fl-add">
-          <label for="fl-link"><b>أضف من Google Drive</b></label>
-          <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="رابط مجلد أو ملف: https://drive.google.com/…">
-            <button type="button" class="btn sm" id="fl-list">أضف الرابط</button></div>
-          <p class="hint" id="fl-drive-off" hidden>Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ارفع الملفات من جهازك.</p>
-          <b id="fl-up-h">ارفع من جهازك</b>
+          <label for="fl-link"><b data-en="Add from Google Drive">أضف من Google Drive</b></label>
+          <div class="line"><input type="text" id="fl-link" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" placeholder="رابط مجلد أو ملف: https://drive.google.com/…" data-en-ph="Folder or file link: https://drive.google.com/…">
+            <button type="button" class="btn sm" id="fl-list" data-en="Add the link">أضف الرابط</button></div>
+          <p class="hint" id="fl-drive-off" hidden data-en="Google Drive is not available in this view; open the page from claude.ai, or upload the files from your device.">Google Drive غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو ارفع الملفات من جهازك.</p>
+          <b id="fl-up-h" data-en="Upload from your device">ارفع من جهازك</b>
           <label class="drop" id="fl-drop">
-            <b>اختر ملفات أو اسحبها إلى هنا</b>
-            <span>أي نوع وأي حجم: PDF و Word و Excel والصور والملفات المضغوطة (ZIP و RAR و 7z). الملف الكبير يُرفع على أجزاء ويتحقق eBOX من سلامته.</span>
+            <b data-en="Choose files or drag them here">اختر ملفات أو اسحبها إلى هنا</b>
+            <span data-en="Any type and any size: PDF, Word, Excel, images, and archives (ZIP, RAR, 7z). A large file is uploaded in parts and eBOX checks its integrity.">أي نوع وأي حجم: PDF و Word و Excel والصور والملفات المضغوطة (ZIP و RAR و 7z). الملف الكبير يُرفع على أجزاء ويتحقق eBOX من سلامته.</span>
             <input type="file" id="fl-pick" class="vh" multiple aria-labelledby="fl-up-h">
           </label>
-          <p class="hint" id="fl-up-off" hidden>رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.</p>
+          <p class="hint" id="fl-up-off" hidden data-en="Uploading files is not available in this view; open the page from claude.ai, or add a link from Google Drive.">رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.</p>
           <div id="fl-up" class="pane"></div>
         </div>
         <div id="fl-all" class="pane"></div>
@@ -626,8 +626,8 @@ body.pv-on { overflow: hidden; }
     </section>
 
     <section class="panel saved" aria-labelledby="saved-h">
-      <h2 id="saved-h">الأوراق المحفوظة</h2>
-      <div class="saved-list" id="saved-list"><p class="muted">جارٍ تحميل الأوراق…</p></div>
+      <h2 id="saved-h" data-en="Saved sheets">الأوراق المحفوظة</h2>
+      <div class="saved-list" id="saved-list"><p class="muted" data-en="Loading sheets…">جارٍ تحميل الأوراق…</p></div>
     </section>
   </main>
 </div>
@@ -801,7 +801,7 @@ Answer with one JSON object of exactly this shape:
   const low = (x) => (typeof x === 'string' ? clean(x).toLowerCase() : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((a) => [a, low(x[a])])) : x);
   const norm = (r, v) => JSON.stringify(Array.isArray(v) ? v.filter((x) => !emptyVal(r, [x])).map(low) : low(v));
   const shown = (r, v) => (r.type === 'radio' ? r.options[v] || v : r.type === 'select' ? (r.options.find(([o]) => o === v) || [v, v])[1]
-    : r.type === 'list' ? v.map(r.show).join('؛ ') : r.type === 'group' ? r.fields.map(([f]) => clean(v[f])).filter(Boolean).join('؛ ') : v);
+    : r.type === 'list' ? v.map(r.show).join(T('؛ ', '; ')) : r.type === 'group' ? r.fields.map(([f]) => clean(v[f])).filter(Boolean).join(T('؛ ', '; ')) : v);
   const tidyOf = (r, v) => {
     if (r.type === 'list') return v.map((x) => (typeof x === 'string' ? clean(x, 200) : Object.fromEntries(Object.entries(x).map(([a, b]) => [a, clean(b, 200)])))).filter((x) => !emptyVal(r, [x]));
     if (r.type === 'group') return Object.fromEntries(r.fields.map(([f]) => [f, clean(v[f], 200)]));
@@ -820,7 +820,7 @@ Answer with one JSON object of exactly this shape:
   function build(t) {
     const sp = SPECS[t], P = sp.pfx, ol = el('ol', { class: 'rows' });
     sp.rows.forEach((r, i) => {
-      const req = r.req ? el('span', { class: 'req', text: 'أساسي' }) : null, id = ids(t, r.k);
+      const req = r.req ? el('span', { class: 'req', text: T('أساسي', 'Required') }) : null, id = ids(t, r.k);
       const lab = el('div', { class: 'lab' }, ['text', 'select', 'area'].includes(r.type) ? el('label', { for: id }, r.label, req)
         : el('span', { class: 't', id: P + 'lab-' + r.k }, r.label, req), r.hint ? el('small', { text: r.hint }) : null);
       const ctl = el('div', { class: 'ctl' });
@@ -868,21 +868,21 @@ Answer with one JSON object of exactly this shape:
           input.value = (f ? row[f] : row) || ''; }
         item.append(el('label', { class: 'cell k-' + (f || 'v'), for: id }, el('span', { text: cap }), input));
       }
-      item.append(el('button', { type: 'button', class: 'del', 'data-del': k, 'data-i': i, 'aria-label': 'حذف هذا السطر' }, 'حذف'));
+      item.append(el('button', { type: 'button', class: 'del', 'data-del': k, 'data-i': i, 'aria-label': T('حذف هذا السطر', 'Delete this row') }, T('حذف', 'Delete')));
       box.append(item);
     });
   }
   function paintFile(t, k) {
     const r = rowOf(t, k), P = SPECS[t].pfx, v = S.f[t].form[k], box = $('#' + P + 'file-' + k); box.replaceChildren();
     const off = !S.assets;
-    const pick = el('label', { class: 'pick' + (off ? ' off' : '') }, v ? 'استبدال' : r.pick,
+    const pick = el('label', { class: 'pick' + (off ? ' off' : '') }, v ? T('استبدال', 'Replace') : r.pick,
       el('input', { type: 'file', class: 'vh', accept: r.accept, 'data-file': k, disabled: off || null, 'aria-label': r.pick }));
     if (v) {
       if (r.image) box.append(el('img', { src: v.url || '/_blob/' + v.id, alt: r.label }));
       box.append(el('div', { class: 'fname' }, el('bdi', { text: v.name }), el('span', { text: size(v.size || 0) })), pick,
-        el('button', { type: 'button', class: 'del', 'data-unfile': k }, 'إزالة'));
+        el('button', { type: 'button', class: 'del', 'data-unfile': k }, T('إزالة', 'Remove')));
     } else box.append(pick);
-    if (off && S.ready) say('#' + P + 'file-' + k + '-msg', 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
+    if (off && S.ready) say('#' + P + 'file-' + k + '-msg', 'bad', T('رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.', 'Uploading files is not available in this view; open the page from claude.ai.'));
   }
   function paintConsent(t) {
     const r = SPECS[t].rows.find((x) => x.type === 'consent'); if (!r) return;
@@ -894,18 +894,18 @@ Answer with one JSON object of exactly this shape:
     const P = SPECS[t].pfx, st = S.f[t], r = rowOf(t, k), box = $('#' + P + 'marks-' + k); box.replaceChildren();
     $('#' + P + 'row-' + k).classList.toggle('paper', !!st.from[k]);
     const w = st.from[k];
-    if (w) box.append(el('span', { class: 'from' }, 'من الورقة', w.file ? [': ', el('bdi', { text: w.file }), w.page ? ' — ص ' + AR(w.page) : ''] : ''));
+    if (w) box.append(el('span', { class: 'from' }, T('من الورقة', 'From the sheet'), w.file ? [': ', el('bdi', { text: w.file }), w.page ? T(' — ص ', ' — p. ') + AR(w.page) : ''] : ''));
     const c = st.conflicts[k];
     if (c) box.append(el('div', { class: 'conf' },
-      el('div', {}, el('b', { text: 'في الورقة: ' }), el('bdi', { dir: 'auto', text: shown(r, c.value) }),
-        c.where && c.where.file ? [' (', el('bdi', { text: c.where.file }), c.where.page ? ' — ص ' + AR(c.where.page) : '', ')'] : ''),
-      el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-use': k }, 'استعمل ما في الورقة'),
-        el('button', { type: 'button', class: 'btn sm', 'data-keep': k }, 'أبقِ ما كتبتُه'))));
+      el('div', {}, el('b', { text: T('في الورقة: ', 'In the sheet: ') }), el('bdi', { dir: 'auto', text: shown(r, c.value) }),
+        c.where && c.where.file ? [' (', el('bdi', { text: c.where.file }), c.where.page ? T(' — ص ', ' — p. ') + AR(c.where.page) : '', ')'] : ''),
+      el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn sm', 'data-use': k }, T('استعمل ما في الورقة', 'Use what is in the sheet')),
+        el('button', { type: 'button', class: 'btn sm', 'data-keep': k }, T('أبقِ ما كتبتُه', 'Keep what I wrote')))));
   }
   function paintState(t) {
     const st = S.f[t], p = $('#' + SPECS[t].stateEl);
     p.className = 'pill' + (st.dirty ? ' dirty' : st.id ? ' saved' : '');
-    p.textContent = st.id ? (st.dirty ? 'تعديلات لم تُحفظ' : 'محفوظة') : (st.dirty ? 'ورقة جديدة لم تُحفظ' : 'ورقة جديدة');
+    p.textContent = st.id ? (st.dirty ? T('تعديلات لم تُحفظ', 'Unsaved edits') : T('محفوظة', 'Saved')) : (st.dirty ? T('ورقة جديدة لم تُحفظ', 'New sheet, not saved') : T('ورقة جديدة', 'New sheet'));
     if (t === 'product') { $('#cancel').hidden = !st.id; if (!st.id) closeDrop(); }      // a dossier is cancelled only once it is one: a saved sheet
     paintFlow();                                                     // the open product sheet is the dossier: its tabs follow it
   }
@@ -914,12 +914,12 @@ Answer with one JSON object of exactly this shape:
     const t = S.tab, sp = SPECS[t], st = S.f[t], box = $('#saved-list'); box.replaceChildren();
     $('#saved-h').textContent = sp.savedTitle;
     box.dataset.state = !S.ready ? 'loading' : !S.db ? 'nostore' : st.loading ? 'loading' : st.items.length ? 'has' : 'empty';
-    if (!S.ready) { box.append(el('p', { class: 'muted', text: 'جارٍ تحميل الأوراق…' })); return; }
-    if (!S.db) { box.append(el('p', { class: 'muted', text: 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.' })); return; }
-    if (st.loading) { box.append(el('p', { class: 'muted', text: st.stale ? 'تعذّر الوصول إلى الأوراق المحفوظة الآن.' : 'جارٍ تحميل الأوراق…' })); return; }
+    if (!S.ready) { box.append(el('p', { class: 'muted', text: T('جارٍ تحميل الأوراق…', 'Loading sheets…') })); return; }
+    if (!S.db) { box.append(el('p', { class: 'muted', text: T('لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.', 'Sheets are not saved in this view; open the page from claude.ai.') })); return; }
+    if (st.loading) { box.append(el('p', { class: 'muted', text: st.stale ? T('تعذّر الوصول إلى الأوراق المحفوظة الآن.', 'The saved sheets cannot be reached right now.') : T('جارٍ تحميل الأوراق…', 'Loading sheets…') })); return; }
     if (!st.items.length) { box.append(el('p', { class: 'muted', text: sp.none })); return; }
     for (const s of st.items) box.append(el('button', { type: 'button', class: 'sv' + (s.id === st.id ? ' on' : ''), 'data-open': s.id, 'aria-current': s.id === st.id ? 'true' : null },
-      el('b', { dir: 'auto', text: sp.title(s) }), sp.sub(s) ? el('span', { dir: 'auto', text: sp.sub(s) }) : null, el('span', { text: 'حُفظت ' + when(s.updated) })));
+      el('b', { dir: 'auto', text: sp.title(s) }), sp.sub(s) ? el('span', { dir: 'auto', text: sp.sub(s) }) : null, el('span', { text: T('حُفظت ', 'Saved ') + when(s.updated) })));
   }
   function paintAll(t) {
     paintValues(t);
@@ -937,16 +937,16 @@ Answer with one JSON object of exactly this shape:
     $('#' + SPECS[t].pfx + 'row-' + k).classList.remove('need'); changed(t); };
   async function upload(t, k, file) {
     const r = rowOf(t, k), msg = '#' + SPECS[t].pfx + 'file-' + k + '-msg', ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (!S.assets) return say(msg, 'bad', 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.');
-    if (r.image ? !/^image\/(png|jpeg)$/.test(file.type) : !['pdf', 'png', 'jpg', 'jpeg'].includes(ext)) return say(msg, 'bad', r.image ? 'ارفع صورة بصيغة PNG أو JPEG.' : 'ارفع ملف PDF أو صورة PNG أو JPEG.');
-    if (file.size > 15 * 1048576) return say(msg, 'bad', 'الملف أكبر من ١٥ ميجابايت.');
-    say(msg, 'run', 'جارٍ رفع «' + file.name + '»…');
+    if (!S.assets) return say(msg, 'bad', T('رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.', 'Uploading files is not available in this view; open the page from claude.ai.'));
+    if (r.image ? !/^image\/(png|jpeg)$/.test(file.type) : !['pdf', 'png', 'jpg', 'jpeg'].includes(ext)) return say(msg, 'bad', r.image ? T('ارفع صورة بصيغة PNG أو JPEG.', 'Upload a PNG or JPEG image.') : T('ارفع ملف PDF أو صورة PNG أو JPEG.', 'Upload a PDF file or a PNG or JPEG image.'));
+    if (file.size > 15 * 1048576) return say(msg, 'bad', T('الملف أكبر من ١٥ ميجابايت.', 'The file is larger than 15 MB.'));
+    say(msg, 'run', T('جارٍ رفع «', 'Uploading «') + file.name + T('»…', '»…'));
     try {
       const a = await S.assets.upload(file);
       S.f[t].form[k] = { id: a.id, name: file.name, type: a.contentType || file.type, size: a.sizeBytes || file.size, url: a.url };
-      mine(t, k); paintFile(t, k); paintConsent(t); say(msg, 'ok', 'رُفع الملف.');
-    } catch (e) { say(msg, 'bad', e && e.code === 'unsupported_type' ? 'نوع لا يُرفع هنا: ارفع ملف PDF أو صورة PNG أو JPEG.'
-      : 'تعذّر رفع الملف (' + ((e && (e.code || e.message)) || 'خطأ') + '). أعد المحاولة.'); }
+      mine(t, k); paintFile(t, k); paintConsent(t); say(msg, 'ok', T('رُفع الملف.', 'File uploaded.'));
+    } catch (e) { say(msg, 'bad', e && e.code === 'unsupported_type' ? T('نوع لا يُرفع هنا: ارفع ملف PDF أو صورة PNG أو JPEG.', 'This type is not uploaded here: upload a PDF file or a PNG or JPEG image.')
+      : T('تعذّر رفع الملف (', 'The file could not be uploaded (') + ((e && (e.code || e.message)) || T('خطأ', 'error')) + T('). أعد المحاولة.', '). Try again.')); }
   }
   const clearNeeds = (t) => { for (const r of document.querySelectorAll('form[data-t="' + t + '"] .row.need')) r.classList.remove('need'); };
   // unsaved edits are never dropped without his word: asked beside the control he pressed (the foot stays in view; the top of a long sheet does not)
@@ -958,7 +958,7 @@ Answer with one JSON object of exactly this shape:
     const dirty = ts.filter((t) => S.f[t].dirty);
     if (!dirty.length) { closeAsk(); return go(); }
     S.pending = { go, ts: dirty };
-    $('#ask-t').textContent = 'في ' + dirty.map((t) => SHEET_AR[t]).join(' و') + ' تعديلات لم تُحفظ.';
+    $('#ask-t').textContent = T('في ' + dirty.map((t) => SHEET_AR[t]).join(' و') + ' تعديلات لم تُحفظ.', dirty.map((t) => SHEET_AR[t]).join(' and ') + (dirty.length === 1 ? ' has' : ' have') + ' unsaved edits.');
     if (before) before.before($('#ask')); else host.prepend($('#ask'));
     $('#ask').hidden = false; $('#ask-save').focus();
   }
@@ -999,7 +999,7 @@ Answer with one JSON object of exactly this shape:
   // written without a fact keeps that gap and says it at step 8.
   const missOf = (t) => SPECS[t].rows.filter((r) => r.req && (r.need ? !r.need(S.f[t].form[r.k]) : emptyVal(r, S.f[t].form[r.k])));
   const blankSheet = (t) => SPECS[t].rows.every((r) => r.type === 'select' || emptyVal(r, S.f[t].form[r.k]));
-  const missWord = (t, miss) => (miss.length ? 'لم يُملأ بعد: ' + miss.map((r) => r.label).join('، ') + '. لا يمنع ذلك «التالي»: ' + SPECS[t].later : '');
+  const missWord = (t, miss) => (miss.length ? T('لم يُملأ بعد: ', 'Not filled yet: ') + miss.map((r) => r.label).join(T('، ', ', ')) + T('. لا يمنع ذلك «التالي»: ', '. This does not block «Next»: ') + SPECS[t].later : '');
   async function saveSheet(t, next) {                                  // what is there, as it is; true once it is saved
     const sp = SPECS[t], s = S.f[t];
     if (S.dropping) return false;                                      // the dossier is being deleted: nothing of it is written again
@@ -1064,7 +1064,7 @@ Answer with one JSON object of exactly this shape:
     e.target.disabled = true;
     try {
       for (const t of p.ts) if (S.f[t].dirty && !(await saveSheet(t))) {
-        if (S.pending === p) $('#ask-t').textContent = 'لم تُحفظ ' + SHEET_AR[t] + ': ' + ($('#' + SPECS[t].msgEl).textContent || 'تعذّر الحفظ.');
+        if (S.pending === p) $('#ask-t').textContent = T('لم تُحفظ ' + SHEET_AR[t] + ': ', SHEET_AR[t] + ' was not saved: ') + ($('#' + SPECS[t].msgEl).textContent || T('تعذّر الحفظ.', 'Saving failed.'));
         return;
       }
       if (S.pending !== p) return;                                     // he answered otherwise meanwhile
@@ -1101,10 +1101,10 @@ Answer with one JSON object of exactly this shape:
       el('button', { type: 'button', class: 'del', 'data-drop': i, disabled: S.busy || null, 'aria-label': 'إزالة ' + f.name }, 'إزالة'))));
     const b = $('#read'); b.disabled = S.busy ? !S.abort : !S.files.length || !S.sample || !!S.fetching; b.textContent = S.busy ? 'إيقاف القراءة' : 'اقرأ الورقة';
     $('#read-off').hidden = !S.ready || !!S.sample;
-    $('#read-off').textContent = S.db ? 'قراءة الأوراق المرفوعة غير متاحة في هذا العرض؛ ضع رابطها على Google Drive واضغط «اقرأه من مكانه»، أو املأ الخانات بنفسك.'
-      : 'قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.';
+    $('#read-off').textContent = S.db ? T('قراءة الأوراق المرفوعة غير متاحة في هذا العرض؛ ضع رابطها على Google Drive واضغط «اقرأه من مكانه»، أو املأ الخانات بنفسك.', 'Reading uploaded papers is not available in this view; put their link on Google Drive and press «Read it in place», or fill the fields yourself.')
+      : T('قراءة الأوراق غير متاحة في هذا العرض؛ املأ الخانات بنفسك.', 'Reading papers is not available in this view; fill the fields yourself.');
     $('#drive-go').disabled = !!(S.busy || S.fetching || S.rsend);              // brought here only at his word: «أحضره إلى الصفحة»
-    $('#drive-go').textContent = S.fetching ? 'يُحضر من Drive…' : 'أحضره إلى الصفحة';
+    $('#drive-go').textContent = S.fetching ? T('يُحضر من Drive…', 'Bringing from Drive…') : T('أحضره إلى الصفحة', 'Bring it to the page');
     paintDrive();
     if (S.pick) limitPick();
   }
@@ -1240,7 +1240,12 @@ Answer with one JSON object of exactly this shape:
   function showPick(list, others) {
     S.pick = list;
     const room = Math.max(0, MAX_FILES - S.files.length), big = list.filter(tooBig).length;
-    $('#drive-pick-h').textContent = 'في المجلد ' + counted(list.length, 'ملف واحد يُقرأ', 'ملفان يُقرآن', 'ملفات تُقرأ', 'ملفًا يُقرأ')
+    $('#drive-pick-h').textContent = lang === 'en'
+      ? 'In the folder, ' + cnt(list.length, 'file to read', 'files to read')
+        + (big ? ' (' + AR(big) + (big === 1 ? ' of them is' : ' of them are') + ' larger than 10 MB, which Google Drive does not send to this page: download it and upload it here)' : '')
+        + (others ? ', and the rest (' + AR(others) + ') are not read here: subfolders or other types' : '')
+        + '. Choose up to ' + AR(room) + ' of them.'
+      : 'في المجلد ' + counted(list.length, 'ملف واحد يُقرأ', 'ملفان يُقرآن', 'ملفات تُقرأ', 'ملفًا يُقرأ')
       + (big ? ' (' + counted(big, 'واحد منها', 'اثنان منها', 'منها', 'منها') + ' أكبر من ١٠ ميجابايت، لا يرسله Google Drive إلى هذه الصفحة: نزّله وارفعه هنا)' : '')
       + (others ? '، وما سواها (' + AR(others) + ') لا يُقرأ هنا: مجلدات فرعية أو أنواع أخرى' : '')
       + '. اختر منها ما يصل إلى ' + AR(room) + '.';
@@ -1334,10 +1339,10 @@ Answer with one JSON object of exactly this shape:
     const t = S.tab, on = !!SPECS[t], inPlace = !!S.db, bring = !!(S.mcp && S.sample);
     $('#drive').hidden = !S.ready || !on || !(inPlace || bring);
     const go = $('#drive-read');
-    go.hidden = !inPlace; go.disabled = !!(S.rsend || S.busy || S.fetching); go.textContent = S.rsend ? 'يُرسل الطلب…' : 'اقرأه من مكانه';
+    go.hidden = !inPlace; go.disabled = !!(S.rsend || S.busy || S.fetching); go.textContent = S.rsend ? T('يُرسل الطلب…', 'Sending the request…') : T('اقرأه من مكانه', 'Read it in place');
     $('#drive-go').hidden = !bring;
-    $('#drive-how').textContent = [inPlace ? '«اقرأه من مكانه»: يقرؤه eBOX على Google Drive أيًّا كان حجمه، ولا يُنقل منه شيء إلى هذه الصفحة، ثم تمتلئ الخانات هنا بما يجده.' : '',
-      bring ? '«أحضره إلى الصفحة»: يُنقل الملف إلى هنا (حتى ١٠ ميجابايت)، ثم تضغط «اقرأ الورقة».' : ''].filter(Boolean).join(' ');
+    $('#drive-how').textContent = [inPlace ? T('«اقرأه من مكانه»: يقرؤه eBOX على Google Drive أيًّا كان حجمه، ولا يُنقل منه شيء إلى هذه الصفحة، ثم تمتلئ الخانات هنا بما يجده.', '«Read it in place»: eBOX reads it on Google Drive whatever its size, nothing is moved from it to this page, then the fields here fill with what it finds.') : '',
+      bring ? T('«أحضره إلى الصفحة»: يُنقل الملف إلى هنا (حتى ١٠ ميجابايت)، ثم تضغط «اقرأ الورقة».', '«Bring it to the page»: the file is moved here (up to 10 MB), then you press «Read the sheet».') : ''].filter(Boolean).join(' ');
     const co = paintCoRead();                  // the company sheet's request for the product's link speaks in its own box, not twice
     const m = on && !co ? noteOf(t) : null;
     say('#drive-msg', m ? m[0] : '', m ? m[1] : '');
@@ -2213,7 +2218,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     guard(TABS, () => {
       const had = !!sidNow();
       turnTo(null); setTab('product');
-      say('#save-msg', 'ok', SPECS.product.fresh + (had ? ' الملف الذي كان مفتوحًا محفوظ في «الرئيسية» كما هو، وتعود إليه متى شئت.' : ''));
+      say('#save-msg', 'ok', SPECS.product.fresh + (had ? T(' الملف الذي كان مفتوحًا محفوظ في «الرئيسية» كما هو، وتعود إليه متى شئت.', ' The file that was open is kept under «Home» as it is, and you can return to it whenever you like.') : ''));
       $('#sheet-h').scrollIntoView({ block: 'start' });
     }, null, $('#tabs'));
   };
@@ -2227,7 +2232,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const f = $('#bar-items button'); if (f) f.focus();
   });
   const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
-  const NO_STORE = 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.';
+  const NO_STORE = T('لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.', 'Nothing is saved in this view; open the page from claude.ai.');
   const errOf = (e) => (e && (e.code || e.message)) || 'خطأ';
   // a sentence with Arabic in it reads right to left even when it opens with a Latin term («Module 1 …», «eCTD …»); a value without Arabic keeps its own direction
   const dirOf = (s) => (/[\u0600-\u06FF]/.test(s) ? 'rtl' : 'auto');
@@ -2397,29 +2402,29 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const none = t === 'company' && !!sidNow() && noCompany(), offer = none && !wait && !dead ? st.items.slice(0, 6) : [];
     const linked = none && run && run.company ? st.items.find((x) => x.id === run.company) : null;
     const co = t === 'company' && none && !wait && !dead && !gone && !linked ? coReadOffer() : null;
-    const text = dead ? 'تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.' : wait ? 'جارٍ تحميل بيانات الملف…'
-      : S.dropping ? 'جارٍ إلغاء الملف وحذفه من الصفحة…' : gone ? 'أُلغي هذا الملف ولم يكتمل حذفه: اضغط «إلغاء الملف» مرة أخرى ليكتمل.'
-      : t === 'product' ? (at >= 1 ? (saved ? 'التالي: بيانات الشركة.' : 'يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».')
-        : saved ? 'اضغط «التالي» ليظهر تبويب «بيانات الشركة».' : 'يحفظ «التالي» الورقة كما هي، ثم يظهر تبويب «بيانات الشركة».')
-        : !sidNow() ? 'احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».'
-          : none ? (linked ? 'شركة هذا الملف ما زالت «' + SPECS.company.title(linked) + '»: اختر غيرها أو املأ ورقة جديدة لتغيّرها، أو اضغط «التالي».'
-            : (co ? 'اقرأ بيانات الشركة من رابط المستحضر، أو ' + (offer.length ? 'اختر شركة محفوظة، أو ' : '') + 'املأ بياناتها في الورقة.'
-              : offer.length ? 'اختر شركة هذا الملف، أو املأ بياناتها في الورقة.' : 'املأ بيانات الشركة.') + ' ولك أن تضغط «التالي» وتكملها لاحقًا.')
-            : at >= 2 ? (mine && saved ? 'التالي: الملفات.' : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».')
-              : 'يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».';
+    const text = dead ? T('تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.', 'The file data cannot be reached right now; reopen the page in a moment.') : wait ? T('جارٍ تحميل بيانات الملف…', 'Loading the file data…')
+      : S.dropping ? T('جارٍ إلغاء الملف وحذفه من الصفحة…', 'Cancelling the file and removing it from the page…') : gone ? T('أُلغي هذا الملف ولم يكتمل حذفه: اضغط «إلغاء الملف» مرة أخرى ليكتمل.', 'This file was cancelled and its deletion did not finish: press «Cancel the file» again to finish it.')
+      : t === 'product' ? (at >= 1 ? (saved ? T('التالي: بيانات الشركة.', 'Next: company data.') : T('يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».', '«Next» saves your edits, then moves to «Company data».'))
+        : saved ? T('اضغط «التالي» ليظهر تبويب «بيانات الشركة».', 'Press «Next» for the «Company data» tab to appear.') : T('يحفظ «التالي» الورقة كما هي، ثم يظهر تبويب «بيانات الشركة».', '«Next» saves the sheet as it is, then the «Company data» tab appears.'))
+        : !sidNow() ? T('احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».', 'Save the product sheet first, in the «Product data» tab.')
+          : none ? (linked ? T('شركة هذا الملف ما زالت «', 'This file’s company is still «') + SPECS.company.title(linked) + T('»: اختر غيرها أو املأ ورقة جديدة لتغيّرها، أو اضغط «التالي».', '»: choose another, or fill a new sheet to change it, or press «Next».')
+            : (co ? T('اقرأ بيانات الشركة من رابط المستحضر، أو ', 'Read the company data from the product link, or ') + (offer.length ? T('اختر شركة محفوظة، أو ', 'choose a saved company, or ') : '') + T('املأ بياناتها في الورقة.', 'fill its data in the sheet.')
+              : offer.length ? T('اختر شركة هذا الملف، أو املأ بياناتها في الورقة.', 'Choose this file’s company, or fill its data in the sheet.') : T('املأ بيانات الشركة.', 'Fill the company data.')) + T(' ولك أن تضغط «التالي» وتكملها لاحقًا.', ' You may also press «Next» and complete it later.'))
+            : at >= 2 ? (mine && saved ? T('التالي: الملفات.', 'Next: the files.') : T('يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم ينتقل إلى «الملفات».', '«Next» saves the company data and links it to this file, then moves to «The files».'))
+              : T('يحفظ «التالي» بيانات الشركة ويربطها بهذا الملف، ثم يظهر تبويب «الملفات».', '«Next» saves the company data and links it to this file, then the «Files» tab appears.');
     const miss = wait || dead || late || none || gone || S.dropping || (t === 'company' && !sidNow()) ? [] : missOf(t);
     const off = S.R.busy || wait || dead || gone || (t === 'company' && !sidNow());
     const sig = JSON.stringify([text, off, late, S.R.msg[t] || null, miss.map((r) => r.k), offer.map((x) => [x.id, SPECS.company.title(x)]),
       co ? !!(S.rsend || S.busy || S.fetching) : null]);
     if (box.dataset.sig === sig) return;                       // drawn again only when it says something else (he may be typing in the sheet)
     box.dataset.sig = sig;
-    put(box, el('p', {}, text), el('div', { class: 'acts' }, nextBtn({ 'data-next': t, disabled: off || null }, 'التالي ←')),
+    put(box, el('p', {}, text), el('div', { class: 'acts' }, nextBtn({ 'data-next': t, disabled: off || null }, T('التالي ←', 'Next →'))),
       co ? el('div', { class: 'acts wide' }, coReadBtn('sm')) : null,
-      offer.length ? el('div', { class: 'acts wide', role: 'group', 'aria-label': 'الشركات المحفوظة' },
+      offer.length ? el('div', { class: 'acts wide', role: 'group', 'aria-label': T('الشركات المحفوظة', 'Saved companies') },
         offer.map((x) => el('button', { type: 'button', class: 'btn sm', 'data-company': x.id, disabled: S.R.busy || null }, val(SPECS.company.title(x)))),
-        st.items.length > offer.length ? el('span', { class: 'hint', text: 'وغيرها في «الشركات المحفوظة».' }) : null) : null,
+        st.items.length > offer.length ? el('span', { class: 'hint', text: T('وغيرها في «الشركات المحفوظة».', 'and others under «Saved companies».') }) : null) : null,
       miss.length ? el('p', { class: 'hint wide', 'data-miss': miss.length, text: missWord(t, miss) }) : null,
-      late && !gone ? el('p', { class: 'hint wide', text: 'بدأ eBOX قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.' }) : null,
+      late && !gone ? el('p', { class: 'hint wide', text: T('بدأ eBOX قراراته على هذه البيانات (الخطوة ٧): ما تغيّره هنا بعد ذلك اكتبه له في تعليق على الصفحة أو في المحادثة.', 'eBOX has begun its decisions on this data (step 7): write anything you change here afterwards to it, in a comment on the page or in the chat.') }) : null,
       msgOf(t));
   }
   async function nextFromSheet(t) {
@@ -2611,7 +2616,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
   // a file of his own disk, into the page's store: by what it holds, never by its name (a file may carry no extension at all)
   const PART = 16 * 1048576, DIRECT = 20 * 1048576 - 65536, UP_MOST = 2048 * 1048576, UPS_BYTES = 80 * 1024;   // the uploads' list, inside the store's document
-  const UP_OFF = 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.';
+  const UP_OFF = T('رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai، أو أضف رابطًا من Google Drive.', 'Uploading files is not available in this view; open the page from claude.ai, or add a link from Google Drive.');
   const UP_WHY = { quota_or_state: 'امتلأت مساحة الصفحة: ضع الملفات على Google Drive وأضف رابطها.', rate_limited: 'رُفع كثير في وقت قصير: انتظر دقيقة ثم ارفع ما بقي.',
     upstream_auth: 'انتهت جلستك في claude.ai: أعد تحميل الصفحة ثم ارفع من جديد.', not_granted: UP_OFF, capability_disabled: UP_OFF, capability_removed: UP_OFF,
     store_unavailable: 'لا تستجيب مساحة الصفحة الآن؛ أعد المحاولة بعد قليل.', unsupported_type: 'لم تقبله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.', too_large: 'أكبر مما تحمله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.' };
@@ -2995,7 +3000,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   function paintSource() {
     const sid = sidNow(), run = runNow(), { drives, files, ups } = srcOf(run), n = files.length + ups.length, on = !!sid && !!S.db;
-    $('#fl-for').replaceChildren('الملف: «', val(nameNow()), '»');
+    $('#fl-for').replaceChildren(T('الملف: «', 'File: «'), val(nameNow()), '»');
     $('#fl-drive-off').hidden = !S.ready || !!S.mcp;
     for (const x of ['#fl-link', '#fl-list']) $(x).disabled = !on || !S.mcp || S.R.busy;
     $('#fl-pick').disabled = !on || !S.assets || S.R.busy; $('#fl-drop').classList.toggle('off', !on || !S.assets || S.R.busy);
@@ -3155,7 +3160,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (sig === S.R.sig && box.firstChild) return;
     S.R.sig = sig;
     const back = keeping(box), kids = [
-      el('div', { class: 'sheet-h' }, el('h2', { id: 'step-h', text: 'الخطوة ' + AR(n) + ' — ' + STEP[n][0] }),
+      el('div', { class: 'sheet-h' }, el('h2', { id: 'step-h', text: T('الخطوة ', 'Step ') + AR(n) + ' — ' + STEP[n][0] }),
         el('span', { class: 'pill ' + (STATE_PILL[st] || ''), id: 'step-state', 'data-state': st, text: STATE_AR[st] })),
       el('p', { class: 'does', text: STEP[n][1] })];
     if (!S.db && S.ready) kids.push(muted('لا تُقرأ نتائج الخطوات في هذا العرض؛ افتح الصفحة من claude.ai.'));
