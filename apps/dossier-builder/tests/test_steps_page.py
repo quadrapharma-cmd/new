@@ -341,12 +341,12 @@ def made_pdf(path, lines=('A made-up page for a test',)):
 # ------------------------------------------------------------------ a tab hands over to the next
 def test_only_the_first_tab_shows_and_next_opens_the_one_after_it(make):
     pg = make()
-    assert tabs(pg) == ['product']
+    assert tabs(pg) == ['track', 'product']
     assert pg.inner_text('h1') == 'ملف التسجيل خطوة بخطوة'
     fill_product(pg)
     pg.click('#next-product button[data-next]')
     at(pg, 'company')
-    assert tabs(pg) == ['product', 'company']
+    assert tabs(pg) == ['track', 'product', 'company']
     sheets = pg.evaluate("[...window.__docs.keys()].filter((p) => p.startsWith('sheets/'))")
     assert len(sheets) == 1                                               # «التالي» saved the sheet by its own rules
     sid = sheets[0].split('/')[1]
@@ -355,12 +355,56 @@ def test_only_the_first_tab_shows_and_next_opens_the_one_after_it(make):
     fill_company(pg)
     pg.click('#next-company button[data-next]')
     at(pg, 'files')
-    assert tabs(pg) == ['product', 'company', 'files']
+    assert tabs(pg) == ['track', 'product', 'company', 'files']
     run = doc(pg, 'runs/' + sid)
     assert run['reached'] == 'files' and run['company'] == pg.evaluate("[...window.__docs.keys()].find((p) => p.startsWith('companies/'))").split('/')[1]
     assert sent(pg) == []                                                 # nothing is asked of Claude before the files are handed over
     assert 'أضف ملفات المستحضر' in pg.inner_text('#next-files')
     assert pg.is_disabled('#next-files button[data-read]')
+
+
+def test_the_steps_track_dates_match_the_engine_schedule():
+    # his 9/12 «تبويب جديد في الاول و يمشي المسار بتاعه»: «المسار» must carry exactly the verified TCDC 17/09/2026 schedule the engine
+    # computes (letters.cap_schedule), so the first tab and the generated CAP/cancellation letters never drift; the verified rules and
+    # citations are present, and the panel-only items appear only under the «source pending» banner (eda-regulatory non-negotiable). Pure.
+    from dossier_engine.generate import letters
+    html = PAGE.read_text(encoding='utf-8')
+    dmy = lambda d: d.strftime('%d/%m/%Y')
+    commence, submit = dmy(letters.CAP_START), dmy(letters._add_months(letters.CAP_START, letters.CAP_SUBMIT_MONTHS))
+    sched = [dmy(d) for _, d in letters.cap_schedule()]
+    assert commence == '17/09/2026' and submit == '17/12/2026' and len(sched) == 6     # also guards the engine constants
+    for s in [commence, submit, *sched]:
+        assert s in html, s
+    for token in ('صندوق المثائل', '450 لسنة 2023', 'GL.CAPP.027', 'NP.CAPP.065', 'كل ٦ أشهر', 'محطتين'):
+        assert token in html, token                                                    # verified rules + citations
+    assert 'المصدر قيد التأكيد' in html                                                 # panel-only items only under the banner
+    for token in ('Box ID', '1000 جنيه', 'المُلحق 1'):
+        assert token in html, token
+
+
+def test_the_track_is_the_first_tab_and_shows_the_verified_schedule(make):
+    # his 9/12 «حدّث بتبويب جديد في الاول و يمشي المسار بتاعه في باقي التبويبات» + his answer «الاتنين»: a «المسار» tab, the first on
+    # every non-cancelled dossier, carrying the verified 33-month registration-completion track; a cancelled dossier stays sheet-only.
+    pg = make(seed=seeded(run_of('s2', 1, 2), {1: record(1), 2: record(2)}), hash='#s2')
+    at(pg, 's2')
+    assert tabs(pg)[0] == 'track' and pg.inner_text('#tab-track') == 'المسار'           # the first tab, and named «المسار»
+    assert open_tab(pg) == 's2'                                                         # the dossier still opens at its furthest step, not the track
+    pg.click('#tab-track')
+    assert open_tab(pg) == 'track'
+    t = pg.inner_text('#track-body')
+    assert 'المسار — استكمال التسجيل في ٣٣ شهرًا' in t
+    for s in ('17/09/2026', '17/12/2026', '17/03/2027', '17/09/2027', '17/03/2028', '17/09/2028', '17/03/2029', '17/06/2029'):
+        assert s in t, s                                                               # the whole verified schedule
+    assert pg.evaluate("document.querySelectorAll('#track-body .cap-step').length") == 8    # commencement + CAP deadline + 5 six-monthly + completion
+    assert 'صندوق المثائل' in t and '450 لسنة 2023' in t and 'كل ٦ أشهر' in t and 'محطتين' in t
+    assert 'GL.CAPP.027' in t and 'NP.CAPP.065' in t                                   # citations
+    pend = pg.inner_text('#track-body .cap-pending')
+    assert 'المصدر قيد التأكيد' in pend and 'Box ID' in pend and '1000 جنيه' in pend and 'المُلحق 1' in pend     # panel-only, under the banner
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    # a cancelled dossier is sheet-only: no track tab, as its steps are not shown either
+    pg2 = make(seed=seeded(dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'}), {1: record(1), 2: record(2)}), hash='#s2')
+    until(pg2, "document.querySelector('#f-name').value === 'Examplin'")
+    assert 'track' not in tabs(pg2) and tabs(pg2) == ['product']
 
 
 def test_next_goes_on_with_a_sheet_that_lacks_data_and_says_what_is_missing(make):
@@ -450,7 +494,7 @@ def test_a_dossier_without_a_company_is_offered_the_saved_ones(make):
 def test_a_tab_not_reached_cannot_be_opened_by_its_address(make):
     pg = make(seed=seeded(run_of('files')), hash='#s4')
     at(pg, 'files')
-    assert tabs(pg) == ['product', 'company', 'files']
+    assert tabs(pg) == ['track', 'product', 'company', 'files']
     pg.evaluate("location.hash = '#s2'")
     pg.wait_for_timeout(150)
     assert open_tab(pg) == 'files' and not pg.query_selector('#tab-s2')
@@ -459,7 +503,7 @@ def test_a_tab_not_reached_cannot_be_opened_by_its_address(make):
 def test_the_dossier_opens_at_the_furthest_tab_it_reached(make):
     pg = make(seed=seeded(run_of('s2', 1, 2), {1: record(1), 2: record(2, headline='وردت 4 صفحات مرتين.')}))
     at(pg, 's2')
-    assert tabs(pg) == ['product', 'company', 'files', 's1', 's2']
+    assert tabs(pg) == ['track', 'product', 'company', 'files', 's1', 's2']
     assert pg.inner_text('#step-h') == 'الخطوة ٢ — المكرر'
     assert pg.inner_text('#headline') == 'وردت 4 صفحات مرتين.'
     assert pg.inner_text('#tab-s1 .mk') == '✓'
@@ -879,7 +923,7 @@ def test_a_dossier_begun_with_one_folder_shows_as_it_was_and_goes_on(make):
 
 def test_nothing_is_written_before_the_store_has_answered(make):
     pg = make(seed=seeded(run_of('s2', 1, 2), {1: record(1), 2: record(2)}), init="window.__mute = ['runs'];", clock=True)
-    assert tabs(pg) == ['product'] and pg.input_value('#f-name') == ''      # where the dossier stands is not known: nothing is opened on a guess
+    assert tabs(pg) == ['track', 'product'] and pg.input_value('#f-name') == ''      # where the dossier stands is not known: nothing is opened on a guess
     assert 'جارٍ تحميل بيانات الملف' in pg.inner_text('#next-product') and pg.is_disabled('#next-product button[data-next]')
     pg.clock.fast_forward(11000)
     pg.wait_for_selector('#next-product p:has-text("تعذّر الوصول إلى بيانات الملف الآن")')
@@ -902,7 +946,7 @@ def test_a_sheet_changed_later_is_saved_and_the_dossier_stays_where_it_stands(ma
     at(pg, 'company')
     run = doc(pg, 'runs/' + SID)
     assert doc(pg, 'sheets/' + SID)['name'] == 'Examplin Forte' and run['name'] == 'Examplin Forte'
-    assert run['reached'] == 's2' and run['asked']['2']['id'] == 'r-made-2' and len(tabs(pg)) == 5
+    assert run['reached'] == 's2' and run['asked']['2']['id'] == 'r-made-2' and len(tabs(pg)) == 6
     assert sent(pg) == []
     pg.click('#next-company button[data-next]')                            # nothing changed in the company: it only goes on
     at(pg, 'files')
@@ -996,10 +1040,10 @@ def test_reading_again_takes_the_later_tabs_back(make):
     assert pg.is_enabled('#next-step [data-goto="s2"]')
     pg.click('#next-step [data-again="1"]')
     pg.click('#next-step [data-sure]')
-    until(pg, "document.querySelectorAll('#tabs button').length === 4")
+    until(pg, "document.querySelectorAll('#tabs button').length === 5")
     run = doc(pg, 'runs/' + SID)
     assert run['reached'] == 's1' and run['asked']['1']['id'] != 'r-made-1' and run['asked']['2'] is None and run['asked']['3'] is None
-    assert tabs(pg) == ['product', 'company', 'files', 's1'] and pg.get_attribute('#step-state', 'data-state') == 'sent'
+    assert tabs(pg) == ['track', 'product', 'company', 'files', 's1'] and pg.get_attribute('#step-state', 'data-state') == 'sent'
     assert sent(pg)[-1]['text'].startswith('أعد الخطوة 1 (القراءة)')
 
 
@@ -1277,7 +1321,7 @@ def test_the_report_is_opened_and_the_word_file_and_the_package_are_saved(make):
     done = {n: record(n) for n in range(1, 10)}
     pg = make(seed=seeded(run_of('s10', *range(1, 11)), {**done, 10: rec}))
     at(pg, 's10')
-    assert len(tabs(pg)) == 14 and tabs(pg)[-1] == 'outputs' and 'اكتملت الخطوات العشر' in pg.inner_text('#next-step') and not pg.query_selector('#next-step button')
+    assert len(tabs(pg)) == 15 and tabs(pg)[-1] == 'outputs' and 'اكتملت الخطوات العشر' in pg.inner_text('#next-step') and not pg.query_selector('#next-step button')
     assert 'جاهز مع مخاطر' in pg.inner_text('#package') and 'ينقص بندان' in pg.inner_text('#package')
     assert pg.get_attribute('#results [data-result="تقرير الملف (PDF)"] button', 'data-view') == pdf_asset    # read inside the page (below)
     assert not pg.query_selector('#results a[href*="_blob"]')               # nothing points to the store from outside the frame
@@ -1356,7 +1400,7 @@ def test_the_outputs_tab_is_not_there_until_the_package_is_built(make):
     done = {n: record(n) for n in range(1, 11)}            # step 10's default record: a headline and tables, but no files and no package
     pg = make(seed=seeded(run_of('s10', *range(1, 11)), done), hash='#outputs')
     at(pg, 's10')
-    assert 'outputs' not in tabs(pg) and len(tabs(pg)) == 13
+    assert 'outputs' not in tabs(pg) and len(tabs(pg)) == 14
 
 
 # a package of about 100 MB comes from the store in parts of 19 MB. On his computer it said «يُجمع الملف» and nothing more («لا يحدث أي شيء»)
@@ -2787,7 +2831,7 @@ def test_dark_theme_and_a_view_without_the_store(make):
     fill_product(bare)
     bare.click('#next-product button[data-next]')
     bare.wait_for_selector('#next-product .msg.bad')
-    assert 'لا يُحفظ شيء في هذا العرض' in bare.inner_text('#next-product .msg') and tabs(bare) == ['product']
+    assert 'لا يُحفظ شيء في هذا العرض' in bare.inner_text('#next-product .msg') and tabs(bare) == ['track', 'product']
 
 
 def test_a_new_sheet_is_a_new_dossier_and_a_saved_one_brings_its_tabs(make):
@@ -2795,10 +2839,10 @@ def test_a_new_sheet_is_a_new_dossier_and_a_saved_one_brings_its_tabs(make):
     at(pg, 's2')
     pg.click('#tab-product')
     pg.click('#new')
-    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
     assert pg.input_value('#f-name') == ''
     pg.click('#saved-list .sv')
-    until(pg, "document.querySelectorAll('#tabs button').length === 5")
+    until(pg, "document.querySelectorAll('#tabs button').length === 6")
     pg.click('#tab-s2')
     assert pg.inner_text('#step-h') == 'الخطوة ٢ — المكرر' and pg.get_attribute('#step-state', 'data-state') == 'done'
     assert pg.evaluate('window.__subs') == 5                               # sheets, companies, reads, runs, and one dossier's steps at a time
@@ -2820,7 +2864,7 @@ def test_a_new_sheet_leaves_nothing_of_the_dossier_that_was_open(make, tmp_path)
     assert pg.input_value('#cf-name_ar') == 'شركة المثال للأدوية'                         # its company is open in its tab
     before = pg.evaluate('window.__writes.length')
     pg.click('#new')
-    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
     assert 'ورقة جديدة فارغة' in pg.inner_text('#save-msg') and 'الملف السابق باقٍ' in pg.inner_text('#save-msg')
     assert pg.input_value('#f-name') == '' and pg.input_value('#f-applicant') == '' and pg.input_value('#f-substances-0-name') == ''
     assert not pg.query_selector('form[data-t=product] input[type=radio]:checked')
@@ -2834,15 +2878,15 @@ def test_a_new_sheet_leaves_nothing_of_the_dossier_that_was_open(make, tmp_path)
     pg.fill('#f-name', 'Otherin')
     pg.click('#next-product button[data-next]')
     at(pg, 'company')
-    assert tabs(pg) == ['product', 'company']
+    assert tabs(pg) == ['track', 'product', 'company']
     assert pg.input_value('#cf-name_ar') == '' and pg.inner_text('#cstate') == 'ورقة جديدة'       # the new dossier's company is his to choose
     assert not pg.query_selector('#next-company .msg') or pg.inner_text('#next-company .msg') == ''
     pg.click('#tab-product')
     pg.click('#saved-list .sv:has-text("Examplin")')                       # the dossier before, opened again: its own tabs and its own company
-    until(pg, "document.querySelectorAll('#tabs button').length === 5")
+    until(pg, "document.querySelectorAll('#tabs button').length === 6")
     assert pg.input_value('#f-name') == 'Examplin' and pg.input_value('#cf-name_ar') == 'شركة المثال للأدوية'
     pg.click('#saved-list .sv:has-text("Otherin")')                        # and the new one again: no company of the other one in it
-    until(pg, "document.querySelectorAll('#tabs button').length === 2")
+    until(pg, "document.querySelectorAll('#tabs button').length === 3")
     assert pg.input_value('#f-name') == 'Otherin' and pg.input_value('#cf-name_ar') == ''
 
 
@@ -2857,15 +2901,15 @@ def test_unsaved_edits_are_asked_about_beside_the_button_and_can_be_kept(make):
     pg.wait_for_selector('#ask:not([hidden])')
     assert pg.evaluate("!!document.querySelector('form[data-t=product] .foot #ask')") and in_view(pg, '#ask')    # asked where he pressed, in view
     assert pg.evaluate('window.scrollY') == y and 'بيانات المستحضر' in pg.inner_text('#ask-t')
-    assert pg.input_value('#f-applicant') == 'Changed Pharma' and len(tabs(pg)) == 5      # nothing is dropped before his answer
+    assert pg.input_value('#f-applicant') == 'Changed Pharma' and len(tabs(pg)) == 6      # nothing is dropped before his answer
     pg.click('#ask-no')
     assert pg.is_hidden('#ask') and pg.input_value('#f-applicant') == 'Changed Pharma'
     pg.click('#new')
     pg.click('#ask-save')                                                  # his edits kept first, then the new sheet
-    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
     assert doc(pg, 'sheets/' + SID)['applicant'] == 'Changed Pharma' and pg.input_value('#f-applicant') == '' and pg.is_hidden('#ask')
     pg.click('#saved-list .sv')
-    until(pg, "document.querySelectorAll('#tabs button').length === 5")
+    until(pg, "document.querySelectorAll('#tabs button').length === 6")
     pg.fill('#f-applicant', 'Dropped Pharma')
     pg.click('#tab-company')
     pg.fill('#cf-cr', '12345')                                             # the company sheet of this dossier has an edit too
@@ -2874,13 +2918,13 @@ def test_unsaved_edits_are_asked_about_beside_the_button_and_can_be_kept(make):
     pg.wait_for_selector('#ask:not([hidden])')
     assert 'بيانات المستحضر وبيانات الشركة' in pg.inner_text('#ask-t')
     pg.click('#ask-go')                                                    # left without them, by his word
-    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
     assert doc(pg, 'sheets/' + SID)['applicant'] == 'Changed Pharma' and doc(pg, 'companies/' + CID)['cr'] == ''
     assert pg.input_value('#f-applicant') == '' and pg.input_value('#cf-cr') == '' and pg.inner_text('#cstate') == 'ورقة جديدة'
     pg.reload()                                                            # and no draft of the dossier he left comes back
     pg.wait_for_selector('#saved-list .sv', state='attached')
     pg.wait_for_timeout(300)
-    assert pg.input_value('#f-name') == '' and pg.input_value('#cf-cr') == '' and tabs(pg) == ['product']
+    assert pg.input_value('#f-name') == '' and pg.input_value('#cf-cr') == '' and tabs(pg) == ['track', 'product']
 
 
 def test_a_saved_sheet_opened_over_unsaved_edits_asks_beside_the_list(make):
@@ -2913,7 +2957,7 @@ def test_a_new_company_sheet_clears_only_the_company(make):
     pg.click('#cnew')
     until(pg, "document.querySelector('#cf-name_ar').value === ''")
     assert 'ورقة شركة جديدة فارغة' in pg.inner_text('#csave-msg') and 'الشركة السابقة باقية' in pg.inner_text('#csave-msg')
-    assert tabs(pg) == ['product', 'company', 'files'] and pg.input_value('#f-name') == 'Examplin'      # the dossier is as it was
+    assert tabs(pg) == ['track', 'product', 'company', 'files'] and pg.input_value('#f-name') == 'Examplin'      # the dossier is as it was
     assert doc(pg, 'runs/' + SID)['company'] == CID and doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية'
 
 
@@ -3088,13 +3132,13 @@ def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
     assert gone[-1] == 'sheets/' + SID and gone[-2] == 'runs/' + SID       # the sheet last: a cancelling cut short is still listed
     told = sent(pg)
     assert len(told) == 1 and told[0]['text'].startswith('ألغيتُ هذا الملف') and told[0]['text'].endswith(f'الملف «Examplin» ({SID}).')
-    assert tabs(pg) == ['product'] and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
+    assert tabs(pg) == ['track', 'product'] and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
     assert pg.is_hidden('#cancel') and pg.inner_text('#state') == 'ورقة جديدة'
     assert pg.evaluate("[...document.querySelectorAll('#saved-list .sv b')].map((b) => b.textContent)") == ['Otherin']
     assert pg.evaluate("localStorage.getItem('ebox-steps-open')") == ''
     pg.click('#tab-product')
     pg.click('#saved-list .sv')                                            # the other dossier opens whole
-    until(pg, "document.querySelectorAll('#tabs button').length === 14")
+    until(pg, "document.querySelectorAll('#tabs button').length === 15")
     assert pg.input_value('#f-name') == 'Otherin' and pg.is_visible('#cancel')
 
 
@@ -3152,7 +3196,7 @@ def test_a_cancel_he_did_not_let_the_page_send_deletes_nothing(make):
     pg.wait_for_selector('#next-product .msg.bad')                         # he has not let the page comment in his name yet: said, nothing deleted
     assert 'لم يُرسل' in pg.inner_text('#next-product .msg') and pg.inner_text('#save-msg') == ''
     assert len(of(pg, SID)) == 13 and 'cancelled' not in doc(pg, 'runs/' + SID) and pg.evaluate('window.__deleted') == []
-    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 14
+    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 15
     pg.click('#cancel')                                                      # allowed now: the same press goes through
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.ok')
@@ -3266,7 +3310,7 @@ def test_another_dossier_opens_from_the_bar_where_it_stands_and_the_one_left_sta
     pg.click('#bar-mine')
     pg.click(f'#bar-items [data-bar-open="{SID2}"]')
     at(pg, 's3')                                                             # its furthest tab: step 3 of Otherin
-    assert tabs(pg) == ['product', 'company', 'files', 's1', 's2', 's3'] and pg.is_hidden('#bar-list')
+    assert tabs(pg) == ['track', 'product', 'company', 'files', 's1', 's2', 's3'] and pg.is_hidden('#bar-list')
     assert bar(pg) == ['Otherin', 'الخطوة ٣ — الصفحات المصوّرة']
     pg.click('#tab-product')
     assert pg.input_value('#f-name') == 'Otherin'
@@ -3288,7 +3332,7 @@ def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
     was = of(pg, SID)
     pg.click('#bar-new')
     pg.wait_for_selector('#save-msg.ok')
-    assert tabs(pg) == ['product'] and open_tab(pg) == 'product' and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
+    assert tabs(pg) == ['track', 'product'] and open_tab(pg) == 'product' and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
     assert pg.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد. الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.'
     assert bar(pg) == ['ملف جديد', 'لم يُحفظ بعد'] and pg.inner_text('#state') == 'ورقة جديدة'
     assert of(pg, SID) == was and pg.evaluate('window.__writes.length') == before and sent(pg) == []
@@ -3484,13 +3528,13 @@ def test_an_answer_fills_only_the_sheet_it_was_asked_for(make):
     assert 'joined' not in doc(pg, 'runs/' + SID)['source']                      # a company's papers are not the dossier's files
     pg.click('#tab-product')
     pg.click('#new')                                                            # another dossier before the answer came
-    until(pg, "document.querySelectorAll('#tabs button').length === 1")
+    until(pg, "document.querySelectorAll('#tabs button').length === 2")
     claude(pg, rid, state='done', answer={'name_en': 'Example Pharma Egypt', 'tax': '123-456-789', 'where': {'tax': {'file': 'certificate.pdf', 'page': 1}}},
            papers=[{'name': 'certificate.pdf', 'drive': 'https://drive.google.com/open?id=FILEmadeup0001'}])
     pg.wait_for_timeout(200)
     assert pg.input_value('#cf-tax') == '' and not reads(pg)[rid].get('applied') and not pg.inner_text('#drive-msg')
     pg.click('#saved-list .sv')                                                 # the dossier it was asked for, and its company with it
-    until(pg, "document.querySelectorAll('#tabs button').length === 3")
+    until(pg, "document.querySelectorAll('#tabs button').length === 4")
     pg.click('#tab-company')
     until(pg, "document.querySelector('#cf-tax').value === '123-456-789'")
     assert pg.input_value('#cf-name_en') == 'Example Pharma S.A.E.'             # a value he wrote stays, and the paper's is shown beside it

@@ -433,6 +433,25 @@ dialog.pv > .msg { flex: none; padding-block: 8px 0; padding-left: max(16px, env
   display: grid; place-items: center; font-size: 13px; overflow: hidden; }
 .pv-p > canvas { display: block; width: 100%; height: 100%; }
 body.pv-on { overflow: hidden; }
+/* «المسار»: the 33-month registration-completion track (قرار اللجنة الفنية لمراقبة الدواء 17/09/2026) */
+.cap-wrap { display: grid; gap: 14px; }
+.cap-tl { list-style: none; margin: 0; padding: 0; }
+.cap-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding-block: 8px; padding-inline-start: 16px;
+  position: relative; border-inline-start: 2px solid var(--line); margin-inline-start: 5px; }
+.cap-step:last-child { border-inline-start-color: transparent; }
+.cap-step::before { content: ""; position: absolute; inset-inline-start: -6px; top: 13px; width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.cap-step.past::before { background: var(--ok); }
+.cap-step.next::before { background: var(--paper); box-shadow: 0 0 0 4px color-mix(in srgb, var(--paper) 20%, transparent); }
+.cap-date { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.cap-lbl { font-size: 13.5px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cap-next { font-size: 12px; font-weight: 700; padding: 1px 9px; border-radius: 999px; background: color-mix(in srgb, var(--paper) 16%, var(--card)); color: var(--paper); }
+.cap-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cap-rules li { padding: 8px 12px; border-radius: 10px; background: var(--chip); font-size: 14px; overflow-wrap: anywhere; }
+.cap-pending { border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line)); background: var(--warn-soft); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.cap-pending h3 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--warn); }
+.cap-pending ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13.5px; }
+.cap-pending li { overflow-wrap: anywhere; }
+.cap-cite { font-size: 12.5px; color: var(--soft); overflow-wrap: anywhere; }
 </style>
 
 <datalist id="forms">
@@ -501,6 +520,9 @@ body.pv-on { overflow: hidden; }
         <button type="button" class="btn sm primary" id="ask-save">احفظها ثم تابِع</button>
         <button type="button" class="btn sm" id="ask-go">تابِع دون حفظها</button>
         <button type="button" class="btn sm" id="ask-no">ارجع إليها</button>
+      </div>
+      <div class="pane" data-pane="track" hidden>
+        <div id="track-body" class="pane"></div>
       </div>
       <div class="pane" data-pane="product">
         <div class="sheet-h"><h2 id="sheet-h">بيانات المستحضر</h2><span class="pill" id="state">ورقة جديدة</span></div>
@@ -1960,7 +1982,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     ['الملف الإلكتروني', 'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'],
     ['التقرير', 'تقرير بالعربية، Word و PDF.']];
   const STEPS_N = 10, ORDER = ['product', 'company', 'files', ...Array.from({ length: STEPS_N }, (_, i) => 's' + (i + 1))];
-  const TAB_NAME = { product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات', outputs: 'المخرجات' };
+  const TAB_NAME = { track: 'المسار', product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات', outputs: 'المخرجات' };
   const stepOf = (tab) => (/^s\d+$/.test(tab || '') ? +tab.slice(1) : 0);
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
@@ -1986,6 +2008,26 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is Claude's, made once step 10 of his last request is done
   const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
   const OUT = 'outputs';                                       // «المخرجات»: a standing download place for this dossier's deliverables
+  const TRACK = 'track';                                       // «المسار»: the company-level 33-month registration-completion track, the first tab
+  // VERIFIED facts, mirrored from engine/dossier_engine/generate/letters.py (cap_schedule / CAP_* / CITE_AR / PENDING_AR), which
+  // letters.py grounds in the research register read from the live EDA sources on 09/12/2026. The dates are asserted and pinned to
+  // letters.cap_schedule() by tests/test_steps_page.py so they never drift. CAP.pending items are NOT in the decision text and show
+  // ONLY under the banner, never as EDA requirements (eda-regulatory non-negotiable).
+  const CAP = {
+    commence: ['17/09/2026', 'بدء المدة — قرار اللجنة الفنية لمراقبة الدواء'],
+    submit: ['17/12/2026', 'آخر موعد لتقديم خطة التصحيح (CAP) — خلال ٣ أشهر من بدء المدة'],
+    milestones: [['17/03/2027', 'تقرير تقدّم — الشهر ٦'], ['17/09/2027', 'تقرير تقدّم — الشهر ١٢'],
+                 ['17/03/2028', 'تقرير تقدّم — الشهر ١٨'], ['17/09/2028', 'تقرير تقدّم — الشهر ٢٤'],
+                 ['17/03/2029', 'تقرير تقدّم — الشهر ٣٠']],
+    complete: ['17/06/2029', 'استكمال التسجيل — الشهر ٣٣ (نهاية المدة)'],
+    rules: ['تُرفع تقارير التقدّم كل ٦ أشهر حتى استكمال التسجيل.',
+            'الإخلال بأكثر من محطتين من المحطات نصف السنوية يوجب إلغاء تسجيل المستحضر.',
+            'يُحتفَظ بموضع المستحضر في صندوق المثائل (Equivalence Product Box) مع إعادة التقديم بموجب قرار رئيس هيئة الدواء المصرية رقم 450 لسنة 2023.'],
+    cite: 'استنادًا إلى قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 (المعدِّل للقرار المؤرَّخ 02/04/2026)، وإلى قرار رئيس هيئة الدواء المصرية رقم 450 لسنة 2023 ودليله التنظيمي (EDREX: GL.CAPP.027، الإصدار 5/2025، 30/10/2025)، ودليل تقديم الوثيقة التقنية الموحّدة CTD عبر نظام التقديم الموحّد (EDREX: NP.CAPP.065، الإصدار 5/2025، 01/11/2025)، ومتطلبات منظمة الصحة العالمية.',
+    pendingBanner: 'المصدر قيد التأكيد — البنود التالية غير واردة في نص قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026؛ تُراجَع مع الإدارة المركزية للمستحضرات الصيدلية (CAPP) قبل الاعتماد عليها.',
+    pending: ['نموذج عمود «المُلحق 1» (الهدف / الدليل) لكل محطة.', 'قائمة اعتماد لكل مستحضر وعمود رقم الصندوق (Box ID).',
+              'رابط مخصَّص للمسار.', 'إيقاع «آخر شهرين» قبل كل محطة.', 'التحقّق من توقيع رئيس الشركة واعتماد البنك.', 'رسم مقداره 1000 جنيه.'],
+  };
   const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى Claude', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
   // «حدّث الملف بما أضفت»: his press that builds the file again with what he added — steps 9 and 10 asked again, each with the press's id
   // (step 8 first, by Claude, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
@@ -2009,7 +2051,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const pk = isMap(r.package) ? r.package : null;
     const hasPk = !!pk && ((Array.isArray(pk.outputs) && pk.outputs.some(isMap)) || (Array.isArray(pk.out_of_room) && pk.out_of_room.some((t) => typeof t === 'string' && t)));
     return hasPk || (Array.isArray(r.files) && r.files.some(isMap)) ? r : null; };
-  const tabsOf = (run) => [...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : []), ...(outRec() ? [OUT] : [])];
+  const tabsOf = (run) => [...(run && run.cancelled ? [] : [TRACK]), ...ORDER.slice(0, reachedIdx(run) + 1), ...(roomRec() ? [ROOM] : []), ...(outRec() ? [OUT] : [])];
   const flow = (key, kind, text) => { S.R.msg[key] = text ? [kind, text] : null; paintFlow(); };     // a pane's message, kept across its redraws
 
   // ------------------------------------------------------------------ the program's own bar, on every tab
@@ -2219,6 +2261,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (S.tab === OUT && !outRec() && (!S.db || (S.R.stepsFor === sid && S.R.stepsLoaded))) return setTab(ORDER[upto]);
     paintTabs(); paintNeeds(); paintCoRead();
     if (SPECS[S.tab]) sheetNext(S.tab);
+    else if (S.tab === TRACK) paintTrack();
     else if (S.tab === 'files') paintSource();
     else if (S.tab === ROOM) paintRoom();
     else if (S.tab === OUT) paintOutputs();
@@ -3458,6 +3501,35 @@ Write the one sheet they give together, as the documents stand at the latest dat
     put(box, head,
       el('p', { class: 'hint', text: 'كل مخرجات هذا الملف في مكان واحد: نزّلها من هنا كما هي الآن، وتتجدّد كلما تقدّم العمل.' }),
       packageBox(rec, 'out-'), resultsBox(rec, 'out-'));
+  }
+
+  // ------------------------------------------------------------------ «المسار»: the company-level 33-month registration-completion
+  // track (TCDC 17/09/2026). The first tab, shown for every dossier (his 9/12 «تبويب جديد في الاول و يمشي المسار بتاعه»): the verified
+  // schedule, rules and citations, with panel-only items under the «source pending» banner. The content is the same for every company;
+  // the company's name (from its sheet, or the product's applicant) only titles it.
+  const CAP_LTR = /[A-Za-z0-9](?:[A-Za-z0-9 .,:'"\/&%+\-_@]*[A-Za-z0-9%_])?/g;
+  const capMix = (t) => { const s = String(t == null ? '' : t), out = []; let at = 0;
+    for (const m of s.matchAll(CAP_LTR)) { if (m.index > at) out.push(s.slice(at, m.index)); out.push(el('bdi', { dir: 'ltr', text: m[0] })); at = m.index + m[0].length; }
+    if (at < s.length) out.push(s.slice(at)); return out; };
+  const capRows = () => [CAP.commence, CAP.submit, ...CAP.milestones, CAP.complete];
+  function paintTrack() {
+    const box = $('#track-body'); if (!box) return;
+    const co = coName(S.f.company.form) || clean(S.f.product.form.applicant, 150);
+    const rows = capRows(), parse = (s) => { const [d, m, y] = s.split('/').map(Number); return new Date(y, m - 1, d).getTime(); };
+    const now = Date.now(), next = rows.findIndex(([dt]) => parse(dt) >= now);
+    const tl = el('ol', { class: 'cap-tl' }, rows.map(([dt, label], i) => el('li', { class: 'cap-step ' + (i === next ? 'next' : parse(dt) < now ? 'past' : '') },
+      el('bdi', { class: 'cap-date', dir: 'ltr', text: dt }),
+      el('span', { class: 'cap-lbl' }, label, i === next ? el('span', { class: 'cap-next', text: 'المحطة القادمة' }) : null))));
+    put(box,
+      el('div', { class: 'sheet-h' }, el('h2', { text: 'المسار — استكمال التسجيل في ٣٣ شهرًا' }), co ? el('span', { class: 'pill' }, val(co)) : null),
+      el('div', { class: 'cap-wrap' },
+        el('p', { class: 'hint' }, capMix('يفتح قرار اللجنة الفنية لمراقبة الدواء المؤرَّخ 17/09/2026 أمام الشركة مسارًا مدته ٣٣ شهرًا لاستكمال تسجيل مستحضراتها: تُقدَّم خطة التصحيح (CAP) خلال ٣ أشهر من بدء المدة، ثم تُرفع تقارير التقدّم كل ٦ أشهر حتى الاستكمال، وما يتعذّر استكماله يُسحب بخطاب إلغاء.')),
+        tl,
+        el('h3', { style: 'margin:0;font-size:14px;font-weight:700', text: 'قواعد المسار' }),
+        el('ul', { class: 'cap-rules' }, CAP.rules.map((r) => el('li', {}, capMix(r)))),
+        el('div', { class: 'cap-pending' }, el('h3', { text: CAP.pendingBanner }), el('ul', {}, CAP.pending.map((p) => el('li', {}, capMix(p))))),
+        el('p', { class: 'cap-cite' }, capMix(CAP.cite)),
+        el('p', { class: 'hint', text: 'يكتب البرنامج لهذه الشركة — على مستواها لا على مستوى مستحضر بعينه — مستندين على هذا المسار: خطة التصحيح (CAP) وخطاب الإلغاء.' })));
   }
 
   // ---- ١١ «مراجعة الملف واستكماله»: the dossier opened for his review once the ten steps are done (his words of 6/12: «تفتح الملف بكل
