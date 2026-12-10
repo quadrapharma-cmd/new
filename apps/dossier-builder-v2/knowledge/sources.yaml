@@ -51,6 +51,19 @@
   checked: {on: "2026-11-06", how: "cover"}
   latest: {on: "2026-11-14", where: "edaegypt.gov.eg (regulatory guidelines and notices to applicants)", result: "current"}
   aliases: ["GL.CAP.Care/CAPP.002", "GL.CAPP.002 v4", "GL.CAPP.002"]
+- id: eda-gl-capp-018-v4
+  authority: "EG-EDA"
+  code: "GL.CAPP.018"
+  version: "4"
+  title: {en: "Guidelines on stability testing of finished pharmaceutical products and active drug substance (General Administration of Stability)", ar: "دليل اختبارات ثبات المستحضرات الصيدلية النهائية والمادة الدوائية الفعالة (الإدارة العامة للثبات)"}
+  status: "in-force"
+  url: "https://edaegypt.gov.eg/media/jbafbgns/guidelines-on-stability-testing-for-pharmaceuitical-product_compressed.pdf"
+  issued: "2022-11-10"
+  file: "docs/ctd/sources/EDA_GL.CAPP.018_v4_2022_stability-testing-FPP.pdf"
+  held: true
+  checked: {on: "2026-12-10", how: "cover"}
+  latest: {on: "2026-12-10", where: "edaegypt.gov.eg (regulatory guidelines — General Administration of Stability)", result: "current"}
+  aliases: ["GL.CAPP.018 v4/2022", "GL.CAPP.018 v4", "GL.CAPP.018"]
 - id: eda-gl-capp-024-v4
   authority: "EG-EDA"
   code: "GL.CAPP.024"
@@ -565,8 +578,20 @@
   issued: '2003-02-06'
   held: false
   checked: {on: '2026-11-06', how: record}
-  note: "ICH is consolidating Q1A–Q1F and Q5C into one Q1 guideline (a draft reached Step 2 in April 2025) — check its step in the review of sources"
+  note: "Superseded in substance by the consolidated ICH Q1, which reached Step 4 on 17/11/2026 (source ich-q1) and merges Q1A–Q1F and Q5C. Kept as the long-standing reference for the records that cite it; EDA adoption of the consolidated Q1 is not yet confirmed."
   aliases: ['ICH Q1A(R2)', 'ICH Q1A']
+- id: ich-q1
+  authority: ICH
+  code: ICH Q1
+  version: "Step 4 (2026)"
+  title: {en: "Stability testing of drug substances and drug products (consolidated Q1)", ar: "اختبارات ثبات المواد الدوائية والمستحضرات الدوائية (الدليل الموحَّد Q1)"}
+  status: in-force
+  url: "https://database.ich.org/sites/default/files/ICH_Q1_Step4_FinalGuideline_2026_1711.pdf"
+  issued: "2026-11-17"
+  held: false
+  checked: {on: "2026-12-10", how: record}
+  note: "Consolidated Q1 reached ICH Step 4 on 17/11/2026 and supersedes Q1A–Q1F and Q5C. Scientific anchor only; EDA adoption of the consolidated text is not yet confirmed (NP.CIP.002 v3/2026 predates Step 4)."
+  aliases: ["ICH Q1 (Step 4, 17/11/2026)", "ICH Q1 (Step 4)", "ICH Q1 consolidated", "ICH Q1"]
 - id: ich-ectd-v322
   authority: ICH
   code: ICH eCTD Specification

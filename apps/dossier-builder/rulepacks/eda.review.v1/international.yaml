@@ -319,7 +319,7 @@
   auto: {kind: text, min_hits: 1}
   deficiency: {en: "For a drug-device combination the shelf life should be set to the shorter of the drug constituent and the device constituent (or of the final combination), and the stability or performance of the device over the proposed shelf life should be supported.", ar: "بالنسبة للمنتج المركب مع جهاز طبي ينبغي تحديد مدة الصلاحية بالأقصر بين مكوِّن الدواء ومكوِّن الجهاز (أو التركيبة النهائية)، ودعم ثبات الجهاز أو أدائه طوال مدة الصلاحية المقترحة."}
   action: {type: upload, target: "P-16"}
-  source: {code: "NP.CAPP.090 v2/2026", section: "Technical Documents Folder, 3.2.P.5.1 functionality; 3.2.P.7 device certificate of analysis", quote: "COA of the device for combination product; functionality / administration-dependent performance tests"}
+  source: {code: "NP.CAPP.090 v2/2026", section: "Technical Documents Folder, 3.2.P.5.1 functionality; 3.2.P.7 device certificate of analysis", quote: "COA of primary packaging /device in case of combination products ... Functionality test (administration-dependent functional performance characteristics) for packaging/devices in case of combination product"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§3.6 — shelf life based on the shorter of the constituent parts"}
   provisional: true
   tags: ["ich-q1-step4", "eda-adoption-pending", "not-in-eda-stability-docs"]

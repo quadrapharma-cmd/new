@@ -505,7 +505,7 @@
   auto: {kind: none}
   deficiency: {en: "The applicant should run and present the stability study under the storage conditions applicable to Egypt — long-term 30°C/65% RH (or 25°C/60% RH with a written commitment) and accelerated 40°C/75% RH for a product stored at ambient temperature, or long-term 5°C±3°C with accelerated 25°C/60% RH for a cold-chain product — and correct any condition that does not conform.", ar: "يجب على مقدم الطلب إجراء دراسة الثبات وتقديمها وفق ظروف التخزين المطبَّقة في مصر — طويلة الأمد عند 30°م/65% رطوبة نسبية (أو 25°م/60% رطوبة نسبية بموجب تعهد كتابي) ومعجَّلة عند 40°م/75% رطوبة نسبية للمنتج المخزَّن في درجة الحرارة المحيطة، أو طويلة الأمد عند 5°م±3°م ومعجَّلة عند 25°م/60% رطوبة نسبية لمنتج سلسلة التبريد — وتصحيح أي ظرف غير مطابق."}
   action: {type: upload, target: "P-16"}
-  source: {code: "GL.CAPP.018 v4/2022", section: "§3 Definitions (Climatic zone); §4.2.5 general case and (c)(d) refrigerated & frozen", quote: "Egypt is categorized in climatic zone IVa ... Long term 30°C ± 2°C / 65% RH ± 5% RH; Accelerated 40°C ± 2°C / 75% RH ± 5% RH"}
+  source: {code: "GL.CAPP.018 v4/2022", section: "§3 Definitions (Climatic zone); §4.2.5 general case and (c)(d) refrigerated & frozen", quote: "Egypt is categorized in climatic zone IVa ... Long term 30 o C ± 2 o C/ 65% RH ± 5% RH ... Accelerated 40 o C ± 2 o C/ 75% RH ± 5% RH"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§7.2 Table 4 — storage conditions by climatic zone; accelerated 40°C/75% RH for all zones"}
 - id: ST-32
   dept: stability
@@ -539,7 +539,7 @@
   auto: {kind: text, min_hits: 1}
   deficiency: {en: "For an aqueous product in a semi-permeable container the applicant should provide low-humidity stability data — long-term 30°C/35% RH or 25°C/40% RH and accelerated 40°C/NMT 25% RH — and an evaluation of water loss, treating a 5% loss from the initial value after the equivalent of three months at the accelerated condition as a significant change.", ar: "بالنسبة لمنتج مائي في عبوة شبه نفَّاذة يجب على مقدم الطلب تقديم بيانات ثبات عند رطوبة منخفضة — طويلة الأمد عند 30°م/35% رطوبة نسبية أو 25°م/40% رطوبة نسبية ومعجَّلة عند 40°م/رطوبة لا تزيد على 25% — وتقييم فقد الماء، معتبراً فقد 5% من القيمة الابتدائية بعد ما يعادل ثلاثة أشهر عند الظرف المعجَّل تغيُّراً جوهرياً."}
   action: {type: upload, target: "P-16"}
-  source: {code: "GL.CAPP.018 v4/2022", section: "§4.2.5(b) semi-permeable containers", quote: "a 5% loss in water from its initial value is considered a significant change ... Accelerated 40°C/not more than 25% RH"}
+  source: {code: "GL.CAPP.018 v4/2022", section: "§4.2.5(b) semi-permeable containers", quote: "aqueous based FPPs stored in semi-permeable containers could withstand environments with low relative humidity ... Accelerated 40 o C ± 2 o C/ NMT 25% RH"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§7.2.2 Table 5 — aqueous products in semi-permeable containers"}
 - id: ST-34
   dept: stability
@@ -573,7 +573,7 @@
   auto: {kind: text, min_hits: 1}
   deficiency: {en: "The applicant should present stability data on at least three primary batches (two at least at pilot scale, the third at least representative) for each strength, dosage form and container-closure-system type, unless a justified bracketing or matrixing design reduces the configurations tested.", ar: "يجب على مقدم الطلب تقديم بيانات ثبات على ثلاث تشغيلات أولية على الأقل (اثنتان منها على الأقل بحجم تجريبي والثالثة ممثِّلة على الأقل) لكل تركيز وشكل صيدلي ونوع من نظام العبوة والإغلاق، ما لم يخفِّض تصميم تقويس أو مصفوفة مبرَّر عدد التكوينات المختبَرة."}
   action: {type: upload, target: "P-16"}
-  source: {code: "GL.CAPP.018 v4/2022", section: "§3 (Primary batch); §4.2.1; §4.8", quote: "Data from stability studies should be provided on at least three primary batches ... required per strength, per dosage form, per container closure system type"}
+  source: {code: "GL.CAPP.018 v4/2022", section: "§3 (Primary batch); §4.2.1; §4.8", quote: "three primary batches of the drug substance at the long-term storage condition for the required retest period ... data from stability studies on at least three production batches"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§3.2 Tables 1-2 — minimum of three primary batches"}
 - id: ST-36
   dept: stability
@@ -590,7 +590,7 @@
   auto: {kind: none}
   deficiency: {en: "The applicant should start the stability study within one month of the batch manufacturing date (counting the study duration from the start date and justifying any delay) and establish each batch's expiry date by adding the shelf life to the date of manufacture, not to the date of release.", ar: "يجب على مقدم الطلب بدء دراسة الثبات خلال شهر واحد من تاريخ تصنيع التشغيلة (مع احتساب مدة الدراسة من تاريخ البدء وتبرير أي تأخير)، وتحديد تاريخ انتهاء صلاحية كل تشغيلة بإضافة مدة الصلاحية إلى تاريخ التصنيع لا إلى تاريخ الإفراج."}
   action: {type: none}
-  source: {code: "GL.CAPP.018 v4/2022", section: "§3 Definitions (Expiration date); §4.2.4", quote: "The expiry date is established for each batch by adding the shelf-life period to the date of manufacture ... the study should start within one month of the manufacturing date"}
+  source: {code: "GL.CAPP.018 v4/2022", section: "§3 Definitions (Expiration date); §4.2.4", quote: "established for each batch by adding the shelf-life to the date of manufacture ... Stability study should start within one month from manufacturing date of the batch"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§13.1 — start of shelf life (date of production/manufacture; the release-date option is regional, under 30 days)"}
 - id: ST-37
   dept: stability
@@ -607,5 +607,5 @@
   auto: {kind: text, min_hits: 1}
   deficiency: {en: "Where the product can contact the closure system (liquids, solutions, semi-solids, suspensions) and for metered-dose or nasal aerosols, the applicant should run the stability study in both the upright and the inverted (or horizontal) orientation, or justify testing a single worst-case orientation.", ar: "عندما يمكن أن يلامس المنتج نظام الإغلاق (السوائل والمحاليل وأشباه الصلبة والمعلَّقات) وللأيروسولات مقنَّنة الجرعة أو الأنفية، يجب على مقدم الطلب إجراء دراسة الثبات في الوضعين القائم والمقلوب (أو الأفقي)، أو تبرير اختبار وضع واحد يمثِّل أسوأ الحالات."}
   action: {type: upload, target: "P-16"}
-  source: {code: "GL.CAPP.018 v4/2022", section: "§4.2.5; Annex 6.2 items 8-9", quote: "orientation of the product during storage (upright vs. inverted) may need to be included in a protocol ... MDIs and nasal aerosols are stored in upright and inverted/on-the-side orientations"}
+  source: {code: "GL.CAPP.018 v4/2022", section: "§4.2.5; Annex 6.2 items 8-9", quote: "The orientation of the product during storage, i.e., upright versus inverted, may need to be included in a protocol ... Samples should be stored in upright and inverted/on-the-side orientations"}
   anchor: {code: "ICH Q1 (Step 4, 17/11/2026)", section: "§5 — upright and inverted (or horizontal) orientation for liquids, solutions, semi-solids and suspensions"}

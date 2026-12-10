@@ -388,5 +388,11 @@
   "sha256": "8acf16482f3e5fa3326f8860a2c880a585b0f1f061e323b0e7f4cc0b69624a41",
   "size": 2057065,
   "taken": null
+ },
+ {
+  "file": "EDA_GL.CAPP.018_v4_2022_stability-testing-FPP.pdf",
+  "sha256": "fa6be514d99562d3e2d11687e6663d9ad7f56e0f726ebb7790116d606a6a204b",
+  "size": 304504,
+  "taken": "2026-12-10"
  }
 ]
