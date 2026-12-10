@@ -682,11 +682,11 @@ body.pv-on { overflow: hidden; }
   { const lb = $('#bar-lang'); if (lb) lb.addEventListener('click', switchLang); }
 
   // ------------------------------------------------------------------ the two sheets, as rows
-  const COUNTRIES = [['EG', 'مصر — هيئة الدواء المصرية'], ['SA', 'المملكة العربية السعودية'], ['AE', 'الإمارات العربية المتحدة'], ['KW', 'الكويت'],
-    ['BH', 'البحرين'], ['OM', 'عُمان'], ['QA', 'قطر'], ['JO', 'الأردن'], ['IQ', 'العراق'], ['LB', 'لبنان'], ['DE', 'ألمانيا'], ['FR', 'فرنسا'],
-    ['IT', 'إيطاليا'], ['ES', 'إسبانيا'], ['NL', 'هولندا'], ['US', 'الولايات المتحدة الأمريكية'], ['XX', 'دولة أخرى']];
-  const ROLES = { finished: 'تصنيع المستحضر النهائي', packaging: 'التعبئة والتغليف', release: 'الإفراج عن التشغيلات' };
-  const CONSENT = 'أوافق على أن يضع eBOX صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.';
+  const COUNTRIES = [['EG', T('مصر — هيئة الدواء المصرية', 'Egypt — Egyptian Drug Authority')], ['SA', T('المملكة العربية السعودية', 'Saudi Arabia')], ['AE', T('الإمارات العربية المتحدة', 'United Arab Emirates')], ['KW', T('الكويت', 'Kuwait')],
+    ['BH', T('البحرين', 'Bahrain')], ['OM', T('عُمان', 'Oman')], ['QA', T('قطر', 'Qatar')], ['JO', T('الأردن', 'Jordan')], ['IQ', T('العراق', 'Iraq')], ['LB', T('لبنان', 'Lebanon')], ['DE', T('ألمانيا', 'Germany')], ['FR', T('فرنسا', 'France')],
+    ['IT', T('إيطاليا', 'Italy')], ['ES', T('إسبانيا', 'Spain')], ['NL', T('هولندا', 'Netherlands')], ['US', T('الولايات المتحدة الأمريكية', 'United States')], ['XX', T('دولة أخرى', 'Another country')]];
+  const ROLES = { finished: T('تصنيع المستحضر النهائي', 'Finished-product manufacture'), packaging: T('التعبئة والتغليف', 'Packaging'), release: T('الإفراج عن التشغيلات', 'Batch release') };
+  const CONSENT = T('أوافق على أن يضع eBOX صورتَي الختم والتوقيع هاتين على مستندات الشركة التي يكتبها لملفاتها، ولا يضعهما على مستندات أي جهة أخرى.', 'I agree that eBOX may place these stamp and signature images on the company documents it writes for its files, and place them on no other party’s documents.');
   const PRODUCT_PROMPT = `You are reading documents for a medicinal product's registration dossier, to fill the product data sheet below.
 Use only what the documents state. Never guess or infer a value that is not written; give null (or an empty list) instead.
 Write names exactly as the documents write them; do not translate names of products, companies or substances.
@@ -728,62 +728,62 @@ Answer with one JSON object of exactly this shape:
 }`;
   const SPECS = {
     product: { pfx: '', coll: 'sheets', idp: 's', draft: 'ebox-sheet-draft', prompt: PRODUCT_PROMPT, saveBtn: 'save', stateEl: 'state', msgEl: 'save-msg',
-      savedTitle: 'الأوراق المحفوظة', none: 'لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', saved: 'حُفظت الورقة',
-      fresh: 'ورقة جديدة فارغة لملف جديد.', kept: 'الملف السابق باقٍ في «الأوراق المحفوظة».',
-      empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات المستحضر، أو اضغط «التالي» لتبدأ الملف دونها.',
-      later: 'ما يبقى فارغًا يأخذه eBOX من ملفات المستحضر في الخطوة ٧، ويعرضه عليك لتعتمده.',
-      readHint: 'مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه eBOX كله. يملأ eBOX من الورقة ما يجده، وتراجعه أنت قبل الحفظ.',
-      title: (s) => s.name || 'بلا اسم', sub: (s) => s.applicant || '',
+      savedTitle: T('الأوراق المحفوظة', 'Saved sheets'), none: T('لا أوراق محفوظة بعد. تُحفظ هنا كل ورقة تحفظها.', 'No saved sheets yet. Every sheet you save is kept here.'), saved: T('حُفظت الورقة', 'Sheet saved'),
+      fresh: T('ورقة جديدة فارغة لملف جديد.', 'A new, empty sheet for a new file.'), kept: T('الملف السابق باقٍ في «الأوراق المحفوظة».', 'The previous file is kept under "Saved sheets".'),
+      empty: T('الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات المستحضر، أو اضغط «التالي» لتبدأ الملف دونها.', 'The sheet is empty, so nothing was saved: enter what you know of the product data, or press "Next" to start the file without it.'),
+      later: T('ما يبقى فارغًا يأخذه eBOX من ملفات المستحضر في الخطوة ٧، ويعرضه عليك لتعتمده.', 'Whatever is left empty, eBOX takes from the product files at step 7 and shows you to approve.'),
+      readHint: T('مثل إخطار التسجيل وموافقاته، أو نموذج طلب التسجيل، أو شهادة المستحضر الصيدلاني (CPP)، أو النشرة، أو ورقة كتبتَ فيها البيانات؛ ولو كانت كلها في ملف واحد مجمّع يقرؤه eBOX كله. يملأ eBOX من الورقة ما يجده، وتراجعه أنت قبل الحفظ.', 'Such as the registration notice and its approvals, the registration application form, the Certificate of a Pharmaceutical Product (CPP), the leaflet, or a sheet you wrote the data on — even all in one combined file, which eBOX reads whole. eBOX fills in what it finds, and you review it before saving.'),
+      title: (s) => s.name || T('بلا اسم', 'Untitled'), sub: (s) => s.applicant || '',
       rows: [
-        { k: 'country', type: 'select', label: 'الدولة المقدَّم إليها الملف', hint: 'تُبنى المتطلبات على هيئة هذه الدولة.', options: COUNTRIES, dflt: 'EG' },
-        { k: 'name', type: 'text', req: true, label: 'الاسم التجاري للمستحضر', hint: 'كما سيُسجَّل، دون التركيز والشكل.' },
-        { k: 'dosage_form', type: 'text', list: 'forms', label: 'الشكل الصيدلي', hint: 'اختر من القائمة، أو اكتبه كما في النشرة.' },
-        { k: 'product_class', type: 'radio', req: true, label: 'نوع المستحضر', options: { human: 'مستحضر بشري غير حيوي', biological: 'مستحضر حيوي', vaccine: 'لقاح' } },
-        { k: 'submission', type: 'radio', req: true, label: 'نوع الطلب', options: { new: 'تسجيل جديد', renewal: 'إعادة تسجيل', sample: 'ملف عينة أو استيفاء ملاحظات المعامل', variation: 'تغيير على مستحضر مسجّل' } },
-        { k: 'variations', type: 'text', label: 'بنود التغيير في أداة الهيئة', hint: 'إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها eBOX من الأوراق.' },
-        { k: 'registration', type: 'radio', req: true, label: 'التصنيع', options: { local: 'تصنيع محلي', imported: 'مستورد تام الصنع', toll: 'تصنيع لدى الغير (Toll)' } },
-        { k: 'applicant', type: 'text', req: true, label: 'مقدِّم الطلب', hint: 'الشركة التي تتقدّم بالملف إلى الهيئة.' },
-        { k: 'holder', type: 'text', label: 'صاحب الترخيص', hint: 'الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.' },
-        { k: 'manufacturers', type: 'list', req: true, label: 'مواقع التصنيع', hint: 'موقع تصنيع المستحضر النهائي أولًا، ثم مواقع التعبئة والإفراج إن اختلفت.',
-          cols: [['role', 'الدور'], ['name', 'اسم الموقع'], ['country', 'البلد']], blank: () => ({ role: 'finished', name: '', country: '' }), add: 'إضافة موقع',
+        { k: 'country', type: 'select', label: T('الدولة المقدَّم إليها الملف', 'Country the file is submitted to'), hint: T('تُبنى المتطلبات على هيئة هذه الدولة.', 'Requirements follow the authority of this country.'), options: COUNTRIES, dflt: 'EG' },
+        { k: 'name', type: 'text', req: true, label: T('الاسم التجاري للمستحضر', 'Product trade name'), hint: T('كما سيُسجَّل، دون التركيز والشكل.', 'As it will be registered, without the strength or form.') },
+        { k: 'dosage_form', type: 'text', list: 'forms', label: T('الشكل الصيدلي', 'Dosage form'), hint: T('اختر من القائمة، أو اكتبه كما في النشرة.', 'Choose from the list, or type it as in the leaflet.') },
+        { k: 'product_class', type: 'radio', req: true, label: T('نوع المستحضر', 'Product type'), options: { human: T('مستحضر بشري غير حيوي', 'Human, non-biological'), biological: T('مستحضر حيوي', 'Biological'), vaccine: T('لقاح', 'Vaccine') } },
+        { k: 'submission', type: 'radio', req: true, label: T('نوع الطلب', 'Submission type'), options: { new: T('تسجيل جديد', 'New registration'), renewal: T('إعادة تسجيل', 'Re-registration'), sample: T('ملف عينة أو استيفاء ملاحظات المعامل', 'Sample file or response to lab comments'), variation: T('تغيير على مستحضر مسجّل', 'Variation to a registered product') } },
+        { k: 'variations', type: 'text', label: T('بنود التغيير في أداة الهيئة', 'Variation items in the authority tool'), hint: T('إن كان الطلب تغييرًا: أرقام بنوده في أداة الهيئة للتغييرات، مثل H-42 H-45. وإن تُركت يقترحها eBOX من الأوراق.', 'If the submission is a variation: its item numbers in the authority variations tool, such as H-42 H-45. If left empty, eBOX proposes them from the papers.') },
+        { k: 'registration', type: 'radio', req: true, label: T('التصنيع', 'Manufacturing'), options: { local: T('تصنيع محلي', 'Local manufacture'), imported: T('مستورد تام الصنع', 'Imported, finished'), toll: T('تصنيع لدى الغير (Toll)', 'Toll manufacture') } },
+        { k: 'applicant', type: 'text', req: true, label: T('مقدِّم الطلب', 'Applicant'), hint: T('الشركة التي تتقدّم بالملف إلى الهيئة.', 'The company submitting the file to the authority.') },
+        { k: 'holder', type: 'text', label: T('صاحب الترخيص', 'Marketing authorization holder'), hint: T('الشركة المالكة للمستحضر، إن اختلفت عن مقدِّم الطلب.', 'The company that owns the product, if different from the applicant.') },
+        { k: 'manufacturers', type: 'list', req: true, label: T('مواقع التصنيع', 'Manufacturing sites'), hint: T('موقع تصنيع المستحضر النهائي أولًا، ثم مواقع التعبئة والإفراج إن اختلفت.', 'The finished-product site first, then packaging and release sites if they differ.'),
+          cols: [['role', T('الدور', 'Role')], ['name', T('اسم الموقع', 'Site name')], ['country', T('البلد', 'Country')]], blank: () => ({ role: 'finished', name: '', country: '' }), add: T('إضافة موقع', 'Add a site'),
           fromPaper: (m) => (m && typeof m === 'object' && clean(m.name) ? { role: ROLES[clean(m.role, 20)] ? clean(m.role, 20) : 'finished', name: clean(m.name, 200), country: clean(m.country, 80) } : null),
           show: (m) => (ROLES[m.role] || '') + ': ' + m.name + (m.country ? ' (' + m.country + ')' : '') },
-        { k: 'substances', type: 'list', req: true, label: 'المواد الفعالة', hint: 'كل مادة بتركيزها في الوحدة أو الجرعة، ومصنِّعها وبلده.',
-          cols: [['name', 'المادة الفعالة'], ['strength', 'التركيز'], ['maker', 'مصنِّع المادة'], ['maker_country', 'بلد المصنِّع']],
-          blank: () => ({ name: '', strength: '', maker: '', maker_country: '' }), add: 'إضافة مادة فعالة',
+        { k: 'substances', type: 'list', req: true, label: T('المواد الفعالة', 'Active substances'), hint: T('كل مادة بتركيزها في الوحدة أو الجرعة، ومصنِّعها وبلده.', 'Each substance with its strength per unit or dose, and its manufacturer and country.'),
+          cols: [['name', T('المادة الفعالة', 'Active substance')], ['strength', T('التركيز', 'Strength')], ['maker', T('مصنِّع المادة', 'Substance manufacturer')], ['maker_country', T('بلد المصنِّع', 'Manufacturer country')]],
+          blank: () => ({ name: '', strength: '', maker: '', maker_country: '' }), add: T('إضافة مادة فعالة', 'Add an active substance'),
           fromPaper: (s) => (s && typeof s === 'object' && clean(s.name) ? { name: clean(s.name, 200), strength: clean(s.strength, 120), maker: clean(s.maker, 200), maker_country: clean(s.maker_country, 80) } : null),
           show: (s) => s.name + (s.strength ? ' ' + s.strength : '') + (s.maker ? ' — ' + s.maker : '') + (s.maker_country ? ' (' + s.maker_country + ')' : '') },
-        { k: 'packs', type: 'list', req: true, label: 'العبوات المقدَّمة', hint: 'كل عبوة في سطر.', cols: [['', 'العبوة']], blank: () => '', add: 'إضافة عبوة',
-          ph: 'مثال: علبة بها ٣ شرائط × ١٠ أقراص', fromPaper: (p) => clean(p, 200) || null, show: (p) => p },
-        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه eBOX عن هذا الملف.' },
+        { k: 'packs', type: 'list', req: true, label: T('العبوات المقدَّمة', 'Pack sizes submitted'), hint: T('كل عبوة في سطر.', 'One pack per line.'), cols: [['', T('العبوة', 'Pack')]], blank: () => '', add: T('إضافة عبوة', 'Add a pack'),
+          ph: T('مثال: علبة بها ٣ شرائط × ١٠ أقراص', 'e.g. Carton of 3 blisters × 10 tablets'), fromPaper: (p) => clean(p, 200) || null, show: (p) => p },
+        { k: 'notes', type: 'area', label: T('ملاحظات', 'Notes'), hint: T('ما تريد أن يعرفه eBOX عن هذا الملف.', 'Anything you want eBOX to know about this file.') },
       ] },
     company: { pfx: 'c', coll: 'companies', idp: 'c', draft: 'ebox-company-draft', prompt: COMPANY_PROMPT, saveBtn: 'csave', stateEl: 'cstate', msgEl: 'csave-msg',
-      savedTitle: 'الشركات المحفوظة', none: 'لا شركات محفوظة بعد.', saved: 'حُفظت بيانات الشركة',
-      fresh: 'ورقة شركة جديدة فارغة.', kept: 'الشركة السابقة باقية في «الشركات المحفوظة».',
-      empty: 'الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات الشركة، أو اضغط «التالي» لتكمل دونها الآن.',
-      later: 'ما يلزم منه لمستندات الشركة يُترك فراغًا فيها، ويُذكر لك في الخطوة ٨ لتكمله.',
-      readHint: 'مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ eBOX ما يجده، وتراجعه أنت قبل الحفظ.',
-      title: (s) => s.name_ar || s.name_en || 'بلا اسم', sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
+      savedTitle: T('الشركات المحفوظة', 'Saved companies'), none: T('لا شركات محفوظة بعد.', 'No saved companies yet.'), saved: T('حُفظت بيانات الشركة', 'Company data saved'),
+      fresh: T('ورقة شركة جديدة فارغة.', 'A new, empty company sheet.'), kept: T('الشركة السابقة باقية في «الشركات المحفوظة».', 'The previous company is kept under "Saved companies".'),
+      empty: T('الورقة فارغة، فلم يُحفظ شيء: اكتب ما تعرفه من بيانات الشركة، أو اضغط «التالي» لتكمل دونها الآن.', 'The sheet is empty, so nothing was saved: enter what you know of the company data, or press "Next" to continue without it for now.'),
+      later: T('ما يلزم منه لمستندات الشركة يُترك فراغًا فيها، ويُذكر لك في الخطوة ٨ لتكمله.', 'Whatever the company documents need from it is left blank, and noted for you at step 8 to complete.'),
+      readHint: T('مثل مستخرج السجل التجاري، أو البطاقة الضريبية، أو ترخيص الشركة، أو خطاب على ورقها الرسمي. يملأ eBOX ما يجده، وتراجعه أنت قبل الحفظ.', 'Such as the commercial-register extract, the tax card, the company licence, or a letter on its letterhead. eBOX fills in what it finds, and you review it before saving.'),
+      title: (s) => s.name_ar || s.name_en || T('بلا اسم', 'Untitled'), sub: (s) => (s.name_ar && s.name_en ? s.name_en : ''),
       rows: [
-        { k: 'name_ar', type: 'text', req: true, label: 'اسم الشركة بالعربية', hint: 'كما في السجل التجاري.' },
-        { k: 'name_en', type: 'text', req: true, label: 'اسم الشركة بالإنجليزية' },
-        { k: 'address_ar', type: 'text', req: true, label: 'العنوان بالعربية' },
-        { k: 'address_en', type: 'text', label: 'العنوان بالإنجليزية' },
-        { k: 'cr', type: 'text', label: 'رقم السجل التجاري' },
-        { k: 'tax', type: 'text', label: 'رقم البطاقة الضريبية' },
-        { k: 'license', type: 'text', label: 'الترخيص', hint: 'نوعه ورقمه والجهة التي أصدرته، مثل: ترخيص مصنع رقم ١٢٣ — هيئة الدواء المصرية.' },
-        { k: 'contact', type: 'group', label: 'الهاتف والبريد الإلكتروني', fields: [['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']], from: ['phone', 'email'] },
-        { k: 'signer', type: 'group', req: true, label: 'المفوَّض بالتوقيع', hint: 'الاسم والوظيفة كما يُكتبان تحت التوقيع؛ يكفي أحد الاسمين وإحدى الوظيفتين.',
-          fields: [['name_ar', 'الاسم بالعربية'], ['name_en', 'الاسم بالإنجليزية'], ['title_ar', 'الوظيفة بالعربية'], ['title_en', 'الوظيفة بالإنجليزية']],
+        { k: 'name_ar', type: 'text', req: true, label: T('اسم الشركة بالعربية', 'Company name (Arabic)'), hint: T('كما في السجل التجاري.', 'As in the commercial register.') },
+        { k: 'name_en', type: 'text', req: true, label: T('اسم الشركة بالإنجليزية', 'Company name (English)') },
+        { k: 'address_ar', type: 'text', req: true, label: T('العنوان بالعربية', 'Address (Arabic)') },
+        { k: 'address_en', type: 'text', label: T('العنوان بالإنجليزية', 'Address (English)') },
+        { k: 'cr', type: 'text', label: T('رقم السجل التجاري', 'Commercial register number') },
+        { k: 'tax', type: 'text', label: T('رقم البطاقة الضريبية', 'Tax card number') },
+        { k: 'license', type: 'text', label: T('الترخيص', 'Licence'), hint: T('نوعه ورقمه والجهة التي أصدرته، مثل: ترخيص مصنع رقم ١٢٣ — هيئة الدواء المصرية.', 'Its type, number and issuing body, e.g. Factory licence no. 123 — Egyptian Drug Authority.') },
+        { k: 'contact', type: 'group', label: T('الهاتف والبريد الإلكتروني', 'Phone and email'), fields: [['phone', T('الهاتف', 'Phone')], ['email', T('البريد الإلكتروني', 'Email')]], from: ['phone', 'email'] },
+        { k: 'signer', type: 'group', req: true, label: T('المفوَّض بالتوقيع', 'Authorized signatory'), hint: T('الاسم والوظيفة كما يُكتبان تحت التوقيع؛ يكفي أحد الاسمين وإحدى الوظيفتين.', 'The name and title as they are written under the signature; one of each name and title is enough.'),
+          fields: [['name_ar', T('الاسم بالعربية', 'Name (Arabic)')], ['name_en', T('الاسم بالإنجليزية', 'Name (English)')], ['title_ar', T('الوظيفة بالعربية', 'Title (Arabic)')], ['title_en', T('الوظيفة بالإنجليزية', 'Title (English)')]],
           need: (v) => !!((clean(v.name_ar) || clean(v.name_en)) && (clean(v.title_ar) || clean(v.title_en))) },
-        { k: 'letterhead', type: 'file', label: 'الورق الرسمي', hint: 'ورقة رسمية فارغة فيها الترويسة والتذييل، بصيغة PDF أو صورة.',
-          accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg', pick: 'ارفع الورق الرسمي' },
-        { k: 'stamp', type: 'file', image: true, label: 'صورة الختم', hint: 'صورة PNG أو JPEG للختم وحده، ويُفضَّل أن تكون خلفيتها شفافة.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة الختم' },
-        { k: 'signature', type: 'file', image: true, label: 'صورة التوقيع', hint: 'توقيع المفوَّض بالتوقيع، بصيغة PNG أو JPEG.', accept: 'image/png,image/jpeg', pick: 'ارفع صورة التوقيع' },
-        { k: 'consent', type: 'consent', label: 'الموافقة على الختم والتوقيع', hint: 'بدون الموافقة تبقى مستندات الشركة مسودات تطبعها وتوقّعها بنفسك.' },
-        { k: 'agent', type: 'group', label: 'الوكيل', hint: 'إن كان للشركة وكيل في البلد يتقدّم بالملفات أو يستورد المستحضرات.',
-          fields: [['name', 'اسم الوكيل'], ['address', 'العنوان'], ['license', 'الترخيص أو السجل التجاري'], ['contact', 'المسؤول للتواصل'], ['phone', 'الهاتف'], ['email', 'البريد الإلكتروني']] },
-        { k: 'notes', type: 'area', label: 'ملاحظات', hint: 'ما تريد أن يعرفه eBOX عن الشركة.' },
+        { k: 'letterhead', type: 'file', label: T('الورق الرسمي', 'Letterhead'), hint: T('ورقة رسمية فارغة فيها الترويسة والتذييل، بصيغة PDF أو صورة.', 'A blank official sheet with the header and footer, as a PDF or an image.'),
+          accept: '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg', pick: T('ارفع الورق الرسمي', 'Upload the letterhead') },
+        { k: 'stamp', type: 'file', image: true, label: T('صورة الختم', 'Stamp image'), hint: T('صورة PNG أو JPEG للختم وحده، ويُفضَّل أن تكون خلفيتها شفافة.', 'A PNG or JPEG image of the stamp alone, preferably on a transparent background.'), accept: 'image/png,image/jpeg', pick: T('ارفع صورة الختم', 'Upload the stamp image') },
+        { k: 'signature', type: 'file', image: true, label: T('صورة التوقيع', 'Signature image'), hint: T('توقيع المفوَّض بالتوقيع، بصيغة PNG أو JPEG.', 'The signature of the authorized signatory, as PNG or JPEG.'), accept: 'image/png,image/jpeg', pick: T('ارفع صورة التوقيع', 'Upload the signature image') },
+        { k: 'consent', type: 'consent', label: T('الموافقة على الختم والتوقيع', 'Consent to stamp and signature'), hint: T('بدون الموافقة تبقى مستندات الشركة مسودات تطبعها وتوقّعها بنفسك.', 'Without consent, the company documents stay drafts for you to print and sign yourself.') },
+        { k: 'agent', type: 'group', label: T('الوكيل', 'Agent'), hint: T('إن كان للشركة وكيل في البلد يتقدّم بالملفات أو يستورد المستحضرات.', 'If the company has an agent in the country that submits files or imports the products.'),
+          fields: [['name', T('اسم الوكيل', 'Agent name')], ['address', T('العنوان', 'Address')], ['license', T('الترخيص أو السجل التجاري', 'Licence or commercial register')], ['contact', T('المسؤول للتواصل', 'Contact person')], ['phone', T('الهاتف', 'Phone')], ['email', T('البريد الإلكتروني', 'Email')]] },
+        { k: 'notes', type: 'area', label: T('ملاحظات', 'Notes'), hint: T('ما تريد أن يعرفه eBOX عن الشركة.', 'Anything you want eBOX to know about the company.') },
       ] },
   };
   const TABS = Object.keys(SPECS);
@@ -950,7 +950,7 @@ Answer with one JSON object of exactly this shape:
   }
   const clearNeeds = (t) => { for (const r of document.querySelectorAll('form[data-t="' + t + '"] .row.need')) r.classList.remove('need'); };
   // unsaved edits are never dropped without his word: asked beside the control he pressed (the foot stays in view; the top of a long sheet does not)
-  const SHEET_AR = { product: 'بيانات المستحضر', company: 'بيانات الشركة' };
+  const SHEET_AR = { product: T('بيانات المستحضر', 'Product data'), company: T('بيانات الشركة', 'Company data') };
   const closeAsk = () => { S.pending = null; $('#ask').hidden = true; };
   const closeDrop = () => { $('#cancel-ask').hidden = true; };
   function guard(ts, go, host, before) {
@@ -2031,18 +2031,18 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // to runs/<sheet id>/steps/<n>. A request is known by its id — never by comparing his clock with the session's — and a record
   // counts only when it answers the request he made last. Everything the records and the store give is set as text.
   const STEP = [null,
-    ['القراءة', 'يقرأ البرنامج كل ما استلمه، صفحةً صفحة.'],
-    ['المكرر', 'يجد الصفحات التي وردت مرتين ويستبعدها.'],
-    ['الصفحات المصوّرة', 'يحوّل الصفحات المصوّرة إلى صفحات يُقرأ نصها ويُبحث فيه.'],
-    ['التقسيم', 'يقسم الورق إلى مستندات، ويقترح لكل مستند اسمه ومكانه.'],
-    ['التجميع', 'يبني مجلدات الملف بترتيب CTD، ويطابق كل صفحة بأصلها.'],
-    ['الفحص', 'يُخرج الملاحظات على الملف.'],
-    ['القرار', 'يقرر eBOX ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.'],
-    ['التصحيح وبناء الناقص', 'يصحّح ما يمكن تصحيحه داخل المستندات والنشرات، ويكتب مستندات الشركة الناقصة.'],
-    ['الملف الإلكتروني', 'يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.'],
-    ['التقرير', 'تقرير بالعربية، Word و PDF.']];
+    [T('القراءة', 'Reading'), T('يقرأ البرنامج كل ما استلمه، صفحةً صفحة.', 'The program reads everything it received, page by page.')],
+    [T('المكرر', 'Duplicates'), T('يجد الصفحات التي وردت مرتين ويستبعدها.', 'Finds the pages that appear twice and removes them.')],
+    [T('الصفحات المصوّرة', 'Scanned pages'), T('يحوّل الصفحات المصوّرة إلى صفحات يُقرأ نصها ويُبحث فيه.', 'Turns scanned pages into pages whose text can be read and searched.')],
+    [T('التقسيم', 'Splitting'), T('يقسم الورق إلى مستندات، ويقترح لكل مستند اسمه ومكانه.', 'Splits the papers into documents, proposing a name and a place for each.')],
+    [T('التجميع', 'Assembly'), T('يبني مجلدات الملف بترتيب CTD، ويطابق كل صفحة بأصلها.', 'Builds the file folders in CTD order, matching each page to its source.')],
+    [T('الفحص', 'Checks'), T('يُخرج الملاحظات على الملف.', 'Produces the findings on the file.')],
+    [T('القرار', 'Decisions'), T('يقرر eBOX ما لا تستطيع القواعد أن تقرره، ويُسجَّل كل قرار بسببه.', 'eBOX decides what the rules cannot, and every decision is recorded with its reason.')],
+    [T('التصحيح وبناء الناقص', 'Correcting and building what is missing'), T('يصحّح ما يمكن تصحيحه داخل المستندات والنشرات، ويكتب مستندات الشركة الناقصة.', 'Corrects what can be corrected within the documents and leaflets, and writes the missing company documents.')],
+    [T('الملف الإلكتروني', 'The electronic file'), T('يُعِدّ التسلسل 0000 بالصيغتين eCTD 3.2.2 و eCTD 4.0 ومعهما نسخة CTD، ويفحص كل واحدة.', 'Prepares sequence 0000 in both eCTD 3.2.2 and eCTD 4.0 with a CTD copy, and validates each one.')],
+    [T('التقرير', 'The report'), T('تقرير بالعربية، Word و PDF.', 'A report in Arabic, as Word and PDF.')]];
   const STEPS_N = 10, ORDER = ['product', 'company', 'files', ...Array.from({ length: STEPS_N }, (_, i) => 's' + (i + 1))];
-  const TAB_NAME = { track: 'المسار', product: 'بيانات المستحضر', company: 'بيانات الشركة', files: 'الملفات', outputs: 'المخرجات' };
+  const TAB_NAME = { track: T('المسار', 'The track'), product: T('بيانات المستحضر', 'Product data'), company: T('بيانات الشركة', 'Company data'), files: T('الملفات', 'The files'), outputs: T('المخرجات', 'Outputs') };
   const stepOf = (tab) => (/^s\d+$/.test(tab || '') ? +tab.slice(1) : 0);
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const merged = (a, b) => (isMap(a) && isMap(b) ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])]
@@ -2066,7 +2066,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return r.state === 'needs' && went(n, run, r) ? 'running' : r.state;
   }
   // «مراجعة الملف واستكماله» (the tab `room`, after the ten steps): its record is eBOX's, made once step 10 of his last request is done
-  const ROOM = 'room', ROOM_NAME = 'مراجعة الملف واستكماله', UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
+  const ROOM = 'room', ROOM_NAME = T('مراجعة الملف واستكماله', 'Review and complete the file'), UPD = 'حدّث الملف بما أضفت', FIX = 'صحّح ملاحظات المراجعة';
   const OUT = 'outputs';                                       // «المخرجات»: a standing download place for this dossier's deliverables
   const TRACK = 'track';                                       // «المسار»: the company-level 33-month registration-completion track, the first tab
   // VERIFIED facts, mirrored from engine/dossier_engine/generate/letters.py (cap_schedule / CAP_* / CITE_AR / PENDING_AR), which
@@ -2088,7 +2088,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     pending: ['نموذج عمود «المُلحق 1» (الهدف / الدليل) لكل محطة.', 'قائمة اعتماد لكل مستحضر وعمود رقم الصندوق (Box ID).',
               'رابط مخصَّص للمسار.', 'إيقاع «آخر شهرين» قبل كل محطة.', 'التحقّق من توقيع رئيس الشركة واعتماد البنك.', 'رسم مقداره 1000 جنيه.'],
   };
-  const UPD_ST = { none: ['في الانتظار', ''], sent: ['أُرسل إلى eBOX', 'wait'], running: ['يعمل الآن', 'make'], needs: ['تنتظرك', 'mine'], done: ['تمّت', 'ready'], failed: ['تعذّرت', 'bad'] };
+  const UPD_ST = { none: [T('في الانتظار', 'Waiting'), ''], sent: [T('أُرسل إلى eBOX', 'Sent to eBOX'), 'wait'], running: [T('يعمل الآن', 'Working now'), 'make'], needs: [T('تنتظرك', 'Waiting for you'), 'mine'], done: [T('تمّت', 'Done'), 'ready'], failed: [T('تعذّرت', 'Failed'), 'bad'] };
   // «حدّث الملف بما أضفت»: his press that builds the file again with what he added — steps 9 and 10 asked again, each with the press's id
   // (step 8 first, by eBOX, when an item waits to be written); `of10`: the step 10 whose review he pressed it in
   const updOf = (run) => { const u = run && isMap(run.update) && run.update.id ? run.update : null, a = askedOf(run, STEPS_N);
@@ -2118,9 +2118,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // His words of 6/12: «ليه مافيش بار للتحكم في البرنامج نفسه … بعد ما دخلت في الملف ما فيش أصلًا إمكانية إني أبدأ ملف غيره»: the dossier
   // open, a new one, and each of his dossiers to open at any time. A dossier he leaves stays as it is: what he asked in it is done all the same.
   const whereOf = (run) => {                                   // from its run document alone: the steps' records are read for the open one only
-    if (!run) return 'لم يبدأ بعد';
+    if (!run) return T('لم يبدأ بعد', 'Not started yet');
     const t = ORDER[reachedIdx(run)], n = stepOf(t);
-    return n ? 'الخطوة ' + AR(n) + ' — ' + STEP[n][0] : TAB_NAME[t];
+    return n ? T('الخطوة ', 'Step ') + AR(n) + ' — ' + STEP[n][0] : TAB_NAME[t];
   };
   const barOpen = () => !$('#bar-list').hidden;
   // how far the open dossier stands, 0–100 — a reading only, for the ring in the bar; nothing here changes the flow.
@@ -2280,7 +2280,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
 
   // ---- the strip of tabs: only up to the one this dossier reached
-  const MARK = { done: ['✓', 'تمّت'], running: ['…', 'يعمل الآن'], sent: ['…', 'أُرسل الطلب'], needs: ['؟', 'تنتظرك'], failed: ['!', 'تعذّرت'] };
+  const MARK = { done: ['✓', T('تمّت', 'Done')], running: ['…', T('يعمل الآن', 'Working now')], sent: ['…', T('أُرسل الطلب', 'Request sent')], needs: ['؟', T('تنتظرك', 'Waiting for you')], failed: ['!', T('تعذّرت', 'Failed')] };
   function paintTabs() {
     const box = $('#tabs'), shown = tabsOf(runNow());
     for (const b of [...box.children]) if (!shown.includes(b.dataset.tab)) b.remove();
@@ -2616,7 +2616,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     upstream_auth: 'انتهت جلستك في claude.ai: أعد تحميل الصفحة ثم ارفع من جديد.', not_granted: UP_OFF, capability_disabled: UP_OFF, capability_removed: UP_OFF,
     store_unavailable: 'لا تستجيب مساحة الصفحة الآن؛ أعد المحاولة بعد قليل.', unsupported_type: 'لم تقبله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.', too_large: 'أكبر مما تحمله مساحة الصفحة: ضعه على Google Drive وأضف رابطه.' };
   const UP_STOP = ['quota_or_state', 'rate_limited', 'upstream_auth', 'not_granted', 'capability_disabled', 'capability_removed', 'stopped'];   // no use trying the next file
-  const KIND_AR = { pdf: 'PDF', image: 'صورة', word: 'Word', sheet: 'Excel', archive: 'ملف مضغوط' };
+  const KIND_AR = { pdf: 'PDF', image: T('صورة', 'Image'), word: 'Word', sheet: 'Excel', archive: T('ملف مضغوط', 'Archive') };
   const kindByName = (name) => { const e = ((String(name || '').match(/\.([A-Za-z0-9]{1,5})$/) || [])[1] || '').toLowerCase();
     return e === 'pdf' ? 'pdf' : ['doc', 'docx', 'rtf', 'odt', 'dot', 'dotx'].includes(e) ? 'word' : ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'heic', 'bmp', 'gif'].includes(e) ? 'image'
       : ['xls', 'xlsx', 'csv'].includes(e) ? 'sheet' : ['zip', 'rar', '7z', 'tar', 'gz', 'tgz'].includes(e) ? 'archive' : null; };
@@ -3126,7 +3126,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
 
   // ---- a step's tab, drawn from its record
-  const STATE_AR = { none: 'لم تُطلب بعد', sent: 'أُرسل الطلب إلى eBOX', running: 'يعمل الآن', needs: 'تنتظر مراجعتك', done: 'تمّت', failed: 'تعذّرت' };
+  const STATE_AR = { none: T('لم تُطلب بعد', 'Not requested yet'), sent: T('أُرسل الطلب إلى eBOX', 'Request sent to eBOX'), running: T('يعمل الآن', 'Working now'), needs: T('تنتظر مراجعتك', 'Awaiting your review'), done: T('تمّت', 'Done'), failed: T('تعذّرت', 'Failed') };
   const STATE_PILL = { done: 'saved', needs: 'dirty', failed: 'dirty' };
   const muted = (t) => el('p', { class: 'muted', text: t });
   function keeping(box) {                                      // his typing place and the lists' scroll, kept across a redraw of the pane
@@ -3243,10 +3243,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
 
   // ---- step 7: the first assessment (each item in the file, prepared by the program, to be provided — and by whom — or exempt and
   // why), his word on an item, the questions, and his approval; the work goes on only after it
-  const TRI_AR = { have: 'موجود في الملف', make: 'يُعِدّه البرنامج', provide: 'يلزم أن توفّره', exempt: 'مُعفى منه', optional: 'اختياري' };
+  const TRI_AR = { have: T('موجود في الملف', 'In the file'), make: T('يُعِدّه البرنامج', 'The program prepares it'), provide: T('يلزم أن توفّره', 'You must provide it'), exempt: T('مُعفى منه', 'Exempt'), optional: T('اختياري', 'Optional') };
   const TRI_CHIP = { have: 'ready', make: 'make', provide: 'mine', exempt: '', optional: '' };
-  const CHOICE_AR = { write: 'يُعِدّه البرنامج', request: 'توفّره أنت', na: 'غير منطبق', have: 'موجود في الملف' };
-  const PICK_AR = { have: 'هو موجود في الملف', write: 'تستطيع إعداده', request: 'سأوفّره', na: 'غير منطبق' };
+  const CHOICE_AR = { write: T('يُعِدّه البرنامج', 'The program prepares it'), request: T('توفّره أنت', 'You provide it'), na: T('غير منطبق', 'Not applicable'), have: T('موجود في الملف', 'In the file') };
+  const PICK_AR = { have: T('هو موجود في الملف', 'It is in the file'), write: T('تستطيع إعداده', 'You can prepare it'), request: T('سأوفّره', 'I will provide it'), na: T('غير منطبق', 'Not applicable') };
   // What the program proposed for an item stands first among his choices and reads as chosen until he says otherwise: a tap by
   // mistake has its way back. An authority's paper, or a substance maker's, is never the program's to write.
   const proposedOf = (it) => (it.tri === 'make' ? 'write' : 'request');
@@ -3343,7 +3343,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // ---- step 10: the submission package (each zip in parts, each part inside a PDF in the store: fetched, checked by its SHA-256, put
   // together and saved with the downloads capability) and every result in its section
   const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const VERDICT_AR = { ready: 'جاهز', ready_with_risks: 'جاهز مع مخاطر (جولة استيفاء متوقعة)', not_ready: 'غير جاهز' };
+  const VERDICT_AR = { ready: T('جاهز', 'Ready'), ready_with_risks: T('جاهز مع مخاطر (جولة استيفاء متوقعة)', 'Ready with risks (a response round is expected)'), not_ready: T('غير جاهز', 'Not ready') };
   const SAVE_WHY = { declined: 'لم يُحفظ.', rate_limited: 'نافذة حفظ أخرى مفتوحة: أغلقها ثم أعد المحاولة.', missing_part: 'جزء من الملف لم يصل سليمًا: اطلب من eBOX رفعه من جديد.',
     bad_part: 'جزء من الملف لم يصل سليمًا: اطلب من eBOX رفعه من جديد.', rejected_extension: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.',
     extension_not_enabled: 'لا يُحفظ هذا النوع في هذا العرض: افتح الصفحة من claude.ai في المتصفح.', too_large: 'الملف أكبر مما يُحفظ من الصفحة: اطلبه من eBOX في المحادثة.',
@@ -3654,10 +3654,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // item of the list under its module and group — its state, who issues what is missing and how it is had, his word on it, its first
   // problem — and its documents in the CTD copy, each opened here out of the submission package the page keeps: only the parts that hold
   // it are read, as far as it goes, and it is checked against the zip's own size and CRC-32 before it shows
-  const MODULE_AR = { 1: 'المعلومات الإدارية ومعلومات المستحضر', 2: 'ملخصات الوثيقة الفنية المشتركة', 3: 'الجودة', 4: 'تقارير الدراسات غير السريرية',
-    5: 'تقارير الدراسات السريرية' };
-  const ROOM_ST = { missing: ['ناقص', 'bad'], issue: ['عليه ملاحظات', 'mine'], present: ['موجود', 'ready'], optional: ['اختياري لم يُقدَّم', ''],
-    auto: ['يُبنى عند التصدير', 'make'], waived: ['غير منطبق بقرارك', 'wait'] };
+  const MODULE_AR = { 1: T('المعلومات الإدارية ومعلومات المستحضر', 'Administrative and product information'), 2: T('ملخصات الوثيقة الفنية المشتركة', 'Common Technical Document summaries'), 3: T('الجودة', 'Quality'), 4: T('تقارير الدراسات غير السريرية', 'Nonclinical study reports'),
+    5: T('تقارير الدراسات السريرية', 'Clinical study reports') };
+  const ROOM_ST = { missing: [T('ناقص', 'Missing'), 'bad'], issue: [T('عليه ملاحظات', 'Has findings'), 'mine'], present: [T('موجود', 'Present'), 'ready'], optional: [T('اختياري لم يُقدَّم', 'Optional, not submitted'), ''],
+    auto: [T('يُبنى عند التصدير', 'Built at export'), 'make'], waived: [T('غير منطبق بقرارك', 'Not applicable by your decision'), 'wait'] };
   const ROOM_SHOW = [['all', 'الكل'], ['missing', 'الناقص'], ['issue', 'عليه ملاحظات'], ['waived', 'غير منطبق'], ['unseen', 'لم تراجعه']];
   // «راجعتُه»: his own mark on an item he went through, kept in the run document (`seen`) with what the item was when he marked it —
   // its state, its problems, its documents (each one's name, CRC-32 and size in the package): an item that changed since says so, and
