@@ -425,6 +425,14 @@ dl.case dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .files li[data-state="missing"], .files li[data-state="unread"], .files li[data-state="bad"] { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .bar { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .2s; }
+/* while eBOX works: a bar whose stripe keeps moving (so the wait never looks frozen) and a percentage that counts up */
+.work-prog { display: flex; gap: 10px; align-items: center; }
+.work-prog .bar { flex: 1 1 auto; height: 10px; }
+.work-pct { flex: none; min-width: 46px; text-align: end; font-variant-numeric: tabular-nums; font-weight: 800; font-size: 14px; color: var(--paper); }
+.bar.go > i { background-color: var(--paper); transition: width .6s linear;
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, #fff 34%, transparent) 0 10px, transparent 10px 20px); background-size: 28px 100%; animation: barflow 900ms linear infinite; }
+@keyframes barflow { to { background-position: -28px 0; } }
+@media (prefers-reduced-motion: reduce) { .bar.go > i { animation: none; } }
 .up-now { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper-soft); }
 .up-now .line { justify-content: space-between; }
 .files li > div { overflow-wrap: anywhere; }
@@ -2054,7 +2062,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     .map((k) => [k, k in b ? merged(a[k], b[k]) : a[k]])) : b);                    // as the store merges an update: maps by key, the rest replaced
   S.R = { runs: {}, loaded: false, stale: false, steps: {}, stepsFor: undefined, stepsLoaded: false, stepsStale: false, unsub: null, timer: 0,
           folds: {}, drafts: {}, msg: {}, busy: false, confirm: null, want: null, lastSid: undefined, companyFor: undefined, sig: '', rev: 0,
-          room: { show: 'all', q: '', at: null, doc: 0, front: false, link: '' }, roomSig: '', view: null };
+          room: { show: 'all', q: '', at: null, doc: 0, front: false, link: '' }, roomSig: '', view: null, prog: null, tick: 0 };
   const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
   const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
   const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
@@ -2243,7 +2251,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // click wakes the session that watches this page. Where it cannot be sent, the request is kept in the page and he says «كمل» in the chat.
   S.ask = null;                                               // 'available' | 'writers_only' | 'no_session' | 'off'; null: not known yet
   const canAsk = () => S.ask === 'available';
-  const CHAT = 'قل لـ eBOX في المحادثة: «كمل».';
+  const CHAT = T('قل لـ eBOX في المحادثة: «كمل».', 'Tell eBOX in the chat: «continue».');
   let asking = false;
   async function refreshAsk() {                               // a cheap snapshot, taken again whenever a control that sends is shown
     if (!S.comments || asking) return;
@@ -3174,18 +3182,52 @@ Write the one sheet they give together, as the documents stand at the latest dat
     back();
     if (S.comments) refreshAsk();
   }
+  // «نسبة اكتمال المهمة» while eBOX works (his ask of 10/12): a bar whose stripe keeps moving and a counter that climbs. The number is
+  // forward-only and honest — it rises with the time the step usually takes AND with each real line eBOX writes, and never shows a full
+  // 100 until the step actually finishes (then the result replaces the bar). TAU is only the pace, so a rough value does no harm.
+  const TAU = { 1: 45, 2: 30, 3: 40, 4: 40, 5: 35, 6: 60, 7: 70, 8: 90, 9: 50, 10: 60 };
+  function pctNow() {
+    const p = S.R.prog; if (!p) return 0;
+    const elapsed = Math.max(0, (Date.now() - p.start) / 1000), time = 90 * (1 - Math.exp(-elapsed / (p.tau || 45)));
+    p.pct = Math.min(96, Math.max(p.pct || 0, p.floor || 0, p.base || 0, time));   // only ever forward
+    return p.pct;
+  }
+  function tickWork() {
+    const bar = document.getElementById('work-bar');
+    if (!bar) { clearInterval(S.R.tick); S.R.tick = 0; return; }                   // the step no longer works on screen: the bar stops by itself
+    const pct = Math.round(pctNow());
+    bar.style.width = pct + '%';
+    const t = document.getElementById('work-pct'); if (t) t.textContent = AR(pct) + '%';
+    const k = document.getElementById('work-track'); if (k) k.setAttribute('aria-valuenow', String(pct));
+  }
+  function workBar(n, a, rec, waited) {
+    const key = (sidNow() || '') + ':' + n + ':' + ((a && a.id) || '');
+    if (!S.R.prog || S.R.prog.key !== key) S.R.prog = { key, pct: 0 };             // a fresh request starts the count from zero; the same one carries on
+    S.R.prog.start = Date.parse((rec && rec.started) || (a && a.at) || '') || Date.now();
+    S.R.prog.tau = TAU[n] || 45;
+    S.R.prog.floor = Math.min(88, Math.round(100 * (1 - Math.pow(0.8, rec && Array.isArray(rec.said) ? rec.said.length : 0))));   // each real line lifts the bar
+    S.R.prog.base = waited ? 60 : 0;                                               // he gave his go-ahead: the step is well along
+    const p = Math.round(pctNow());
+    const bar = el('div', { class: 'work-prog' },
+      el('div', { class: 'bar go', id: 'work-track', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(p), 'aria-label': T('تقدّم الخطوة', 'Step progress') },
+        el('i', { id: 'work-bar', style: 'width:' + p + '%' })),
+      el('span', { class: 'work-pct', id: 'work-pct', text: AR(p) + '%' }));
+    if (!S.R.tick) S.R.tick = setInterval(tickWork, 700);
+    return bar;
+  }
   function workBox(n, a, rec, run) {
     const waited = rec && rec.state === 'needs';                // he gave his go-ahead; eBOX has not taken it up yet
     return el('div', { class: 'work', 'data-working': n },
       el('div', {}, el('span', { class: 'spin', 'aria-hidden': 'true' }),
-        el('b', { text: waited ? (n === 7 ? 'اعتمدتَ التقييم، ويكمل eBOX الآن' : 'وصلت إجاباتك، ويكمل eBOX الآن') : rec ? 'يعمل eBOX الآن على هذه الخطوة' : 'أُرسل الطلب ' + when(a.at) + '، وينتظر أن يبدأ eBOX' })),
+        el('b', { text: waited ? (n === 7 ? T('اعتمدتَ التقييم، ويكمل eBOX الآن', 'You approved the assessment; eBOX is finishing now') : T('وصلت إجاباتك، ويكمل eBOX الآن', 'Your answers arrived; eBOX is finishing now')) : rec ? T('يعمل eBOX الآن على هذه الخطوة', 'eBOX is working on this step now') : T('أُرسل الطلب ', 'The request was sent ') + when(a.at) + T('، وينتظر أن يبدأ eBOX', '; waiting for eBOX to start') })),
+      workBar(n, a, rec, waited),
       rec && !waited && rec.headline ? el('p', { class: 'msg', text: rec.headline }) : null,
       rec && !waited && Array.isArray(rec.said) && rec.said.length ? el('ul', {}, rec.said.slice(-6).map((x) => el('li', {}, val(String(x))))) : null,
-      el('p', { class: 'hint', text: (S.ask === 'no_session' ? 'لا تتصل الآن جلسة eBOX بهذه الصفحة. ' : 'يحدّث eBOX هذا التبويب بنفسه حين ينتهي. إن طال الانتظار ف') + CHAT }));
+      el('p', { class: 'hint', text: (S.ask === 'no_session' ? T('لا تتصل الآن جلسة eBOX بهذه الصفحة. ', 'No eBOX session is connected to this page right now. ') : T('يحدّث eBOX هذا التبويب بنفسه حين ينتهي. إن طال الانتظار ف', 'eBOX updates this tab itself when it finishes. If the wait runs long, ')) + CHAT }));
   }
   const failBox = (rec) => el('div', { class: 'pane', 'data-failed': '1' },
-    el('ul', { class: 'alerts' }, el('li', { class: 'bad', text: (rec && rec.fault) || 'تعذّرت هذه الخطوة.' })),
-    rec && Array.isArray(rec.said) && rec.said.length ? el('details', { class: 'tbl' }, el('summary', {}, 'آخر ما قاله البرنامج'),
+    el('ul', { class: 'alerts' }, el('li', { class: 'bad', text: (rec && rec.fault) || T('تعذّرت هذه الخطوة.', 'This step could not be completed.') })),
+    rec && Array.isArray(rec.said) && rec.said.length ? el('details', { class: 'tbl' }, el('summary', {}, T('آخر ما قاله البرنامج', 'The program’s last lines')),
       el('ul', { class: 'said' }, rec.said.slice(-8).map((x) => el('li', {}, val(String(x)))))) : null);
   function tableBox(n, t, i) {
     if (!isMap(t)) return null;

@@ -1041,6 +1041,31 @@ def test_a_running_step_says_what_the_program_said_and_a_failed_one_is_tried_aga
     assert sent(pg)[-1]['text'] == f'أعد الخطوة 3 (الصفحات المصوّرة) — الملف «Examplin» ({SID}).'
 
 
+def test_a_running_step_shows_a_moving_bar_and_a_climbing_percentage(make):
+    """His ask of 10/12: «نسبة اكتمال مهمة كلود ... اعمل بار باشارة متحركة و عداد نسبة». While eBOX works a step — reading, checking,
+    deciding, building — a striped bar moves and a counter climbs; the number only goes forward and never reaches a full 100 while it
+    works, and when the step ends the bar gives way to the result."""
+    now = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())          # anchored at this moment, so the counter starts near zero and climbs
+    pg = make(seed=seeded(run_of('s6', 1, 2, 3, 4, 5, 6), {n: record(n) for n in range(1, 6)} |
+                          {6: record(6, state='running', request='r-made-6', started=now, said=[], headline='يفحص eBOX ملفك الآن.')}))
+    snap = lambda: pg.evaluate("""() => { const t = document.getElementById('work-track'); if (!t) return null;
+      const b = document.getElementById('work-bar'), p = document.getElementById('work-pct');
+      return { now: +t.getAttribute('aria-valuenow'), width: b.style.width, pct: p.textContent, cls: t.className }; }""")
+    at(pg, 's6')
+    pg.wait_for_selector('[data-working] #work-track[role="progressbar"]')
+    s0 = snap()
+    assert 'bar' in s0['cls'] and 'go' in s0['cls'] and 0 <= s0['now'] <= 96   # a striped, moving bar, already short of a full 100
+    assert s0['width'] == '%d%%' % s0['now']                              # the fill matches the counter
+    assert s0['pct'].endswith('%') and s0['pct'][:-1].strip()             # the counter: a number then a per-cent sign
+    until(pg, "(() => { const t = document.getElementById('work-track'); return t && +t.getAttribute('aria-valuenow') > %d; })()" % s0['now'])
+    s1 = snap()
+    assert s0['now'] < s1['now'] <= 96 and s1['width'] == '%d%%' % s1['now']   # it climbs on its own, never past the cap
+    # the step ends: the result takes the bar's place, and the ticking stops by itself
+    pg.evaluate("(r) => window.__seed('runs/%s/steps/6', r)" % SID, record(6))
+    pg.wait_for_selector('#work-bar', state='detached')
+    assert not pg.query_selector('#work-track') and pg.get_attribute('#step-state', 'data-state') == 'done'
+
+
 def test_reading_again_takes_the_later_tabs_back(make):
     pg = make(seed=seeded(run_of('s3', 1, 2, 3), {1: record(1), 2: record(2), 3: record(3)}), hash='#s1')
     at(pg, 's1')
