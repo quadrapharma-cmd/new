@@ -229,13 +229,14 @@ def make(browser):
     CDN['served'].clear()
     ANSWER.clear(); HELD.clear(); SEEN.clear(); ASKED.clear(); STORE['ranges'] = False
 
-    def open_page(width=1280, dark=False, without=(), hash='', seed=None, bare=False, init='', clock=False):
+    def open_page(width=1280, dark=False, without=(), hash='', seed=None, bare=False, init='', clock=False, lang='ar'):
         ctx = browser.new_context(viewport={'width': width, 'height': 900}, color_scheme='dark' if dark else 'light')
         ctx.route('**/*', serve)
         pg = ctx.new_page()
         pg.errors = []
         pg.on('pageerror', lambda e: pg.errors.append(str(e)))
         pg.on('console', lambda m: pg.errors.append(m.text) if m.type == 'error' and 'Content Security Policy' in m.text else None)
+        pg.add_init_script('window.__lang = %s;' % json.dumps(lang))       # the suite drives the Arabic interface; English (the page default) has its own tests
         if not bare:
             pg.add_init_script(STAND_IN)
             pg.add_init_script('window.__without = %s; %s' % (json.dumps(list(without)), init))
@@ -245,7 +246,7 @@ def make(browser):
             pg.clock.install()                                            # the page's own waits can then be passed in a moment
         pg.goto(ORIGIN + 'index.html' + hash)
         pg.set_default_timeout(8000)
-        pg.wait_for_selector('#saved-list p:has-text("لا أوراق"), #saved-list p:has-text("لا تُحفظ"), #saved-list .sv', state='attached')
+        pg.wait_for_selector('#saved-list[data-state="has"], #saved-list[data-state="empty"], #saved-list[data-state="nostore"]', state='attached')
         made.append((ctx, pg))
         return pg
     yield open_page
@@ -4221,4 +4222,34 @@ def test_in_the_review_a_document_he_adds_beside_an_items_own_goes_to_claude_as_
     assert stored(pg, fid) == annex.read_bytes()
     assert 'أضفتَه ليوضع بجانب مستندات البند.' in pg.inner_text(room_item('P-01') + ' li[data-gap]')
     assert pg.inner_text('#room-send p') == 'لم يُرسل إلى eBOX بعد: ملف واحد.'
+
+
+# ---- English leads the interface, العربية one click away (the page default is English; the suite above drives Arabic) ----
+def test_english_is_the_default_interface(make):
+    """English leads: the page opens left-to-right in English, and the toggle offers العربية."""
+    pg = make(lang='en')
+    assert pg.get_attribute('#wrap', 'dir') == 'ltr' and pg.get_attribute('#wrap', 'lang') == 'en'
+    assert pg.inner_text('.ttl h1') == 'Registration file, step by step'
+    assert 'A tab for each step' in pg.inner_text('.ttl p')
+    assert pg.inner_text('#bar-home') == 'Home'
+    assert pg.inner_text('#bar-lang') == 'عربي' and pg.get_attribute('#bar-lang', 'aria-label') == 'Switch to Arabic'
+    pg.click('#bar-home')                                             # the product manager reads in English too
+    assert pg.inner_text('#bar-list-h') == 'Product manager' and pg.inner_text('#pm-new') == 'New file'
+
+
+def test_the_arabic_interface_is_unchanged_under_the_toggle(make):
+    """العربية stays exactly as it was: right-to-left, the same words, and the toggle offering English."""
+    pg = make()                                                      # the suite's default is Arabic
+    assert pg.get_attribute('#wrap', 'dir') == 'rtl' and pg.get_attribute('#wrap', 'lang') == 'ar'
+    assert pg.inner_text('.ttl h1') == 'ملف التسجيل خطوة بخطوة'
+    assert pg.inner_text('#bar-home') == 'الرئيسية' and pg.inner_text('#bar-lang') == 'EN'
+    assert pg.get_attribute('#bar-lang', 'aria-label') == 'التحويل إلى الإنجليزية'
+
+
+def test_the_completion_ring_reads_in_english_with_latin_numerals(make):
+    """In English the ring shows Latin digits and an English label, where العربية shows Arabic-Indic numerals."""
+    pg = make(lang='en', seed=seeded(run_of('s10', *range(1, 11)), {str(n): record(n) for n in range(1, 11)}))
+    at(pg, 's10')
+    assert pg.inner_text('#bar-pct') == '100%'
+    assert 'File completion' in pg.get_attribute('#bar-prog', 'title')
 

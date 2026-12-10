@@ -491,32 +491,33 @@ body.pv-on { overflow: hidden; }
   <option value="Inhalation powder"></option><option value="Pressurised inhalation, suspension"></option><option value="Transdermal patch"></option>
 </datalist>
 
-<div dir="rtl" lang="ar">
+<div dir="rtl" lang="ar" id="wrap">
   <header class="top">
     <div class="top-in">
       <div class="mark" aria-hidden="true">eBOX</div>
-      <div class="ttl"><h1>ملف التسجيل خطوة بخطوة</h1><p>تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
-      <nav class="appbar" id="bar" aria-label="ملفاتك">
-        <div class="bar-prog" id="bar-prog" hidden><span id="bar-pct"></span><small>مكتمل</small></div>
-        <div class="bar-now"><span>الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
+      <div class="ttl"><h1 data-en="Registration file, step by step">ملف التسجيل خطوة بخطوة</h1><p data-en="A tab for each step: review its result, then press «Next» and the step after it appears.">تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
+      <nav class="appbar" id="bar" aria-label="ملفاتك" data-en-aria="Your files">
+        <div class="bar-prog" id="bar-prog" hidden><span id="bar-pct"></span><small data-en="complete">مكتمل</small></div>
+        <div class="bar-now"><span data-en="Open file">الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
         <div class="bar-acts">
-          <button type="button" class="bar-btn" id="bar-home" title="افتح مدير المنتجات: كل ملفاتك وأدوات البرنامج" aria-expanded="false" aria-controls="bar-list">الرئيسية</button>
+          <button type="button" class="bar-btn" id="bar-lang" lang="en" title="التحويل إلى الإنجليزية" aria-label="التحويل إلى الإنجليزية">EN</button>
+          <button type="button" class="bar-btn" id="bar-home" title="افتح مدير المنتجات: كل ملفاتك وأدوات البرنامج" data-en="Home" data-en-title="Open the product manager: all your files and the program's tools" aria-expanded="false" aria-controls="bar-list">الرئيسية</button>
         </div>
       </nav>
     </div>
     <section class="bar-list" id="bar-list" hidden aria-labelledby="bar-list-h" role="dialog" aria-modal="true">
       <div class="pm-bar">
-        <h2 id="bar-list-h">مدير المنتجات</h2>
-        <div class="pm-search" id="bar-search"><input type="search" id="bar-q" autocomplete="off" aria-label="ابحث بالمنتج أو الشركة أو المادة الفعّالة" placeholder="ابحث بالمنتج أو الشركة أو المادة الفعّالة"></div>
-        <button type="button" class="btn sm primary" id="pm-new">ملف جديد</button>
-        <button type="button" class="btn sm" id="bar-close">إغلاق</button>
+        <h2 id="bar-list-h" data-en="Product manager">مدير المنتجات</h2>
+        <div class="pm-search" id="bar-search"><input type="search" id="bar-q" autocomplete="off" aria-label="ابحث بالمنتج أو الشركة أو المادة الفعّالة" data-en-aria="Search by product, company, or active substance" placeholder="ابحث بالمنتج أو الشركة أو المادة الفعّالة" data-en-ph="Search by product, company, or active substance"></div>
+        <button type="button" class="btn sm primary" id="pm-new" data-en="New file">ملف جديد</button>
+        <button type="button" class="btn sm" id="bar-close" data-en="Close">إغلاق</button>
       </div>
       <div class="pm-body">
-        <nav class="pm-cos" id="bar-cos" aria-label="الشركات"></nav>
+        <nav class="pm-cos" id="bar-cos" aria-label="الشركات" data-en-aria="Companies"></nav>
         <div class="pm-main"><p class="pm-co-name" id="bar-co-name" hidden></p><div id="bar-items"></div></div>
       </div>
     </section>
-    <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs"></div>
+    <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs" data-en-aria="The steps"></div>
   </header>
   <main>
     <section class="panel reader" id="reader" aria-labelledby="reader-h">
@@ -646,14 +647,39 @@ body.pv-on { overflow: hidden; }
     for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
     return n;
   };
-  const AR = (n) => Number(n).toLocaleString('ar-EG');
-  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
+  // ------------------------------------------------------------------ language — English leads the interface, العربية one click away.
+  // Only what shows on the screen follows the language; the engine, the stored records and the flow never do.
+  let lang = (() => { try { return window.__lang || localStorage.getItem('ebox.lang') || 'en'; } catch (e) { return window.__lang || 'en'; } })();
+  if (lang !== 'ar' && lang !== 'en') lang = 'en';
+  const T = (ar, en) => (lang === 'en' && en != null ? en : ar);          // one visible string in both languages; Arabic is the fallback
+  const AR = (n) => Number(n).toLocaleString(lang === 'en' ? 'en-US' : 'ar-EG');   // digits follow the language: Latin in English, Arabic-Indic in العربية
+  const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(lang === 'en' ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
   const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
   const clean = (v, n = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
   // a counted noun in formal Arabic: واحدة، اثنتان، ٣–١٠ جمع، ١١ فأكثر مفرد
   const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? AR(n) + ' ' + few : AR(n) + ' ' + many);
-  const size = (b) => (b >= 1048576 ? AR(+(b / 1048576).toFixed(1)) + ' ميجابايت' : AR(Math.max(1, Math.round(b / 1024))) + ' كيلوبايت');
+  const cnt = (n, one, many) => AR(n) + ' ' + (n === 1 ? one : many);     // the English counted noun: «1 file» / «3 files»
+  const size = (b) => (b >= 1048576 ? AR(+(b / 1048576).toFixed(1)) + T(' ميجابايت', ' MB') : AR(Math.max(1, Math.round(b / 1024))) + T(' كيلوبايت', ' KB'));
   const say = (sel, kind, text) => { const p = $(sel); p.className = 'msg' + (kind ? ' ' + kind : ''); p.textContent = text || ''; };
+  // the interface language, applied to the page frame once at load: text direction, the browser-tab title, the static words, the toggle's own label.
+  function paintStatic(root = document) {
+    if (lang !== 'en') return;                                            // Arabic is the markup as written; nothing to swap
+    root.querySelectorAll('[data-en]').forEach((n) => { n.textContent = n.getAttribute('data-en'); });
+    root.querySelectorAll('[data-en-ph]').forEach((n) => { n.setAttribute('placeholder', n.getAttribute('data-en-ph')); });
+    root.querySelectorAll('[data-en-title]').forEach((n) => { n.setAttribute('title', n.getAttribute('data-en-title')); });
+    root.querySelectorAll('[data-en-aria]').forEach((n) => { n.setAttribute('aria-label', n.getAttribute('data-en-aria')); });
+  }
+  function applyLang() {
+    const w = $('#wrap'); if (w) { w.setAttribute('dir', lang === 'en' ? 'ltr' : 'rtl'); w.setAttribute('lang', lang === 'en' ? 'en' : 'ar'); }
+    try { document.title = T('ملف التسجيل خطوة بخطوة', 'Registration file, step by step'); } catch (e) {}
+    const b = $('#bar-lang');
+    if (b) { if (lang === 'en') { b.textContent = 'عربي'; b.setAttribute('aria-label', 'Switch to Arabic'); b.setAttribute('title', 'Switch to Arabic'); b.setAttribute('lang', 'ar'); }
+      else { b.textContent = 'EN'; b.setAttribute('aria-label', 'التحويل إلى الإنجليزية'); b.setAttribute('title', 'التحويل إلى الإنجليزية'); b.setAttribute('lang', 'en'); } }
+    paintStatic();
+  }
+  function switchLang() { try { localStorage.setItem('ebox.lang', lang === 'en' ? 'ar' : 'en'); } catch (e) {} try { location.reload(); } catch (e) {} }
+  applyLang();
+  { const lb = $('#bar-lang'); if (lb) lb.addEventListener('click', switchLang); }
 
   // ------------------------------------------------------------------ the two sheets, as rows
   const COUNTRIES = [['EG', 'مصر — هيئة الدواء المصرية'], ['SA', 'المملكة العربية السعودية'], ['AE', 'الإمارات العربية المتحدة'], ['KW', 'الكويت'],
@@ -887,6 +913,7 @@ Answer with one JSON object of exactly this shape:
     if (!SPECS[S.tab]) return;                                       // only the two sheets have a saved panel
     const t = S.tab, sp = SPECS[t], st = S.f[t], box = $('#saved-list'); box.replaceChildren();
     $('#saved-h').textContent = sp.savedTitle;
+    box.dataset.state = !S.ready ? 'loading' : !S.db ? 'nostore' : st.loading ? 'loading' : st.items.length ? 'has' : 'empty';
     if (!S.ready) { box.append(el('p', { class: 'muted', text: 'جارٍ تحميل الأوراق…' })); return; }
     if (!S.db) { box.append(el('p', { class: 'muted', text: 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.' })); return; }
     if (st.loading) { box.append(el('p', { class: 'muted', text: st.stale ? 'تعذّر الوصول إلى الأوراق المحفوظة الآن.' : 'جارٍ تحميل الأوراق…' })); return; }
@@ -2112,12 +2139,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
   }
   function paintBar() {
     const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
-    $('#bar-name').textContent = !sid ? 'ملف جديد' : kept ? SPECS.product.title(kept) : nameNow();
-    $('#bar-where').textContent = !sid ? 'لم يُحفظ بعد' : roomRec() ? ROOM_NAME : whereOf(runNow());
+    $('#bar-name').textContent = !sid ? T('ملف جديد', 'New file') : kept ? SPECS.product.title(kept) : nameNow();
+    $('#bar-where').textContent = !sid ? T('لم يُحفظ بعد', 'Not saved yet') : roomRec() ? ROOM_NAME : whereOf(runNow());
     const prog = $('#bar-prog'), p = completion();
     if (p === null) { prog.hidden = true; $('#bar-pct').textContent = ''; }
-    else { prog.hidden = false; prog.style.setProperty('--p', p); $('#bar-pct').textContent = AR(p) + '٪';
-      prog.title = 'اكتمال الملف: ' + AR(p) + '٪'; prog.setAttribute('aria-label', 'اكتمال الملف ' + AR(p) + ' بالمئة'); }
+    else { prog.hidden = false; prog.style.setProperty('--p', p); $('#bar-pct').textContent = AR(p) + T('٪', '%');
+      prog.title = T('اكتمال الملف: ', 'File completion: ') + AR(p) + T('٪', '%'); prog.setAttribute('aria-label', T('اكتمال الملف ', 'File completion ') + AR(p) + T(' بالمئة', ' percent')); }
     if (barOpen()) paintBarList();
   }
   function paintBarList() {
