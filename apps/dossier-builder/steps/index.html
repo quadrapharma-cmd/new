@@ -211,6 +211,11 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
 .bar-now > small { font-size: 12.5px; }
 .bar-now > b { font-size: 15.5px; overflow-wrap: anywhere; }
 .bar-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.bar-prog { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; position: relative; text-align: center;
+  background: conic-gradient(var(--accent-ink) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--accent-ink) 20%, transparent) 0); }
+.bar-prog::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent); }
+.bar-prog > span { position: relative; font-size: 13px; font-weight: 800; line-height: 1; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.bar-prog > small { position: relative; font-size: 8px; line-height: 1.3; letter-spacing: .2px; opacity: .82; color: var(--accent-ink); }
 .bar-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid color-mix(in srgb, var(--accent-ink) 50%, transparent); border-radius: 10px;
   padding: 8px 14px; min-height: 44px; cursor: pointer; font-weight: 700; background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--accent-ink); }
 .bar-btn:hover, .bar-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-ink) 28%, transparent); }
@@ -492,6 +497,7 @@ body.pv-on { overflow: hidden; }
       <div class="mark" aria-hidden="true">eBOX</div>
       <div class="ttl"><h1>ملف التسجيل خطوة بخطوة</h1><p>تبويب لكل خطوة: تراجع نتيجتها، ثم تضغط «التالي» فتظهر الخطوة التي بعدها.</p></div>
       <nav class="appbar" id="bar" aria-label="ملفاتك">
+        <div class="bar-prog" id="bar-prog" hidden><span id="bar-pct"></span><small>مكتمل</small></div>
         <div class="bar-now"><span>الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
         <div class="bar-acts">
           <button type="button" class="bar-btn" id="bar-home" title="افتح مدير المنتجات: كل ملفاتك وأدوات البرنامج" aria-expanded="false" aria-controls="bar-list">الرئيسية</button>
@@ -2090,10 +2096,28 @@ Write the one sheet they give together, as the documents stand at the latest dat
     return n ? 'الخطوة ' + AR(n) + ' — ' + STEP[n][0] : TAB_NAME[t];
   };
   const barOpen = () => !$('#bar-list').hidden;
+  // how far the open dossier stands, 0–100 — a reading only, for the ring in the bar; nothing here changes the flow.
+  // Setup (المستحضر ← الشركة ← الملفات) is a tenth; the ten steps are the other nine tenths, each with partial credit for
+  // where it stands (done fully, «تنتظرك» most of the way, «يعمل» a little). 100 only once the last step is truly done.
+  function completion() {
+    const run = runNow();
+    if (!sidNow() || !run || run.cancelled) return null;
+    const setup = Math.min(reachedIdx(run), 3) / 3;
+    const credit = { done: 1, needs: 0.6, running: 0.35, sent: 0.2, failed: 0, none: 0 };
+    let sum = 0;
+    for (let n = 1; n <= STEPS_N; n++) sum += (credit[stateOf(n)] || 0);
+    let pct = Math.round(100 * (0.1 * setup + 0.9 * (sum / STEPS_N)));
+    if (pct >= 100 && stateOf(STEPS_N) !== 'done') pct = 99;
+    return Math.max(0, Math.min(100, pct));
+  }
   function paintBar() {
     const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
     $('#bar-name').textContent = !sid ? 'ملف جديد' : kept ? SPECS.product.title(kept) : nameNow();
     $('#bar-where').textContent = !sid ? 'لم يُحفظ بعد' : roomRec() ? ROOM_NAME : whereOf(runNow());
+    const prog = $('#bar-prog'), p = completion();
+    if (p === null) { prog.hidden = true; $('#bar-pct').textContent = ''; }
+    else { prog.hidden = false; prog.style.setProperty('--p', p); $('#bar-pct').textContent = AR(p) + '٪';
+      prog.title = 'اكتمال الملف: ' + AR(p) + '٪'; prog.setAttribute('aria-label', 'اكتمال الملف ' + AR(p) + ' بالمئة'); }
     if (barOpen()) paintBarList();
   }
   function paintBarList() {

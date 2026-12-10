@@ -512,6 +512,23 @@ def test_the_dossier_opens_at_the_furthest_tab_it_reached(make):
     assert pg.inner_text('#step-h') == 'الخطوة ١ — القراءة'
 
 
+def test_the_bar_shows_how_far_the_dossier_stands_as_a_percentage(make):
+    # a fresh page with no open dossier: the ring is not shown
+    pg = make()
+    assert pg.is_hidden('#bar-prog')
+    # a dossier built to the end — all ten steps done → 100%
+    pg = make(seed=seeded(run_of('s10', *range(1, 11)), {str(n): record(n) for n in range(1, 11)}))
+    at(pg, 's10')
+    assert not pg.is_hidden('#bar-prog')
+    assert pg.inner_text('#bar-pct') == '١٠٠٪'
+    # part-way — four steps done and the fifth waiting on him: a middle reading, neither empty nor full
+    pg = make(seed=seeded(run_of('s5', 1, 2, 3, 4, 5),
+                          {**{str(n): record(n) for n in range(1, 5)}, '5': record(5, 'needs')}))
+    at(pg, 's5')
+    mid = pg.inner_text('#bar-pct')
+    assert re.fullmatch(r'[٠-٩]+٪', mid) and mid not in ('٠٪', '١٠٠٪')
+
+
 # ------------------------------------------------------------------ the files
 FOLDER = 'application/vnd.google-apps.folder'
 EMPTY = {'drives': [], 'files': [], 'uploads': []}
