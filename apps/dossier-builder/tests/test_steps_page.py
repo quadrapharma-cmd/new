@@ -3283,7 +3283,7 @@ def test_the_bar_names_the_dossier_open_on_every_tab_and_lists_his_dossiers(make
     assert tabs(pg)[-1] == 'room' and bar(pg) == ['Examplin', ROOM_AR] and pg.text_content('#bar-mine') == 'ملفاتي (٢)'
     for tab in ('room', 's4', 'files', 'company', 'product'):                 # on every tab, the same bar
         pg.click('#tab-' + tab)
-        assert pg.is_visible('#bar') and pg.is_visible('#bar-new') and pg.is_visible('#bar-mine'), tab
+        assert pg.is_visible('#bar') and pg.is_visible('#bar-home') and pg.is_visible('#bar-new') and pg.is_visible('#bar-mine'), tab
     pg.click('#tab-s10')
     assert pg.is_hidden('#bar-list') and pg.get_attribute('#bar-mine', 'aria-expanded') == 'false'
     pg.click('#bar-mine')
@@ -3469,6 +3469,20 @@ def test_the_bar_in_a_view_without_the_store(make):
     assert bare.inner_text('#bar-items') == 'لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.'
     bare.click('#pm-new')                                                    # «ملف جديد» من شريط أدوات المدير، والمدير يملأ الشاشة فوق شريط البرنامج
     assert bare.is_hidden('#bar-list') and bare.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
+
+
+def test_home_is_on_every_tab_and_returns_to_the_start(make):
+    pg = make(seed=mine())
+    at(pg, 's10')
+    assert tabs(pg)[0] == 'track'                                            # «المسار» أول تبويب: بداية البرنامج
+    for tab in tabs(pg):                                                     # «الرئيسية» حاضر على كل تبويب
+        pg.click('#tab-' + tab)
+        assert pg.is_visible('#bar-home'), tab
+    pg.click('#tab-s10')                                                     # من عمق الملف، والصفحة منزّلة لأسفل
+    pg.evaluate('window.scrollTo(0, 500)')
+    pg.click('#bar-home')
+    assert open_tab(pg) == 'track' and pg.inner_text('#bar-name') == 'Examplin'   # يعود لأول تبويب، والملف المفتوح كما هو
+    until(pg, 'window.scrollY === 0')                                        # وإلى أعلى الصفحة
 
 
 # ------------------------------------------------------------------ a link on Google Drive read where it is (his words of 6/12: «اي لينك لفولدر علي

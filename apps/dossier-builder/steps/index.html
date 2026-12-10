@@ -494,6 +494,7 @@ body.pv-on { overflow: hidden; }
       <nav class="appbar" id="bar" aria-label="ملفاتك">
         <div class="bar-now"><span>الملف المفتوح</span><b id="bar-name" dir="auto">ملف جديد</b><small id="bar-where">لم يُحفظ بعد</small></div>
         <div class="bar-acts">
+          <button type="button" class="bar-btn" id="bar-home" title="العودة إلى بداية البرنامج">الرئيسية</button>
           <button type="button" class="bar-btn" id="bar-new">ملف جديد</button>
           <button type="button" class="bar-btn" id="bar-mine" aria-expanded="false" aria-controls="bar-list">ملفاتي<span id="bar-n"></span></button>
         </div>
@@ -2170,6 +2171,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
   };
   $('#bar-new').addEventListener('click', newDossier);
   $('#pm-new').addEventListener('click', newDossier);         // «ملف جديد» من شريط أدوات «مدير المنتجات»
+  $('#bar-home').addEventListener('click', () => {            // «الرئيسية»: العودة إلى أول تبويب — بداية البرنامج — من أي صفحة، دون المساس بالورقة المفتوحة
+    closeBar(false);
+    S.R.want = null;
+    setTab(tabsOf(runNow())[0]);                              // أول تبويب: «المسار» حين يظهر، وإلا «بيانات المستحضر»
+    try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (e) { window.scrollTo(0, 0); }
+  });
   $('#bar-cos').addEventListener('click', (e) => {            // شركة من الجانب: تظهر منتجاتها أمامها، ويُلغى البحث إن كان جاريًا
     const b = e.target.closest('[data-co]'); if (!b) return;
     e.stopPropagation();                                      // النقرة مُعالَجة هنا؛ وإعادة الرسم تفصل الزر فلا يبلغ مُغلِق النقر بالخارج، والمدير يظل مفتوحًا
