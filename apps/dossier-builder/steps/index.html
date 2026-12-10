@@ -215,18 +215,33 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   padding: 8px 14px; min-height: 44px; cursor: pointer; font-weight: 700; background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--accent-ink); }
 .bar-btn:hover, .bar-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-ink) 28%, transparent); }
 .bar-btn:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
-.bar-list { max-width: 1180px; margin: 14px auto 0; display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--card); color: var(--ink);
-  box-shadow: 0 10px 28px -14px rgb(0 0 0 / .55); }
-.bar-list-h { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
-.bar-list h2 { margin: 0; font-size: 17px; }
-.bar-mine { display: grid; gap: 14px; max-height: min(60vh, 520px); overflow: auto; }   /* ملفاتي مجمّعة حسب الشركة: المجموعات تتمرّر معًا */
-.bar-co { display: grid; gap: 8px; }
-.bar-co-h { display: flex; gap: 6px 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--ink); }
-.bar-co-h .count { font-weight: 500; font-size: 12.5px; color: var(--soft); }
-.bar-search input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
-.bar-search input:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
-.bar-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+/* «مدير المنتجات»: شاشة كاملة تُفتح من زر «ملفاتي» — شريط أدوات أعلى (بحث وملف جديد)، والشركات على جانب ومنتجاتها أمامها */
+.bar-list { position: fixed; inset: 0; z-index: 60; margin: 0; max-width: none; border-radius: 0; box-shadow: none;
+  background: var(--card); color: var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr);
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.pm-bar { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line);
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px)); }
+.pm-bar h2 { margin: 0; font-size: 18px; flex: 0 0 auto; }
+.pm-search { flex: 1 1 240px; min-width: 0; }
+.pm-search input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.pm-search input:focus-visible, .co-pick:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.pm-body { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); min-height: 0; }
+.pm-cos { overflow: auto; border-inline-end: 1px solid var(--line); background: var(--bg); padding: 12px; display: grid; gap: 6px; align-content: start; }
+.pm-main { overflow: auto; display: grid; gap: 12px; align-content: start;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) 14px; }
+.pm-co-name { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.pm-co-name .count { font-weight: 500; font-size: 13px; color: var(--soft); margin-inline-start: 6px; }
+.co-pick { display: grid; gap: 1px; width: 100%; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer; }
+.co-pick b { font-size: 14.5px; overflow-wrap: anywhere; }
+.co-pick span { font-size: 12px; color: var(--soft); }
+.co-pick.on { border-color: var(--accent); background: var(--accent-soft); }
+.co-pick.on b { color: var(--accent); }
+.bar-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 .bar-items .sv .now { color: var(--accent); font-weight: 700; }
+@media (max-width: 640px) {
+  .pm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .pm-cos { border-inline-end: 0; border-bottom: 1px solid var(--line); max-height: 34vh; }
+}
 /* «تعديلات لم تُحفظ» asked under the bar, where he pressed: on a step's tab the sheets are not shown */
 .top > .ask { max-width: 1180px; margin: 14px auto 0; color: var(--ink); }
 @media (max-width: 640px) { .appbar { margin-inline-start: 0; flex: 1 1 100%; justify-content: space-between; } .bar-now { max-width: none; } }
@@ -484,10 +499,17 @@ body.pv-on { overflow: hidden; }
         </div>
       </nav>
     </div>
-    <section class="bar-list" id="bar-list" hidden aria-labelledby="bar-list-h">
-      <div class="bar-list-h"><h2 id="bar-list-h">ملفاتي</h2><button type="button" class="btn sm" id="bar-close">إغلاق</button></div>
-      <div class="bar-search" id="bar-search" hidden><input type="search" id="bar-q" autocomplete="off" aria-label="ابحث بالمنتج أو الشركة أو المادة الفعّالة" placeholder="ابحث بالمنتج أو الشركة أو المادة الفعّالة"></div>
-      <div class="bar-mine" id="bar-items"></div>
+    <section class="bar-list" id="bar-list" hidden aria-labelledby="bar-list-h" role="dialog" aria-modal="true">
+      <div class="pm-bar">
+        <h2 id="bar-list-h">مدير المنتجات</h2>
+        <div class="pm-search" id="bar-search"><input type="search" id="bar-q" autocomplete="off" aria-label="ابحث بالمنتج أو الشركة أو المادة الفعّالة" placeholder="ابحث بالمنتج أو الشركة أو المادة الفعّالة"></div>
+        <button type="button" class="btn sm primary" id="pm-new">ملف جديد</button>
+        <button type="button" class="btn sm" id="bar-close">إغلاق</button>
+      </div>
+      <div class="pm-body">
+        <nav class="pm-cos" id="bar-cos" aria-label="الشركات"></nav>
+        <div class="pm-main"><p class="pm-co-name" id="bar-co-name" hidden></p><div id="bar-items"></div></div>
+      </div>
     </section>
     <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs"></div>
   </header>
@@ -2077,38 +2099,46 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (barOpen()) paintBarList();
   }
   function paintBarList() {
-    const st = S.f.product, co = S.f.company, sid = sidNow(), box = $('#bar-items'), search = $('#bar-search');
-    const note = (text) => { search.hidden = true; box.replaceChildren(el('p', { class: 'muted', text })); };
+    const st = S.f.product, co = S.f.company, sid = sidNow();
+    const box = $('#bar-items'), cosBox = $('#bar-cos'), search = $('#bar-search'), head = $('#bar-co-name');
+    const note = (text) => { search.hidden = true; cosBox.replaceChildren(); head.hidden = true; box.replaceChildren(el('p', { class: 'muted', text })); };
     if (!S.ready) return note('جارٍ تحميل ملفاتك…');
     if (!S.db) return note('لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.');
     if (st.loading) return note(st.stale ? 'تعذّر الوصول إلى ملفاتك الآن.' : 'جارٍ تحميل ملفاتك…');
     if (!st.items.length) return note('لا ملفات محفوظة بعد: يُحفظ هنا كل ملف تبدؤه.');
-    // «الشركة» و«البحث» (نُقلا من المكتب إلى المكان الواحد): كل ملف تحت شركته، وصندوق بحث بالمنتج أو الشركة أو المادة الفعّالة.
+    search.hidden = false; head.hidden = false;
+    // «مدير المنتجات»: الشركة منفصلة عن المنتج — الشركات في قائمة جانبية، ومنتجات الشركة المختارة أمامها، والبحث يشمل الشركات كلها.
     // الشركة من ورقة الشركة المرتبطة بالملف (S.R.runs[id].company)، والمواد الفعّالة من ورقة المستحضر؛ لا شيء يُستنتج من غير مصدره في الورقتين.
-    search.hidden = false;
-    const coOf = (s) => { const r = S.R.runs[s.id]; return r && r.company ? co.items.find((x) => x.id === r.company) : null; };
-    const coName = (s) => { const c = coOf(s); return c ? SPECS.company.title(c) : ''; };
+    const NO_CO = '\u0000';
+    const coKeyOf = (id) => { const r = S.R.runs[id]; return r && r.company && co.items.some((x) => x.id === r.company) ? r.company : NO_CO; };
+    const coSheet = (key) => (key === NO_CO ? null : co.items.find((x) => x.id === key) || null);
+    const coTitleOf = (key) => { const c = coSheet(key); return key === NO_CO ? 'بلا شركة محدّدة' : (c ? SPECS.company.title(c) : 'شركة'); };
     const acts = (s) => (Array.isArray(s.substances) ? s.substances.map((x) => x && x.name).filter(Boolean) : []);
-    const hay = (s) => { const c = coOf(s); return [SPECS.product.title(s), SPECS.product.sub(s), c ? SPECS.company.title(c) : '', c ? (c.name_en || '') : '', acts(s).join(' ')].join(' ').toLowerCase(); };
+    const hay = (s) => { const c = coSheet(coKeyOf(s.id)); return [SPECS.product.title(s), SPECS.product.sub(s), c ? SPECS.company.title(c) : '', c ? (c.name_en || '') : '', acts(s).join(' ')].join(' ').toLowerCase(); };
     const q = (S.barQ || '').trim().toLowerCase();
-    const shown = q ? st.items.filter((s) => hay(s).includes(q)) : st.items;
-    if (!shown.length) return box.replaceChildren(el('p', { class: 'muted', text: 'لا ملف يطابق «' + (S.barQ || '').trim() + '».' }));
-    const NO_CO = '\u0000', order = [], groups = new Map();
-    for (const s of shown) { const key = coName(s) || NO_CO; if (!groups.has(key)) { groups.set(key, []); order.push(key); } groups.get(key).push(s); }
-    order.sort((a, b) => (a === NO_CO ? 1 : b === NO_CO ? -1 : String(a).localeCompare(String(b), 'ar')));
+    const count = (n) => AR(n) + (n === 1 ? ' ملف' : ' ملفات');
     const row = (s) => { const run = S.R.runs[s.id] || null, on = s.id === sid;
       return el('li', {}, el('button', { type: 'button', class: 'sv' + (on ? ' on' : ''), 'data-bar-open': s.id, 'aria-current': on ? 'true' : null },
         el('b', { dir: 'auto', text: SPECS.product.title(s) }), SPECS.product.sub(s) ? el('span', { dir: 'auto', text: SPECS.product.sub(s) }) : null,
         el('span', {}, on ? el('span', { class: 'now', text: 'مفتوح الآن · ' }) : null, on && roomRec() ? ROOM_NAME : whereOf(run)),
         el('span', { text: 'آخر تحديث ' + when((run && run.updated) || s.updated) }))); };
-    const bare = order.length === 1 && order[0] === NO_CO;                 // ملف واحد بلا شركة: قائمة بسيطة بلا ترويسة مجموعة
-    box.replaceChildren(...order.map((key) => {
-      const ds = groups.get(key), list = el('ul', { class: 'bar-items' }, ...ds.map(row));
-      if (bare) return list;
-      const count = el('span', { class: 'count', text: '(' + AR(ds.length) + (ds.length === 1 ? ' ملف' : ' ملفات') + ')' });
-      const name = key === NO_CO ? 'ملفات بلا شركة محدّدة' : key;
-      return el('div', { class: 'bar-co' }, el('div', { class: 'bar-co-h' }, el('b', { dir: 'auto', text: name }), count), list);
-    }));
+    // الشركات على الجانب، لكل منها عدد ملفاتها، و«بلا شركة محدّدة» في الآخر
+    const keys = [], tally = new Map();
+    for (const s of st.items) { const k = coKeyOf(s.id); if (!tally.has(k)) { tally.set(k, 0); keys.push(k); } tally.set(k, tally.get(k) + 1); }
+    keys.sort((a, b) => (a === NO_CO ? 1 : b === NO_CO ? -1 : coTitleOf(a).localeCompare(coTitleOf(b), 'ar')));
+    if (!keys.includes(S.barCo)) S.barCo = (sid && keys.includes(coKeyOf(sid))) ? coKeyOf(sid) : keys[0];
+    cosBox.replaceChildren(...keys.map((k) => el('button', { type: 'button', class: 'co-pick' + (!q && k === S.barCo ? ' on' : ''),
+      'data-co': k === NO_CO ? '' : k, 'aria-pressed': !q && k === S.barCo ? 'true' : 'false' },
+      el('b', { dir: 'auto', text: coTitleOf(k) }), el('span', { text: count(tally.get(k)) }))));
+    if (q) {                                                               // البحث: منتجات من كل الشركات في قائمة واحدة
+      const found = st.items.filter((s) => hay(s).includes(q));
+      head.replaceChildren(el('b', { text: 'نتائج البحث' }), found.length ? el('span', { class: 'count', text: '(' + count(found.length) + ')' }) : null);
+      return box.replaceChildren(found.length ? el('ul', { class: 'bar-items' }, ...found.map(row))
+        : el('p', { class: 'muted', text: 'لا ملف يطابق «' + (S.barQ || '').trim() + '».' }));
+    }
+    const mine = st.items.filter((s) => coKeyOf(s.id) === S.barCo);        // منتجات الشركة المختارة أمامها
+    head.replaceChildren(el('b', { dir: 'auto', text: coTitleOf(S.barCo) }), el('span', { class: 'count', text: '(' + count(mine.length) + ')' }));
+    box.replaceChildren(el('ul', { class: 'bar-items' }, ...mine.map(row)));
   }
   function closeBar(focus) {
     if (!barOpen()) return;
@@ -2129,7 +2159,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (b.dataset.barOpen === sidNow() && !S.f.product.dirty) return closeBar(true);
     openSaved('product', b.dataset.barOpen, () => { closeBar(false); S.R.want = 'last'; settle(); }, null, $('#bar-items'));
   });
-  $('#bar-new').addEventListener('click', () => {             // a new dossier from any tab: his unsaved edits are asked about first, as «ورقة جديدة» asks
+  const newDossier = () => {                                  // a new dossier from any tab: his unsaved edits are asked about first, as «ورقة جديدة» asks
     closeBar(false);
     guard(TABS, () => {
       const had = !!sidNow();
@@ -2137,6 +2167,16 @@ Write the one sheet they give together, as the documents stand at the latest dat
       say('#save-msg', 'ok', SPECS.product.fresh + (had ? ' الملف الذي كان مفتوحًا باقٍ في «ملفاتي» كما هو، وتعود إليه متى شئت.' : ''));
       $('#sheet-h').scrollIntoView({ block: 'start' });
     }, null, $('#tabs'));
+  };
+  $('#bar-new').addEventListener('click', newDossier);
+  $('#pm-new').addEventListener('click', newDossier);         // «ملف جديد» من شريط أدوات «مدير المنتجات»
+  $('#bar-cos').addEventListener('click', (e) => {            // شركة من الجانب: تظهر منتجاتها أمامها، ويُلغى البحث إن كان جاريًا
+    const b = e.target.closest('[data-co]'); if (!b) return;
+    e.stopPropagation();                                      // النقرة مُعالَجة هنا؛ وإعادة الرسم تفصل الزر فلا يبلغ مُغلِق النقر بالخارج، والمدير يظل مفتوحًا
+    S.barCo = b.dataset.co || '\u0000';
+    if (S.barQ) { S.barQ = ''; $('#bar-q').value = ''; }
+    paintBarList();
+    const f = $('#bar-items button'); if (f) f.focus();
   });
   const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
   const NO_STORE = 'لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.';

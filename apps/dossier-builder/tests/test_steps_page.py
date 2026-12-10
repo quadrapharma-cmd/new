@@ -3296,7 +3296,7 @@ def test_the_bar_names_the_dossier_open_on_every_tab_and_lists_his_dossiers(make
     pg.keyboard.press('Escape')                                              # closed by Escape, and the focus back on «ملفاتي»
     assert pg.is_hidden('#bar-list') and pg.evaluate("document.activeElement.id") == 'bar-mine'
     pg.click('#bar-mine')
-    pg.click('main')                                                         # or by a press anywhere else
+    pg.click('#bar-close')                                                   # or by the toolbar's «إغلاق»
     assert pg.is_hidden('#bar-list')
     pg.click('#bar-mine')
     pg.click(f'#bar-items [data-bar-open="{SID}"]')                         # the dossier already open: the list only closes
@@ -3346,10 +3346,13 @@ def test_a_new_dossier_from_a_step_tab_leaves_the_open_one_as_it_is(make):
     assert bar(pg) == ['Examplin', ROOM_AR]
 
 
-def grouped(pg):
-    return pg.evaluate("[...document.querySelectorAll('#bar-items .bar-co')].map((g) => "
-                       "[g.querySelector('.bar-co-h b').textContent, g.querySelector('.bar-co-h .count').textContent, "
-                       "[...g.querySelectorAll('.sv')].map((s) => s.dataset.barOpen)])")
+def listed_ids(pg):
+    return pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((s) => s.dataset.barOpen)")
+
+
+def companies(pg):
+    return pg.evaluate("[...document.querySelectorAll('#bar-cos .co-pick')].map((b) => "
+                       "[b.querySelector('b').textContent, b.querySelector('span').textContent, b.dataset.co, b.getAttribute('aria-pressed')])")
 
 
 def two_companies():
@@ -3369,31 +3372,30 @@ def two_companies():
     return seed, CID2, SID3, SID4
 
 
-def test_my_files_are_grouped_by_their_company_each_with_a_count(make):
+def test_the_products_are_managed_by_company_each_company_with_its_count(make):
     seed, CID2, SID3, SID4 = two_companies()
     pg = make(seed=seed)
     at(pg, 's10')
     pg.click('#bar-mine')
-    groups = grouped(pg)
-    names = [g[0] for g in groups]
-    assert names[-1] == 'ملفات بلا شركة محدّدة'                              # a file with no company groups apart, shown last
-    assert set(names[:-1]) == {'شركة المثال للأدوية', 'شركة ثانية للأدوية'}
-    by = {g[0]: g for g in groups}
-    assert by['شركة المثال للأدوية'][2] == [SID, SID4] and by['شركة المثال للأدوية'][1] == '(٢ ملفات)'   # two products of one company, latest first
-    assert by['شركة ثانية للأدوية'][2] == [SID2] and by['شركة ثانية للأدوية'][1] == '(١ ملف)'
-    assert by['ملفات بلا شركة محدّدة'][2] == [SID3]
+    cos = companies(pg)                                                      # the companies down the side, «بلا شركة محدّدة» last
+    assert [c[0] for c in cos] == ['شركة المثال للأدوية', 'شركة ثانية للأدوية', 'بلا شركة محدّدة']
+    assert [c[1] for c in cos] == ['٢ ملفات', '١ ملف', '١ ملف']
+    assert cos[0][3] == 'true' and listed_ids(pg) == [SID, SID4]            # the open dossier's company is shown, its products in front, latest first
+    pg.click(f'#bar-cos [data-co="{CID2}"]')                                # another company → its products in the main area
+    assert listed_ids(pg) == [SID2] and pg.inner_text('#bar-co-name').startswith('شركة ثانية للأدوية')
+    pg.click('#bar-cos [data-co=""]')                                       # files with no company yet, kept apart
+    assert listed_ids(pg) == [SID3] and 'بلا شركة محدّدة' in pg.inner_text('#bar-co-name')
 
 
-def test_my_files_can_be_searched_by_product_company_or_active_ingredient(make):
+def test_products_can_be_searched_by_product_company_or_active_ingredient(make):
     seed, CID2, SID3, SID4 = two_companies()
     pg = make(seed=seed)
     at(pg, 's10')
     pg.click('#bar-mine')
-    shown = lambda: pg.evaluate("[...document.querySelectorAll('#bar-items .sv')].map((s) => s.dataset.barOpen)")
     only = lambda sid: "[...document.querySelectorAll('#bar-items .sv')].map((s)=>s.dataset.barOpen).join() === '%s'" % sid
-    pg.fill('#bar-q', 'Otherin')                                           # by product name
+    pg.fill('#bar-q', 'Otherin')                                           # by product name — across every company
     until(pg, only(SID2))
-    assert shown() == [SID2] and pg.evaluate("document.activeElement.id") == 'bar-q'   # typing keeps the box and its caret
+    assert pg.evaluate("document.activeElement.id") == 'bar-q'             # typing keeps the box and its caret
     pg.fill('#bar-q', 'ثانية')                                             # by company name (Arabic)
     until(pg, only(SID2))
     pg.fill('#bar-q', 'Second')                                            # by company name (English)
@@ -3402,12 +3404,13 @@ def test_my_files_can_be_searched_by_product_company_or_active_ingredient(make):
     until(pg, only(SID3))
     pg.fill('#bar-q', 'Examplinol')                                        # an active shared by two products of one company
     until(pg, "document.querySelectorAll('#bar-items .sv').length === 2")
-    assert set(shown()) == {SID, SID4}
+    assert set(listed_ids(pg)) == {SID, SID4}
     pg.fill('#bar-q', 'زقزقة')                                             # nothing matches: said, and no file shown
     until(pg, "document.querySelectorAll('#bar-items .sv').length === 0")
     assert 'لا ملف يطابق' in pg.inner_text('#bar-items')
-    pg.fill('#bar-q', '')                                                  # cleared: all return
-    until(pg, "document.querySelectorAll('#bar-items .sv').length === 4")
+    pg.fill('#bar-q', '')                                                  # cleared: back to the chosen company's products
+    until(pg, "document.querySelectorAll('#bar-items .sv').length === 2")
+    assert set(listed_ids(pg)) == {SID, SID4}
 
 
 def test_unsaved_edits_are_asked_about_under_the_bar_before_he_leaves_the_dossier(make):
@@ -3452,7 +3455,7 @@ def test_the_bar_on_a_phone_and_in_the_dark(make, width):
     assert (len(set(boxes)) == 1) == (width == 390)                         # one column on a phone, side by side on a wide screen
     for b in ('#bar-new', '#bar-mine'):
         assert pg.evaluate("(s) => document.querySelector(s).getBoundingClientRect().height", b) >= 44
-    pg.click('#bar-mine')
+    pg.click('#bar-close')                                                   # the full-screen manager covers the appbar: it closes by its own «إغلاق»
     for b in ('#bar-name', '#bar-where', '#bar-new', '#bar-mine'):           # each drawn whole inside the bar, and on top: nothing of it cut off or covered
         assert pg.evaluate("""(s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), n = document.querySelector('#bar').getBoundingClientRect();
             const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -3464,7 +3467,7 @@ def test_the_bar_in_a_view_without_the_store(make):
     assert bar(bare) == ['ملف جديد', 'لم يُحفظ بعد'] and bare.text_content('#bar-mine') == 'ملفاتي'
     bare.click('#bar-mine')
     assert bare.inner_text('#bar-items') == 'لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.'
-    bare.click('#bar-new')
+    bare.click('#pm-new')                                                    # «ملف جديد» من شريط أدوات المدير، والمدير يملأ الشاشة فوق شريط البرنامج
     assert bare.is_hidden('#bar-list') and bare.inner_text('#save-msg') == 'ورقة جديدة فارغة لملف جديد.'
 
 
@@ -4183,3 +4186,4 @@ def test_in_the_review_a_document_he_adds_beside_an_items_own_goes_to_claude_as_
     assert stored(pg, fid) == annex.read_bytes()
     assert 'أضفتَه ليوضع بجانب مستندات البند.' in pg.inner_text(room_item('P-01') + ' li[data-gap]')
     assert pg.inner_text('#room-send p') == 'لم يُرسل إلى Claude بعد: ملف واحد.'
+
