@@ -800,8 +800,14 @@ the company sheet with it by itself), and what you brought and read for it stays
    words, the JSON it answers in). For the product: the registration approval or licence, the summary of product
    characteristics or the leaflet, the composition (3.2.P.1), the manufacturers' licences or GMP certificates, the CPP, the
    pack's text; for the company: the commercial register, the tax card, the licence, a letterhead, the signatory's
-   authorisation. By their names and folders first; a name that says nothing: its first page. A few documents, the most
-   telling first — never the whole of a large folder.
+   authorisation. A document's kind is read from what is inside it, never from its file name (the
+   handbook's rule): a name and its folder only ORDER which you open first — they never settle, by themselves, that a paper is
+   the one the sheet needs or that it is not. Open each likely paper at its first page (`fetch`, then `text … --pages 1`, a scan
+   by its one-page OCR, or `look`) and let what the page IS, not what it is called, say whether it holds the sheet's data; never
+   leave a paper out on the strength of its name. Bring the telling ones, the most telling first, and go on opening candidates
+   until every paper the sheet needs is found by its content or the folder is spent — never the whole of a large folder: the
+   bulk that plainly carries no paper (a video, a photograph of a building) is set aside by its kind and size
+   (`get_file_metadata`), not by a document's name.
    **A product request reads the company too** (`also: company`; `prompt` prints the company sheet's words after the
    product's): the company the dossier is made in the name of — the applicant you found, else the holder (his choice of 7/12:
    «الشركة صاحبة اللقاح: Claude يقرا بياناتها من فولدر اللقاح نفسه ويملا بيها صفحة الشركة»). An older dossier's company sheet
