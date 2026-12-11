@@ -265,10 +265,12 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   padding: 34px 36px; border-radius: 26px; color: #fff; box-shadow: var(--sh-2);
   background: radial-gradient(120% 130% at 100% 0, rgba(91,141,239,.5), transparent 55%), linear-gradient(120deg, var(--pm-navy) 0%, #163583 70%, var(--pm-blue) 100%); }
 .pm-hero-txt { flex: 1 1 340px; min-width: 0; display: grid; gap: 13px; justify-items: start; }
-.pm-kicker { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .08em; font-size: 12px;
-  padding: 6px 13px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.24); color: #fff; direction: ltr; }
-.pm-kicker::before { content: ""; width: 11px; height: 12px; flex: none; background: var(--pm-coral); clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
-.pm-hero-h { margin: 0; font-size: clamp(24px, 3.7vw, 38px); line-height: 1.1; font-weight: 800; color: #fff; letter-spacing: -.01em; text-wrap: balance; }
+.pm-brand { margin: 0 0 2px; display: inline-flex; align-items: center; gap: 13px; direction: ltr; }
+.pm-brand-mark { width: 34px; height: 38px; flex: none; background: var(--pm-coral); clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  box-shadow: 0 10px 20px -10px rgba(242,112,78,.85); }
+.pm-brand-name { font-weight: 800; font-size: clamp(30px, 4vw, 42px); line-height: 1; letter-spacing: -.025em; color: #fff; }
+.pm-brand-tag { align-self: center; font-weight: 700; font-size: 12px; letter-spacing: .14em; color: #fff; padding: 5px 11px; border: 1px solid rgba(255,255,255,.42); border-radius: 999px; }
+.pm-hero-h { margin: 0; font-size: clamp(19px, 2.6vw, 27px); line-height: 1.22; font-weight: 650; color: rgba(255,255,255,.92); letter-spacing: -.005em; text-wrap: balance; }
 .pm-hero-p { margin: 0; font-size: 14.5px; line-height: 1.65; color: rgba(255,255,255,.85); max-width: 46ch; }
 .pm-cta { margin-top: 5px; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; border: 0; font: inherit;
   background: var(--pm-coral); color: #fff; font-weight: 700; font-size: 14px; padding: 12px 20px; border-radius: 13px; box-shadow: 0 12px 24px -12px rgba(242,112,78,.7); }
@@ -2277,7 +2279,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     dash.replaceChildren(
       el('div', { class: 'pm-hero' },
         el('div', { class: 'pm-hero-txt' },
-          el('p', { class: 'pm-kicker', text: 'eBOX · eCTD' }),
+          el('div', { class: 'pm-brand' }, el('span', { class: 'pm-brand-mark', 'aria-hidden': 'true' }),
+            el('span', { class: 'pm-brand-name', text: 'eBOX' }), el('span', { class: 'pm-brand-tag', text: 'eCTD' })),
           el('h3', { class: 'pm-hero-h', text: T('منصّة تجهيز ملفات التسجيل', 'The registration-dossier platform') }),
           el('p', { class: 'pm-hero-p', text: T('من ورق متناثر إلى ملف إلكتروني (eCTD) جاهز للرفع على بوابة هيئة الدواء — وكل قرار مُسجَّل بسببه.', 'From scattered papers to an electronic (eCTD) file ready for the Drug Authority portal — every decision recorded with its reason.') }),
           cta),
