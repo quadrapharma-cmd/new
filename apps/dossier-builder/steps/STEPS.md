@@ -190,8 +190,11 @@ asked is what the run document holds**. One line is not a step and has no run do
        the items still missing came back with it; after `said` (3 below), `$DRV gaps $D view` and the gaps record (§2; its
        version: `list` the collection) — a file whose item is made again with step 9 says so there.
        Then go on from `page` again, as any wake.
-   - `"cancelled"` — he cancelled the dossier in the page («إلغاء الملف»: the line «ألغيتُ هذا الملف وحذفتُه من الصفحة: أوقف
-     العمل عليه واحذف ما بقي منه — الملف «name» (sheet id).»). The page sends that line first, then marks the run document
+   - `"cancelled"` — he erased the dossier for good from the page's Trash. («احذف الملف» only moves a dossier to the Trash — a
+     soft delete, `sheets/<id>.trashed = {at}` and nothing else: nothing is stopped or removed, `said`/`next` run as normal, and
+     he can «استرجِع» it whole. A `trashed` sheet that does NOT carry `cancelled` on its run is never this signal. Only «احذف
+     نهائيًا» from the Trash erases, and it is the one that marks `cancelled`.) The erase sends the line «ألغيتُ هذا الملف وحذفتُه
+     من الصفحة: أوقف العمل عليه واحذف ما بقي منه — الملف «name» (sheet id).». The page sends that line first, then marks the run document
      `cancelled`, then deletes it with everything it holds for the dossier: after that line, a document that does not carry
      `cancelled` yet is read again, up to three times a few seconds apart; and when `get` answers that there is no such
      document, `page` says to call `cancel` with `--gone`. **Nothing of the dossier is run, and `said` and `next` are not
@@ -204,9 +207,9 @@ asked is what the run document holds**. One line is not a step and has no run do
      (exit 2): nothing was removed — say its reason in the chat, and call again once its cause is gone. Then reply in the
      thread «أُوقف العمل على الملف «name» وحُذف ما كان منه على جهاز Claude.» (or, when nothing of it was here: «لم يكن من
      هذا الملف شيء على جهاز Claude.»), resolve, one Egyptian line in the chat, and end your turn. Never write `runs/`,
-     `sheets/`, `kept/` or the steps' records for it: the page deletes them, and a cancelling it did not finish is finished
-     by his own press of «إلغاء الملف» again. Still not marked after the three reads: answer «لم يكتمل إلغاء الملف في
-     الصفحة؛ اضغط «إلغاء الملف» مرة أخرى.» and stop — nothing is stopped or removed on his line alone.
+     `sheets/`, `kept/` or the steps' records for it: the page deletes them, and an erase it did not finish is finished
+     by his own press of «احذف نهائيًا» again (from «الرئيسية ← سلة المحذوفات»). Still not marked after the three reads: answer
+     «لم يكتمل محو الملف في الصفحة؛ افتح «الرئيسية ← سلة المحذوفات» واضغط «احذف نهائيًا» مرة أخرى.» and stop — nothing is stopped or removed on his line alone.
    His two sheets are read from the store at every wake until step 7 begins (`page` removes its copies once used).
 3. `$DRV said $D $D/store/runs/<sheet id>.json` — his answers, his choices, his remarks, his approval and his go-ahead, each
    given to the base program once (a choice: the list made again with it at once), and his notes in the review kept for your
@@ -731,8 +734,8 @@ you never write a list of titles and asset ids by hand:
   still `asked` or `reading` is served as §8 says, from its step 1.
 - «ألغِ الملف <name>» in the chat (the page could not send its line, and told him to say this): the dossier is the folder
   under `<your scratchpad>/steps/` whose `steps.json` has that `name` (its `sheet` is the sheet id); none: nothing of it is
-  here — say so. `get` its run document: carrying `cancelled`, or gone → §3 `"cancelled"`. Not marked: he has not cancelled
-  it in the page — tell him to press «إلغاء الملف» there; nothing is stopped or removed on words in the chat alone.
+  here — say so. `get` its run document: carrying `cancelled`, or gone → §3 `"cancelled"`. Not marked: he has not erased
+  it in the page — tell him to open «الرئيسية ← سلة المحذوفات» and press «احذف نهائيًا» there; nothing is stopped or removed on words in the chat alone.
 
 ## 7. Limits (say them, never work around them)
 - Variations («تغيير على مستحضر مسجّل») are not built by the base program yet; a sheet with `submission: variation` is read and

@@ -3150,114 +3150,170 @@ def of(pg, sid):
     return pg.evaluate("(sid) => [...window.__docs.keys()].filter((p) => p.split('/').includes(sid)).sort()", sid)
 
 
-def test_a_dossier_is_cancelled_with_everything_the_page_holds_for_it(make):
+# ---- the life-cycle he asked for on 11/12 (open · close · delete · restore · generate): «احذف الملف» moves a dossier to the Trash,
+# «استرجِع» brings it back whole, «احذف نهائيًا» erases it for good, «أغلق الملف» puts it away, «كرِّر الملف» generates an independent copy.
+def to_trash(pg):
+    """«احذف الملف» on the open dossier, then «نعم، انقله إلى السلة»: a soft delete — it leaves his lists, all its data kept."""
+    pg.click('#cancel')
+    pg.wait_for_selector('#cancel-ask:not([hidden])')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#save-msg.ok')
+
+
+def open_trash(pg):
+    """Open «الرئيسية» then «سلة المحذوفات» (there must be something in the Trash)."""
+    if pg.is_hidden('#bar-list'):
+        pg.click('#bar-home')
+    pg.wait_for_selector('#bar-list:not([hidden])')
+    pg.wait_for_selector('#pm-trash:not([hidden])')           # the snapshot has settled the trashed file into the list
+    if pg.get_attribute('#pm-trash', 'aria-pressed') != 'true':
+        pg.click('#pm-trash')
+    until(pg, "(document.querySelector('#pm-files-h') || {}).textContent === 'سلة المحذوفات'")
+
+
+def erase_forever(pg, sid):
+    """In the Trash: «احذف نهائيًا» then «نعم، امحُه نهائيًا» — the real, irreversible erase."""
+    pg.click(f'#bar-items [data-forever="{sid}"]')
+    pg.click(f'#bar-items [data-forever-yes="{sid}"]')
+
+
+def trash_names(pg):
+    return pg.evaluate("[...document.querySelectorAll('#bar-items .tr-info b')].map((b) => b.textContent)")
+
+
+def test_a_dossier_moved_to_the_trash_keeps_all_its_data_and_leaves_his_lists(make):
     pg = make(seed=two_dossiers())
     at(pg, 's10')
-    other = of(pg, SID2)
+    other, keep = of(pg, SID2), of(pg, SID)
     pg.click('#tab-product')
     pg.set_viewport_size({'width': 1280, 'height': 700})
     pg.click('#cancel')
     pg.wait_for_selector('#cancel-ask:not([hidden])')
     assert in_view(pg, '#cancel-ask') and pg.evaluate("document.activeElement.id") == 'cancel-no'       # asked where he pressed; «لا» is the one at hand
     said = pg.inner_text('#cancel-t')
-    assert '«Examplin»' in said and 'نهائيًا' in said and 'بيانات الشركة تبقى' in said and 'Google Drive' in said
-    pg.click('#cancel-no')                                                   # not cancelled: nothing changed, nobody told
-    assert pg.is_hidden('#cancel-ask') and len(of(pg, SID)) == 13 and sent(pg) == [] and pg.evaluate('window.__deleted') == []
+    assert '«Examplin»' in said and 'سلة المحذوفات' in said and 'تبقى بياناته' in said and 'تسترجعه' in said   # the Trash, not a final delete
+    pg.click('#cancel-no')                                                   # not moved: nothing changed, nobody told
+    assert pg.is_hidden('#cancel-ask') and of(pg, SID) == keep and sent(pg) == [] and pg.evaluate('window.__deleted') == []
     pg.click('#cancel')
     pg.click('#cancel-yes')
     pg.wait_for_selector('#save-msg.ok')
-    done = pg.inner_text('#save-msg')
-    assert 'أُلغي الملف «Examplin» وحُذف من الصفحة' in done and 'أُبلغ eBOX' in done and 'بيانات الشركة باقية' in done
+    assert 'نُقل الملف «Examplin» إلى سلة المحذوفات' in pg.inner_text('#save-msg')
+    assert of(pg, SID) == keep and sent(pg) == [] and pg.evaluate('window.__deleted') == [] and pg.evaluate('window.__gone') == []   # every document kept, nobody told, nothing erased
+    assert of(pg, SID2) == other and doc(pg, 'companies/' + CID)['stamp']['id'] == A_STAMP          # the other dossier and the company's sheet as they were
+    assert tabs(pg) == ['track', 'product'] and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
+    assert pg.is_hidden('#cancel') and pg.inner_text('#state') == 'ورقة جديدة'                      # the open sheet is new now
+    assert pg.evaluate("[...document.querySelectorAll('#saved-list .sv b')].map((b) => b.textContent)") == ['Otherin']   # gone from his files
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin']                                   # it is in the Trash, whole
+
+
+def test_erasing_a_dossier_for_good_from_the_trash_takes_everything_the_page_held_for_it(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    other = of(pg, SID2)
+    pg.click('#tab-product')
+    to_trash(pg)                                                             # soft first: it must be in the Trash before it can be erased
+    open_trash(pg)
+    pg.click(f'#bar-items [data-forever="{SID}"]')                           # «احذف نهائيًا» asks once before the irreversible step
+    assert 'لا يمكن استرجاعه' in pg.inner_text('#bar-items .tr-warn') and sent(pg) == [] and pg.evaluate('window.__deleted') == []
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.ok')
+    done = pg.inner_text('#bar-items .msg')
+    assert 'مُحي الملف «Examplin» نهائيًا' in done and 'أُبلغ eBOX' in done and 'بيانات الشركة باقية' in done
     assert of(pg, SID) == []                                               # its sheet, its run, each step's record, what was kept of it
     assert sorted(pg.evaluate('window.__deleted')) == sorted([A_UP, A_RES, A_PART, A_KEPT, A_GAP, A_GAP2])    # its own files; not the one the other dossier shows
     assert of(pg, SID2) == other and doc(pg, 'companies/' + CID)['stamp']['id'] == A_STAMP          # the other dossier and the company's sheet as they were
     gone = pg.evaluate('window.__gone')
-    assert gone[-1] == 'sheets/' + SID and gone[-2] == 'runs/' + SID       # the sheet last: a cancelling cut short is still listed
+    assert gone[-1] == 'sheets/' + SID and gone[-2] == 'runs/' + SID       # the sheet last: an erase cut short is still in the Trash
     told = sent(pg)
     assert len(told) == 1 and told[0]['text'].startswith('ألغيتُ هذا الملف') and told[0]['text'].endswith(f'الملف «Examplin» ({SID}).')
-    assert tabs(pg) == ['track', 'product'] and pg.input_value('#f-name') == '' and pg.input_value('#cf-name_ar') == ''
-    assert pg.is_hidden('#cancel') and pg.inner_text('#state') == 'ورقة جديدة'
-    assert pg.evaluate("[...document.querySelectorAll('#saved-list .sv b')].map((b) => b.textContent)") == ['Otherin']
-    assert pg.evaluate("localStorage.getItem('ebox-steps-open')") == ''
-    pg.click('#tab-product')
-    pg.click('#saved-list .sv')                                            # the other dossier opens whole
-    until(pg, "document.querySelectorAll('#tabs button').length === 15")
-    assert pg.input_value('#f-name') == 'Otherin' and pg.is_visible('#cancel')
+    assert trash_names(pg) == []                                           # the Trash is empty now
+    pg.click('#pm-trash')                                                  # back to «ملفاتك»: the other dossier is there, whole
+    assert listed_ids(pg) == [SID2]
 
 
-def test_a_sheet_that_never_began_is_cancelled_and_nobody_is_told(make):
+def test_a_sheet_that_never_began_is_erased_and_nobody_is_told(make):
     pg = make(seed=seeded())
     pg.click('#saved-list .sv')
     until(pg, "document.querySelector('#f-name').value === 'Examplin'")
     assert pg.is_visible('#cancel')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
-    assert 'أُلغي الملف «Examplin»' in pg.inner_text('#save-msg') and 'eBOX' not in pg.inner_text('#save-msg')
-    assert of(pg, SID) == [] and sent(pg) == [] and pg.evaluate('window.__deleted') == []
-    assert doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية' and pg.is_hidden('#cancel')
-    pg.fill('#f-name', 'A new one')                                        # a sheet not saved yet has nothing to cancel
+    to_trash(pg)
+    assert len(of(pg, SID)) == 1 and pg.is_hidden('#cancel')               # soft: the lone sheet is kept, the open sheet is new
+    pg.fill('#f-name', 'A new one')                                        # a sheet not saved yet has nothing to move
     assert pg.is_hidden('#cancel')
+    open_trash(pg)
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
+    msg = pg.inner_text('#bar-items .msg')
+    assert 'مُحي الملف «Examplin» نهائيًا' in msg and 'eBOX' not in msg    # it never woke eBOX, so it is not told
+    assert of(pg, SID) == [] and sent(pg) == [] and pg.evaluate('window.__deleted') == []
+    assert doc(pg, 'companies/' + CID)['name_ar'] == 'شركة المثال للأدوية'
 
 
-def test_a_cancelling_cut_short_is_finished_by_the_same_button(make):
+def test_an_erase_cut_short_is_finished_by_the_same_button(make):
     pg = make(seed=two_dossiers(), init="window.__deleteFail = 'runs/%s/steps/7';" % SID)
     at(pg, 's10')
     pg.click('#tab-product')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.bad')
-    assert 'لم يكتمل حذف الملف' in pg.inner_text('#save-msg') and 'اضغط «إلغاء الملف» مرة أخرى' in pg.inner_text('#save-msg')
-    assert doc(pg, 'sheets/' + SID) and doc(pg, 'runs/' + SID)['cancelled']['at']                  # still listed, and marked for eBOX's session
-    assert tabs(pg) == ['product'] and pg.input_value('#f-name') == 'Examplin'                    # no step of a cancelled dossier is shown or asked
-    bar = pg.inner_text('#next-product')
-    assert 'أُلغي هذا الملف ولم يكتمل حذفه' in bar and pg.is_disabled('#next-product button[data-next]')
+    to_trash(pg)                                                             # soft first, then try to erase it for good
+    open_trash(pg)
+    pg.click(f'#bar-items [data-forever="{SID}"]')
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.bad')
+    msg = pg.inner_text('#bar-items .msg')
+    assert 'لم يكتمل محو الملف' in msg and 'اضغط «احذف نهائيًا» مرة أخرى' in msg
+    assert doc(pg, 'sheets/' + SID)['trashed']['at'] and doc(pg, 'runs/' + SID)['cancelled']['at']    # still in the Trash, and marked for eBOX's session
+    assert trash_names(pg) == ['Examplin']                                   # it did not leave the Trash
     pg.evaluate('window.__deleteFail = null')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')                        # the warning is still shown: the same button finishes it
+    pg.wait_for_selector('#bar-items .msg.ok')
     assert of(pg, SID) == [] and len(of(pg, SID2)) == 4 and len(sent(pg)) == 2
 
 
-def test_a_cancelled_dossier_opened_later_shows_its_sheet_only(make):
-    pg = make(seed=seeded(dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'}), {1: record(1), 2: record(2)}), hash='#s2')
-    until(pg, "document.querySelector('#f-name').value === 'Examplin'")
-    assert tabs(pg) == ['product'] and open_tab(pg) == 'product'
-    assert 'أُلغي هذا الملف ولم يكتمل حذفه' in pg.inner_text('#next-product') and pg.is_disabled('#next-product button[data-next]')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
+def test_an_erase_cut_short_stays_in_the_trash_until_it_is_finished(make):
+    # a dossier whose erase did not finish: trashed, its run marked cancelled, some of its docs still in the store
+    run = dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'})
+    seed = seeded(run, {1: record(1), 2: record(2)})
+    seed['sheets/' + SID] = dict(SHEET, trashed={'at': '2026-12-03T09:00:00.000Z'})
+    pg = make(seed=seed)
+    pg.wait_for_selector('#saved-list')
+    assert pg.evaluate("[...document.querySelectorAll('#saved-list .sv b')].map((b) => b.textContent)") == []   # not in his files
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin']
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
     assert of(pg, SID) == []
 
 
-def test_a_cancel_he_did_not_let_the_page_send_deletes_nothing(make):
+def test_an_erase_he_did_not_let_the_page_send_deletes_nothing(make):
     pg = make(seed=two_dossiers(), init="window.__sendFail = 'consent_required';")
     at(pg, 's10')
     pg.click('#tab-product')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#next-product .msg.bad')                         # he has not let the page comment in his name yet: said, nothing deleted
-    assert 'لم يُرسل' in pg.inner_text('#next-product .msg') and pg.inner_text('#save-msg') == ''
+    to_trash(pg)
+    open_trash(pg)
+    pg.click(f'#bar-items [data-forever="{SID}"]')
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.bad')                            # he has not let the page comment in his name yet: said, nothing deleted
+    assert 'لم يُرسل' in pg.inner_text('#bar-items .msg')
     assert len(of(pg, SID)) == 13 and 'cancelled' not in doc(pg, 'runs/' + SID) and pg.evaluate('window.__deleted') == []
-    assert pg.is_enabled('#save') and pg.is_enabled('#cancel') and len(tabs(pg)) == 15
-    pg.click('#cancel')                                                      # allowed now: the same press goes through
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
+    assert trash_names(pg) == ['Examplin']                                 # still in the Trash, untouched
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')                      # allowed now: the same press goes through
+    pg.wait_for_selector('#bar-items .msg.ok')
     assert of(pg, SID) == [] and len(sent(pg)) == 1
 
 
-def test_a_cancel_with_no_session_of_claude_goes_through_and_says_where_to_say_it(make):
+def test_an_erase_with_no_session_of_claude_goes_through_and_says_where_to_say_it(make):
     pg = make(seed=two_dossiers(), init="window.__canSend = 'no_session';")
     at(pg, 's10')
     pg.click('#tab-product')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
-    assert 'قل له في المحادثة: «ألغِ الملف Examplin»' in pg.inner_text('#save-msg')
+    to_trash(pg)
+    open_trash(pg)
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert 'قل له في المحادثة: «ألغِ الملف Examplin»' in pg.inner_text('#bar-items .msg')
     assert of(pg, SID) == [] and sent(pg) == []
 
 
-def test_cancelling_asks_first_about_unsaved_edits_of_the_company_sheet(make):
+def test_moving_to_the_trash_asks_first_about_unsaved_edits_of_the_company_sheet(make):
     pg = make(seed=seeded(run_of('files')), hash='#company')
     at(pg, 'company')
     pg.fill('#cf-cr', '12345')
@@ -3266,20 +3322,84 @@ def test_cancelling_asks_first_about_unsaved_edits_of_the_company_sheet(make):
     pg.click('#cancel-yes')
     pg.wait_for_selector('#ask:not([hidden])')
     assert 'بيانات الشركة' in pg.inner_text('#ask-t') and pg.is_hidden('#cancel-ask') and len(of(pg, SID)) == 2
-    pg.click('#ask-save')                                                  # the company's edit kept, then the dossier cancelled
+    pg.click('#ask-save')                                                  # the company's edit is kept first, then the dossier moves to the Trash
     pg.wait_for_selector('#save-msg.ok')
-    assert of(pg, SID) == [] and doc(pg, 'companies/' + CID)['cr'] == '12345'
-    assert pg.evaluate('window.__deleted') == [A_UP] and sent(pg) == []
+    assert len(of(pg, SID)) == 2 and doc(pg, 'companies/' + CID)['cr'] == '12345'   # soft: its documents are kept, the company's edit saved
+    assert pg.evaluate('window.__deleted') == [] and sent(pg) == []
+    open_trash(pg)                                                         # now erase it for good
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert of(pg, SID) == [] and pg.evaluate('window.__deleted') == [A_UP] and sent(pg) == []
 
 
-def test_a_view_that_cannot_delete_files_cancels_nothing(make):
+def test_a_view_that_cannot_delete_files_erases_nothing_but_can_still_use_the_trash(make):
     pg = make(seed=two_dossiers(), without=('assets',))
     at(pg, 's10')
     pg.click('#tab-product')
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.bad')
-    assert 'غير متاح في هذا العرض' in pg.inner_text('#save-msg') and len(of(pg, SID)) == 13 and sent(pg) == []
+    to_trash(pg)                                                           # a soft delete touches no file store: it still moves to the Trash
+    assert len(of(pg, SID)) == 13
+    open_trash(pg)
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.bad')
+    assert 'غير متاح في هذا العرض' in pg.inner_text('#bar-items .msg') and len(of(pg, SID)) == 13 and sent(pg) == []
+
+
+def test_a_file_restored_from_the_trash_comes_back_whole(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    keep = of(pg, SID)
+    pg.click('#tab-product')
+    to_trash(pg)
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin']
+    pg.click(f'#bar-items [data-restore="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert 'استُرجع «Examplin»' in pg.inner_text('#bar-items .msg') and trash_names(pg) == []     # out of the Trash
+    assert of(pg, SID) == keep and doc(pg, 'sheets/' + SID).get('trashed') is None               # every document as it was, the marker gone
+    assert pg.evaluate('window.__deleted') == [] and sent(pg) == []
+    pg.click('#pm-trash')                                                  # back to «ملفاتك»: it is listed again
+    assert set(listed_ids(pg)) == {SID, SID2}
+    pg.click(f'#bar-items [data-bar-open="{SID}"]')                        # and it opens whole, at its review
+    at(pg, 's10')
+    assert pg.input_value('#f-name') == 'Examplin'
+
+
+def test_closing_a_file_puts_it_away_untouched_and_opens_a_new_sheet(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    keep, before = of(pg, SID), pg.evaluate('window.__writes.length')
+    pg.click('#tab-product')
+    assert pg.is_visible('#close-file')
+    pg.click('#close-file')
+    pg.wait_for_selector('#save-msg.ok')
+    assert 'أُغلق الملف «Examplin»' in pg.inner_text('#save-msg')
+    assert tabs(pg) == ['track', 'product'] and pg.input_value('#f-name') == '' and open_tab(pg) == 'product'
+    assert of(pg, SID) == keep and pg.evaluate('window.__writes.length') == before and sent(pg) == []   # nothing written, nothing erased, nobody told
+    pg.click('#bar-home')
+    pg.wait_for_selector('#bar-list:not([hidden])')
+    assert pg.is_hidden('#pm-trash')                                       # closing is not deleting: the Trash is empty, so its button is not even offered
+    assert set(listed_ids(pg)) == {SID, SID2}                              # still in his files, whole
+
+
+def test_duplicating_a_file_makes_an_independent_copy_with_the_product_data_only(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    was = of(pg, SID)
+    pg.click('#tab-product')
+    assert pg.is_visible('#dup-file')
+    pg.click('#dup-file')
+    pg.wait_for_selector('#save-msg.ok')
+    assert 'Examplin (نسخة)' in pg.inner_text('#save-msg')
+    assert pg.input_value('#f-name') == 'Examplin (نسخة)' and open_tab(pg) == 'product'
+    nid = pg.evaluate("(a) => [...window.__docs.keys()].filter((p) => p.startsWith('sheets/')).map((p) => p.split('/')[1]).find((id) => !a.includes(id))",
+                      [SID, SID2])
+    copy = doc(pg, 'sheets/' + nid)
+    assert copy['name'] == 'Examplin (نسخة)' and copy['dosage_form'] == 'Film-coated tablet'    # the product data carried over
+    assert copy['papers'] == [] and copy['drive_reads'] == [] and copy['from_paper'] == {}       # none of the original's files or reading
+    assert of(pg, nid) == ['runs/' + nid, 'sheets/' + nid]                 # a run and a sheet, nothing else: no steps, no kept
+    run = doc(pg, 'runs/' + nid)
+    assert run['company'] == CID and run['reached'] == 'company' and run['name'] == 'Examplin (نسخة)'   # same company, back at the start
+    assert of(pg, SID) == was and sent(pg) == []                           # the original untouched, nobody told
 
 
 def test_the_page_keeps_to_formal_arabic_and_names_no_real_product():
@@ -3915,16 +4035,18 @@ def test_a_link_his_drive_does_not_give_is_not_asked_and_without_his_connector_c
     assert nostore.is_hidden('#drive-read') and nostore.is_visible('#drive-go')       # without the store: only bringing it here, as before
 
 
-def test_cancelling_a_dossier_takes_what_claude_was_asked_to_read_for_it(make):
+def test_erasing_a_dossier_takes_what_claude_was_asked_to_read_for_it(make):
     pg = make(seed=seeded(run_of('files', source=EMPTY)))
     at(pg, 'files')
     drive(pg)
     pg.click('#tab-product')
     ask_read(pg, 'https://drive.google.com/drive/folders/FOLDERmadeup03')
     [rid] = reads(pg)
-    pg.click('#cancel')
-    pg.click('#cancel-yes')
-    pg.wait_for_selector('#save-msg.ok')
+    to_trash(pg)
+    assert reads(pg) and doc(pg, f'reads/{rid}/listing/0') and doc(pg, 'sheets/' + SID)   # soft: the reading eBOX was asked for is kept
+    open_trash(pg)
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
     assert not reads(pg) and not doc(pg, f'reads/{rid}/listing/0') and not doc(pg, 'sheets/' + SID)
 
 
