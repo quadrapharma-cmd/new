@@ -3346,6 +3346,28 @@ def test_the_bar_names_the_dossier_open_on_every_tab_and_lists_his_dossiers(make
     assert pg.is_hidden('#bar-list') and open_tab(pg) == 's10'
 
 
+def test_the_home_opens_on_a_program_overview_with_the_files_below(make):
+    """His ask of 11/12: «الرئيسية» as a real program home — what eBOX is, live tallies from his own files, the ten-step journey and
+    the decisions eBOX makes — with the file manager right below it, and stepping aside while he searches."""
+    pg = make(seed=mine())
+    at(pg, 's10')
+    pg.click('#bar-home')
+    assert pg.is_visible('#pm-dash')
+    assert 'eBOX' in pg.inner_text('#pm-dash .pm-hero') and 'eCTD' in pg.inner_text('#pm-dash .pm-hero')   # the program names itself and what it builds
+    stats = pg.evaluate("[...document.querySelectorAll('#pm-dash .pm-stat b')].map((b) => b.textContent)")
+    assert len(stats) == 4 and stats[0] == '٢'                             # live from his own files: the two seeded dossiers
+    assert pg.evaluate("document.querySelectorAll('#pm-dash .pm-rail .pm-step').length") == 10   # the ten-step journey
+    assert 'القراءة' in pg.inner_text('#pm-dash .pm-rail') and 'التقرير' in pg.inner_text('#pm-dash .pm-rail')   # the real step names
+    assert pg.evaluate("document.querySelectorAll('#pm-dash .pm-card').length") >= 5 and 'موجود' in pg.inner_text('#pm-dash')   # the have/build/request/exempt decision
+    assert pg.is_visible('#pm-files-h') and listed_ids(pg) == [SID, SID2]  # the file manager lives right below the home
+    pg.fill('#bar-q', 'Otherin')                                           # searching: the results take the whole area, the home steps aside
+    until(pg, "document.querySelector('#pm-dash').hidden === true")
+    assert pg.is_hidden('#pm-files-h') and listed_ids(pg) == [SID2]
+    pg.fill('#bar-q', '')
+    until(pg, "document.querySelector('#pm-dash').hidden === false")
+    assert pg.is_visible('#pm-dash') and listed_ids(pg) == [SID, SID2]
+
+
 def test_another_dossier_opens_from_the_bar_where_it_stands_and_the_one_left_stays(make):
     pg = make(seed=mine())
     at(pg, 's10')

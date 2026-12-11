@@ -247,6 +247,38 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   .pm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .pm-cos { border-inline-end: 0; border-bottom: 1px solid var(--line); max-height: 34vh; }
 }
+/* «الرئيسية» as a real program home: what eBOX is, live tallies, the ten-step journey, and the decisions it makes — the file manager sits just below */
+#pm-dash { display: grid; gap: 14px; margin-bottom: 16px; }
+.pm-hero { display: flex; gap: 14px 20px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 18px 20px; border-radius: 16px; color: var(--accent-ink);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--paper))); }
+.pm-hero-txt { flex: 1 1 320px; min-width: 0; display: grid; gap: 4px; }
+.pm-kicker { margin: 0; font-weight: 800; letter-spacing: 3px; font-size: 12px; opacity: .85; direction: ltr; }
+.pm-hero-h { margin: 0; font-size: clamp(20px, 3.2vw, 27px); line-height: 1.2; font-weight: 800; color: var(--accent-ink); text-wrap: balance; }
+.pm-hero-p { margin: 0; font-size: 14px; line-height: 1.6; opacity: .92; max-width: 60ch; }
+.pm-ring { flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; position: relative; text-align: center;
+  background: conic-gradient(var(--accent-ink) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--accent-ink) 22%, transparent) 0); }
+.pm-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 72%, #000 10%); }
+.pm-ring b { position: relative; font-size: 22px; font-weight: 800; line-height: 1; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.pm-ring span { position: relative; margin-top: 2px; font-size: 9px; letter-spacing: .3px; opacity: .85; color: var(--accent-ink); }
+.pm-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+.pm-stat { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 1px; }
+.pm-stat b { font-size: clamp(22px, 3.4vw, 28px); font-weight: 800; color: var(--accent); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pm-stat span { font-size: 12.5px; color: var(--soft); }
+.pm-sect { display: grid; gap: 8px; }
+.pm-sect > h4 { margin: 2px 0 0; font-size: 15px; }
+.pm-rail { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); }
+.pm-step { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; display: grid; gap: 7px; align-content: start; }
+.pm-step-h { display: flex; gap: 7px; align-items: center; }
+.pm-step-n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+.pm-step-h b { font-size: 12.5px; line-height: 1.3; }
+.pm-step-c { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.pm-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.pm-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+.pm-card .pm-tag { justify-self: start; font-size: 11px; font-weight: 700; color: var(--paper); background: var(--paper-soft); border-radius: 999px; padding: 2px 9px; }
+.pm-card b { font-size: 14.5px; line-height: 1.35; }
+.pm-card p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--soft); }
+.pm-files-h { margin: 6px 0 0; font-size: 16px; }
 /* «تعديلات لم تُحفظ» asked under the bar, where he pressed: on a step's tab the sheets are not shown */
 .top > .ask { max-width: 1180px; margin: 14px auto 0; color: var(--ink); }
 @media (max-width: 640px) { .appbar { margin-inline-start: 0; flex: 1 1 100%; justify-content: space-between; } .bar-now { max-width: none; } }
@@ -522,7 +554,7 @@ body.pv-on { overflow: hidden; }
       </div>
       <div class="pm-body">
         <nav class="pm-cos" id="bar-cos" aria-label="الشركات" data-en-aria="Companies"></nav>
-        <div class="pm-main"><p class="pm-co-name" id="bar-co-name" hidden></p><div id="bar-items"></div></div>
+        <div class="pm-main"><div id="pm-dash"></div><h3 class="pm-files-h" id="pm-files-h" data-en="Your files">ملفاتك</h3><p class="pm-co-name" id="bar-co-name" hidden></p><div id="bar-items"></div></div>
       </div>
     </section>
     <div class="tabs" role="tablist" aria-label="الخطوات" id="tabs" data-en-aria="The steps"></div>
@@ -2150,6 +2182,65 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (pct >= 100 && stateOf(STEPS_N) !== 'done') pct = 99;
     return Math.max(0, Math.min(100, pct));
   }
+  // «الرئيسية» opens on a program home that shows what eBOX is and the decisions it makes (his ask of 11/12), then his files below.
+  // Every number here is read from what is already in memory (his product/company sheets and their runs) — no extra load.
+  const DECIDE = () => [
+    { tag: T('الخطوتان ٦–٧', 'Steps 6–7'), t: T('موجود / يُبنى / يُطلب / مُعفى', 'Present / build / request / exempt'),
+      p: T('لكل بند في الـ CTD يقرّر حالته ومصدره، وكل قرار مُسجَّل بسببه.', 'For every CTD item it decides the state and the source — each decision recorded with its reason.') },
+    { tag: T('الخطوة ٦', 'Step 6'), t: T('مطابقة القواعد', 'Rule checks'),
+      p: T('يفحص كل مستند مقابل قواعد ICH وهيئة الدواء، ويُخرج الملاحظات.', 'Checks each document against ICH and EDA rules, and lists the findings.') },
+    { tag: T('الخطوة ٨', 'Step 8'), t: T('يكتب الناقص', 'Writes what is missing'),
+      p: T('يصحّح ما يُصحّح داخل المستندات، ويكتب نماذج الشركة وخطاباتها الناقصة.', 'Corrects what it can inside the documents, and writes the missing company forms and letters.') },
+    { tag: T('الخطوة ٩', 'Step 9'), t: T('يبني الـ eCTD', 'Builds the eCTD'),
+      p: T('تسلسل 0000 بصيغتَي eCTD 3.2.2 و 4.0 مع نسخة CTD، ويفحص كلًّا منها.', 'Sequence 0000 in eCTD 3.2.2 and 4.0 with a CTD copy — each one validated.') },
+    { tag: T('المراجعة', 'Review'), t: T('المراجعة أمامك', 'Review in front of you'),
+      p: T('كل بند بمستنده ومشاكله معروضة، وأنت مَن يعتمد.', 'Every item with its document and its issues shown — and you are the one who approves.') },
+    { tag: T('المسار', 'The track'), t: T('متابعة ٣٣ شهرًا', 'The 33-month track'),
+      p: T('يتابع مسار اكتمال التسجيل وفق قرار اللجنة الفنية.', 'Tracks the registration-completion timeline per the Technical Committee decision.') }];
+  function paintHome() {
+    const dash = $('#pm-dash'); if (!dash) return;
+    const filesH = $('#pm-files-h'), q = (S.barQ || '').trim();
+    if (q) { dash.hidden = true; if (filesH) filesH.hidden = true; return; }     // while he searches, the results take the whole area
+    dash.hidden = false; if (filesH) filesH.hidden = false;
+    const items = Array.isArray(S.f.product.items) ? S.f.product.items : [];
+    const coItems = Array.isArray(S.f.company.items) ? S.f.company.items : [];
+    const companyOf = (id) => { const r = S.R.runs[id]; return r && r.company && coItems.some((x) => x.id === r.company) ? r.company : null; };
+    const coSet = new Set(), actSet = new Set(), reach = Array.from({ length: STEPS_N + 1 }, () => 0);
+    let pkg = 0;
+    for (const s of items) {
+      const k = companyOf(s.id); if (k) coSet.add(k);
+      for (const a of (Array.isArray(s.substances) ? s.substances : [])) { const nm = a && a.name && String(a.name).trim(); if (nm) actSet.add(nm.toLowerCase()); }
+      const sn = Math.max(0, reachedIdx(S.R.runs[s.id]) - 2);                     // s1 sits at ORDER index 3 → step 1
+      for (let n = 1; n <= Math.min(STEPS_N, sn); n++) reach[n]++;
+      if (sn >= 9) pkg++;
+    }
+    const p = completion(), stat = (n, label) => el('div', { class: 'pm-stat' }, el('b', { text: AR(n) }), el('span', { text: label }));
+    dash.replaceChildren(
+      el('div', { class: 'pm-hero' },
+        el('div', { class: 'pm-hero-txt' },
+          el('p', { class: 'pm-kicker', text: 'eBOX' }),
+          el('h3', { class: 'pm-hero-h', text: T('منصّة تجهيز ملفات التسجيل', 'The registration-dossier platform') }),
+          el('p', { class: 'pm-hero-p', text: T('من ورق متناثر إلى ملف إلكتروني (eCTD) جاهز للرفع على بوابة هيئة الدواء — وكل قرار مُسجَّل بسببه.', 'From scattered papers to an electronic (eCTD) file ready for the Drug Authority portal — every decision recorded with its reason.') })),
+        p === null ? null : el('div', { class: 'pm-ring', style: '--p:' + p }, el('b', { text: AR(p) + T('٪', '%') }), el('span', { text: T('اكتمال', 'complete') }))),
+      el('div', { class: 'pm-stats' },
+        stat(items.length, T('ملفّات', 'Files')),
+        stat(coSet.size, T('شركات', 'Companies')),
+        stat(actSet.size, T('مادة فعّالة', 'Active substances')),
+        stat(pkg, T('وصلت التقديم', 'Reached submission'))),
+      el('div', { class: 'pm-sect' },
+        el('h4', { text: T('رحلة الملف — كم ملف بلغ كل خطوة', 'The file’s journey — how many files reached each step') }),
+        el('div', { class: 'pm-rail' }, ...Array.from({ length: STEPS_N }, (_, i) => {
+          const n = i + 1, c = reach[n], w = items.length ? Math.round(100 * c / items.length) : 0;
+          return el('div', { class: 'pm-step' },
+            el('div', { class: 'pm-step-h' }, el('span', { class: 'pm-step-n', text: AR(n) }), el('b', { text: STEP[n][0] })),
+            el('div', { class: 'bar' }, el('i', { style: 'width:' + w + '%' })),
+            el('span', { class: 'pm-step-c', text: c ? AR(c) : '—' }));
+        }))),
+      el('div', { class: 'pm-sect' },
+        el('h4', { text: T('ما يقرّره eBOX', 'What eBOX decides') }),
+        el('div', { class: 'pm-cards' }, ...DECIDE().map((d) => el('div', { class: 'pm-card' },
+          el('span', { class: 'pm-tag', text: d.tag }), el('b', { text: d.t }), el('p', { text: d.p }))))));
+  }
   function paintBar() {
     const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
     $('#bar-name').textContent = !sid ? T('ملف جديد', 'New file') : kept ? SPECS.product.title(kept) : nameNow();
@@ -2161,6 +2252,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (barOpen()) paintBarList();
   }
   function paintBarList() {
+    paintHome();                                                           // the program home above his files; it hides itself while he searches
     const st = S.f.product, co = S.f.company, sid = sidNow();
     const box = $('#bar-items'), cosBox = $('#bar-cos'), search = $('#bar-search'), head = $('#bar-co-name');
     const note = (text) => { search.hidden = true; cosBox.replaceChildren(); head.hidden = true; box.replaceChildren(el('p', { class: 'muted', text })); };
@@ -2210,7 +2302,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
   $('#bar-home').addEventListener('click', () => {            // «الرئيسية»: تفتح «مدير المنتجات» — كل الملفات وأدوات البرنامج — وتُغلقه إن كان مفتوحًا، دون المساس بالورقة المفتوحة
     if (barOpen()) return closeBar(true);
     $('#bar-list').hidden = false; $('#bar-home').setAttribute('aria-expanded', 'true'); paintBarList();
-    ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus();
+    const main = $('#bar-list .pm-main'); if (main) main.scrollTop = 0;     // the home shows first; focus a file without scrolling past the hero
+    ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus({ preventScroll: true });
   });
   $('#bar-q').addEventListener('input', (e) => { S.barQ = e.target.value; paintBarList(); });   // only #bar-items يُعاد رسمه؛ صندوق البحث ومؤشّره يبقيان
   $('#bar-close').addEventListener('click', () => closeBar(true));
