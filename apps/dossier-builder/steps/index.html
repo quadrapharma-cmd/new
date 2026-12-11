@@ -1,7 +1,7 @@
 <title>ملف التسجيل خطوة بخطوة</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap">
 <style>
 /* VOICE work: a registration dossier, taken through its steps one at a time
    IDEA a dossier's route card: each station stamps its result before the next opens
@@ -247,38 +247,100 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
   .pm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .pm-cos { border-inline-end: 0; border-bottom: 1px solid var(--line); max-height: 34vh; }
 }
-/* «الرئيسية» as a real program home: what eBOX is, live tallies, the ten-step journey, and the decisions it makes — the file manager sits just below */
-#pm-dash { display: grid; gap: 14px; margin-bottom: 16px; }
-.pm-hero { display: flex; gap: 14px 20px; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  padding: 18px 20px; border-radius: 16px; color: var(--accent-ink);
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--paper))); }
-.pm-hero-txt { flex: 1 1 320px; min-width: 0; display: grid; gap: 4px; }
-.pm-kicker { margin: 0; font-weight: 800; letter-spacing: 3px; font-size: 12px; opacity: .85; direction: ltr; }
-.pm-hero-h { margin: 0; font-size: clamp(20px, 3.2vw, 27px); line-height: 1.2; font-weight: 800; color: var(--accent-ink); text-wrap: balance; }
-.pm-hero-p { margin: 0; font-size: 14px; line-height: 1.6; opacity: .92; max-width: 60ch; }
-.pm-ring { flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; position: relative; text-align: center;
-  background: conic-gradient(var(--accent-ink) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--accent-ink) 22%, transparent) 0); }
-.pm-ring::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 72%, #000 10%); }
-.pm-ring b { position: relative; font-size: 22px; font-weight: 800; line-height: 1; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
-.pm-ring span { position: relative; margin-top: 2px; font-size: 9px; letter-spacing: .3px; opacity: .85; color: var(--accent-ink); }
-.pm-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
-.pm-stat { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 1px; }
-.pm-stat b { font-size: clamp(22px, 3.4vw, 28px); font-weight: 800; color: var(--accent); line-height: 1.1; font-variant-numeric: tabular-nums; }
+/* «الرئيسية» as a real program home — a layered hero with the hexagon motif, live tallies, the ten-step
+   journey and the decisions eBOX makes; the file manager sits just below. Elevated craft in eBOX's own teal. */
+#bar-list { --sh-1: 0 1px 2px rgba(10,31,45,.06), 0 1px 1px rgba(10,31,45,.04);
+  --sh-2: 0 14px 30px -14px rgba(10,31,45,.30); --sh-3: 0 26px 58px -22px rgba(10,31,45,.44);
+  --dx-navy: #0a2540; --dx-orange: #e2902f;
+  --pm-hexlat:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2728%27%20height%3D%2749%27%20viewBox%3D%270%200%2028%2049%27%3E%3Cpath%20d%3D%27M13.99%209.25l13%207.5v15l-13%207.5L1%2031.75v-15l12.99-7.5zM3%2017.9v12.7l10.99%206.34%2011-6.35V17.9l-11-6.34L3%2017.9zM0%2015l12.98-7.5V0h-2v6.35L0%2012.69v2.3zm0%2018.5L12.98%2041v8h-2v-6.85L0%2035.81v-2.3zM15%200v7.5L27.99%2015H28v-2.31h-.01L17%206.35V0h-2zm0%2049v-8l12.99-7.5H28v2.31h-.01L17%2042.15V49h-2z%27%20fill%3D%27white%27%20fill-opacity%3D%270.06%27%2F%3E%3C%2Fsvg%3E");
+  --pm-hexwm:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27200%27%20height%3D%27200%27%20viewBox%3D%270%200%20200%20200%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-opacity%3D%270.14%27%20stroke-width%3D%272%27%3E%3Cpath%20d%3D%27M100%2020%20140%2043%20140%2089%20100%20112%2060%2089%2060%2043Z%27%2F%3E%3Cpath%20d%3D%27M150%2070%20190%2093%20190%20139%20150%20162%20110%20139%20110%2093Z%27%2F%3E%3Cpath%20d%3D%27M60%2090%20100%20113%20100%20159%2060%20182%2020%20159%2020%20113Z%27%2F%3E%3C%2Fsvg%3E"); }
+#pm-dash { display: grid; gap: 18px; margin-bottom: 20px; font-family: 'Poppins', 'IBM Plex Sans Arabic', system-ui, sans-serif; }
+/* hero */
+.pm-hero { position: relative; overflow: hidden; display: flex; gap: 16px 26px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 26px 28px; border-radius: 22px; color: #fff; box-shadow: var(--sh-2);
+  background: radial-gradient(130% 150% at 88% 6%, rgba(63,181,157,.42), transparent 48%),
+    linear-gradient(118deg, var(--dx-navy) 0%, #0d574e 54%, var(--accent) 100%); }
+.pm-hero::before { content: ""; position: absolute; inset: 0; background-image: var(--pm-hexlat); background-size: 32px auto; pointer-events: none; }
+.pm-hero::after { content: ""; position: absolute; top: -32px; inset-inline-end: -28px; width: 212px; height: 212px; background: var(--pm-hexwm) no-repeat center/contain; pointer-events: none; }
+.pm-hero > * { position: relative; }
+.pm-hero-txt { flex: 1 1 340px; min-width: 0; display: grid; gap: 11px; justify-items: start; }
+.pm-kicker { margin: 0; display: inline-flex; align-items: center; gap: 7px; font-weight: 800; letter-spacing: 2.5px; font-size: 11.5px;
+  padding: 5px 13px 5px 10px; border-radius: 999px; background: rgba(255,255,255,.15); color: #fff; direction: ltr;
+  border: 1px solid rgba(255,255,255,.24); }
+.pm-kicker::before { content: ""; width: 13px; height: 15px; flex: none; background: var(--dx-orange);
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+.pm-hero-h { margin: 0; font-size: clamp(22px, 3.4vw, 32px); line-height: 1.16; font-weight: 800; color: #fff; text-wrap: balance; }
+.pm-hero-p { margin: 0; font-size: 14.5px; line-height: 1.65; color: rgba(255,255,255,.88); max-width: 60ch; }
+.pm-ring { flex: none; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; position: relative; text-align: center;
+  background: conic-gradient(#fff calc(var(--p, 0) * 1%), rgba(255,255,255,.22) 0);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 12px 28px -12px rgba(0,0,0,.55); }
+.pm-ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: linear-gradient(160deg, #0d574e, var(--dx-navy)); }
+.pm-ring b { position: relative; font-size: 25px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+.pm-ring span { position: relative; margin-top: 3px; font-size: 9.5px; letter-spacing: .4px; text-transform: uppercase; color: rgba(255,255,255,.82); }
+/* stat tiles */
+.pm-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.pm-stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--sh-1);
+  display: flex; gap: 13px; align-items: center; transition: box-shadow .18s, transform .18s; }
+.pm-stat:hover { box-shadow: var(--sh-2); transform: translateY(-2px); }
+.pm-htile { flex: none; width: 42px; height: 46px; display: grid; place-items: center;
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  background: linear-gradient(160deg, var(--accent-soft), color-mix(in srgb, var(--accent) 26%, var(--card))); }
+.pm-ic { width: 21px; height: 21px; flex: none; background: var(--accent); -webkit-mask: center/contain no-repeat; mask: center/contain no-repeat; }
+.pm-stat-txt { display: grid; gap: 1px; min-width: 0; }
+.pm-stat b { font-size: clamp(23px, 3.3vw, 29px); font-weight: 800; color: var(--accent); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .pm-stat span { font-size: 12.5px; color: var(--soft); }
-.pm-sect { display: grid; gap: 8px; }
-.pm-sect > h4 { margin: 2px 0 0; font-size: 15px; }
-.pm-rail { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); }
-.pm-step { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; display: grid; gap: 7px; align-content: start; }
-.pm-step-h { display: flex; gap: 7px; align-items: center; }
-.pm-step-n { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 12px; }
-.pm-step-h b { font-size: 12.5px; line-height: 1.3; }
+/* sections */
+.pm-sect { display: grid; gap: 12px; }
+.pm-sect > h4 { margin: 4px 0 0; font-size: 15px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 9px; }
+.pm-sect > h4::before, .pm-files-h::before { content: ""; width: 13px; height: 15px; flex: none; background: var(--accent);
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+/* journey rail */
+.pm-rail { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+.pm-step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 10px; align-content: start; box-shadow: var(--sh-1); }
+.pm-step-h { display: flex; gap: 9px; align-items: center; }
+.pm-step-n { flex: none; width: 28px; height: 31px; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff;
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); background: linear-gradient(160deg, var(--accent), #0d574e); }
+.pm-step-h b { font-size: 12.5px; line-height: 1.3; font-weight: 700; }
+.pm-step .bar { height: 7px; border-radius: 999px; background: var(--chip); overflow: hidden; }
+.pm-step .bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0d574e, var(--accent)); }
 .pm-step-c { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.pm-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
-.pm-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
-.pm-card .pm-tag { justify-self: start; font-size: 11px; font-weight: 700; color: var(--paper); background: var(--paper-soft); border-radius: 999px; padding: 2px 9px; }
-.pm-card b { font-size: 14.5px; line-height: 1.35; }
-.pm-card p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--soft); }
-.pm-files-h { margin: 6px 0 0; font-size: 16px; }
+/* decision cards */
+.pm-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr)); }
+.pm-card { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px;
+  display: grid; gap: 9px; align-content: start; box-shadow: var(--sh-1); transition: box-shadow .18s, transform .18s; }
+.pm-card:hover { box-shadow: var(--sh-2); transform: translateY(-2px); }
+.pm-card::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--c, var(--accent)); }
+.pm-card-h { display: flex; gap: 11px; align-items: center; }
+.pm-card .pm-htile { width: 38px; height: 42px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c, var(--accent)) 16%, var(--card)), color-mix(in srgb, var(--c, var(--accent)) 30%, var(--card))); }
+.pm-card .pm-ic { width: 19px; height: 19px; background: var(--c, var(--accent)); }
+.pm-card .pm-tag { font-size: 11px; font-weight: 700; color: var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 13%, var(--card)); border-radius: 999px; padding: 3px 10px; }
+.pm-card b { font-size: 15px; line-height: 1.35; font-weight: 700; }
+.pm-card p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--soft); }
+.pm-cards .pm-card:nth-child(4n+1) { --c: var(--accent); }
+.pm-cards .pm-card:nth-child(4n+2) { --c: var(--paper); }
+.pm-cards .pm-card:nth-child(4n+3) { --c: var(--warn); }
+.pm-cards .pm-card:nth-child(4n+4) { --c: var(--ok); }
+.pm-files-h { margin: 12px 0 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+/* hexagon line-icons (CSS mask) */
+.pm-ic.i-files{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%274%27%20y%3D%273%27%20width%3D%2712%27%20height%3D%2715%27%20rx%3D%272%27%2F%3E%3Cpath%20d%3D%27M8%2021h9a2%202%200%200%200%202-2V8%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%274%27%20y%3D%273%27%20width%3D%2712%27%20height%3D%2715%27%20rx%3D%272%27%2F%3E%3Cpath%20d%3D%27M8%2021h9a2%202%200%200%200%202-2V8%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-building{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2021V5a2%202%200%200%201%202-2h8a2%202%200%200%201%202%202v16M3%2021h16M8%207h.01M12%207h.01M8%2011h.01M12%2011h.01M8%2015h.01M12%2015h.01%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2021V5a2%202%200%200%201%202-2h8a2%202%200%200%201%202%202v16M3%2021h16M8%207h.01M12%207h.01M8%2011h.01M12%2011h.01M8%2015h.01M12%2015h.01%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-molecule{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%276%27%20cy%3D%2718%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2718%27%20cy%3D%2718%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%275%27%20r%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M7.6%2016.3%2010.7%206.9M13.3%206.9%2016.4%2016.3M8.2%2018h7.6%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%276%27%20cy%3D%2718%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2718%27%20cy%3D%2718%27%20r%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%275%27%20r%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M7.6%2016.3%2010.7%206.9M13.3%206.9%2016.4%2016.3M8.2%2018h7.6%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-send{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M22%202%2011%2013M22%202%2015%2022l-4-9-9-4%2020-7Z%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M22%202%2011%2013M22%202%2015%2022l-4-9-9-4%2020-7Z%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-decide{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M6%204v6M6%2010a3%203%200%201%200%200%206%203%203%200%200%200%200-6ZM18%208a3%203%200%201%200%200-6%203%203%200%200%200%200%206Zm0%200c0%206-12%202-12%208%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M6%204v6M6%2010a3%203%200%201%200%200%206%203%203%200%200%200%200-6ZM18%208a3%203%200%201%200%200-6%203%203%200%200%200%200%206Zm0%200c0%206-12%202-12%208%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-check{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%202%204%205v6c0%205%203.3%207.6%208%209%204.7-1.4%208-4%208-9V5l-8-3Z%27%2F%3E%3Cpath%20d%3D%27M9%2011.5l2.2%202.2L15.5%209%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%202%204%205v6c0%205%203.3%207.6%208%209%204.7-1.4%208-4%208-9V5l-8-3Z%27%2F%3E%3Cpath%20d%3D%27M9%2011.5l2.2%202.2L15.5%209%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-write{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%2020h9M16.5%203.5a2.12%202.12%200%200%201%203%203L7%2019l-4%201%201-4%2012.5-12.5Z%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%2020h9M16.5%203.5a2.12%202.12%200%200%201%203%203L7%2019l-4%201%201-4%2012.5-12.5Z%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-build{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%202%202%207l10%205%2010-5-10-5ZM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%202%202%207l10%205%2010-5-10-5ZM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-review{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M2%2012s3.5-7%2010-7%2010%207%2010%207-3.5%207-10%207S2%2012%202%2012Z%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%273%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M2%2012s3.5-7%2010-7%2010%207%2010%207-3.5%207-10%207S2%2012%202%2012Z%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%273%27%2F%3E%3C%2Fsvg%3E")}
+.pm-ic.i-clock{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279%27%2F%3E%3Cpath%20d%3D%27M12%207.5V12l3%202%27%2F%3E%3C%2Fsvg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279%27%2F%3E%3Cpath%20d%3D%27M12%207.5V12l3%202%27%2F%3E%3C%2Fsvg%3E")}
+@media (max-width: 480px) { .pm-hero { padding: 20px 18px; } .pm-ring { width: 92px; height: 92px; } .pm-ring b { font-size: 21px; } }
+/* manager chrome ties into the same hexagon system */
+.pm-bar h2 { display: flex; align-items: center; gap: 9px; }
+.pm-bar h2::before { content: ""; width: 16px; height: 18px; flex: none; background: linear-gradient(160deg, var(--accent), #0d574e);
+  clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+.co-pick { box-shadow: var(--sh-1); transition: box-shadow .16s, transform .16s; }
+.co-pick:hover, .co-pick.on { box-shadow: var(--sh-2); }
 /* «تعديلات لم تُحفظ» asked under the bar, where he pressed: on a step's tab the sheets are not shown */
 .top > .ask { max-width: 1180px; margin: 14px auto 0; color: var(--ink); }
 @media (max-width: 640px) { .appbar { margin-inline-start: 0; flex: 1 1 100%; justify-content: space-between; } .bar-now { max-width: none; } }
@@ -2185,17 +2247,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // «الرئيسية» opens on a program home that shows what eBOX is and the decisions it makes (his ask of 11/12), then his files below.
   // Every number here is read from what is already in memory (his product/company sheets and their runs) — no extra load.
   const DECIDE = () => [
-    { tag: T('الخطوتان ٦–٧', 'Steps 6–7'), t: T('موجود / يُبنى / يُطلب / مُعفى', 'Present / build / request / exempt'),
+    { tag: T('الخطوتان ٦–٧', 'Steps 6–7'), icon: 'i-decide', t: T('موجود / يُبنى / يُطلب / مُعفى', 'Present / build / request / exempt'),
       p: T('لكل بند في الـ CTD يقرّر حالته ومصدره، وكل قرار مُسجَّل بسببه.', 'For every CTD item it decides the state and the source — each decision recorded with its reason.') },
-    { tag: T('الخطوة ٦', 'Step 6'), t: T('مطابقة القواعد', 'Rule checks'),
+    { tag: T('الخطوة ٦', 'Step 6'), icon: 'i-check', t: T('مطابقة القواعد', 'Rule checks'),
       p: T('يفحص كل مستند مقابل قواعد ICH وهيئة الدواء، ويُخرج الملاحظات.', 'Checks each document against ICH and EDA rules, and lists the findings.') },
-    { tag: T('الخطوة ٨', 'Step 8'), t: T('يكتب الناقص', 'Writes what is missing'),
+    { tag: T('الخطوة ٨', 'Step 8'), icon: 'i-write', t: T('يكتب الناقص', 'Writes what is missing'),
       p: T('يصحّح ما يُصحّح داخل المستندات، ويكتب نماذج الشركة وخطاباتها الناقصة.', 'Corrects what it can inside the documents, and writes the missing company forms and letters.') },
-    { tag: T('الخطوة ٩', 'Step 9'), t: T('يبني الـ eCTD', 'Builds the eCTD'),
+    { tag: T('الخطوة ٩', 'Step 9'), icon: 'i-build', t: T('يبني الـ eCTD', 'Builds the eCTD'),
       p: T('تسلسل 0000 بصيغتَي eCTD 3.2.2 و 4.0 مع نسخة CTD، ويفحص كلًّا منها.', 'Sequence 0000 in eCTD 3.2.2 and 4.0 with a CTD copy — each one validated.') },
-    { tag: T('المراجعة', 'Review'), t: T('المراجعة أمامك', 'Review in front of you'),
+    { tag: T('المراجعة', 'Review'), icon: 'i-review', t: T('المراجعة أمامك', 'Review in front of you'),
       p: T('كل بند بمستنده ومشاكله معروضة، وأنت مَن يعتمد.', 'Every item with its document and its issues shown — and you are the one who approves.') },
-    { tag: T('المسار', 'The track'), t: T('متابعة ٣٣ شهرًا', 'The 33-month track'),
+    { tag: T('المسار', 'The track'), icon: 'i-clock', t: T('متابعة ٣٣ شهرًا', 'The 33-month track'),
       p: T('يتابع مسار اكتمال التسجيل وفق قرار اللجنة الفنية.', 'Tracks the registration-completion timeline per the Technical Committee decision.') }];
   function paintHome() {
     const dash = $('#pm-dash'); if (!dash) return;
@@ -2214,7 +2276,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
       for (let n = 1; n <= Math.min(STEPS_N, sn); n++) reach[n]++;
       if (sn >= 9) pkg++;
     }
-    const p = completion(), stat = (n, label) => el('div', { class: 'pm-stat' }, el('b', { text: AR(n) }), el('span', { text: label }));
+    const p = completion(), stat = (n, label, ic) => el('div', { class: 'pm-stat' },
+      el('span', { class: 'pm-htile' }, el('i', { class: 'pm-ic ' + ic })),
+      el('div', { class: 'pm-stat-txt' }, el('b', { text: AR(n) }), el('span', { text: label })));
     dash.replaceChildren(
       el('div', { class: 'pm-hero' },
         el('div', { class: 'pm-hero-txt' },
@@ -2223,10 +2287,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
           el('p', { class: 'pm-hero-p', text: T('من ورق متناثر إلى ملف إلكتروني (eCTD) جاهز للرفع على بوابة هيئة الدواء — وكل قرار مُسجَّل بسببه.', 'From scattered papers to an electronic (eCTD) file ready for the Drug Authority portal — every decision recorded with its reason.') })),
         p === null ? null : el('div', { class: 'pm-ring', style: '--p:' + p }, el('b', { text: AR(p) + T('٪', '%') }), el('span', { text: T('اكتمال', 'complete') }))),
       el('div', { class: 'pm-stats' },
-        stat(items.length, T('ملفّات', 'Files')),
-        stat(coSet.size, T('شركات', 'Companies')),
-        stat(actSet.size, T('مادة فعّالة', 'Active substances')),
-        stat(pkg, T('وصلت التقديم', 'Reached submission'))),
+        stat(items.length, T('ملفّات', 'Files'), 'i-files'),
+        stat(coSet.size, T('شركات', 'Companies'), 'i-building'),
+        stat(actSet.size, T('مادة فعّالة', 'Active substances'), 'i-molecule'),
+        stat(pkg, T('وصلت التقديم', 'Reached submission'), 'i-send')),
       el('div', { class: 'pm-sect' },
         el('h4', { text: T('رحلة الملف — كم ملف بلغ كل خطوة', 'The file’s journey — how many files reached each step') }),
         el('div', { class: 'pm-rail' }, ...Array.from({ length: STEPS_N }, (_, i) => {
@@ -2239,7 +2303,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
       el('div', { class: 'pm-sect' },
         el('h4', { text: T('ما يقرّره eBOX', 'What eBOX decides') }),
         el('div', { class: 'pm-cards' }, ...DECIDE().map((d) => el('div', { class: 'pm-card' },
-          el('span', { class: 'pm-tag', text: d.tag }), el('b', { text: d.t }), el('p', { text: d.p }))))));
+          el('div', { class: 'pm-card-h' }, el('span', { class: 'pm-htile' }, el('i', { class: 'pm-ic ' + d.icon })), el('span', { class: 'pm-tag', text: d.tag })),
+          el('b', { text: d.t }), el('p', { text: d.p }))))));
   }
   function paintBar() {
     const st = S.f.product, sid = sidNow(), kept = sid && st.items.find((x) => x.id === sid);      // its name as saved, not as being typed
