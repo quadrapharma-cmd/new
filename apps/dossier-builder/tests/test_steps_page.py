@@ -181,6 +181,12 @@ def browser():
         b.close()
 
 
+# the document a publish wraps the page in, byte for byte as version 50 was read back from his artifact (12/12): the page is tested
+# inside it, never bare — its reset (the 14px body font, `img{max-width:100%}`, `[hidden]`, the phone's safe areas) is part of what he sees
+SKELETON = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n',
+            '\n</body></html>')
+
+
 def serve(route):
     url = route.request.url
     for base, host in PDFJS_AT.items():
@@ -194,9 +200,7 @@ def serve(route):
         return route.abort()                                              # fonts and anything else outside: as offline
     rel = url[len(ORIGIN):].split('?')[0].split('#')[0]
     if rel in ('', 'index.html'):
-        body = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
-                '<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style></head><body>'
-                + PAGE.read_text(encoding='utf-8') + '</body></html>').encode('utf-8')
+        body = (SKELETON[0] + PAGE.read_text(encoding='utf-8') + SKELETON[1]).encode('utf-8')
         return route.fulfill(status=200, body=body, headers={'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP})
     if rel.startswith('_blob/'):
         SEEN.append(rel[6:])

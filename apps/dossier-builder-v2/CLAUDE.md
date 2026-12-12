@@ -1590,7 +1590,10 @@ When a part is done or an open item is closed, update «What exists» and «Open
   the same press finishes it; eBOX is then told a second time, and its line asks only to delete what is left, so twice does no
   harm); every button again (1,336 presses, none wrong); and **the real viewer** (the emulator, the page inside the publish
   wrapper): a sheet saved, «الرئيسية», a search with no match, the Trash's question, the Trash, the erase's question, then
-  Arabic and a restore — at 1200 light and at 390 dark, both languages, not one console error.
+  Arabic and a restore — at 1200 light and at 390 dark, both languages, not one console error. Then the whole suite on that
+  tree (`a2deb98`): 1601 passed, 48 skipped for the same two reasons, none failed, 64 minutes. **Page version 50** is that file:
+  read back from his artifact, it holds the tested file byte for byte inside the publish wrapper, and those very bytes were
+  walked in the real viewer once more (1200 light, 390 dark: no console error).
   **What it found, each fixed with its test** (`tests/test_steps_page.py`, «the last deep test of 12/12»):
   *in the part of 11/12* — the Home's tallies counted the files in the Trash; the file list, the Trash and their messages were
   Arabic only in the English interface (written without `T()`); «الرئيسية» opened again on the Trash he had left open; what the
@@ -1617,6 +1620,13 @@ When a part is done or an open item is closed, update «What exists» and «Open
   give it the page inside the publish wrapper, exactly as the tests' `serve()` writes it, from a copy in the scratchpad. Its
   window shows 657 px of page: a taller viewport set by the script takes no click below that line (a press on the sticky «حفظ
   الورقة» at 390×844 did nothing — the tool, not the page: the tests' real click saves at 390) — keep it at 640 or less.
+  *The publish wrapper is not the one the tests wrote.* Read back, version 50's skeleton sets more than the tests' three rules:
+  `box-sizing` and the phone's safe-area padding on `:root`, a 14px system font with white ground and black text on `body`,
+  `img{max-width:100%}`, and `[hidden]:not([hidden=until-found i])`. The page's own `body` rule comes after it and wins, and
+  nothing differed on screen; but a test must serve what he opens: `tests/test_steps_page.py` now wraps the page in that exact
+  skeleton (`SKELETON`: the 168 page tests and the checks on the copy of his store pass inside it). `test_desk_page.py` and
+  `test_sheet_page.py` still write the older one — bring them to it when those pages are next published. After a publish, the
+  read-back's head is compared with `SKELETON`, and the best copy to give the emulator is the read-back itself.
   **A press of his that got no answer, found by reading the threads.** «إجاباتي عن أسئلة الخطوة 7 (القرار) محفوظة في الصفحة»
   on the vaccine dossier (8/12 20:28, thread 957f5d38): the session was in the middle of the EDA study, told him in the chat
   «هرجعلها», and never did — his answer on the 20-dose vial (`q5366415e`: «مطلوب تسجيله، وتُقدَّم بياناته في 3.2.P.7 و3.2.P.8»)
