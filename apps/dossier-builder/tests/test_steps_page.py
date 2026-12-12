@@ -51,10 +51,11 @@ STAND_IN = r"""
   window.__drop = (path) => { docs.delete(path); emit(); };
   const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const merge = (a, b) => { if (!isMap(a) || !isMap(b)) return b; const o = Object.assign({}, a); for (const k of Object.keys(b)) o[k] = merge(a[k], b[k]); return o; };
+  const refused = (path) => window.__writeFail === true || (typeof window.__writeFail === 'string' && path.startsWith(window.__writeFail));   // every write, or those under one path
   const doc = (path) => ({                // as the store: set replaces; update merges maps key by key, needs the document, replaces the rest
-    set: async (data) => { if (window.__writeFail) throw { code: 'unavailable', message: 'unavailable' };
+    set: async (data) => { if (refused(path)) throw { code: 'unavailable', message: 'unavailable' };
       window.__writes.push({ path, op: 'set', data: copy(data) }); docs.set(path, copy(data)); emit(); },
-    update: async (data) => { if (window.__writeFail) throw { code: 'unavailable', message: 'unavailable' };
+    update: async (data) => { if (refused(path)) throw { code: 'unavailable', message: 'unavailable' };
       if (!docs.has(path)) throw { code: 'invalid_argument', message: 'no such document' };
       window.__writes.push({ path, op: 'update', data: copy(data) }); docs.set(path, merge(docs.get(path), copy(data))); emit(); },
     delete: async () => { if (window.__deleteFail && path.startsWith(window.__deleteFail)) throw { code: 'unavailable', message: 'unavailable' };
@@ -1873,11 +1874,11 @@ def test_a_document_comes_by_its_own_bytes_is_kept_and_the_next_is_made_ready(ma
                 got.append((p['asset'], f"bytes={p['offset'] + lo - i * PART}-{p['offset'] + hi - i * PART - 1}"))
         return got
 
-    def asked(want):
-        end = time.time() + 8
-        while not set(want) <= set(ASKED):
+    def asked(want):                                                    # waited for through the browser: a request of the page is answered
+        end = time.time() + 8                                           # only while the test calls it (a plain sleep answers none, and the
+        while not set(want) <= set(ASKED):                              # page's next request then never comes)
             assert time.time() < end, ASKED
-            time.sleep(0.04)
+            pg.wait_for_timeout(40)
 
     def shown(pg, slot, pages):
         pg.click(f'.room-it[data-slot="{slot}"] [data-doc]')
@@ -3402,6 +3403,299 @@ def test_duplicating_a_file_makes_an_independent_copy_with_the_product_data_only
     assert of(pg, SID) == was and sent(pg) == []                           # the original untouched, nobody told
 
 
+# ---- the last deep test of 12/12: what a person meets in the Trash and around it
+def home_stats(pg):
+    return pg.evaluate("[...document.querySelectorAll('#pm-dash .pm-stat b')].map((b) => b.textContent)")
+
+
+def test_the_home_tallies_count_only_the_files_not_in_the_trash(make):
+    seed, CID2, SID3, SID4 = two_companies()
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click('#bar-home')
+    assert home_stats(pg) == ['٤', '٢', '٣', '١']                           # four files, two companies, three substances, one at submission
+    seed['sheets/' + SID2] = dict(seed['sheets/' + SID2], trashed={'at': '2026-12-03T09:00:00.000Z'})
+    pg = make(seed=seed)                                                   # Otherin in the Trash: its company and its substance were only its own
+    at(pg, 's10')
+    pg.click('#bar-home')
+    pg.wait_for_selector('#pm-trash:not([hidden])')
+    assert home_stats(pg) == ['٣', '١', '٢', '١']                           # a file in the Trash is not one of his files
+    pg.keyboard.press('Escape')
+    pg.click('#tab-product')
+    to_trash(pg)                                                           # and Examplin now — the one that had reached submission
+    pg.click('#bar-home')
+    assert home_stats(pg) == ['٢', '١', '٢', '٠'] and pg.inner_text('#pm-trash') == 'سلة المحذوفات (٢)'
+
+
+def test_the_home_opens_on_his_files_never_on_the_trash_he_left_open(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    pg.click('#tab-product')
+    to_trash(pg)
+    open_trash(pg)
+    assert 'نُقل «Examplin» إلى هنا' in pg.inner_text('#bar-items .msg.ok')  # said once, where he looks for the file he moved
+    pg.keyboard.press('Escape')                                            # he leaves with the Trash on show
+    assert pg.is_hidden('#bar-list')
+    pg.click('#bar-home')
+    assert pg.inner_text('#pm-files-h') == 'ملفاتك' and pg.get_attribute('#pm-trash', 'aria-pressed') == 'false'
+    assert pg.is_visible('#pm-dash') and listed_ids(pg) == [SID2]          # «الرئيسية» is the home and his files, whatever he looked at last
+    assert pg.inner_text('#pm-trash') == 'سلة المحذوفات (١)'
+    pg.click('#pm-trash')
+    assert trash_names(pg) == ['Examplin'] and not pg.query_selector('#bar-items .msg')    # what the Trash said was read; it is not said again
+    pg.click(f'#bar-items [data-forever="{SID}"]')                         # an erase half-asked…
+    assert pg.is_visible(f'#bar-items [data-forever-yes="{SID}"]')
+    pg.click('#bar-close')                                                 # …and he leaves
+    pg.click('#bar-home')
+    assert pg.inner_text('#pm-files-h') == 'ملفاتك' and listed_ids(pg) == [SID2]
+    pg.click('#pm-trash')
+    assert trash_names(pg) == ['Examplin'] and not pg.query_selector('#bar-items [data-forever-yes]')   # the question is asked afresh, never left armed
+    assert sent(pg) == [] and pg.evaluate('window.__deleted') == [] and len(of(pg, SID)) == 13         # and nothing was erased
+
+
+def test_the_trash_says_once_what_was_moved_there(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    pg.click('#tab-product')
+    to_trash(pg)
+    pg.click('#bar-home')
+    pg.wait_for_selector('#pm-trash:not([hidden])')
+    assert not pg.query_selector('#bar-items .msg')                        # not among his files: it is said in the Trash
+    pg.click('#pm-trash')
+    assert pg.inner_text('#bar-items .msg.ok') == 'نُقل «Examplin» إلى هنا. «استرجِع» يعيده بكامل بياناته.'
+    pg.click('#pm-trash')                                                  # back to his files…
+    pg.click('#pm-trash')                                                  # …and into the Trash again: read once, not kept
+    assert trash_names(pg) == ['Examplin'] and not pg.query_selector('#bar-items .msg')
+
+
+def test_moving_to_the_trash_asks_first_about_unsaved_edits_of_the_product_sheet(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.fill('#f-name', 'Examplin XR')                                      # an edit he has not saved
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#ask:not([hidden])')
+    assert 'بيانات المستحضر' in pg.inner_text('#ask-t') and pg.is_hidden('#cancel-ask')
+    assert doc(pg, 'sheets/' + SID).get('trashed') is None and doc(pg, 'sheets/' + SID)['name'] == 'Examplin'   # nothing moved, nothing written
+    pg.click('#ask-no')                                                    # he stays: the sheet and his edit as they are
+    assert pg.is_hidden('#ask') and pg.input_value('#f-name') == 'Examplin XR' and doc(pg, 'sheets/' + SID).get('trashed') is None
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#ask:not([hidden])')
+    pg.click('#ask-save')                                                  # his edit is kept first, then the file moves
+    until(pg, "document.querySelector('#save-msg').textContent.includes('نُقل الملف «Examplin XR» إلى سلة المحذوفات')")
+    kept = doc(pg, 'sheets/' + SID)
+    assert kept['name'] == 'Examplin XR' and kept['trashed']['at'] and pg.input_value('#f-name') == ''
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin XR']
+    pg.click(f'#bar-items [data-restore="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.ok')
+    back = doc(pg, 'sheets/' + SID)
+    assert back['name'] == 'Examplin XR' and back.get('trashed') is None   # what comes back is the file as he left it
+
+
+def test_moving_to_the_trash_without_saving_keeps_the_file_as_last_saved(make):
+    pg = make(seed=two_dossiers())
+    at(pg, 's10')
+    pg.click('#tab-product')
+    pg.fill('#f-name', 'Examplin XR')
+    pg.click('#cancel')
+    pg.click('#cancel-yes')
+    pg.wait_for_selector('#ask:not([hidden])')
+    pg.click('#ask-go')                                                    # «دون حفظ»: his choice — the edit goes, the file moves as saved
+    until(pg, "document.querySelector('#save-msg').textContent.includes('إلى سلة المحذوفات')")
+    kept = doc(pg, 'sheets/' + SID)
+    assert kept['name'] == 'Examplin' and kept['trashed']['at'] and pg.input_value('#f-name') == ''
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin']
+
+
+def test_the_keyboard_keeps_its_place_in_the_trash(make):
+    seed = two_dossiers()
+    seed['sheets/' + SID2] = dict(seed['sheets/' + SID2], trashed={'at': '2026-12-01T09:00:00.000Z'})   # Otherin is in the Trash already
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click('#tab-product')
+    to_trash(pg)
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin', 'Otherin']                       # the latest moved first
+    pg.focus(f'#bar-items [data-forever="{SID}"]')
+    pg.keyboard.press('Enter')                                             # «احذف نهائيًا» by the keyboard: the question, with «تراجع» at hand
+    assert pg.evaluate("document.activeElement.dataset.foreverNo") == SID
+    pg.keyboard.press('Enter')                                             # «تراجع»: back on the button he came from
+    assert pg.evaluate("document.activeElement.dataset.forever") == SID and not pg.query_selector('#bar-items [data-forever-yes]')
+    pg.keyboard.press('Enter')
+    pg.keyboard.press('Shift+Tab')                                         # from «تراجع» to «نعم، امحُه نهائيًا»
+    assert pg.evaluate("document.activeElement.dataset.foreverYes") == SID
+    pg.keyboard.press('Enter')
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert of(pg, SID) == [] and trash_names(pg) == ['Otherin']
+    until(pg, "document.activeElement.dataset.restore === '%s'" % SID2)    # erased: the focus is on what is left in the Trash, not lost to the page
+    pg.keyboard.press('Enter')                                             # «استرجِع» the other by the keyboard
+    pg.wait_for_selector('#bar-items .msg.ok')
+    until(pg, "document.activeElement.id === 'pm-trash'")                  # the Trash is empty: the focus is on the way back to his files
+    assert trash_names(pg) == [] and doc(pg, 'sheets/' + SID2).get('trashed') is None
+
+
+def test_a_repaint_from_the_store_leaves_the_keyboard_where_it_stands(make):
+    seed, CID2, SID3, SID4 = two_companies()
+    pg = make(seed=seed)
+    at(pg, 's10')
+    pg.click('#bar-home')
+    pg.wait_for_selector(f'#bar-items [data-bar-open="{SID4}"]')
+
+    def answers(mark):
+        """The store answers (as it does whenever eBOX writes a line of its work): every row of «الرئيسية» is built anew."""
+        pg.evaluate("(s) => { document.querySelector(s).__old = true; }", mark)
+        pg.evaluate("(p) => window.__seed(p, Object.assign({}, window.__docs.get(p), { seen: String(Math.random()) }))", 'runs/' + SID2)
+        until(pg, "!document.querySelector(%s).__old" % json.dumps(mark))
+
+    def stays(sel):
+        pg.focus(sel)
+        answers(sel)
+        assert pg.evaluate("(s) => document.activeElement === document.querySelector(s)", sel), sel   # on the same control of the new list
+
+    stays(f'#bar-items [data-bar-open="{SID4}"]')                          # a file of his
+    stays(f'#bar-cos [data-co="{CID2}"]')                                  # a company down the side
+    stays('#bar-cos [data-co=""]')                                         # «بلا شركة محدّدة»
+    stays('#pm-dash .pm-cta')                                              # «ابدأ ملفًا جديدًا»
+    for sel in ('#bar-q', '#bar-close'):                                   # and a repaint takes the focus from nowhere else
+        pg.focus(sel)
+        answers(f'#bar-items [data-bar-open="{SID4}"]')
+        assert pg.evaluate("(s) => document.activeElement === document.querySelector(s)", sel), sel
+    pg.evaluate("(p) => window.__seed(p, Object.assign({}, window.__docs.get(p), { trashed: { at: '2026-12-01T09:00:00.000Z' } }))", 'sheets/' + SID3)
+    open_trash(pg)
+    assert trash_names(pg) == ['Thirdin']
+    stays(f'#bar-items [data-restore="{SID3}"]')                           # in the Trash as well
+    stays(f'#bar-items [data-forever="{SID3}"]')
+    pg.keyboard.press('Enter')                                             # the question is asked; «تراجع» is at hand and stays at hand
+    assert pg.evaluate("document.activeElement.dataset.foreverNo") == SID3
+    answers(f'#bar-items [data-forever-no="{SID3}"]')
+    assert pg.evaluate("document.activeElement.dataset.foreverNo") == SID3
+    assert pg.evaluate("window.__gone") == [] and sent(pg) == []           # nothing was erased, nothing was sent
+
+
+def test_a_file_erased_while_it_was_still_open_leaves_nothing_of_it_on_the_page(make):
+    """A dossier in the Trash can still be open in the page: a draft of it brought back when the page loads, or a move to the Trash whose
+    answer was lost on its way. Once it is erased for good nothing of it stays — the page returns to a new sheet, and «حفظ» makes a
+    new file, never the erased one again under its old id."""
+    seed = two_dossiers()
+    seed['sheets/' + SID] = dict(seed['sheets/' + SID], trashed={'at': '2026-12-01T09:00:00.000Z'})
+    draft = {'form': dict(SHEET, name='Examplin edited'), 'from': {}, 'id': SID, 'created': SHEET['created'], 'papers': [], 'reads': [], 'co': None}
+    pg = make(seed=seed, init="localStorage.setItem('ebox-sheet-draft', %s);" % json.dumps(json.dumps(draft, ensure_ascii=False)))
+    until(pg, "document.querySelector('#f-name').value === 'Examplin edited'")
+    assert pg.inner_text('#save-msg') == 'استُعيدت ورقة لم تُحفظ بعد.' and pg.inner_text('#bar-name') == 'Examplin'   # open, with his unsaved edit
+    open_trash(pg)
+    assert trash_names(pg) == ['Examplin']
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert of(pg, SID) == [] and trash_names(pg) == []
+    until(pg, "document.querySelector('#bar-name').textContent === 'ملف جديد'")       # nothing of it is open any more
+    assert pg.input_value('#f-name') == '' and pg.evaluate("localStorage.getItem('ebox-sheet-draft')") is None
+    assert open_tab(pg) == 'product' and pg.inner_text('#bar-where') == 'لم يُحفظ بعد'
+    pg.click('#bar-close')
+    pg.fill('#f-name', 'Newin')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.ok')
+    sheets = pg.evaluate("[...window.__docs.keys()].filter((p) => p.startsWith('sheets/'))")
+    assert 'sheets/' + SID not in sheets and len(sheets) == 2                        # Otherin, and the new one under an id of its own
+
+
+def test_a_file_whose_erase_was_cut_short_cannot_be_restored_only_finished(make):
+    """An erase for good that began and did not finish has told eBOX to delete the dossier's work, marked its run and removed part of
+    its files: it cannot come back whole. The Trash says so on its row and offers it no «استرجِع» — only the same «احذف نهائيًا»,
+    which finishes it."""
+    pg = make(seed=two_dossiers(), init="window.__deleteFail = 'runs/%s/steps/7';" % SID)
+    at(pg, 's10')
+    pg.click('#tab-product')
+    to_trash(pg)
+    open_trash(pg)
+    assert pg.locator(f'#bar-items [data-restore="{SID}"]').count() == 1 and pg.locator('#bar-items [data-half]').count() == 0   # whole: it can come back
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.bad')                              # cut short: its run is marked for eBOX's session, part of it is gone
+    assert doc(pg, 'runs/' + SID)['cancelled']['at'] and A_UP in pg.evaluate('window.__deleted')
+    pg.click(f'#bar-items [data-forever-no="{SID}"]')                        # he steps back from the question
+    assert pg.locator(f'#bar-items [data-restore="{SID}"]').count() == 0     # «استرجِع» is not offered for it any more
+    half = pg.inner_text(f'#bar-items [data-half="{SID}"]')
+    assert 'بدأ محوه نهائيًا ولم يكتمل' in half and 'فلا يُسترجع' in half and '«احذف نهائيًا» يُكمل محوه' in half
+    assert pg.evaluate("document.activeElement.getAttribute('data-forever')") == SID      # the keyboard stands on the one button the row has
+    clean(pg)
+    # a «استرجِع» left over from before the list knew (a press racing the store's answer) is refused, and says why
+    pg.evaluate("(sid) => { const b = document.createElement('button'); b.setAttribute('data-restore', sid); document.querySelector('#bar-items').append(b); b.click(); }", SID)
+    pg.wait_for_selector('#bar-items .msg.bad')
+    assert 'فلا يُسترجع' in pg.inner_text('#bar-items .msg') and doc(pg, 'sheets/' + SID)['trashed']['at']      # still in the Trash
+    pg.evaluate('window.__deleteFail = null')
+    erase_forever(pg, SID)                                                   # the same button finishes it
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert of(pg, SID) == [] and trash_names(pg) == [] and len(of(pg, SID2)) == 4
+
+
+def test_the_trash_tells_a_half_erased_file_from_a_whole_one(make):
+    run = dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'})
+    seed = seeded(run, {1: record(1), 2: record(2)})
+    seed['sheets/' + SID] = dict(SHEET, trashed={'at': '2026-12-03T09:00:00.000Z'})
+    seed['sheets/' + SID2] = dict(SHEET, name='Otherin', trashed={'at': '2026-12-02T09:00:00.000Z'})
+    seed['runs/' + SID2] = dict(run_of('s2', 1, 2), sheet=SID2, name='Otherin')
+    for lang, note, erase in (('ar', 'بدأ محوه نهائيًا ولم يكتمل، فلا يُسترجع: «احذف نهائيًا» يُكمل محوه.', 'احذف نهائيًا'),
+                              ('en', 'Its erase for good began and did not finish, so it cannot be restored: «Delete for good» finishes it.', 'Delete for good')):
+        pg = make(seed=seed, lang=lang)
+        pg.click('#bar-home')
+        pg.wait_for_selector('#pm-trash:not([hidden])')
+        pg.click('#pm-trash')
+        pg.wait_for_selector('#bar-items .tr-row')
+        assert trash_names(pg) == ['Examplin', 'Otherin']
+        rows = pg.evaluate("[...document.querySelectorAll('#bar-items .tr-row')].map((r) => [...r.querySelectorAll('.tr-acts button')].map((b) => b.textContent))")
+        assert rows[0] == [erase] and len(rows[1]) == 2 and rows[1][1] == erase        # the half-erased one: only the erase; the whole one: restore and erase
+        assert pg.inner_text(f'#bar-items [data-half="{SID}"]') == note and pg.locator(f'#bar-items [data-half="{SID2}"]').count() == 0
+        assert pg.evaluate("getComputedStyle(document.querySelector('#bar-items [data-half]')).color === getComputedStyle(document.querySelector('#bar-items .tr-info span:not(.tr-half)')).color") is False   # it stands out from the row's quiet lines
+        clean(pg)
+        pg.click(f'#bar-items [data-restore="{SID2}"]')                        # the whole one comes back as ever
+        pg.wait_for_selector('#bar-items .msg.ok')
+        assert doc(pg, 'sheets/' + SID2).get('trashed') is None and trash_names(pg) == ['Examplin']
+
+
+def test_a_file_whose_erase_began_outside_the_trash_names_the_buttons_that_finish_it(make):
+    """A dossier whose run is marked for the erase while its sheet is not in the Trash (an erase begun before the Trash existed, or
+    in another window): it opens as its sheet only, and the page names the two presses that finish the erase as they are called now."""
+    run = dict(run_of('s2', 1, 2), cancelled={'at': '2026-12-03T09:00:00.000Z'})
+    for lang, words, old in (('ar', ('بدأ محو هذا الملف نهائيًا ولم يكتمل', '«احذف الملف»', '«احذف نهائيًا»', '«سلة المحذوفات»'), 'إلغاء الملف'),
+                             ('en', ('The erase of this file for good began and did not finish', '«Delete the file»', '«Delete for good»', '«Trash»'), 'Cancel the file')):
+        pg = make(seed=seeded(run, {1: record(1), 2: record(2)}), lang=lang)
+        until(pg, "document.querySelector('#f-name').value === 'Examplin'")
+        said = pg.inner_text('#next-product')
+        assert all(w in said for w in words) and old not in said, said
+        assert tabs(pg) == ['product'] and pg.is_visible('#cancel')              # its sheet only, and the first of the two buttons is there
+        pg.click('#cancel')
+        pg.click('#cancel-yes')
+        pg.wait_for_selector('#save-msg.ok')
+        pg.click('#bar-home')
+        pg.wait_for_selector('#pm-trash:not([hidden])')
+        pg.click('#pm-trash')
+        pg.wait_for_selector(f'#bar-items [data-half="{SID}"]')
+        assert pg.locator(f'#bar-items [data-restore="{SID}"]').count() == 0
+        erase_forever(pg, SID)                                                   # the second one, in the Trash
+        pg.wait_for_selector('#bar-items .msg.ok')
+        assert of(pg, SID) == []
+
+
+def test_a_copy_whose_company_link_could_not_be_saved_says_so(make):
+    for lang, note in (('ar', 'لم يُحفظ ربط النسخة بشركة الأصل: اخترها في تبويب «بيانات الشركة».'),
+                       ('en', 'The copy’s link to the original’s company was not saved: choose it in the «Company data» tab.')):
+        pg = make(seed=two_dossiers(), lang=lang)
+        at(pg, 's10')
+        pg.click('#tab-product')
+        pg.evaluate("window.__writeFail = 'runs/'")                              # the copy's sheet is written; its run is refused
+        pg.click('#dup-file')
+        pg.wait_for_selector('#save-msg.ok')
+        said = pg.inner_text('#save-msg')
+        assert note in said and ('Examplin (نسخة)' if lang == 'ar' else 'Examplin (copy)') in said
+        nid = pg.evaluate("(a) => [...window.__docs.keys()].filter((p) => p.startsWith('sheets/')).map((p) => p.split('/')[1]).find((id) => !a.includes(id))",
+                          [SID, SID2])
+        assert of(pg, nid) == ['sheets/' + nid]                                  # the copy is there, with no run: no company linked yet
+        pg.evaluate('window.__writeFail = null')
+        clean(pg)
+
+
 def test_the_page_keeps_to_formal_arabic_and_names_no_real_product():
     text = PAGE.read_text(encoding='utf-8')
     said = re.sub(r'(?m)(^|\s)//.*$', '', re.sub(r'(?s)/\*.*?\*/|<!--.*?-->', '', text))      # what the page says; the comments quote his own words
@@ -3595,6 +3889,12 @@ def test_products_can_be_searched_by_product_company_or_active_ingredient(make):
     pg.fill('#bar-q', 'زقزقة')                                             # nothing matches: said, and no file shown
     until(pg, "document.querySelectorAll('#bar-items .sv').length === 0")
     assert 'لا ملف يطابق' in pg.inner_text('#bar-items')
+    assert pg.evaluate("document.querySelector('#bar-co-name').textContent") == 'نتائج البحث'   # the heading alone: no count, and no word for the absent count
+    clean(pg)
+    pg.fill('#bar-q', 'Otherin')
+    until(pg, "document.querySelector('#bar-co-name').textContent === 'نتائج البحث(١ ملف)'")
+    pg.fill('#bar-q', 'زقزقة')
+    until(pg, "document.querySelector('#bar-co-name').textContent === 'نتائج البحث'")
     pg.fill('#bar-q', '')                                                  # cleared: back to the chosen company's products
     until(pg, "document.querySelectorAll('#bar-items .sv').length === 2")
     assert set(listed_ids(pg)) == {SID, SID4}
@@ -4447,3 +4747,115 @@ def test_the_tab_strip_and_step_heading_read_in_english(make):
     assert 'Reading' in tabs and 'The report' in tabs and 'Product data' in tabs
     assert pg.inner_text('#step-h') == 'Step 10 — The report'
 
+
+def test_the_file_list_and_the_trash_read_in_english(make):
+    """His interface is English: «Your files», each row's place and date, the Trash and all it says — no Arabic left in them.
+    Only what shows follows the language: the line to eBOX stays as STEPS.md reads it."""
+    arabic = "/[؀-ۿ]/.test(['#pm-files-h', '#pm-trash', '#bar-items'].map((q) => document.querySelector(q).textContent).join(' '))"
+    pg = make(lang='en')
+    pg.click('#bar-home')
+    assert pg.inner_text('#pm-files-h') == 'Your files' and pg.inner_text('#bar-items') == 'No saved files yet: every file you start is kept here.'
+    pg = make(lang='en', seed=two_dossiers())
+    at(pg, 's10')
+    pg.click('#bar-home')
+    assert pg.inner_text('#pm-files-h') == 'Your files' and pg.is_hidden('#pm-trash') and home_stats(pg)[0] == '2'
+    rows = listed(pg)
+    assert rows[0][2][-2].startswith('Open now · ') and rows[0][2][-1].startswith('Last updated ') and rows[1][2][-1].startswith('Last updated ')
+    assert pg.inner_text('#bar-co-name .count') == '(2 files)' and pg.inner_text('#bar-cos .co-pick span') == '2 files'
+    assert not pg.evaluate(arabic)
+    pg.fill('#bar-q', 'zzz')
+    until(pg, "document.querySelector('#bar-items').textContent === 'No file matches «zzz».'")
+    assert pg.inner_text('#bar-co-name') == 'Search results'
+    pg.fill('#bar-q', 'other')
+    until(pg, "document.querySelector('#bar-co-name').textContent === 'Search results(1 file)'")
+    pg.fill('#bar-q', '')
+    pg.keyboard.press('Escape')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.wait_for_selector('#cancel-ask:not([hidden])')
+    assert 'The file «Examplin» will be moved to the Trash' in pg.inner_text('#cancel-t')
+    pg.click('#cancel-yes')
+    until(pg, "document.querySelector('#save-msg').textContent.startsWith('The file «Examplin» was moved to the Trash.')")
+    pg.click('#bar-home')
+    pg.wait_for_selector('#pm-trash:not([hidden])')
+    assert pg.inner_text('#pm-trash') == 'Trash (1)' and pg.inner_text('#pm-files-h') == 'Your files' and home_stats(pg)[0] == '1'
+    pg.click('#pm-trash')
+    assert pg.inner_text('#pm-files-h') == 'Trash' and pg.inner_text('#pm-trash') == '↩ Your files'
+    assert pg.inner_text('#bar-items .msg.ok') == '«Examplin» was moved here. «Restore» brings it back with all its data.'
+    assert pg.inner_text('#bar-items .hint').startswith('The files here are out of your lists but not erased.')
+    assert pg.inner_text(f'#bar-items [data-restore="{SID}"]') == 'Restore' and pg.inner_text(f'#bar-items [data-forever="{SID}"]') == 'Delete for good'
+    assert pg.inner_text('#bar-items .tr-info span:last-child').startswith('Deleted ') and not pg.evaluate(arabic)
+    pg.click(f'#bar-items [data-forever="{SID}"]')
+    assert pg.inner_text('#bar-items .tr-warn') == 'It will be erased for good and cannot be restored. Are you sure?'
+    assert pg.inner_text(f'#bar-items [data-forever-yes="{SID}"]') == 'Yes, erase it for good' and pg.inner_text('#bar-items [data-forever-no]') == 'Cancel'
+    pg.click('#bar-items [data-forever-no]')
+    pg.click(f'#bar-items [data-restore="{SID}"]')
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert pg.inner_text('#bar-items .msg') == '«Examplin» was restored with all its data. It is now under «Your files».'
+    assert pg.inner_text('#bar-items .muted') == 'The Trash is empty.' and not pg.evaluate(arabic)
+    pg.click('#pm-trash')                                                  # back to his files, and the same file to the Trash again — to erase it
+    pg.click(f'#bar-items [data-bar-open="{SID}"]')
+    until(pg, "document.querySelector('#bar-list').hidden")
+    pg.click('#tab-product')
+    to_trash(pg)
+    pg.click('#bar-home')
+    pg.wait_for_selector('#pm-trash:not([hidden])')
+    pg.click('#pm-trash')
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert pg.inner_text('#bar-items .msg') == ('The file «Examplin» was erased for good. The company data stays under «Saved companies».'
+                                                ' eBOX was told to stop work on it and delete what it held of it on its machine.')
+    assert not pg.evaluate(arabic) and of(pg, SID) == []
+    told = sent(pg)
+    assert len(told) == 1 and told[0]['text'].startswith('ألغيتُ هذا الملف') and told[0]['text'].endswith(f'الملف «Examplin» ({SID}).')   # eBOX is told in its own words, whatever the interface
+
+
+def test_an_erase_the_page_could_not_send_says_why_in_english(make):
+    pg = make(lang='en', seed=two_dossiers(), init="window.__sendFail = 'consent_required';")
+    at(pg, 's10')
+    pg.click('#tab-product')
+    to_trash(pg)
+    pg.click('#bar-home')
+    pg.wait_for_selector('#pm-trash:not([hidden])')
+    pg.click('#pm-trash')
+    erase_forever(pg, SID)
+    pg.wait_for_selector('#bar-items .msg.bad')
+    assert pg.inner_text('#bar-items .msg') == 'Not sent: you need to allow the page to comment in your name, then press again.'
+    assert len(of(pg, SID)) == 13 and pg.evaluate('window.__deleted') == []          # nothing erased
+    pg.click(f'#bar-items [data-forever-yes="{SID}"]')                               # allowed now: the same press goes through
+    pg.wait_for_selector('#bar-items .msg.ok')
+    assert of(pg, SID) == [] and len(sent(pg)) == 1
+
+
+def test_what_a_sheet_says_of_its_saving_reads_in_english(make):
+    """The words of a sheet's own saving follow the interface: a draft brought back, a save the store refused, a file with no name
+    yet, and a request that was kept but did not reach eBOX from the page."""
+    draft = {'form': {'name': 'Draftin'}, 'from': {}, 'id': None, 'created': None, 'papers': [], 'reads': [], 'co': None}
+    pg = make(lang='en', init="localStorage.setItem('ebox-sheet-draft', %s);" % json.dumps(json.dumps(draft)))
+    until(pg, "document.querySelector('#f-name').value === 'Draftin'")
+    assert pg.inner_text('#save-msg') == 'A sheet that was not saved yet was restored.'
+    pg.evaluate('window.__writeFail = true')
+    pg.click('#save')
+    pg.wait_for_selector('#save-msg.bad')
+    assert pg.inner_text('#save-msg') == 'Saving failed (unavailable). Try again.'
+    seed = seeded(run_of('s1', 1), {1: record(1)})
+    seed['sheets/' + SID] = dict(SHEET, name='')                                     # saved with no name yet
+    pg = make(lang='en', seed=seed, init="window.__canSend = 'no_session';")
+    at(pg, 's1')
+    pg.click('#tab-product')
+    pg.click('#cancel')
+    pg.wait_for_selector('#cancel-ask:not([hidden])')
+    assert pg.inner_text('#cancel-t').startswith('The file «Untitled» will be moved to the Trash')
+    pg.click('#cancel-no')
+    pg.click('#tab-s1')
+    pg.click('#next-step [data-hand="2"]')
+    at(pg, 's2')
+    assert pg.inner_text('#next-step .msg') == 'Your request was saved, but it did not reach eBOX from the page. Tell eBOX in the chat: «continue».'
+    assert sent(pg) == [] and doc(pg, 'runs/' + SID)['asked']['2']['id']
+    pg = make(lang='en', seed=seeded(run_of('s1', 1), {1: record(1)}))
+    at(pg, 's1')
+    pg.click('#next-step [data-hand="2"]')
+    at(pg, 's2')
+    until(pg, "!!document.querySelector('#next-step .msg')")
+    assert pg.inner_text('#next-step .msg') == 'Sent to eBOX: it is working now, and updates this tab by itself.'
+    assert sent(pg)[-1]['text'].startswith('نفّذ الخطوة 2 (') and sent(pg)[-1]['text'].endswith(f' — الملف «Examplin» ({SID}).')   # the line to eBOX keeps its Arabic frame

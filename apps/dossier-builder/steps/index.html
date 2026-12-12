@@ -251,6 +251,7 @@ details.fix > summary { cursor: pointer; font-size: 13px; color: var(--accent); 
 .tr-info span { font-size: 12px; color: var(--soft); }
 .tr-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .tr-warn { font-size: 12.5px; color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+.tr-info .tr-half { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .pm-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .pm-cos { border-inline-end: 0; border-bottom: 1px solid var(--line); max-height: 34vh; }
@@ -1114,7 +1115,7 @@ Answer with one JSON object of exactly this shape:
     if (S.dropping) return false;                                      // the dossier is being deleted: nothing of it is written again
     clearNeeds(t);
     if (!next && !s.id && blankSheet(t)) { say('#' + sp.msgEl, 'bad', sp.empty); return false; }      // nothing of his to keep yet
-    if (!S.db) { say('#' + sp.msgEl, 'bad', 'لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.'); return false; }
+    if (!S.db) { say('#' + sp.msgEl, 'bad', T('لا تُحفظ الأوراق في هذا العرض؛ افتح الصفحة من claude.ai.', 'Sheets are not saved in this view; open the page from claude.ai.')); return false; }
     const btn = $('#' + sp.saveBtn); btn.disabled = true;
     const now = new Date().toISOString(), id = s.id || uid(sp.idp);
     const data = Object.fromEntries(sp.rows.map((r) => [r.k, tidyOf(r, s.form[r.k])]));
@@ -1127,7 +1128,7 @@ Answer with one JSON object of exactly this shape:
       miss.forEach((r) => $('#' + sp.pfx + 'row-' + r.k).classList.add('need'));
       say('#' + sp.msgEl, 'ok', sp.saved + '.' + (miss.length ? ' ' + missWord(t, miss) : ''));
       return true;
-    } catch (err) { say('#' + sp.msgEl, 'bad', 'تعذّر الحفظ (' + ((err && (err.code || err.message)) || 'خطأ') + '). أعد المحاولة.'); return false; }
+    } catch (err) { say('#' + sp.msgEl, 'bad', T('تعذّر الحفظ (', 'Saving failed (') + ((err && (err.code || err.message)) || T('خطأ', 'error')) + T('). أعد المحاولة.', '). Try again.')); return false; }
     finally { btn.disabled = false; }
   }
   function wire(t) {
@@ -2166,7 +2167,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
           room: { show: 'all', q: '', at: null, doc: 0, front: false, link: '' }, roomSig: '', view: null, prog: null, tick: 0 };
   const sidNow = () => S.f.product.id || null;                       // the dossier is the saved product sheet that is open
   const runNow = () => (sidNow() && S.R.runs[sidNow()]) || null;
-  const nameNow = () => clean(S.f.product.form.name, 120) || 'بلا اسم';
+  const nameNow = () => clean(S.f.product.form.name, 120) || T('بلا اسم', 'Untitled');
   const reachedIdx = (run) => (run && run.cancelled ? 0 : Math.max(0, ORDER.indexOf((run && run.reached) || 'product')));   // a cancelled dossier: its sheet only
   const askedOf = (run, n) => (run && isMap(run.asked) && isMap(run.asked[n]) && run.asked[n].id ? run.asked[n] : null);
   const recOf = (n) => { const r = S.R.steps[n], a = askedOf(runNow(), n); return isMap(r) && a && r.request === a.id ? r : null; };   // of his last request
@@ -2271,7 +2272,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const filesH = $('#pm-files-h'), q = (S.barQ || '').trim();
     if (q) { dash.hidden = true; if (filesH) filesH.hidden = true; return; }     // while he searches, the results take the whole area
     dash.hidden = false; if (filesH) filesH.hidden = false;
-    const items = Array.isArray(S.f.product.items) ? S.f.product.items : [];
+    const items = (Array.isArray(S.f.product.items) ? S.f.product.items : []).filter((x) => !x.trashed);   // the tallies count his files, never what he moved to the Trash
     const coItems = Array.isArray(S.f.company.items) ? S.f.company.items : [];
     const companyOf = (id) => { const r = S.R.runs[id]; return r && r.company && coItems.some((x) => x.id === r.company) ? r.company : null; };
     const coSet = new Set(), actSet = new Set(), reach = Array.from({ length: STEPS_N + 1 }, () => 0);
@@ -2321,6 +2322,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
   // the dossier's life: the files in his lists are the ones not in the trash; a trashed sheet carries `trashed: {at}` and is hidden
   // from every list until he restores it or empties it. `cancelled` on its run stops its work on the machine (STEPS.md §3).
   const liveItems = () => S.f.product.items.filter((x) => !x.trashed);
+  // an erase for good that began and did not finish: its run is marked for eBOX's session, which was told to delete its work, and part of
+  // its files may be gone already — so it cannot come back whole. The Trash offers it no «استرجِع»: the same «احذف نهائيًا» finishes it.
+  const halfErased = (sid) => !!((S.R.runs[sid] || {}).cancelled);
   const trashItems = () => S.f.product.items.filter((x) => x.trashed)
     .sort((a, b) => String((b.trashed && b.trashed.at) || '').localeCompare(String((a.trashed && a.trashed.at) || '')));
   function paintBar() {
@@ -2333,37 +2337,49 @@ Write the one sheet they give together, as the documents stand at the latest dat
       prog.title = T('اكتمال الملف: ', 'File completion: ') + AR(p) + T('٪', '%'); prog.setAttribute('aria-label', T('اكتمال الملف ', 'File completion ') + AR(p) + T(' بالمئة', ' percent')); }
     if (barOpen()) paintBarList();
   }
-  function paintBarList() {
+  // the keyboard's place in «الرئيسية»: every repaint — his own press, or a snapshot from the store while eBOX works — builds the rows anew and
+  // takes the focus away with the button it stood on. So that button is found again by what it does and whose it is, and the focus goes back to it.
+  const FOCUS_KEYS = ['data-bar-open', 'data-co', 'data-restore', 'data-forever', 'data-forever-yes', 'data-forever-no'];
+  const focusKey = () => { const a = document.activeElement, host = a && a.closest ? a.closest('#bar-items, #bar-cos, #pm-dash') : null; if (!host) return null;
+    if (a.classList.contains('pm-cta')) return [host.id, 'class', 'pm-cta'];
+    const k = FOCUS_KEYS.find((x) => a.hasAttribute(x)); return k ? [host.id, k, a.getAttribute(k)] : null; };
+  const refocus = (key) => { if (!key || !barOpen()) return;
+    const a = document.activeElement; if (a && a !== document.body && a.isConnected) return;               // the focus stands somewhere: leave it there
+    const n = [...$('#' + key[0]).querySelectorAll('button')].find((b) => (key[1] === 'class' ? b.classList.contains(key[2]) : b.getAttribute(key[1]) === key[2]));
+    if (n && !n.disabled) n.focus({ preventScroll: true }); };
+  function paintBarList() { const keep = focusKey(); paintBarListNow(); refocus(keep); }
+  function paintBarListNow() {
     const trashN = trashItems().length, tbtn = $('#pm-trash');             // «سلة المحذوفات»: يظهر زرها إن كان فيها شيء أو كان معروضًا الآن
     tbtn.hidden = !trashN && !S.barTrash;
-    tbtn.textContent = S.barTrash ? '↩ ملفاتك' : ('سلة المحذوفات' + (trashN ? ' (' + AR(trashN) + ')' : ''));
+    tbtn.textContent = S.barTrash ? T('↩ ملفاتك', '↩ Your files') : (T('سلة المحذوفات', 'Trash') + (trashN ? ' (' + AR(trashN) + ')' : ''));
     tbtn.setAttribute('aria-pressed', S.barTrash ? 'true' : 'false');
     if (S.barTrash) return paintTrash();
     paintHome();                                                           // the program home above his files; it hides itself while he searches
     const st = S.f.product, co = S.f.company, sid = sidNow(), items = liveItems();    // قوائمه لا تعرض المحذوف
     const box = $('#bar-items'), cosBox = $('#bar-cos'), search = $('#bar-search'), head = $('#bar-co-name');
-    $('#pm-files-h').textContent = 'ملفاتك';
+    $('#pm-files-h').textContent = T('ملفاتك', 'Your files');
     const note = (text) => { search.hidden = true; cosBox.replaceChildren(); head.hidden = true; box.replaceChildren(el('p', { class: 'muted', text })); };
-    if (!S.ready) return note('جارٍ تحميل ملفاتك…');
-    if (!S.db) return note('لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.');
-    if (st.loading) return note(st.stale ? 'تعذّر الوصول إلى ملفاتك الآن.' : 'جارٍ تحميل ملفاتك…');
-    if (!items.length) return note(trashN ? 'كل ملفاتك الآن في «سلة المحذوفات» (' + AR(trashN) + '): استرجِع منها ما تريد.' : 'لا ملفات محفوظة بعد: يُحفظ هنا كل ملف تبدؤه.');
+    if (!S.ready) return note(T('جارٍ تحميل ملفاتك…', 'Loading your files…'));
+    if (!S.db) return note(T('لا تُحفظ الملفات في هذا العرض؛ افتح الصفحة من claude.ai.', 'Files are not saved in this view; open the page from claude.ai.'));
+    if (st.loading) return note(st.stale ? T('تعذّر الوصول إلى ملفاتك الآن.', 'Your files cannot be reached right now.') : T('جارٍ تحميل ملفاتك…', 'Loading your files…'));
+    if (!items.length) return note(trashN ? T('كل ملفاتك الآن في «سلة المحذوفات» (' + AR(trashN) + '): استرجِع منها ما تريد.', 'All your files are now in the «Trash» (' + AR(trashN) + '): restore what you want from it.')
+      : T('لا ملفات محفوظة بعد: يُحفظ هنا كل ملف تبدؤه.', 'No saved files yet: every file you start is kept here.'));
     search.hidden = false; head.hidden = false;
     // «مدير المنتجات»: الشركة منفصلة عن المنتج — الشركات في قائمة جانبية، ومنتجات الشركة المختارة أمامها، والبحث يشمل الشركات كلها.
     // الشركة من ورقة الشركة المرتبطة بالملف (S.R.runs[id].company)، والمواد الفعّالة من ورقة المستحضر؛ لا شيء يُستنتج من غير مصدره في الورقتين.
     const NO_CO = '\u0000';
     const coKeyOf = (id) => { const r = S.R.runs[id]; return r && r.company && co.items.some((x) => x.id === r.company) ? r.company : NO_CO; };
     const coSheet = (key) => (key === NO_CO ? null : co.items.find((x) => x.id === key) || null);
-    const coTitleOf = (key) => { const c = coSheet(key); return key === NO_CO ? 'بلا شركة محدّدة' : (c ? SPECS.company.title(c) : 'شركة'); };
+    const coTitleOf = (key) => { const c = coSheet(key); return key === NO_CO ? T('بلا شركة محدّدة', 'No company set') : (c ? SPECS.company.title(c) : T('شركة', 'Company')); };
     const acts = (s) => (Array.isArray(s.substances) ? s.substances.map((x) => x && x.name).filter(Boolean) : []);
     const hay = (s) => { const c = coSheet(coKeyOf(s.id)); return [SPECS.product.title(s), SPECS.product.sub(s), c ? SPECS.company.title(c) : '', c ? (c.name_en || '') : '', acts(s).join(' ')].join(' ').toLowerCase(); };
     const q = (S.barQ || '').trim().toLowerCase();
-    const count = (n) => AR(n) + (n === 1 ? ' ملف' : ' ملفات');
+    const count = (n) => T(AR(n) + (n === 1 ? ' ملف' : ' ملفات'), cnt(n, 'file', 'files'));
     const row = (s) => { const run = S.R.runs[s.id] || null, on = s.id === sid;
       return el('li', {}, el('button', { type: 'button', class: 'sv' + (on ? ' on' : ''), 'data-bar-open': s.id, 'aria-current': on ? 'true' : null },
         el('b', { dir: 'auto', text: SPECS.product.title(s) }), SPECS.product.sub(s) ? el('span', { dir: 'auto', text: SPECS.product.sub(s) }) : null,
-        el('span', {}, on ? el('span', { class: 'now', text: 'مفتوح الآن · ' }) : null, on && roomRec() ? ROOM_NAME : whereOf(run)),
-        el('span', { text: 'آخر تحديث ' + when((run && run.updated) || s.updated) }))); };
+        el('span', {}, on ? el('span', { class: 'now', text: T('مفتوح الآن · ', 'Open now · ') }) : null, on && roomRec() ? ROOM_NAME : whereOf(run)),
+        el('span', { text: T('آخر تحديث ', 'Last updated ') + when((run && run.updated) || s.updated) }))); };
     // الشركات على الجانب، لكل منها عدد ملفاتها، و«بلا شركة محدّدة» في الآخر
     const keys = [], tally = new Map();
     for (const s of items) { const k = coKeyOf(s.id); if (!tally.has(k)) { tally.set(k, 0); keys.push(k); } tally.set(k, tally.get(k) + 1); }
@@ -2374,9 +2390,9 @@ Write the one sheet they give together, as the documents stand at the latest dat
       el('b', { dir: 'auto', text: coTitleOf(k) }), el('span', { text: count(tally.get(k)) }))));
     if (q) {                                                               // البحث: منتجات من كل الشركات في قائمة واحدة
       const found = items.filter((s) => hay(s).includes(q));
-      head.replaceChildren(el('b', { text: 'نتائج البحث' }), found.length ? el('span', { class: 'count', text: '(' + count(found.length) + ')' }) : null);
+      head.replaceChildren(...[el('b', { text: T('نتائج البحث', 'Search results') }), found.length ? el('span', { class: 'count', text: '(' + count(found.length) + ')' }) : null].filter(Boolean));   // no count for nothing found: a raw DOM call would write the word «null» for an absent child
       return box.replaceChildren(found.length ? el('ul', { class: 'bar-items' }, ...found.map(row))
-        : el('p', { class: 'muted', text: 'لا ملف يطابق «' + (S.barQ || '').trim() + '».' }));
+        : el('p', { class: 'muted', text: T('لا ملف يطابق «', 'No file matches «') + (S.barQ || '').trim() + '».' }));
     }
     const mine = items.filter((s) => coKeyOf(s.id) === S.barCo);        // منتجات الشركة المختارة أمامها
     head.replaceChildren(el('b', { dir: 'auto', text: coTitleOf(S.barCo) }), el('span', { class: 'count', text: '(' + count(mine.length) + ')' }));
@@ -2387,33 +2403,41 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const box = $('#bar-items'), cosBox = $('#bar-cos'), search = $('#bar-search'), head = $('#bar-co-name');
     $('#pm-dash').replaceChildren();                                        // لوحة الرئيسية لا تظهر فوق السلة
     search.hidden = true; cosBox.replaceChildren(); head.hidden = true;
-    $('#pm-files-h').textContent = 'سلة المحذوفات';
+    $('#pm-files-h').textContent = T('سلة المحذوفات', 'Trash');
     const items = trashItems(), msg = S.trashMsg;
-    const count = (n) => AR(n) + (n === 1 ? ' ملف' : ' ملفات');
     const forever = S.R.forever && items.find((x) => x.id === S.R.forever) ? S.R.forever : null;
     const row = (s) => el('li', {}, el('div', { class: 'tr-row' },
       el('div', { class: 'tr-info' }, el('b', { dir: 'auto', text: SPECS.product.title(s) }),
         SPECS.product.sub(s) ? el('span', { dir: 'auto', text: SPECS.product.sub(s) }) : null,
-        el('span', { text: 'حُذف ' + when(s.trashed && s.trashed.at) })),
+        el('span', { text: T('حُذف ', 'Deleted ') + when(s.trashed && s.trashed.at) }),
+        halfErased(s.id) ? el('span', { class: 'tr-half', 'data-half': s.id, text: T('بدأ محوه نهائيًا ولم يكتمل، فلا يُسترجع: «احذف نهائيًا» يُكمل محوه.',
+          'Its erase for good began and did not finish, so it cannot be restored: «Delete for good» finishes it.') }) : null),
       forever === s.id
-        ? el('div', { class: 'tr-acts' }, el('span', { class: 'tr-warn', text: 'يُمحى نهائيًا ولا يمكن استرجاعه. متأكد؟' }),
-            el('button', { type: 'button', class: 'btn sm danger on', 'data-forever-yes': s.id, disabled: S.R.busy || null }, 'نعم، امحُه نهائيًا'),
-            el('button', { type: 'button', class: 'btn sm', 'data-forever-no': '1', disabled: S.R.busy || null }, 'تراجع'))
+        ? el('div', { class: 'tr-acts' }, el('span', { class: 'tr-warn', text: T('يُمحى نهائيًا ولا يمكن استرجاعه. متأكد؟', 'It will be erased for good and cannot be restored. Are you sure?') }),
+            el('button', { type: 'button', class: 'btn sm danger on', 'data-forever-yes': s.id, disabled: S.R.busy || null }, T('نعم، امحُه نهائيًا', 'Yes, erase it for good')),
+            el('button', { type: 'button', class: 'btn sm', 'data-forever-no': s.id, disabled: S.R.busy || null }, T('تراجع', 'Cancel')))
         : el('div', { class: 'tr-acts' },
-            el('button', { type: 'button', class: 'btn sm primary', 'data-restore': s.id, disabled: S.R.busy || null }, 'استرجِع'),
-            el('button', { type: 'button', class: 'btn sm danger', 'data-forever': s.id, disabled: S.R.busy || null }, 'احذف نهائيًا'))));
+            halfErased(s.id) ? null : el('button', { type: 'button', class: 'btn sm primary', 'data-restore': s.id, disabled: S.R.busy || null }, T('استرجِع', 'Restore')),
+            el('button', { type: 'button', class: 'btn sm danger', 'data-forever': s.id, disabled: S.R.busy || null }, T('احذف نهائيًا', 'Delete for good')))));
     put(box,
       msg ? el('p', { class: 'msg ' + msg[0], role: 'status', text: msg[1] }) : null,
-      el('p', { class: 'hint', text: 'الملفات هنا محذوفة من قوائمك لكنها لم تُمحَ. «استرجِع» يعيد الملف بكامل بياناته، و«احذف نهائيًا» يمحوه ويفرّغ مساحته. وهي تظل محسوبة على مساحة الصفحة حتى تُمحى نهائيًا.' }),
-      items.length ? el('ul', { class: 'bar-items trash' }, ...items.map(row)) : el('p', { class: 'muted', text: 'السلة فارغة.' }));
+      el('p', { class: 'hint', text: T('الملفات هنا محذوفة من قوائمك لكنها لم تُمحَ. «استرجِع» يعيد الملف بكامل بياناته، و«احذف نهائيًا» يمحوه ويفرّغ مساحته. وهي تظل محسوبة على مساحة الصفحة حتى تُمحى نهائيًا.',
+        'The files here are out of your lists but not erased. «Restore» brings a file back with all its data, and «Delete for good» erases it and frees its space. They still count toward the page’s storage until they are erased for good.') }),
+      items.length ? el('ul', { class: 'bar-items trash' }, ...items.map(row)) : el('p', { class: 'muted', text: T('السلة فارغة.', 'The Trash is empty.') }));
   }
+  // the keyboard's place in the Trash: a repaint takes the pressed button away, so the focus is put where his next move is
+  const trashFocus = (sel) => { if (!barOpen() || !S.barTrash) return;
+    const a = document.activeElement; if (a && a !== document.body && a.isConnected && !a.closest('#bar-items')) return;   // he has moved on: leave him there
+    const n = (sel && $('#bar-items ' + sel)) || $('#bar-items button') || $('#pm-trash'); if (n) n.focus({ preventScroll: true }); };
   function closeBar(focus) {
     if (!barOpen()) return;
+    if (S.barTrash && !S.R.busy) S.trashMsg = null;          // what the Trash said was read there and goes with it; the word of an erase still running is kept for his next look
     $('#bar-list').hidden = true; $('#bar-home').setAttribute('aria-expanded', 'false');
     if (focus) $('#bar-home').focus();
   }
   $('#bar-home').addEventListener('click', () => {            // «الرئيسية»: تفتح «مدير المنتجات» — كل الملفات وأدوات البرنامج — وتُغلقه إن كان مفتوحًا، دون المساس بالورقة المفتوحة
     if (barOpen()) return closeBar(true);
+    S.barTrash = false; S.R.forever = null;                  // «الرئيسية» always opens on the home and his files — never on the Trash he looked at last, nor on a half-asked erase
     $('#bar-list').hidden = false; $('#bar-home').setAttribute('aria-expanded', 'true'); paintBarList();
     const main = $('#bar-list .pm-main'); if (main) main.scrollTop = 0;     // the home shows first; focus a file without scrolling past the hero
     ($('#bar-items [aria-current="true"]') || $('#bar-items button') || $('#bar-close')).focus({ preventScroll: true });
@@ -2429,10 +2453,10 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (S.barTrash) {                                         // سلة المحذوفات: استرجاع، أو محو نهائي بخطوتين
       const fn = e.target.closest('[data-forever-no]'), fy = e.target.closest('[data-forever-yes]'),
         f = e.target.closest('[data-forever]'), r = e.target.closest('[data-restore]');
-      if (fn) { S.R.forever = null; return paintTrash(); }
+      if (fn) { S.R.forever = null; paintTrash(); return trashFocus('[data-forever="' + fn.dataset.foreverNo + '"]'); }
       if (S.R.busy) return;
       if (fy) return eraseDossier(fy.dataset.foreverYes);
-      if (f) { S.R.forever = f.dataset.forever; S.trashMsg = null; return paintTrash(); }   // ask once before the irreversible erase
+      if (f) { S.R.forever = f.dataset.forever; S.trashMsg = null; paintTrash(); return trashFocus('[data-forever-no]'); }   // ask once before the irreversible erase; «تراجع» is the one at hand
       if (r) return restoreDossier(r.dataset.restore);
       return;
     }
@@ -2441,7 +2465,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     openSaved('product', b.dataset.barOpen, () => { closeBar(false); S.R.want = 'last'; settle(); }, null, $('#bar-items'));
   });
   $('#pm-trash').addEventListener('click', () => {            // «سلة المحذوفات» ↔ «ملفاتك»: يبدّل العرض دون المساس بالملف المفتوح
-    S.barTrash = !S.barTrash; S.R.forever = null; S.trashMsg = null;
+    S.barTrash = !S.barTrash; S.R.forever = null;
+    if (!S.barTrash) S.trashMsg = null;                       // what the Trash last said is read there once, and goes when he leaves it
     paintBarList();
     ($('#bar-items button') || $('#pm-trash')).focus({ preventScroll: true });
   });
@@ -2465,7 +2490,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   });
   const msgOf = (key) => { const m = S.R.msg[key]; return m ? el('p', { class: 'msg ' + m[0], role: 'status', 'data-msg': key, text: m[1] }) : null; };
   const NO_STORE = T('لا يُحفظ شيء في هذا العرض؛ افتح الصفحة من claude.ai.', 'Nothing is saved in this view; open the page from claude.ai.');
-  const errOf = (e) => (e && (e.code || e.message)) || 'خطأ';
+  const errOf = (e) => (e && (e.code || e.message)) || T('خطأ', 'error');
   // a sentence with Arabic in it reads right to left even when it opens with a Latin term («Module 1 …», «eCTD …»); a value without Arabic keeps its own direction
   const dirOf = (s) => (/[\u0600-\u06FF]/.test(s) ? 'rtl' : 'auto');
   const val = (v) => { const s = v == null ? '' : String(v); return el('bdi', { dir: dirOf(s), text: s }); };
@@ -2492,13 +2517,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
     try { const anchor = await S.comments.anchorFor(btn); await S.comments.sendToClaude({ anchor, text }); return 'sent'; }
     catch (e) {
       const code = e && e.code;
-      if (code === 'consent_required') { tell('bad', 'لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.'); return 'stop'; }
-      if (code === 'rate_limited') { tell('bad', 'أُرسل طلب قبل قليل؛ انتظر قليلًا ثم اضغط مرة أخرى.'); return 'stop'; }
+      if (code === 'consent_required') { tell('bad', T('لم يُرسل: يلزم أن تسمح للصفحة بأن تعلّق باسمك، ثم اضغط مرة أخرى.', 'Not sent: you need to allow the page to comment in your name, then press again.')); return 'stop'; }
+      if (code === 'rate_limited') { tell('bad', T('أُرسل طلب قبل قليل؛ انتظر قليلًا ثم اضغط مرة أخرى.', 'A request was sent a moment ago; wait a little, then press again.')); return 'stop'; }
       if (['forbidden', 'not_granted', 'capability_disabled', 'capability_removed', 'unavailable'].includes(code)) S.ask = 'off';
       return 'chat';
     }
   }
-  const sentWord = (how) => (how === 'sent' ? ['ok', 'أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.'] : ['bad', 'حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ' + CHAT]);
+  const sentWord = (how) => (how === 'sent' ? ['ok', T('أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.', 'Sent to eBOX: it is working now, and updates this tab by itself.')]
+    : ['bad', T('حُفظ طلبك، ولم يصل إلى eBOX من الصفحة. ', 'Your request was saved, but it did not reach eBOX from the page. ') + CHAT]);
 
   // the run document: one write at a time, each a merge of what the press changed (a key set to null is taken away)
   let runQueue = Promise.resolve();
@@ -2635,7 +2661,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const linked = none && run && run.company ? st.items.find((x) => x.id === run.company) : null;
     const co = t === 'company' && none && !wait && !dead && !gone && !linked ? coReadOffer() : null;
     const text = dead ? T('تعذّر الوصول إلى بيانات الملف الآن؛ افتح الصفحة من جديد بعد قليل.', 'The file data cannot be reached right now; reopen the page in a moment.') : wait ? T('جارٍ تحميل بيانات الملف…', 'Loading the file data…')
-      : S.dropping ? T('جارٍ إلغاء الملف وحذفه من الصفحة…', 'Cancelling the file and removing it from the page…') : gone ? T('أُلغي هذا الملف ولم يكتمل حذفه: اضغط «إلغاء الملف» مرة أخرى ليكتمل.', 'This file was cancelled and its deletion did not finish: press «Cancel the file» again to finish it.')
+      : S.dropping ? T('جارٍ إلغاء الملف وحذفه من الصفحة…', 'Cancelling the file and removing it from the page…') : gone ? T('بدأ محو هذا الملف نهائيًا ولم يكتمل: اضغط «احذف الملف»، ثم «احذف نهائيًا» من «سلة المحذوفات» ليكتمل محوه.',
+        'The erase of this file for good began and did not finish: press «Delete the file», then «Delete for good» in the «Trash» to finish it.')
       : t === 'product' ? (at >= 1 ? (saved ? T('التالي: بيانات الشركة.', 'Next: company data.') : T('يحفظ «التالي» تعديلاتك، ثم ينتقل إلى «بيانات الشركة».', '«Next» saves your edits, then moves to «Company data».'))
         : saved ? T('اضغط «التالي» ليظهر تبويب «بيانات الشركة».', 'Press «Next» for the «Company data» tab to appear.') : T('يحفظ «التالي» الورقة كما هي، ثم يظهر تبويب «بيانات الشركة».', '«Next» saves the sheet as it is, then the «Company data» tab appears.'))
         : !sidNow() ? T('احفظ ورقة المستحضر أولًا في تبويب «بيانات المستحضر».', 'Save the product sheet first, in the «Product data» tab.')
@@ -2673,7 +2700,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       const patch = t === 'product' ? { name: nameNow() } : none ? {} : { company: st.id };
       if (at < (t === 'product' ? 1 : 2)) patch.reached = t === 'product' ? 'company' : 'files';
       const same = run && !patch.reached && (t === 'product' ? run.name === patch.name : none || run.company === patch.company);
-      if (!same && !(await saveRun(sid, patch))) return flow(t, 'bad', 'تعذّر الحفظ الآن. اضغط «التالي» مرة أخرى.');
+      if (!same && !(await saveRun(sid, patch))) return flow(t, 'bad', T('تعذّر الحفظ الآن. اضغط «التالي» مرة أخرى.', 'Saving failed just now. Press «Next» again.'));
       S.R.busy = false; S.R.want = null;
       setTab(t === 'product' ? 'company' : 'files');
       try { window.scrollTo({ top: 0 }); } catch (e) { /* an old browser */ }          // the next tab is seen from its top: what it asks first
@@ -2729,7 +2756,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     try {
       await S.db.doc('sheets/' + sid).update({ trashed: { at } });
       const it = S.f.product.items.find((x) => x.id === sid); if (it) it.trashed = { at };     // the lists drop it before the snapshot returns
-      S.trashMsg = ['ok', 'نُقل «' + name + '» إلى هنا. «استرجِع» يعيده بكامل بياناته.'];
+      S.trashMsg = ['ok', T('نُقل «' + name + '» إلى هنا. «استرجِع» يعيده بكامل بياناته.', '«' + name + '» was moved here. «Restore» brings it back with all its data.')];
       turnTo(null);                                              // the open dossier is in the trash now: nothing of it stays on the page
       say(msg, 'ok', T('نُقل الملف «' + name + '» إلى سلة المحذوفات. افتح «الرئيسية» ثم «سلة المحذوفات» لتسترجعه أو تمحوه نهائيًا.',
         'The file «' + name + '» was moved to the Trash. Open «Home» then «Trash» to restore it or delete it for good.'));
@@ -2743,14 +2770,17 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const tell = (k, x) => { S.trashMsg = x ? [k, x] : null; paintTrash(); };
     if (!sid || S.R.busy || S.dropping || !it) return;
     if (!S.db) return tell('bad', NO_STORE);
+    if (!S.R.loaded || S.R.stale) return tell('bad', T('تعذّر الوصول إلى بيانات الملف الآن؛ أعد المحاولة بعد قليل.', 'The file data cannot be reached right now; try again in a moment.'));
+    if (halfErased(sid)) return tell('bad', T('بدأ محو هذا الملف نهائيًا ولم يكتمل، فلا يُسترجع: اضغط «احذف نهائيًا» ليكتمل محوه.',
+      'The erase of this file for good began and did not finish, so it cannot be restored: press «Delete for good» to finish it.'));
     const name = SPECS.product.title(it);
-    S.R.busy = true; tell('run', 'جارٍ استرجاع «' + name + '»…');
+    S.R.busy = true; tell('run', T('جارٍ استرجاع «' + name + '»…', 'Restoring «' + name + '»…'));
     try {
       await S.db.doc('sheets/' + sid).update({ trashed: null });   // taken away; all the dossier's data is intact
       it.trashed = null;                                           // the lists show it again at once
-      S.trashMsg = ['ok', 'استُرجع «' + name + '» بكامل بياناته. تجده الآن في «ملفاتك».'];
-    } catch (e) { S.trashMsg = ['bad', 'تعذّر الاسترجاع (' + errOf(e) + '). أعد المحاولة.']; }
-    finally { S.R.busy = false; paintSaved(); if (barOpen()) paintBarList(); }
+      S.trashMsg = ['ok', T('استُرجع «' + name + '» بكامل بياناته. تجده الآن في «ملفاتك».', '«' + name + '» was restored with all its data. It is now under «Your files».')];
+    } catch (e) { S.trashMsg = ['bad', T('تعذّر الاسترجاع (', 'Restoring failed (') + errOf(e) + T('). أعد المحاولة.', '). Try again.')]; }
+    finally { S.R.busy = false; paintSaved(); if (barOpen()) { paintBarList(); trashFocus(); } }
   }
   // «احذف نهائيًا» from the trash: the real deletion (the old «إلغاء الملف» core). Reads the store for the plan, tells eBOX, marks `cancelled`, erases.
   async function eraseDossier(sid) {
@@ -2759,19 +2789,19 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const tell = (k, x) => { S.trashMsg = x ? [k, x] : null; paintTrash(); };
     if (!sid || S.R.busy || S.dropping) return;
     if (!S.db) return tell('bad', NO_STORE);
-    if (!S.R.loaded || S.R.stale || S.f.product.loading) return tell('bad', 'تعذّر الوصول إلى بيانات الملف الآن؛ أعد المحاولة بعد قليل.');
-    const NO_FILES = 'محو ملفات هذا الملف غير متاح في هذا العرض، فلم يُمحَ شيء؛ افتح الصفحة من claude.ai.';
-    S.R.busy = true; tell('run', 'جارٍ محو «' + name + '» نهائيًا…');
+    if (!S.R.loaded || S.R.stale || S.f.product.loading) return tell('bad', T('تعذّر الوصول إلى بيانات الملف الآن؛ أعد المحاولة بعد قليل.', 'The file data cannot be reached right now; try again in a moment.'));
+    const NO_FILES = T('محو ملفات هذا الملف غير متاح في هذا العرض، فلم يُمحَ شيء؛ افتح الصفحة من claude.ai.', 'Erasing this file’s files is not available in this view, so nothing was erased; open the page from claude.ai.');
+    S.R.busy = true; tell('run', T('جارٍ محو «' + name + '» نهائيًا…', 'Erasing «' + name + '» for good…'));
     let how = 'none';
     try {
       let plan;
-      try { plan = await dropPlan(sid); } catch (e) { return tell('bad', 'تعذّر الوصول إلى بيانات الملف الآن، فلم يُمحَ شيء. أعد المحاولة بعد قليل.'); }
+      try { plan = await dropPlan(sid); } catch (e) { return tell('bad', T('تعذّر الوصول إلى بيانات الملف الآن، فلم يُمحَ شيء. أعد المحاولة بعد قليل.', 'The file data cannot be reached right now, so nothing was erased. Try again in a moment.')); }
       if (plan.assets.length && !S.assets) return tell('bad', NO_FILES);
       if (askedAny(run) || plan.steps.length) {                  // a step was asked of eBOX at some time: its session may hold work of this dossier on its machine
         how = await wake($('#pm-trash'), 'ألغيتُ هذا الملف وحذفتُه من الصفحة: أوقف العمل عليه واحذف ما بقي منه — الملف «' + name + '» (' + sid + ').', tell);  // a stable anchor: `tell('run')` above repaints #bar-items, so the clicked button is already gone
         if (how === 'stop') return;                              // nothing was sent, and the trash says why: nothing is erased, he presses again
       }
-      if (plan.run && !(await saveRun(sid, { cancelled: { at: new Date().toISOString() } }))) return tell('bad', 'تعذّر المحو الآن، فلم يُمحَ شيء. أعد المحاولة بعد قليل.');
+      if (plan.run && !(await saveRun(sid, { cancelled: { at: new Date().toISOString() } }))) return tell('bad', T('تعذّر المحو الآن، فلم يُمحَ شيء. أعد المحاولة بعد قليل.', 'Erasing failed just now, so nothing was erased. Try again in a moment.'));
       try {
         for (const a of plan.assets) await S.assets.delete(a);
         for (const n of plan.steps) await S.db.doc('runs/' + sid + '/steps/' + n).delete();
@@ -2780,12 +2810,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
         await S.db.doc('kept/' + sid).delete();
         await runQueue.then(() => S.db.doc('runs/' + sid).delete());
         await S.db.doc('sheets/' + sid).delete();
-      } catch (e) { return tell('bad', 'لم يكتمل محو الملف (' + errOf(e) + '). اضغط «احذف نهائيًا» مرة أخرى.'); }
+      } catch (e) { return tell('bad', T('لم يكتمل محو الملف (', 'The erase did not finish (') + errOf(e) + T('). اضغط «احذف نهائيًا» مرة أخرى.', '). Press «Delete for good» again.')); }
       delete S.R.runs[sid]; S.f.product.items = S.f.product.items.filter((x) => x.id !== sid);
       if (S.R.forever === sid) S.R.forever = null;
-      S.trashMsg = ['ok', 'مُحي الملف «' + name + '» نهائيًا. بيانات الشركة باقية في «الشركات المحفوظة».'
-        + (how === 'sent' ? ' وأُبلغ eBOX ليوقف العمل عليه ويحذف ما كان منه على جهازه.' : how === 'chat' ? ' لم يصل ذلك إلى eBOX من الصفحة: قل له في المحادثة: «ألغِ الملف ' + name + '».' : '')];
-    } finally { S.R.busy = false; paintSaved(); if (barOpen()) paintBarList(); }
+      if (sidNow() === sid) { turnTo(null); setTab('product'); }   // it was still open here (a draft of it brought back at load, or a move to the Trash whose answer was lost): nothing of an erased file stays on the page
+      S.trashMsg = ['ok', T('مُحي الملف «' + name + '» نهائيًا. بيانات الشركة باقية في «الشركات المحفوظة».', 'The file «' + name + '» was erased for good. The company data stays under «Saved companies».')
+        + (how === 'sent' ? T(' وأُبلغ eBOX ليوقف العمل عليه ويحذف ما كان منه على جهازه.', ' eBOX was told to stop work on it and delete what it held of it on its machine.')
+          : how === 'chat' ? T(' لم يصل ذلك إلى eBOX من الصفحة: قل له في المحادثة: «ألغِ الملف ' + name + '».', ' This did not reach eBOX from the page: tell it in the chat: «Cancel the file ' + name + '».') : '')];
+    } finally { S.R.busy = false; paintSaved(); if (barOpen()) { paintBarList(); trashFocus(); } }
   }
   // «أغلق الملف»: he is done with it for now — it is put away in «الرئيسية» as it is, and the page returns to a new sheet.
   function closeFile() {
@@ -2815,13 +2847,14 @@ Write the one sheet they give together, as the documents stand at the latest dat
         Object.assign(data, { from_paper: {}, papers: [], reading_notes: [], drive_reads: [], created: now, updated: now });
         await S.db.doc('sheets/' + nid).set(data);
         const co = (S.R.runs[sid2] || {}).company || null;
-        await saveRun(nid, co ? { name: nm, company: co, reached: 'company' } : { name: nm });
+        const linked = await saveRun(nid, co ? { name: nm, company: co, reached: 'company' } : { name: nm });
         const copy = Object.assign({ id: nid }, data);
         S.f.product.items = [copy, ...S.f.product.items.filter((x) => x.id !== nid)];
         S.R.busy = false;
         turnTo(copy); setTab('product');
         say(msg, 'ok', T('تَكرَّر الملف نسخةً جديدةً مستقلّةً باسم «' + nm + '»، تحمل بيانات المستحضر فقط — لا ملفاتِ الأصل ولا نتائجَ خطواته. غيِّر اسمها كما تشاء.',
-          'The file was duplicated as a new, independent file named «' + nm + '», carrying the product data only — not the original’s files or its steps’ results. Rename it as you like.'));
+          'The file was duplicated as a new, independent file named «' + nm + '», carrying the product data only — not the original’s files or its steps’ results. Rename it as you like.')
+          + (co && !linked ? T(' لم يُحفظ ربط النسخة بشركة الأصل: اخترها في تبويب «بيانات الشركة».', ' The copy’s link to the original’s company was not saved: choose it in the «Company data» tab.') : ''));
         $('#sheet-h').scrollIntoView({ block: 'start' });
       } catch (e) { say(msg, 'bad', T('تعذّر تكرار الملف (', 'The file could not be duplicated (') + errOf(e) + T('). أعد المحاولة.', '). Try again.')); }
       finally { S.R.busy = false; dropBusy(false); paintSaved(); paintFlow(); }
@@ -2835,7 +2868,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     $('#cancel-ask').hidden = false; $('#cancel-no').focus();
   });
   $('#cancel-no').addEventListener('click', () => { closeDrop(); $('#cancel').focus(); });
-  $('#cancel-yes').addEventListener('click', () => guard(['company'], trashDossier, $('#sheet .foot')));      // edits of the company sheet are his to keep first
+  $('#cancel-yes').addEventListener('click', () => guard(TABS, trashDossier, $('#sheet .foot')));      // unsaved edits of either sheet are his to keep first: what comes back from the Trash is the file as saved
   $('#close-file').addEventListener('click', closeFile);
   $('#dup-file').addEventListener('click', dupDossier);
 
@@ -5460,7 +5493,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     Object.assign(S.f[t], { id: d.id || null, created: d.created || null, co: /^rd-[a-z0-9-]{6,40}$/.test(String(d.co || '')) ? d.co : null, dirty: true }); return true; };
   const draft = (t) => { try { return JSON.parse(localStorage.getItem(SPECS[t].draft) || 'null'); } catch (e) { return null; } };
   const start = (data) => {
-    for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', 'استُعيدت ورقة لم تُحفظ بعد.'); paintAll(t); }
+    for (const t of TABS) { if (restore(t, (data && data[t] && data[t].form) ? data[t] : draft(t))) say('#' + SPECS[t].msgEl, '', T('استُعيدت ورقة لم تُحفظ بعد.', 'A sheet that was not saved yet was restored.')); paintAll(t); }
   };
   for (const t of TABS) paintAll(t);
   { const h = location.hash.slice(1); S.R.want = ORDER.includes(h) || h === ROOM || h === OUT ? h : 'last'; }      // the tab the address names; else the furthest one reached

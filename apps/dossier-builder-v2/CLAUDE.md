@@ -1550,6 +1550,87 @@ When a part is done or an open item is closed, update «What exists» and «Open
   replaced. The whole suite after it: 1407 passed, the same two failures of the old program's browser edition, 2 skipped
   (54 minutes); the page published as version 16 and read back the same as the tested file. **Not tested:** his real files
   and Drive links through the new tab, and a real wake from his press — his next request is their first run.
+- **4–10/12 — not entered here as they happened: the commits carry them** (`git log --since=2026-12-03 -- apps/dossier-builder`,
+  79 commits; `steps/STEPS.md` and `docs/ENGINE-MAP.md` describe the program as it stands, and are read before judging it). By
+  their subjects: the review room «١١ مراجعة الملف واستكماله» with his files, his own edits and «حدّث الملف بما أضفت» (6/12,
+  `bd2429e`…`6c49571`), a link read where it is (`1b155fb`), a PDF read inside the page (`98d23eb`), the program's own bar
+  (`6c76a70`); the vaccine dossier `s-20261207-9ldw8g` served through step 10 and what it found (7–8/12, `37c5547`…`32e47bc`),
+  «صحّح ملاحظات المراجعة» (`7b45400`), the records sent again at keep (`efcb02c`, `81bca09`); EDA's portal and eCTD values, the
+  50-type catalogue, the CAP and cancellation-letter outputs and the stability rules (9/12, `080ef4f`…`55a3e14`), «المخرجات»
+  (`3d2a70d`); «المسار» (`d2b06f1`), «الرئيسية» as the product manager by company with a search (10/12, `96976f1`…`f0896ec`),
+  the engine shown as «eBOX» (`87650ae`), **the English-first interface** — English is the default, `T(ar, en)` in the script and
+  `data-en` in the markup, and **he works in English** (`5159db0`…`18c8896`) —, an honest progress bar (`11e2cf5`), and the Home's
+  design (11/12, `e25cc89`…`453dbbc`).
+- **11/12 — the dossier's life in his hands** («آخر حاجة قبل الشغل راجع المنطق و زود لو فيه حاجة محتاجة كنترول من اليوزر اعمل
+  نفسك إنسان و شوف الإنسان يحتاج يقفل يفتح يحذف و يولد يعني مثلا ملف الدرامرين لو عايز امسحه كاملا امسحه ازاي و ازاي برضه لو
+  اتمسح ممكن أرجعه»; of what was proposed he chose «السلة + كل الإضافات»). **Stage 1** (`aaa94a3`, page version 49): «احذف
+  الملف» in the product sheet's foot now only moves the dossier to «سلة المحذوفات» — `sheets/<id>.trashed = {at}` and nothing
+  else: nothing is stopped, removed or said to eBOX —; «الرئيسية ← سلة المحذوفات» lists what is there with «استرجِع» (the file
+  back whole) and «احذف نهائيًا», which asks once and is the old «إلغاء الملف» (its line to eBOX, the run marked `cancelled`,
+  then the dossier's own sheet, uploads, records, results, reads and kept file deleted — never what another dossier or a
+  company sheet names); «أغلق الملف» puts the open dossier away as it is; «كرِّر الملف» makes a new, independent dossier with
+  the product data only and the same company. STEPS.md §3 `"cancelled"` says what each press means for the session. **Stage 2**
+  (a backup of a dossier, out and in) was proposed and **waits for his word** — not started.
+- **12/12 — «Final deep test for code and bugs for the last time»** (his words, in English, before he starts real work). No new
+  part was built: the program was tested as a person meets it, and what failed was fixed with a test.
+  **What was run.** The whole suite on `aaa94a3` before anything changed (1586 passed, 48 skipped — the offline web edition that
+  is not built here, 46, and two that need `SWEEP_CLICKS=1` —, none failed, 50 minutes). ESLint and `node --check` on the page's
+  script and pyflakes on the 176 Python files: no undefined name. The English interface swept screen by screen, and an exact
+  count of what it still says in Arabic (below). **His real store, copied into the scratchpad and served by the tests' stand-in
+  — nothing written to it, nothing sent:** both real dossiers open whole on all sixteen tabs, in both languages, at 1280 and
+  390, light and dark; the Trash's three presses on them (the move changes the sheet's marker only, «استرجِع» gives back every
+  document byte for byte, «احذف نهائيًا» deletes exactly the dossier's own 166 and 57 files and its documents, tells eBOX once
+  and leaves the other dossier and the companies as they were); every button of the page pressed on that copy (1,336 presses:
+  no error the page did not catch, nothing of its insides shown). A stored record spoiled one value at a time (taken away,
+  emptied, or of another kind — 170 cases on made-up records, 170 on the copy), every tab and the Home opened on each: no
+  error the page did not catch and no tab left blank in any of the 340; seven places wrote «[object Object]» (below).
+  **The page as it stands at the end**, after the last fix: the page tests (`test_steps_page.py` with `test_formal_arabic.py`,
+  `test_steps_inputs.py` and `test_steps_needs.py`: 168 passed); the checks on the copy of his store again — the whole opening
+  in its four views, the Trash's three presses, and an erase cut short after the files went (no «استرجِع», the note on its row,
+  the same press finishes it; eBOX is then told a second time, and its line asks only to delete what is left, so twice does no
+  harm); every button again (1,336 presses, none wrong); and **the real viewer** (the emulator, the page inside the publish
+  wrapper): a sheet saved, «الرئيسية», a search with no match, the Trash's question, the Trash, the erase's question, then
+  Arabic and a restore — at 1200 light and at 390 dark, both languages, not one console error.
+  **What it found, each fixed with its test** (`tests/test_steps_page.py`, «the last deep test of 12/12»):
+  *in the part of 11/12* — the Home's tallies counted the files in the Trash; the file list, the Trash and their messages were
+  Arabic only in the English interface (written without `T()`); «الرئيسية» opened again on the Trash he had left open; what the
+  Trash says of a file moved there was wiped before he could read it; «احذف الملف» dropped unsaved edits of the product sheet
+  without asking (it asks now, as for the company sheet); the keyboard lost its place in the Trash after every press; **a file
+  whose erase was cut short could be «استرجِع»-d** — back came a husk, its run marked `cancelled` (its sheet only, «التالي»
+  dead, and a note naming «إلغاء الملف», a button that no longer exists): the Trash now says on its row that its erase began
+  and offers only «احذف نهائيًا», a restore of it is refused, and the note names the two presses that finish it; a file erased
+  while still open (a draft of it brought back at load) stayed on the page; a copy whose run could not be written said nothing
+  of its lost company link.
+  *older* — a search with no match wrote «نتائج البحثnull» (a raw `replaceChildren` given a null child); any repaint of «الرئيسية»
+  from the store took the keyboard's focus with the row it stood on (`focusKey`/`refocus` around `paintBarList`); the sheets'
+  own messages (saved, not saved, draft restored, sent or not sent to eBOX) were Arabic only.
+  *a test, not the program* — `test_a_document_comes_by_its_own_bytes…` failed about once in twelve runs: its helper waited with
+  `time.sleep`, and a route handler answers the page only while the test is inside a Playwright call; it waits through the
+  browser now (40 runs, none failed).
+  **Lessons.** A raw DOM call writes the word «null» for an absent child: a conditional child goes through `el()`/`put()` or
+  `.filter(Boolean)`. In a page test served by a route, wait with `pg.wait_for_timeout`, never `time.sleep`. Every text of the
+  page is a `T(ar, en)` pair, and a new part is driven once with `make(lang='en')` — the tests drive Arabic by default, and he
+  reads English. A list painted from snapshots keeps the keyboard's place itself. A spoiled record found only «[object Object]»
+  where an object stood in a text's place — a shape the driver never writes: left as it is.
+  *The emulator* (§4a's look in the real viewer): it serves a raw `.html` as it is — no doctype (quirks mode) and no reset, so
+  `hidden` does not hide what the page gives a `display` (the Home's dialog stood open over the sheet and looked like a fault):
+  give it the page inside the publish wrapper, exactly as the tests' `serve()` writes it, from a copy in the scratchpad. Its
+  window shows 657 px of page: a taller viewport set by the script takes no click below that line (a press on the sticky «حفظ
+  الورقة» at 390×844 did nothing — the tool, not the page: the tests' real click saves at 390) — keep it at 640 or less.
+  **A press of his that got no answer, found by reading the threads.** «إجاباتي عن أسئلة الخطوة 7 (القرار) محفوظة في الصفحة»
+  on the vaccine dossier (8/12 20:28, thread 957f5d38): the session was in the middle of the EDA study, told him in the chat
+  «هرجعلها», and never did — his answer on the 20-dose vial (`q5366415e`: «مطلوب تسجيله، وتُقدَّم بياناته في 3.2.P.7 و3.2.P.8»)
+  stood `open` for four days, steps 8–10 built without it. **A press put off is written down as a task in the same turn, and
+  the open threads are listed (ArtifactComments `comments`) before a turn ends.** It is served right after this entry (the
+  dossier is not on this machine: STEPS.md §3 `"lost"`); its outcome is the next entry.
+  **What the English interface still says in Arabic** (1,093 texts of the script have no English pair — a few of them the
+  lines sent to eBOX, which stay Arabic; counted, not translated: it is a part of its own and **waits for his word**): the
+  review room (562), the files tab's rows and messages (215), a link read in place and the steps' own texts (94), a step's tab
+  from its record with handing a step and «التالي» there (73), the PDF viewer and «المسار» (49), the first assessment of step 7
+  (48), step 10's package (25), a paper read by eBOX and the rest (27). The frame, the Home and its Trash, the two sheets with
+  their messages and the tab strip are English.
+  **Left as they are, said to him:** a dossier open in two windows is not closed in the second when the first moves it to the
+  Trash («حفظ» there brings it back); the withdrawn read `rd-20261212-3f3xv8` is a small document nothing points at.
 
 ## Open items (propose when relevant; do when he asks)
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
