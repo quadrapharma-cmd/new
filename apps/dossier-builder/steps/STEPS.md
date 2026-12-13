@@ -847,7 +847,9 @@ the company sheet with it by itself), and what you brought and read for it stays
    `exportMimeType: application/pdf`, then `take` with its id. Larger than 10 MB and not shared: leave it, and `said` says so.
 7. `$R text $RD <id>` — its text page by page into `$RD/text/<id>.txt` (a line «=== page N ===» before each page): the PDF's own
    text, its scanned pages by a quick OCR (up to 40 a call: `--pages a-b` for the ones you need first; `not_read` lists the
-   scanned pages left, `weak` those still hard to read; the pages read before are kept, so a second call adds to the file),
+   scanned pages left; `weak` the pages whose reading is not one to rest on — next to nothing read, or too many doubtful
+   words: `look` at each before anything is taken from it; `turned` the pages scanned on their side or upside down, read
+   turned, which `look` shows upright; the pages read before are kept, so a second call adds to the file),
    a picture by OCR, a Word or Excel file as one page; an archive (zip, rar, 7z…) is opened into its files, each then read by
    its own id (`<id>~<n>`, its paper named «archive › file»). Read what matters with `grep -n` and `sed -n` around it — not
    the whole file into the conversation. A date, a number, a stamp or handwriting the OCR leaves in doubt: `$R look $RD <id>
@@ -859,7 +861,7 @@ the company sheet with it by itself), and what you brought and read for it stays
    shape, read the same way (its own `where` and `remarks`), or null when none of its papers is in the folder (`answer`
    refuses a product answer without it); `papers` the documents read for both (by id, `pages` as «1-3»); `said` one sentence of
    formal Arabic for him — what was read, what was not found, no path, address or code. Before it is written: every paper the
-   answer rests on has no page left in `not_read`, or those pages were looked at (a scan's later pages can be another
+   answer rests on has no page left in `not_read` or `weak`, or those pages were looked at (a scan's later pages can be another
    document — an approval bound behind a licence); and the answer stays within what the page shows — of a sheet's `remarks`
    the first 8 and 300 characters of each, 200 characters of a text value, 12 entries of a list: the page cuts the rest
    without a word. `$R answer $RD $RD/answer.json`:

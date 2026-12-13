@@ -51,6 +51,7 @@ PAGE = HERE / 'index.html'
 PROMPTS = {'product': 'PRODUCT_PROMPT', 'company': 'COMPANY_PROMPT'}
 SHEET_AR = {'product': 'بيانات المستحضر', 'company': 'بيانات الشركة'}
 MOST_OCR = 40                              # scanned pages read by OCR in one call; `--pages` for the others
+SURE = 20.0                                # % of a page's words read with low confidence (under 70) up to which its reading stands
 MOST_DONE = 200 * 1024                     # what is written back stays well inside a document of the store (256 KiB)
 ARABIC = re.compile(r'[؀-ۿ]')
 CO_ALSO = '''THE COMPANY
@@ -235,10 +236,39 @@ def pages_of(spec, n):
     return [p for p in range(max(1, a), min(n, b) + 1)]
 
 
+def measure(tsv):
+    """A reading by Tesseract's own table of its words, as the program measures a page read (pdfcraft._quality, _flat): {words,
+    low: the % of them read with a confidence under 70, mean, flat: the share of its longer words (three characters or more)
+    that lie flat — wider than tall}."""
+    conf, flat, long = [], 0, 0
+    for line in (tsv or '').splitlines()[1:]:
+        f = line.split('\t')
+        if len(f) < 12 or f[0] != '5' or not f[11].strip():
+            continue
+        try:
+            c, w, h = float(f[10]), int(f[8]), int(f[9])
+        except ValueError:
+            continue
+        conf.append(c)
+        if len(f[11].strip()) >= 3:
+            long, flat = long + 1, flat + (1 if w >= h else 0)
+    n = len(conf)
+    return {'words': n, 'low': round(100.0 * sum(1 for c in conf if c < 70) / n, 1) if n else 0.0,
+            'mean': round(sum(conf) / n, 1) if n else 0.0, 'flat': flat / long if long else 0.0}
+
+
+def sure(q):
+    return bool(q['words']) and q['low'] <= SURE
+
+
 def quick(pdf, pages):
     """The pages read by Tesseract alone, with the program's own models at 300 dpi, several at once: seconds a page, its words in
     their lines (the program's own reading, `pdfcraft.ocr`, writes a searchable PDF: half a minute a page and more, and the text
-    taken back from it runs Arabic words together). → {page: text or None}, or None when Tesseract or the renderer is not here."""
+    taken back from it runs Arabic words together). A page whose reading is doubtful as it is scanned — more than SURE % of its
+    words read with low confidence, or no word at all: a sheet scanned lying on its side or upside down reads as nonsense, with
+    as many characters as a good page (a real scan, 13/12) — is read again turned, and the turn is taken by the program's own
+    rule for a photo (pdfcraft.turns_after, turn_of). → {page: {text, turn: 0/90/180/270 clockwise, sure: whether the reading
+    kept is one to rest on} or None}, or None when Tesseract or the renderer is not here."""
     from dossier_engine import pdfcraft
     tess, ppm, info = shutil.which('tesseract'), shutil.which('pdftoppm'), pdfcraft.ocr_info()
     if not tess or not ppm or not info:
@@ -251,15 +281,36 @@ def quick(pdf, pages):
         src = Path(tmp) / 'in.pdf'
         src.write_bytes(pdf)
 
+        def read(png, to):
+            """One picture read: (its text, its measure), or None. The text and the table of its words in one reading."""
+            r = subprocess.run([tess, str(png), str(to), '-l', lang, '--psm', '3', '-c', 'tessedit_create_txt=1', '-c', 'tessedit_create_tsv=1'],
+                               capture_output=True, text=True, timeout=300, env=env)
+            if r.returncode != 0:
+                return None
+            return Path(f'{to}.txt').read_text(encoding='utf-8'), measure(Path(f'{to}.tsv').read_text(encoding='utf-8'))
+
         def one(p):
             png = Path(tmp) / f'p{p}'
             try:
                 subprocess.run([ppm, '-r', '300', '-gray', '-png', '-singlefile', '-f', str(p), '-l', str(p), str(src), str(png)],
                                capture_output=True, timeout=180, check=True)
-                r = subprocess.run([tess, f'{png}.png', 'stdout', '-l', lang, '--psm', '3'], capture_output=True, text=True, timeout=300, env=env)
-            except (OSError, subprocess.SubprocessError):
+                got = {0: read(f'{png}.png', f'{png}-0')}
+                if got[0] is None:
+                    return p, None
+                turn = 0
+                if not sure(got[0][1]):                 # doubtful as it is scanned: read turned too, and the better turn kept
+                    from PIL import Image
+                    rots = pdfcraft.turns_after(got[0][1])
+                    with Image.open(f'{png}.png') as im:
+                        for r in rots:                  # r clockwise: PIL turns the other way round
+                            im.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
+                                          270: Image.Transpose.ROTATE_90}[r]).save(f'{png}-t{r}.png')
+                    for r in rots:
+                        got[r] = read(f'{png}-t{r}.png', f'{png}-{r}') or ('', measure(''))
+                    turn = pdfcraft.turn_of({r: x[1] for r, x in got.items()}, rots)
+            except (OSError, ValueError, subprocess.SubprocessError):
                 return p, None
-            return p, (r.stdout if r.returncode == 0 else None)
+            return p, {'text': got[turn][0], 'turn': turn, 'sure': sure(got[turn][1])}
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 1))) as ex:
             return dict(ex.map(one, pages))
 
@@ -269,22 +320,24 @@ def thin(t):
 
 
 def read_scans(pdf, texts, todo):
-    """`todo` pages of the PDF read by OCR into `texts`: (pages read, pages not read, pages still weak)."""
+    """`todo` pages of the PDF read by OCR into `texts`: (pages read, pages not read, pages still weak — next to nothing read on
+    them, or a reading too doubtful to rest on — and {page: the turn it was read in} for a page read turned)."""
     from dossier_engine import pdfcraft
     if not todo or not pdfcraft.ocr_info():
-        return [], list(todo), []
+        return [], list(todo), [], {}
     got = quick(pdf, todo)
     if got is not None:
         done = [p for p in todo if got.get(p) is not None]
         for p in done:
-            texts[p - 1] = got[p] or ''
-        return done, [p for p in todo if p not in done], [p for p in done if thin(texts[p - 1])]
+            texts[p - 1] = got[p]['text'] or ''
+        return (done, [p for p in todo if p not in done], [p for p in done if thin(texts[p - 1]) or not got[p]['sure']],
+                {p: got[p]['turn'] for p in done if got[p]['turn']})
     got = pdfcraft.ocr(pdf, pages=todo)
     if got and got[1] and len(got[1]) >= max(todo):          # its texts reach the last page it was asked to read
         for p in todo:
             texts[p - 1] = got[1][p - 1] or ''
-        return list(todo), [], list((got[2] or {}).get('weak') or [])
-    return [], list(todo), []
+        return list(todo), [], list((got[2] or {}).get('weak') or []), {}
+    return [], list(todo), [], {}
 
 
 def open_archive(d, fid, data, name):
@@ -313,11 +366,21 @@ def earlier(path):
     return {int(parts[i]): parts[i + 1].rstrip('\n') for i in range(0, len(parts) - 1, 2)}
 
 
+def turns(d, fid):
+    """{page: the turn (clockwise) its reading was taken in} of a document's pages read turned (<dir>/text/<id>.turned.json)."""
+    try:
+        got = json.loads((Path(d) / 'text' / f'{fid}.turned.json').read_text(encoding='utf-8'))
+        return {int(k): int(v) for k, v in got.items() if int(v) in (90, 180, 270)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def text(d, fid, spec=None, ocr=True):
     """Each page's text of one document brought here, into <dir>/text/<id>.txt, a line «=== page N ===» before each page. A PDF's
     own text; its pages without text read by OCR (up to MOST_OCR a call, the pages asked for with `--pages` first; a page read by
     an earlier call is kept); a picture read by OCR; a Word, Excel or other office file as one page; an archive opened into its
-    files, each read then by its own id."""
+    files, each read then by its own id. `weak`: the pages read whose reading is not one to rest on (next to nothing read, or
+    too many doubtful words); `turned`: the pages read turned, as they were scanned on their side or upside down."""
     from dossier_engine import officefiles, pdfcraft
     rid, req, listing = request_of(d)
     if rid is None:
@@ -330,7 +393,7 @@ def text(d, fid, spec=None, ocr=True):
     kind = officefiles.sniff(name, data)
     if kind == 'archive':
         return open_archive(d, fid, data, name)
-    texts, scanned, read_ocr, not_read, weak, before = [], [], [], [], [], []
+    texts, scanned, read_ocr, not_read, weak, before, turned = [], [], [], [], [], [], {}
     out = Path(d) / 'text'
     was = earlier(out / f'{fid}.txt')
     if kind == 'image':
@@ -339,7 +402,7 @@ def text(d, fid, spec=None, ocr=True):
             texts, before = [was[1]], [1]
         else:
             page = pdfcraft.photo_page(data, name or 'image.png')[0] if ocr and pdfcraft.ocr_info() else None
-            read_ocr, not_read, weak = read_scans(page, texts, [1]) if page else ([], [1], [])
+            read_ocr, not_read, weak, turned = read_scans(page, texts, [1]) if page else ([], [1], [], {})
     elif kind == 'pdf':
         texts = pdfcraft.page_texts(data)
         if texts is None:
@@ -354,7 +417,7 @@ def text(d, fid, spec=None, ocr=True):
         todo = [p for p in scanned if p not in before and (want is None or p in want)][:MOST_OCR]
         not_read = [p for p in scanned if p not in todo and p not in before]
         if ocr:
-            read_ocr, left, weak = read_scans(data, texts, todo)
+            read_ocr, left, weak, turned = read_scans(data, texts, todo)
             not_read = sorted(set(not_read) | set(left))
         else:
             not_read = sorted(set(not_read) | set(todo))
@@ -365,13 +428,18 @@ def text(d, fid, spec=None, ocr=True):
     out.mkdir(parents=True, exist_ok=True)
     body = '\n'.join(f'=== page {i} ===\n{t or ""}' for i, t in enumerate(texts, 1))
     (out / f'{fid}.txt').write_text(body, encoding='utf-8')
+    turned = {**{p: t for p, t in turns(d, fid).items() if p in before}, **turned}      # a page read before keeps its turn
+    if turned or (out / f'{fid}.turned.json').exists():
+        (out / f'{fid}.turned.json').write_text(json.dumps({str(p): t for p, t in sorted(turned.items())}), encoding='utf-8')
     return say({'id': fid, 'kind': kind, 'pages': len(texts), 'with_text': sum(1 for t in texts if (t or '').strip()), 'scanned': len(scanned),
-                'ocr': read_ocr, 'earlier': before, 'not_read': not_read, 'weak': weak, 'chars': len(body), 'out': str(out / f'{fid}.txt')})
+                'ocr': read_ocr, 'earlier': before, 'not_read': not_read, 'weak': weak, 'turned': sorted(turned),
+                'chars': len(body), 'out': str(out / f'{fid}.txt')})
 
 
 def look(d, fid, page):
     """One page of a document brought here as a picture (150 dpi, at most 2000 pixels a side), <dir>/look/<id>-<page>.png: what the
-    OCR left in doubt — a date, a number, a name under a stamp — read by the session itself from the page."""
+    OCR left in doubt — a date, a number, a name under a stamp — read by the session itself from the page. A page `text` read
+    turned (scanned on its side, or upside down) is shown upright."""
     from dossier_engine import officefiles, pdfcraft
     rid, req, listing = request_of(d)
     if rid is None:
@@ -402,9 +470,12 @@ def look(d, fid, page):
     from PIL import Image
     import io
     im = Image.open(io.BytesIO(raw))
+    turn = turns(d, fid).get(page)                      # a page its reading found lying on its side or upside down: shown upright
+    if turn:
+        im = im.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn])
     im.thumbnail((2000, 2000))
     im.save(png, 'PNG')
-    return say({'id': fid, 'page': page, 'look': str(png), 'size': list(im.size), 'then': 'Read that picture'})
+    return say({'id': fid, 'page': page, 'look': str(png), 'size': list(im.size), **({'turned': turn} if turn else {}), 'then': 'Read that picture'})
 
 
 def prompt_of(tab):

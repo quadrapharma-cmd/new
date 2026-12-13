@@ -43,19 +43,40 @@ LISTED = [{'id': F['approval'], 'name': 'Examplin approval.pdf', 'size': 4200, '
 
 
 def paper(*pages):
-    """A made-up PDF: each page its lines of text, or ('scan', words) for a page that is a picture only."""
+    """A made-up PDF: each page its lines of text, or ('scan', words) for a page that is a picture only — ('scan', words, how) for a
+    sheet that lay wrongly on the scanner: turned 90 or 180 degrees (anticlockwise), or 'mirror' (no turn reads it)."""
     import io
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     for pg in pages:
-        if isinstance(pg, tuple):
+        if isinstance(pg, tuple) and len(pg) > 2:
+            laid_page(c, list(pg[1]), pg[2])
+        elif isinstance(pg, tuple):
             combined_fixture.picture_page(c, list(pg[1]))
         else:
             combined_fixture.text_page(c, list(pg), header=False)
     c.save()
     return buf.getvalue()
+
+
+def laid_page(c, lines, how):
+    """A scan of a sheet that lay wrongly on the scanner: the picture of its lines turned (or mirrored) on an upright page."""
+    import io
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    im = Image.new('L', (1240, 1754), 255)
+    d, f = ImageDraw.Draw(im), ImageFont.truetype(combined_fixture.FONT, 34)
+    for n, w in enumerate(lines):
+        d.text((90, 160 + n * 70), w, font=f, fill=0)
+    im = ImageOps.mirror(im) if how == 'mirror' else im.rotate(how, expand=True, fillcolor=255)
+    buf = io.BytesIO()
+    im.save(buf, 'PNG')
+    buf.seek(0)
+    c.drawImage(ImageReader(buf), 0, 0, width=A4[0], height=A4[0] * im.size[1] / im.size[0])
+    c.showPage()
 
 
 def photo(*words):
@@ -189,6 +210,50 @@ def test_a_photo_and_a_scanned_page_are_read_by_ocr(tmp_path):
     assert tool('look', d, F['scan'], 9)[1][0]['error'] == 'no such page'
     (d / 'fetch' / f"{F['word']}.bin").write_bytes(docx_of('Composition of Examplin'))
     assert 'read its text' in tool('look', d, F['word'], 1)[1][0]['error']
+
+
+LICENCE = ['MANUFACTURING LICENCE No. 4711', 'Example Pharma S.A.E., 10 Example Street, Example City',
+           'Licensed to manufacture human medicines: tablets, capsules and syrups', 'Issued on 01 March 2024 and valid until 28 February 2029',
+           'Commercial register number 123456, tax card 987-654-321', 'The responsible manager is a registered pharmacist',
+           'This licence is renewed every five years on request']
+
+
+def test_a_page_scanned_on_its_side_or_upside_down_is_read_turned_and_a_doubtful_reading_is_said(tmp_path):
+    """A real reading (13/12): a commercial register scanned lying on its side came back as thousands of characters of nonsense,
+    and no page of it was listed weak — a session that trusted the list would have answered from nonsense. A page whose reading
+    is doubtful as it is scanned is read again turned, the turn taken by the program's own rule for a photo: it is listed in
+    `turned`, and `look` shows it upright. A page no turn reads stays as it is and is listed in `weak`, however many characters
+    came out of it. Made-up pages."""
+    from dossier_engine import pdfcraft
+    if not pdfcraft.ocr_info():
+        pytest.skip('no text recognition on this machine')
+    d = request(tmp_path)
+    (d / 'fetch').mkdir()
+    (d / 'fetch' / f"{F['scan']}.bin").write_bytes(paper(('scan', LICENCE), ('scan', LICENCE, 90), ('scan', LICENCE, 180), ('scan', LICENCE, 'mirror')))
+    code, [r], _ = tool('text', d, F['scan'], '--pages', '1-2')
+    pages = sheet_read.earlier(Path(r['out']))
+    assert code == 0 and (r['scanned'], r['ocr'], r['not_read'], r['weak'], r['turned']) == (4, [1, 2], [3, 4], [], [2])
+    for n in (1, 2):                                                        # the page on its side reads as the upright one does
+        assert 'MANUFACTURING LICENCE No. 4711' in pages[n] and 'valid until 28 February 2029' in pages[n], pages[n]
+    code, [r], _ = tool('text', d, F['scan'])                               # the rest; the pages read before keep their reading and their turn
+    pages = sheet_read.earlier(Path(r['out']))
+    assert (r['ocr'], r['earlier'], r['not_read'], r['weak'], r['turned']) == ([3, 4], [1, 2], [], [4], [2, 3])
+    assert 'Commercial register number 123456' in pages[3] and 'renewed every five years' in pages[3], pages[3]
+    assert 'LICENCE' not in pages[4] and not sheet_read.thin(pages[4])       # characters enough, and not one word of the page
+    assert sheet_read.turns(d, F['scan']) == {2: 90, 3: 180}
+    from PIL import Image
+    for n, wide in ((1, False), (2, True)):                                 # the page on its side is shown upright: its lines lie flat
+        code, [r], _ = tool('look', d, F['scan'], n)
+        with Image.open(r['look']) as im:
+            assert code == 0 and (im.size[0] > im.size[1]) is wide and r.get('turned') == (90 if wide else None)
+    # the measure of a reading, from the reader's own table of its words (level 5: a word; its width, height, confidence, text)
+    head = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+    row = lambda w, h, conf, text, level=5: f'{level}\t1\t1\t1\t1\t1\t0\t0\t{w}\t{h}\t{conf}\t{text}\n'    # noqa: E731
+    q = sheet_read.measure(head + row(400, 40, -1, '', 4) + row(90, 30, 96.5, 'Licence') + row(20, 30, 91, 'No') + row(30, 80, 40, 'xq1') +
+                           row(60, 30, 69.9, '4711') + row(10, 10, 95, ' '))
+    assert q == {'words': 4, 'low': 50.0, 'mean': 74.3, 'flat': 2 / 3} and not sheet_read.sure(q)
+    assert sheet_read.measure('') == {'words': 0, 'low': 0.0, 'mean': 0.0, 'flat': 0.0} and not sheet_read.sure(sheet_read.measure(''))
+    assert sheet_read.sure({'words': 10, 'low': sheet_read.SURE, 'mean': 80.0, 'flat': 1.0})
 
 
 OMIT = object()

@@ -798,19 +798,31 @@ def upright_turn(data, pixels=None):
         return out
     try:
         q = look([0])
-        q0 = q[0]
-        rots = ([180] if q0['flat'] >= LYING and _upright(q0) >= CLEAR else
-                [90, 270] if q0['words'] >= MANY and q0['flat'] <= STANDING else [90, 270, 180])
+        rots = turns_after(q[0])
         q.update(look(rots))
     except (PdfCraftError, OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
         return 0
+    return turn_of(q, rots)
+
+
+def turns_after(q0):
+    """The turns a page is read in after it was read as it is (q0: its quality with `flat`): where its words clearly lie flat,
+    upside down only; where they clearly stand, the two sideways turns; else all three (ocr.js turnOf)."""
+    return ([180] if q0['flat'] >= LYING and _upright(q0) >= CLEAR else
+            [90, 270] if q0['words'] >= MANY and q0['flat'] <= STANDING else [90, 270, 180])
+
+
+def turn_of(q, rots):
+    """The reader's choice among the turns read (q: {turn: quality with `flat`}, 0 the page as it is): a turn is taken only when
+    it is better than the page as it is by the reader's measure (1.5 × + 3) and at least twice every other turn read.
+    → 0, 90, 180 or 270 (clockwise)."""
     best = None
     for r in rots:                                             # the reader's order and choice
         qq = q[r]
         if qq['words'] and (best is None or _upright(qq) > _upright(q[best]) or
                             (_upright(qq) == _upright(q[best]) and qq['mean'] > q[best]['mean'] + 1)):
             best = r
-    if best is None or not _upright(q[best]) > 1.5 * _upright(q0) + 3:
+    if best is None or not _upright(q[best]) > 1.5 * _upright(q[0]) + 3:
         return 0
     return best if all(r == best or _upright(q[best]) >= 2 * _upright(q[r]) for r in [0, *rots]) else 0
 
