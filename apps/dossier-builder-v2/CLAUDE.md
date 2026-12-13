@@ -1686,7 +1686,8 @@ When a part is done or an open item is closed, update «What exists» and «Open
   item again in `add_to_confirm` takes the old value's place; `add_pi_change` with `new` = `old` takes a change back, and the
   same place and text again replaces it; `add_finding` with the same text replaces its severity, place and action where it
   stands. The tools' descriptions and STEPS.md §5 step 7 item 4 say so. Fixed as code with a test
-  (`tests/test_decide.py::test_an_answer_changes_what_was_recorded`), never by a hand edit of the decision file.
+  (`tests/test_decide.py::test_an_answer_changes_what_was_recorded`), never by a hand edit of the decision file. The whole
+  suite on that code: 1602 passed, 48 skipped as on 12/12, none failed, 63 minutes.
   **Steps 8–10 again**, each with its record. Step 8: the kept documents sent again as they were (none names the packs). Step
   9: after it `next` answered `{"do": "fix", "round": 2, "open": 1}` instead of step 10 — the requests of 9 and 10 that stand
   on the run are those of his last «صحّح ملاحظات المراجعة» press, and the one open note was the expired-GMP note under the
