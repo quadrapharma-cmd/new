@@ -1832,7 +1832,9 @@ When a part is done or an open item is closed, update «What exists» and «Open
   51 s, then 2 s, `ready`. **The whole suite in that clean, freshly equipped checkout on this machine: 1609 passed, 48
   skipped, none failed, 62 minutes** (1602 and the 7 new tests). This machine's Python packages have drifted from the pins
   of `mac/requirements.txt` (pillow 13.0 for 12.3, pypdfium2 5.14 for 5.13, pytest 9.1.1 for 9.2.0, fastapi 0.165 for
-  0.168); the chats' machine has the pins — the suite's numbers there are the proof that both read alike.
+  0.168); the chats' machine has the pins — the suite's numbers there are the proof that both read alike. **The same suite
+  on the chats' machine** (tree `db41b71`, equipped by `desk/equip.sh --tests`): 1609 passed, 48 skipped, none failed,
+  65 minutes — the same numbers.
 - **13/12 — one dossier made again on this machine as a trial (nothing sent), before its work moves to its chat.** The
   dossier whose folder was not on this machine (104 files from his Drive in 2 minutes, the restore 25 minutes;
   `differs: [9]`). Each difference from the page's records was traced to its cause before anything could be sent:
@@ -1841,19 +1843,19 @@ When a part is done or an open item is closed, update «What exists» and «Open
   - The review tab, 151 items in both: two items «issue» → «present» and fewer notes on five (the notes of documents outside
     the submitted file no longer show: his order of 7/12, fix #46); one item «issue» → «missing» (its document is outside the
     submitted file); file names changed on 39 items with the per-maker fix.
-  - **A fault of the program, not fixed yet:** a restore supplies his gap files again, and `supplied.json`'s `at` becomes the
+  - **A fault of the program (fixed the same day: the last entry of this list):** a restore supplies his gap files again, and `supplied.json`'s `at` becomes the
     restore's time while step 10's `ended` is restored as it was kept; so the review tab marks those items «given since the
     package» (`w: 1`, `since10: 2`) although nothing was added. It would show at his next press on any dossier whose folder is
     not on the serving machine. **No record of a restored dossier that holds his gap files is sent before this is fixed**
     (the supply time kept through a restore, a kept test on made-up data, the whole suite).
-  - **A question still open:** of his two supplied certificates of one kind for two makers of a substance, one is a document
-    of the rebuilt sequence and the other is not; both lead to one leaf path and name. To settle: whether the page's package
-    held both, and whether this is a second fault.
+  - **A question (settled the same day — a second fault, fixed: the last entry of this list):** of his two supplied
+    certificates of one kind for two makers of a substance, one is a document of the rebuilt sequence and the other is not;
+    both lead to one leaf path and name.
   **The design this gave — refresh first.** A dossier is first brought to today's program on this machine (restore, the
   records that differ sent, keep), so that what he sees changes once and is explained once; then its chat's first restore
   must come out identical (`differs` empty, `back` empty, `program_changed` false) — otherwise the chat sends no record and
-  reports «prepare failed». `PRODUCT-CHAT.md` §3 «Prepare» and §8 are still to be rewritten so, before any `worker` is
-  changed. **The cost of a chat's cold start**, to tell him before he relies on it: equipping takes seconds; making a
+  reports «prepare failed». `PRODUCT-CHAT.md` §3 «Prepare» and §8 «Moving» say so since the same day (and after the restore
+  `keep` must answer `unchanged`). **The cost of a chat's cold start**, to tell him before he relies on it: equipping takes seconds; making a
   dossier again takes 25 minutes for this one and about an hour for the vaccine — every time that chat's machine is
   replaced.
 - **13/12 — a new product's company sheet read from one Drive file, and its stamp, signature and letterhead taken from a
@@ -1864,8 +1866,8 @@ When a part is done or an open item is closed, update «What exists» and «Open
   text` returned 7,433 characters of nonsense with `weak: []` and `not_read: []`. It was read by eye after turning the pages
   (a scratch tool: each page drawn at 300 dpi, turned, saved whole and in quarters). **A fault of the program, task #106:
   the sheet reader neither turns a page that lies on its side nor marks it weak** — a session that trusted `weak` would
-  have answered from nonsense. Until it is fixed: text that does not read as words is looked at as a picture, whatever
-  `weak` says.
+  have answered from nonsense. Fixed the same day (the last entry of this list). The rule that stays: text that does not
+  read as words is looked at as a picture, whatever `weak` says.
   **His request typed in the product's chat** («طلع الختم و التوقيع و اليتر هيد من هنا», a signed letter attached; then that
   the signature is his regulatory affairs manager's and is to be used). **His words typed in a chat are verified from that
   chat's own record before they are acted on** (`list_events`, `kinds: ["user"]`; the result is large — parse the saved file,
@@ -1890,16 +1892,58 @@ When a part is done or an open item is closed, update «What exists» and «Open
   - **Seen, not acted on:** that company now stands three times in `companies` (2/12, 3/12 with pictures, 13/12): a link
     reading makes a new record where «Saved companies» would have opened the old one.
   The scratch tools stay in the scratchpad with his company's pictures (rule 2); nothing of this is in the repository.
+- **13/12 — the faults of that day, fixed in a second working copy while his presses were served from the committed one.**
+  `STEPS.md` says «While you serve a dossier, change nothing in the repository», and a press of his came in the middle (step 1
+  of a new product). So the fixes stood in a git worktree on a local branch inside the scratchpad, the press was served from
+  the main tree, clean at the pushed commit, and the branch was fast-forwarded into it only when no step was running.
+  **A worktree has none of the tool folders git ignores** (`vendor/pdfcraft`, `vendor/tessdata`, `vendor/paddle`,
+  `web/vendor`): the tests there ran at first with the earlier reader and proved nothing about the program he uses. The four
+  folders were linked from the main tree before any result counted (check: `pdfcraft.available()` is true and the reading
+  says its accurate models). A link shows as untracked, because the ignore rules name folders: **files go into a commit by
+  name, never `git add -A`.**
+  - **A document he supplied keeps the time it was first given** (the restore fault of the trial above). The build tool's
+    `supply` takes `--at <UTC second>` (any other form is refused and nothing is written); the driver keeps each `supply`
+    call with the time `supplied.json` gave it, the kept file carries that time on `supply` calls alone, and a restore gives
+    it back (`events_again` → `build_call(…, at)`). A dossier kept before this has no time on its calls: a document that a
+    later kept run of step 10 put in the package is dated at the start of that list's step 8 — before the package, so the
+    review does not say it waits for one — and one given after the last package, now (`supplied_at`). Test:
+    `test_a_document_he_supplied_keeps_its_time_on_another_machine` (a second machine: the same times, the review tab the
+    same, `keep` says unchanged; then a kept file of the earlier form).
+  - **Two documents under one title for one Module 1 node stay two** (the question of the trial above: a second fault).
+    Both took one file name under `m1/eg/…`: the last one's file stood for both, and the other left the sequence with its
+    item missing. Now each says whose it is in its title and its file's name (the substance), and no name is taken twice
+    (`-2`, within 64 letters; `ectd.py`). Test: `test_two_makers_certificates_supplied_under_one_title_stay_two_documents`.
+  - **The CTD copy places a Module 1 document of an item that each maker has.** The sequence names no substance on a Module 1
+    document, so `ctdzip.place` found no maker's item for it: on the dossier of the trial none of five certificates of
+    analysis was placed and each maker's item read as missing. A document written or supplied for an item now carries that
+    item (`m1_slots` in step 9's record → `Doc.slot`), and a received one that names no substance goes to a maker's item
+    where that is the heading's only item. Test: `test_the_ctd_copy_puts_a_module_1_document_in_its_makers_item`.
+    **Still open — proposed to him, not started:** with several makers nothing says whose a *received* Module 1 document
+    is; it stays unplaced, never guessed, and those items read as missing in the CTD copy.
+  - **The sheet reader reads a scan that lies on its side or upside down, and says when a reading is doubtful** (task #106).
+    `sheet_read.py` reads each scanned page once as scanned, with each word's confidence (one pass of Tesseract that writes
+    the text and the word table: `-c tessedit_create_txt=1 -c tessedit_create_tsv=1` — the models' folder has no `txt`
+    config). A reading is sure when it has words and at most 20 % of them are under confidence 70. One that is not sure is
+    read turned, by the rule the program already uses for a phone photo (`pdfcraft.turns_after`, `pdfcraft.turn_of`, taken
+    out of `upright_turn` unchanged): a turn is taken only when it wins clearly. `weak` lists a page with next to nothing
+    read **or** a reading that is not sure; `turned` lists the pages read turned (kept beside the text,
+    `text/<id>.turned.json`); `look` shows a turned page upright and says by how much. `STEPS.md` §8 items 7–8 say so.
+    Measured on made-up pages: upright 1.6 s; on its side 6.5 s and upside down 8.3 s, both read (the other side Tesseract
+    reads by itself, as scanned); a mirrored page stays nonsense and is listed weak. **On the real scan of the entry above**
+    (4 pages, 58 s): all four read turned 90°, 1,049 Arabic words of three letters or more for 348 in the nonsense reading —
+    and all four still listed weak (a faint scan: 22 % doubtful words on page 1), so they are looked at before anything is
+    taken from them. Test: `test_a_page_scanned_on_its_side_or_upside_down_is_read_turned_and_a_doubtful_reading_is_said`.
+  **The whole suite on the fixed copy, with the tool folders linked: 1613 passed, 48 skipped, none failed, 62 minutes**
+  (1609 and the four new tests). `PRODUCT-CHAT.md` was rewritten while it ran: no test reads that file.
 
 ## Open items (propose when relevant; do when he asks)
 - **The products' chats (13/12):** a link to its chat on each product in «Home» — proposed, not started. The test chat
   `session_01LcrRaPBa6JCk5gSdzJPbFj` is closed at his word (asked 13/12, not answered).
 - **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
   five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
-- **Two faults of the program found on 13/12, to fix before a dossier's work moves to its chat** (each with a kept test on
-  made-up data and the whole suite): a restore stamps his gap files with the restore's time (the review tab then says «given
-  since the package»); the sheet reader neither turns a scan that lies on its side nor marks it weak (task #106). And one
-  question to settle: two supplied documents of one kind for two makers of a substance, one leaf path in the sequence.
+- **A received Module 1 document of an item that each maker has (13/12):** where a substance has several makers, nothing
+  says whose a received certificate of analysis is; the CTD copy leaves it unplaced and those items read as missing. It
+  needs a way to say whose it is (his word in the review, or the reading). Proposed, not started.
 - A link read for the sheets (13/12): `sheet_read.py answer` could name the papers that still have unread scanned pages and
   what the page will cut (remarks beyond 8 or 300 characters, a text beyond 200, a list beyond 12). Proposed, not started.
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
