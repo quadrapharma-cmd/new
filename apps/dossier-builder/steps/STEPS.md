@@ -251,10 +251,11 @@ asked is what the run document holds**. One line is not a step and has no run do
 6. Reply in the thread, in formal Arabic, in two lines at most — what the step gave (the record's `headline`) and what waits
    for him, if anything — then `resolve` it. In the chat: one short Egyptian line. A step that took minutes, a step that waits
    for him, a step that failed: also one PushNotification (status `proactive`), the same formal line with the dossier's name.
-   **A product that has its own chat** (his word of 13/12; `get` `chats/<sheet id>` — for a reading, `chats/<request id>` —
-   at the start of every wake): what you would say about the work in the chat goes to that product's chat instead, as
-   `steps/PRODUCT-CHAT.md` §8 says, and this chat says one line that names the product. While that entry's `worker` is `chat`
-   the dossier is not served here at all: the press is forwarded to its chat, as that section says.
+   **A product that has its own chat** (his word of 13/12; in the main session, `get` `chats/<sheet id>` — for a reading,
+   `chats/<request id>` — at the start of every wake, before step 2): what you would say about the work in the chat goes
+   to that product's chat instead, as `steps/PRODUCT-CHAT.md` §8 says, and this chat says one line that names the product.
+   While that entry's `worker` is `chat` the dossier is not served in the main session at all: the press is forwarded to
+   its chat, as that section says, and that chat is the «you» of this runbook (`steps/PRODUCT-CHAT.md` §3).
 7. Keep the dossier (below). Then `$DRV next $D` once more: a `{"do": "gaps"}` or `{"do": "review"}` that waited behind the
    step (his send while it ran) is served now (§4b, §4c), and its reply goes in the thread of his send. Then end your turn. The next step is his to
    ask.
