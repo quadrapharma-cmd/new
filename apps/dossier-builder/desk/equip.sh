@@ -5,6 +5,8 @@
 # first dossier work and again after its machine was replaced (steps/STEPS.md §1). Every part is skipped when it is already
 # there, so a second run only checks. The last line says what the machine has; exit 1 while something the work needs is
 # missing (that line names it). Nothing here stops at the first failure: each part is tried and the end says what is left.
+#   desk/equip.sh           what the dossier work needs
+#   desk/equip.sh --tests   that, and what only the whole test suite needs (the browser runtime, the RAR samples, pdf.js)
 set -u
 APP="$(cd "$(dirname "$0")/.." && pwd)"
 export DEBIAN_FRONTEND=noninteractive
@@ -66,6 +68,18 @@ python3 "$APP/tools/ocr/fetch.py" >/dev/null || left="$left reading-models(tools
 
 # 4. PdfCraft, from the pack in this repository
 bash "$APP/tools/pdfcraft/install.sh" >/dev/null || left="$left PdfCraft(tools/pdfcraft/install.sh)"
+
+# 4b. With --tests only (the whole test suite on a new machine; no dossier work needs these): the browser edition's runtime with
+#     the public RAR samples of the archive tests (web/vendor.sh), and pdf.js for the tests of the pages that show a PDF.
+if [ "${1:-}" = "--tests" ]; then
+  V="$APP/web/vendor"
+  if ! { [ -f "$V/pyodide/pyodide.asm.wasm" ] && [ "$(ls "$V/wheels" 2>/dev/null | wc -l)" -ge 9 ] \
+         && [ "$(ls "$V/arch/test" 2>/dev/null | wc -l)" -ge 35 ]; }; then
+    echo "fetching the browser runtime and the RAR samples (web/vendor.sh)"
+    bash "$APP/web/vendor.sh" >/dev/null 2>&1 || left="$left tests:web/vendor.sh"
+  fi
+  python3 "$APP/tools/pdfjs/fetch.py" >/dev/null || left="$left tests:pdf.js(tools/pdfjs/fetch.py)"
+fi
 
 # 5. What the program itself sees
 cd "$APP/engine" || exit 1
