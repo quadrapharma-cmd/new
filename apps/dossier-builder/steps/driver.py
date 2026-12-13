@@ -1406,6 +1406,8 @@ def read_state(f, done):
     if not isinstance(f, dict):
         return {'state': 'unread', 'note': 'لم يدخل القراءة.'} if done else {'state': 'fetched'}
     k = f.get('kind')
+    if f.get('system'):                                  # Thumbs.db, .DS_Store, an Office lock: not one of his documents
+        return {'state': 'aside', 'note': 'ملف نظام يُنشئه الحاسوب في المجلدات تلقائيًّا، وليس من مستندات الملف: وُضع جانبًا.'}
     if f.get('pages'):
         note = {'word': 'ورد بصيغة Word: حُوِّل إلى PDF وقُرئ.', 'image': 'صورة: صارت صفحات PDF.'}.get(f.get('received_as'))
         return {'state': 'read', 'pages': f['pages'], 'from': f.get('from'), 'to': f.get('to'), **({'note': note} if note else {})}
@@ -1660,7 +1662,9 @@ def v_read(work):
     rows, unread = [], []
     for f in files:
         k, note = f.get('kind'), ''
-        if f.get('received_as') == 'word':
+        if f.get('system'):
+            note = 'ملف نظام يُنشئه الحاسوب في المجلدات تلقائيًّا، وليس من مستندات الملف: وُضع جانبًا'
+        elif f.get('received_as') == 'word':
             note = 'ورد بصيغة Word: حُوِّل إلى PDF وقُرئ صفحاتٍ من الملف'
         elif f.get('received_as') == 'image':
             note = 'صورة: صارت صفحات PDF معدولة'
@@ -1675,7 +1679,8 @@ def v_read(work):
             note = 'نوع لا يقرؤه البرنامج: لم يدخل الملف'
             unread.append(f['name'])
         where = f"{f['from']}–{f['to']}" if f.get('pages') else ''
-        rows.append([f.get('name'), KIND.get(k, k or ''), f.get('pages') or '', where, size(f.get('size')), note])
+        rows.append([f.get('name'), 'ملف نظام' if f.get('system') else KIND.get(k, k or ''), f.get('pages') or '', where,
+                     size(f.get('size')), note])
     alerts = []
     if unread:
         alerts.append({'tone': 'warn', 'text': 'ملفات لم تُقرأ: ' + '، '.join(unread[:12]) + ('…' if len(unread) > 12 else '')

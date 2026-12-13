@@ -17,11 +17,13 @@ import hashlib
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pikepdf
 from PIL import Image
 
+from ..archives import SYSTEM
 from .common import NO_TEXT, Work, natural, pdftext, say, sha256_file, soffice_pdf, tool
 
 WORD_EXT = {'.doc', '.docx', '.rtf', '.dot', '.dotx', '.odt'}
@@ -172,16 +174,22 @@ def thumb_hash(path):
 
 def to_pdf(src, name, outdir):
     """A Word file made PDF by LibreOffice, from a copy under the name its content calls for (a «.doc» holding RTF is opened as
-    the RTF it is)."""
+    the RTF it is). The copy sits in a folder of its own, removed whatever LibreOffice did: his Wouncure files of 13/12 — it
+    crashed on one Word file, its copy stayed in the one folder all conversions shared, and every Word file after it was said
+    «could not be made PDF» though LibreOffice had made it. LibreOffice writes in that folder too, so what a crash leaves (its
+    lock, its temporary files) goes with it. A PDF of an earlier run is never taken for this one's."""
     outdir.mkdir(parents=True, exist_ok=True)
-    work = outdir / '_in'
-    work.mkdir(exist_ok=True)
-    tmp = work / name
-    shutil.copyfile(src, tmp)
-    soffice_pdf(tmp, outdir, timeout=900)
-    tmp.unlink()
-    work.rmdir()
-    out = outdir / (tmp.stem + '.pdf')
+    out = outdir / (Path(name).stem + '.pdf')
+    out.unlink(missing_ok=True)
+    work = Path(tempfile.mkdtemp(prefix='_in-', dir=outdir))
+    try:
+        tmp = work / name
+        shutil.copyfile(src, tmp)
+        made = soffice_pdf(tmp, work, timeout=900)
+        if made.exists():
+            made.replace(out)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     return out if out.exists() else None
 
 
@@ -221,22 +229,26 @@ def run(src, work, jobs=4):
     src = Path(src).resolve()
     items = [src] if src.is_file() else sorted((p for p in src.rglob('*') if p.is_file()), key=lambda p: natural(p.relative_to(src)))
     from .. import imagefiles
-    kinds = {p: kind_of(p) for p in items}
+    # the files a computer leaves in folders (Thumbs.db, .DS_Store, an Office lock «~$…») are never documents: set aside
+    # unread, as the archives leave them out — a Thumbs.db is an OLE file and was taken for an old Word file
+    system = {p for p in items if SYSTEM.search(p.relative_to(src).as_posix() if p != src else p.name)}
+    kinds = {p: 'other' if p in system else kind_of(p) for p in items}
     for p in items:                                     # a photo, by its bytes
-        if kinds[p] == 'other' and p.stat().st_size and imagefiles.image_format(p.read_bytes()[:64]):
+        if kinds[p] == 'other' and p not in system and p.stat().st_size and imagefiles.image_format(p.read_bytes()[:64]):
             kinds[p] = 'image'
-    # Word files made PDF first: one the PDFs do not hold, and a photo, are read as pages in their place
+    # Word files made PDF first: one the PDFs do not hold, and a photo, are read as pages in their place. Each in a folder of
+    # its own: two files of one name in two folders (his «Glycine.docx» twice, 13/12) never make one PDF
     made, why_not = {}, {}
-    for p in items:
+    for i, p in enumerate(items, 1):
         if kinds[p] in ('rtf', 'doc', 'docx'):
             say(f'تحويل {p.name} إلى PDF')
             try:
-                made[p] = to_pdf(p, proper_name(p, kinds[p]), w.read / 'word')
+                made[p] = to_pdf(p, proper_name(p, kinds[p]), w.read / 'word' / f'{i:05d}')
             except Exception as e:                      # noqa: BLE001 — said in the record
                 made[p], why_not[p] = None, str(e)[:200]
         elif kinds[p] == 'image':
             say(f'صورة {p.name}: صفحات PDF معدولة')
-            made[p] = image_pdf(p, w.read / 'images')
+            made[p] = image_pdf(p, w.read / 'images' / f'{i:05d}')
     pdf_runs = set()
     for p in items:
         if kinds[p] == 'pdf':
@@ -257,6 +269,8 @@ def run(src, work, jobs=4):
         k = kinds[p]
         rec = {'name': p.name, 'path': str(p), 'kind': k, 'size': p.stat().st_size, 'sha256': sha256_file(p),
                'keep_as': proper_name(p, k) if k != 'image' else p.name}
+        if p in system:
+            rec['system'] = True
         if p in read_as_pages:                          # read as pages: the record names the PDF made of it
             rec.update(kind='pdf', path=str(made[p]), received_as='image' if k == 'image' else 'word', source=str(p),
                        keep_as=Path(made[p]).name)

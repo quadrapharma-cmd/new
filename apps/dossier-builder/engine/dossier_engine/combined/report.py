@@ -171,8 +171,11 @@ KINDS = {'pdf': 'PDF', 'rtf': 'RTF', 'doc': 'Word 97–2003', 'docx': 'Word'}
 def received_row(f):
     """One received file in section 2: its kind as it came, and what the read stage did with it (read as pages in its place, a
     Word file the PDFs hold kept aside, a file that could not be converted)."""
-    kind = {'word': 'Word، حُوِّل إلى PDF', 'image': 'صورة، حُوِّلت إلى PDF'}.get(f.get('received_as')) or KINDS.get(f['kind'], f['kind'])
-    if f.get('aside'):
+    kind = 'ملف نظام' if f.get('system') else (
+        {'word': 'Word، حُوِّل إلى PDF', 'image': 'صورة، حُوِّلت إلى PDF'}.get(f.get('received_as')) or KINDS.get(f['kind'], f['kind']))
+    if f.get('system'):
+        note = 'ملف نظام يُنشئه الحاسوب في المجلدات تلقائيًّا، وليس من مستندات الملف: وُضع جانبًا ولم يُقرأ'
+    elif f.get('aside'):
         note = f"حُفظ جانبًا باسم {f['keep_as']}" + (f"؛ {f['matches']['same_words']:,} من {f.get('words', 0):,} كلمة منه في «{f['matches']['block']}»"
                                                     if f.get('matches') else '')
     elif f.get('received_as') == 'word':
