@@ -1632,7 +1632,7 @@ When a part is done or an open item is closed, update «What exists» and «Open
   «هرجعلها», and never did — his answer on the 20-dose vial (`q5366415e`: «مطلوب تسجيله، وتُقدَّم بياناته في 3.2.P.7 و3.2.P.8»)
   stood `open` for four days, steps 8–10 built without it. **A press put off is written down as a task in the same turn, and
   the open threads are listed (ArtifactComments `comments`) before a turn ends.** It is served right after this entry (the
-  dossier is not on this machine: STEPS.md §3 `"lost"`); its outcome is the next entry.
+  dossier is not on this machine: STEPS.md §3 `"lost"`); its outcome is the entry «13/12 — his late step-7 answer» below.
   **What the English interface still says in Arabic** (1,093 texts of the script have no English pair — a few of them the
   lines sent to eBOX, which stay Arabic; counted, not translated: it is a part of its own and **waits for his word**): the
   review room (562), the files tab's rows and messages (215), a link read in place and the steps' own texts (94), a step's tab
@@ -1664,10 +1664,87 @@ When a part is done or an open item is closed, update «What exists» and «Open
   a page can be installed as a desktop app from the Claude desktop app with the machine's files and processes (`desktop`,
   `"full-access"`, his own organization only) — the plan keeps it as a side pilot, not the road; and a session can attach to a
   folder of his computer (`request_computer_folder`), Claude on his subscription with his machine's hands.
+- **13/12 — his late step-7 answer on the vaccine dossier, served** (thread 957f5d38: the outcome the 12/12 entry promised).
+  His answer on the 20-dose vial was the opposite of the value step 7 had recorded for him to confirm.
+  **The dossier was not on this machine** (STEPS.md §3 `"lost"`): `restore … --fetched` made steps 1–7 again in 28 minutes and
+  gave 8–10 back. `why_back`: the kept build call that wrote 3.2.S.4.5 for one substance was refused («no open item») — since
+  fix #38 the splitting finds the company's own 3.2.S.4.5 page, so the item is no longer missing and the program no longer
+  writes it: that call is not sent again, and step 8 writes three documents, not four. `differs` named steps 4, 5 and 6 — two
+  fixes made after those records (#38: 192 documents, not 191; #36: the GMP row says an expired certificate is there) —; their
+  records went to the page again with those of 8–10, and he is told why they differ.
+  **Applying it.** The pages first (the decide tool's `search_text` and `read_pages`): the pack is named in the company's
+  leaflet, in Module 2 and in 3.2.P.3.3; it is absent from 3.2.P.7, 3.2.P.8, SmPC 6.5, the label texts and the mock-ups; no
+  approved document of the dossier contradicts him → it is his decision, and it is applied. What only the manufacturer holds
+  became three definite requests of the manufacturer (the vial's container closure, its stability, its label and carton text
+  and designs), and nothing was invented: the pack went back into the leaflet's presentation line (the company's own text),
+  SmPC 6.5 got a third line that says only what the pages say (volume, doses, box sizes — no description of the container:
+  3.2.P.7 has none), the label texts stay as they are. Thirteen decide calls, `finish` of the three tasks changed with their
+  whole summaries written again, `applied`, records 6 and 7. The five decision files were copied aside before the first call
+  and the result compared with them: the intended changes and nothing else.
+  **The program could not say it** (`519115f`): the decision tools only added rows — the old value would have stayed in
+  «values to confirm», the leaflet change he took back in the report, the finding with its conditional action. Now the same
+  item again in `add_to_confirm` takes the old value's place; `add_pi_change` with `new` = `old` takes a change back, and the
+  same place and text again replaces it; `add_finding` with the same text replaces its severity, place and action where it
+  stands. The tools' descriptions and STEPS.md §5 step 7 item 4 say so. Fixed as code with a test
+  (`tests/test_decide.py::test_an_answer_changes_what_was_recorded`), never by a hand edit of the decision file.
+  **Steps 8–10 again**, each with its record. Step 8: the kept documents sent again as they were (none names the packs). Step
+  9: after it `next` answered `{"do": "fix", "round": 2, "open": 1}` instead of step 10 — the requests of 9 and 10 that stand
+  on the run are those of his last «صحّح ملاحظات المراجعة» press, and the one open note was the expired-GMP note under the
+  wording fix #36 gave it. **A note's key is of its wording: a rule worded anew opens again a note settled before** — it was
+  settled `handed` with the same listed request and party (no second request in the manufacturer's list), and `next` gave step
+  10. Step 10: 34 result files placed; the package in 20 parts (392 MB, more than the store had free: delete what `package`
+  prints under `delete` BEFORE the upload — its plan counts their room); the 31 old result files deleted after `uploaded`;
+  records 10 and room; then a check that record 10 names exactly the 54 new files and that no record names a deleted one. The
+  CTD copy (885 MB) and the eCTD 4.0 sequence (829 MB) fit neither the store nor a file sent in the chat (400 MiB): the record
+  says `out_of_room`, they stay in the session's scratchpad, and he was told he can have them in parts. Keeping renewed, the
+  twelve records sent in the keep batch, `next` → nothing to do.
+  **The thread.** An interim reply of 12/12 stood in it, so the last reply was refused as a likely duplicate: **a reply after
+  an interim reply needs `acknowledge_duplicate: true`** — only when it says something new, as an outcome does. Resolved.
+- **13/12 — a Drive folder read in place for a new product's two sheets** (`rd-20261213-q53tj7`, thread 359ee4d2; a product
+  registered in Egypt, 27 files; the earlier request for the same folder, `rd-20261212-3f3xv8`, he had withdrawn).
+  **The press arrived unseen.** The page wrote it at 00:22Z; its notice waited in the queue through a long turn on the vaccine
+  dossier and was read only at 02:05Z, with `ReadNotifications`, after the session's worker had restarted in the middle of
+  that work. **In a long turn the notifications are read at every natural pause** (a background step started, a record
+  sent), **and after any restart or wake first of all, with the list of open threads**; a press found late is a task in the
+  same turn (the 12/12 lesson). What a restart can take is protected first: the scratchpad and the uncommitted edits had
+  survived, and the tested fix was committed and pushed at once.
+  **What went to his page:** ten fields of the product sheet and the company sheet (eight values), each with its paper and
+  page, eight and five remarks, twelve papers named. Both sheets wait for his review and «حفظ».
+  **Lessons, each from a fault caught before the answer left:**
+  - *Read `not_read` before answering.* The first pages of every file had been read (`text … --pages 1-3`), and a first answer
+    was written from them. One licence file was a scan of 21 pages: behind the licence were two approvals of changes to the
+    active substances' sources and nine suppliers' certificates — they took the substances from five rows to nine and gave
+    the remark that matters most to him (a supplier's name that differs between an approval and the certificate attached to
+    it). For every paper the answer rests on, `not_read` is empty or those pages were looked at (STEPS.md §8 step 8 says so
+    now).
+  - *A file with a weak OCR is looked at by eye before it is left out*: two price approvals had been set aside as «not
+    readable»; drawn as pictures, they read plainly.
+  - *The folder's own index is not the files' content*: it listed two files as this product's committee approvals; both were
+    another company's product. Nothing was taken from them and a remark says so — the handbook's rule (a document's kind is
+    read from inside it), met in a new place.
+  - *A name that differs between two papers is written as the authority wrote it, and the difference is a remark* — never
+    settled from what Claude knows from outside. (A supplier named one way in the approval and the licence, another way on
+    the certificate attached to that very approval: what Claude believes about the two firms is said to him in the chat as
+    unverified, and is not in the sheet.)
+  - *Personal data in a paper stays out of the sheet*: the national number and birth date a commercial register prints, the
+    private e-mail addresses and mobile number of employees on a company's information sheet. The company's own telephone and
+    e-mail are those of its letterhead on its newest letter.
+  - *The page cuts without a word*: of a sheet's remarks it shows the first 8, of each 300 characters; of a text value 200; of
+    a list 12 entries; `events` are kept and not shown. Count before `answer` (a remark of 328 characters was cut down twice).
+  - *The test before sending (rule 13): the answer played in the page.* A scratch test beside the page tests — it imports
+    `tests/test_steps_page.py`'s fixtures and helpers (`make`, `drive`, `ask_read`, `reads`, `claude`, `at`), asks a reading of
+    a made-up link, answers it with `done.json`'s `answer`, `company`, `papers` and `said`, waits for the page's message, and
+    saves what each sheet shows with a picture of each — run by its own test id (`from test_steps_page import *` otherwise
+    collects every page test), from the scratchpad: the answer is his company's data. Both pictures are looked at, then the
+    `update`.
+  **Worth proposing, not started:** the reading's check (`sheet_read.py answer`) could name the papers that still have unread
+  scanned pages and whatever the page will cut, instead of leaving both to the session's care.
 
 ## Open items (propose when relevant; do when he asks)
 - **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
   five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
+- A link read for the sheets (13/12): `sheet_read.py answer` could name the papers that still have unread scanned pages and
+  what the page will cut (remarks beyond 8 or 300 characters, a text beyond 200, a list beyond 12). Proposed, not started.
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his
   account and «المشغّل» (cannot be tested inside claude.ai from here).

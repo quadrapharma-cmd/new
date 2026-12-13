@@ -844,7 +844,11 @@ the company sheet with it by itself), and what you brought and read for it stays
    doubtful or missing, in formal Arabic); a product request adds `"company"`: the company's data in the company sheet's
    shape, read the same way (its own `where` and `remarks`), or null when none of its papers is in the folder (`answer`
    refuses a product answer without it); `papers` the documents read for both (by id, `pages` as «1-3»); `said` one sentence of
-   formal Arabic for him — what was read, what was not found, no path, address or code. `$R answer $RD $RD/answer.json`:
+   formal Arabic for him — what was read, what was not found, no path, address or code. Before it is written: every paper the
+   answer rests on has no page left in `not_read`, or those pages were looked at (a scan's later pages can be another
+   document — an approval bound behind a licence); and the answer stays within what the page shows — of a sheet's `remarks`
+   the first 8 and 300 characters of each, 200 characters of a text value, 12 entries of a list: the page cuts the rest
+   without a word. `$R answer $RD $RD/answer.json`:
    `refused` lists what to correct; `written` names `done.json`. Then `get` `reads/<rid>` again (same `out_dir`): `withdrawn`
    meanwhile → write nothing, reply as in 2. Else `update` `reads/<rid>` with `file_path: $RD/done.json`. Nothing found, or
    nothing could be read: `update` with `{"state": "failed", "why": "…"}` — the reason and what he does, in formal Arabic
