@@ -1740,8 +1740,65 @@ When a part is done or an open item is closed, update «What exists» and «Open
     `update`.
   **Worth proposing, not started:** the reading's check (`sheet_read.py answer`) could name the papers that still have unread
   scanned pages and whatever the page will cut, instead of leaving both to the session's care.
+- **13/12 — every product has its own chat, opened from this session.** His question: «فين اللي طلبته ان كل منتج ليه شات
+  منفصل ؟», then «يعني تفتح مشروع تفتح شات منسدل من هنا بالمنتج».
+  **What had gone wrong.** His words of 9/12 were «يتفتح ليه هنا شات منفصل». It was built as a panel of the desk page (commit
+  `60047d7`) and reported to him as done; on 10/12 he closed the desk; so the page he works in had nothing of it, and «هنا»
+  had meant the Claude app all along. **When a request of his names a place («هنا», «جوا البرنامج»), the answer says in
+  plain words where the thing was put, before the task is closed. A reading of his words that he has not seen is not a
+  delivery.**
+  **What exists now.** `apps/dossier-builder/steps/PRODUCT-CHAT.md` — the rules a product's chat reads at its first turn
+  (§8 is this session's side: opening a chat, what goes to it, an erased product, a sheet saved later). `STEPS.md` §3 step 6
+  — at every wake `get` `chats/<sheet id>` (a reading: `chats/<request id>`); what would be said about the work in this
+  chat goes to the product's chat as «[eBOX main] …», and this chat says one line that names the product. The store's
+  `chats/<key>` — written by this session only; the page does not read it.
+  **Opening one:** `create_session` — title «<product> — eBOX», `environment_id` `env_01LRe6dbsiQG53ABU3m8iGAM` («new-ebox»;
+  this session's own «quadrapharma new» is archived and takes no new session), `source_url` the repository, `source_revision`
+  the branch, `tags` `["ebox-product"]`, no `prompt`, and `append_system_prompt` with the product's name, its key and ids, the
+  page's URL, this session's id and «read PRODUCT-CHAT.md first». Then `set` `chats/<key>` {session, key, sheet, company,
+  reads, opened, worker}, then `send_message` «[eBOX main] افتح». A new product gets its chat at its first request.
+  **The list (all `worker: main`):** `s-20261203-6e6bka` → `session_01LcrRaM5viKZ8ELcM25ufRV` («Dramrin — eBOX») ·
+  `s-20261207-9ldw8g` → `session_01LcrRaPU9VK1BHsGaboUors` («DTP-HB Vaccine — eBOX») · `rd-20261213-q53tj7` →
+  `session_01LcrRaLLfDA5kQNJrhdyusb` («Wouncure — eBOX»; no sheet yet — when he saves it the entry moves to the sheet's id and
+  the chat is told).
+  **`worker` — one session works on a dossier.** `main`: the work stays on this machine; the chat answers from the store,
+  passes his requests here as «[eBOX chat <key>] …» and says this session's «[eBOX main] …» answers to him. `chat`: the
+  chat serves by `STEPS.md` on its own machine and this session forwards his presses («[eBOX press] thread <id> | <line>»).
+  Only this session changes it, when nothing runs on the dossier.
+  **Tested before the three were opened (rule 13):** a chat for a made-up product (`chats/test-zentorix`,
+  `session_01LcrRaPBa6JCk5gSdzJPbFj`, «تجربة شات منتج — eBOX (مؤقت)»). It read the rules, found its entry, read the store and
+  the page's threads, has the Drive connector, its message reached this session in seconds, and it said a made-up «[eBOX
+  main]» answer to him in Egyptian Arabic with nothing added. Then each real chat's first message was read from here and its
+  numbers checked against the step records (steps done, the verdict, the missing items by party: all matched).
+  **What a session opened from here is:**
+  - Its repository copy is a **detached checkout** of the branch's tip: `git pull` follows nothing. It is brought to the tip
+    with `git -C /home/user/new fetch -q origin <branch> && git -C /home/user/new checkout -q --detach FETCH_HEAD` (all
+    three chats did it: `dd233f2`).
+  - «new-ebox» has the system tools of `desk/setup.sh`; the session's Python lacked `fastapi`, `httpx` and `fitz` — the
+    installs of `STEPS.md` §1 are for that.
+  - It holds Artifact, ArtifactData, ArtifactComments (through ToolSearch), the Drive connector under a long prefixed name,
+    and the claude-code-remote tools. Its first turn takes about half a minute: it loads the whole of its instructions.
+  - **A turn started by a message from this session ends with a text he sees in that chat.** Every message to a chat says
+    what that last text must be (one line, about his product) — or the chat fills it with what it did on its machine.
+  **Lessons from the first three greetings:**
+  - Two told him that «نسخة البرنامج على جهازي مش مربوطة بفرعها». The chat's machine, the repository and the tools are not
+    his matter (PRODUCT-CHAT.md §1 now); each chat said one line that the note is settled.
+  - One said his two sheets were filled. It had repeated the reading's `said`, which is the line the page shows at the
+    moment it fills them; **`applied` on the reading is what says it happened** (§4 now). The chat corrected it.
+  - `list_events` of another session: `kinds: ["result"]` only, with `limit: 12` for the last turn's text. One finished turn
+    is about 6 KB of record; the `assistant` kind floods the context.
+  - `archive_session` is for a session he has said he is done with: the test chat stays until his word, and
+    `chats/test-zentorix` with it.
+  - A project of his cannot be made from here (`resolve_project_session` lists his four; no tool creates one): a chat under
+    this one is what «مشروع» can be today.
+  **Proposed to him, not started:** the work itself inside each product's chat (`worker: chat`) — it needs «new-ebox» to
+  pass the whole suite first (the test chat was asked to run it on 13/12; its result is written here when it arrives), a
+  moment when nothing runs on the dossier, the dossier made again on that chat's machine from what was kept, and his word;
+  and a link to its chat on each product in the page's «Home» (a link from the page into the app can only be tried by him).
 
 ## Open items (propose when relevant; do when he asks)
+- **The products' chats (13/12):** moving each dossier's work into its own chat (`worker: chat`), and a link to its chat on
+  each product in «Home». Proposed, not started. The test chat `session_01LcrRaPBa6JCk5gSdzJPbFj` is closed at his word.
 - **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
   five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
 - A link read for the sheets (13/12): `sheet_read.py answer` could name the papers that still have unread scanned pages and
