@@ -42,10 +42,19 @@ of the company's items. **Never the tool itself** (`python3 -m dossier_engine.co
 driver is not written again when the dossier is made again on another machine. A file given to `$B` is named by its whole
 path.
 
-Before the first dossier of a session: `python3 -m pip install -q --disable-pip-version-check --ignore-installed -r
-$APP/mac/requirements.txt`; `tesseract --list-langs` lists `ara` and `eng`; `ocrmypdf --version`, `pdftoppm -v`,
-`soffice --version` answer (`desk/setup.sh` installs them); `python3 -c "import fastapi, httpx, multipart"` answers (the review
-at step 9 needs them). One missing and not installable: `driver fail` on the step that needs it, and say why.
+**Before the first dossier work of a session, and again whenever its machine was replaced** (a new container: nothing of the
+last one is left but the repository): `bash $APP/desk/equip.sh`. It puts on the machine what the program needs and the
+environment does not bring — the unpackers for RAR and 7z, the Python packages of `mac/requirements.txt` with `fastapi`, `httpx`,
+`python-multipart` (the review at step 9) and the second reader's runtime, the reading models (`tools/ocr/fetch.py`), and
+**PdfCraft from the pack this repository carries** (`tools/pdfcraft/install.sh`: nothing fetched from PdfCraft's repository,
+nothing built — a session may not fetch that repository, and must not try `tools/pdfcraft/build.sh`). What is there is left as
+it is, so a second run only checks (3 s). Its last line must end with `ready`:
+`eBOX machine: pdfcraft-cli 0.21.1 · reading ar+en (tesseract 5.3.4, models best 4.1.0) · second reader yes · unpackers bsdtar,
+7z, unrar · ready`. **`NOT READY — missing: …`: no dossier work on that machine** — without PdfCraft or the models the program
+still runs and reads the same files differently (its earlier reader, other page ranges, other items found), and a record made
+that way must never reach his page. Say what is missing: to the main chat from a product chat (PRODUCT-CHAT.md §3), in the
+conversation otherwise; `driver fail` on a step already asked, with why. Then `ocrmypdf --version`, `pdftoppm -v` and
+`soffice --version` answer.
 
 «المطلوب منك تجهيزه» at the start of a file is a table inside the page, made from the packs: after any change to a pack (its
 requirements, their specifications, its Arabic in `acceptance.ar.yaml`), `python3 $APP/steps/needs.py write` and publish the page
