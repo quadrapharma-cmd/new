@@ -1771,7 +1771,9 @@ When a part is done or an open item is closed, update «What exists» and «Open
   main]» answer to him in Egyptian Arabic with nothing added. A drill of the other direction: a line given to it «as if he
   typed it» («كمّل الخطوة ٥ في ملف Zentorix») came back here as «[eBOX chat test-zentorix] His request … worker is `main`»
   with his words as written and what the store held, it worked on nothing, and it told him in one line that the program's
-  chat is doing it. Then each real chat's first message was read from here and its numbers checked against the step records
+  chat is doing it. **A chat's message wakes this session when it is idle**: this session ended its turn, the test chat sent
+  one line two minutes later, and a turn began here within a second of it (a one-time `send_later` to this session stood
+  behind the test as a fallback and was deleted unused). Then each real chat's first message was read from here and its numbers checked against the step records
   (steps done, the verdict, the missing items by party: all matched).
   **What a session opened from here is:**
   - Its repository copy is often a **detached checkout** of the branch's tip (the three product chats; the test chat's was
