@@ -1641,8 +1641,33 @@ When a part is done or an open item is closed, update «What exists» and «Open
   their messages and the tab strip are English.
   **Left as they are, said to him:** a dossier open in two windows is not closed in the second when the first moves it to the
   Trash («حفظ» there brings it back); the withdrawn read `rd-20261212-3f3xv8` is a small document nothing points at.
+- **13/12 — a plan, held: eBOX without the internet, without Claude, and as a standalone program.** His words (12/12): «هل ممكن
+  ان لو النت فاصل البرنامج يشتغل و يجهز لحد ما النت يرجع انت تتدخل و تشتغل او الليمت الأسبوعي خلص اشغل و تعمل كل شغلك و تنظر
+  كلود يرجع تكمل ؟ و هل نفس الكود ده ينفع برنامج ستاند ألون ينزل علي جهاز بس يفضل بكل المنطق و الكود اللي عملناه», then «اعمل
+  خطة محكمة و ذكية للطلبات ديه و منطق و فكر فيها كويس لحد ما اقولك أبدا هنركز حاليا علي البرنامج السحابي». The plan and its logic:
+  `apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md` (his copy in Egyptian Arabic; an appendix for the operator in English,
+  with the facts read in the code that day). **Nothing of it is built until he says «ابدأ»; the work stays on the cloud program.**
+  Its logic in four lines: (1) the knot is the courier, not the engine — today the session itself carries each request from the
+  store to `steps/driver.py` and the record back, so even a step with no thinking in it needs a Claude turn; (2) the store has
+  two doors only (the page in his browser, the session's tools), so the cloud edition cannot run a step without Claude — it can
+  only lose nothing, resume by itself and need fewer turns; (3) without the internet everything must be on his machine: the same
+  page, driver and engine behind a local store and a local courier — a shell, never a second program; (4) Claude's own work
+  (step 7, the writing of step 8, a paper read for the sheets, the review's answers) can only wait in a queue or be paid for with
+  an API key. Stages, each usable alone: 0 the cloud loses nothing (catch-up at every wake as code, a truthful waiting line in the
+  page, an optional scheduled check, an optional chain of the program's steps, an optional lean serving session) → 1 the portable
+  dossier file `.ebox` (this is task #92's backup, and the bridge between cloud and machine; one home at a time) → 2 the local
+  store and courier, proven with the network cut → 3a Claude on his subscription on the machine (the same runbook) → 4 installers
+  (Mac on the 22/11 runtime; Windows new) → 3b Claude by key (step 7 exists in `decide/run.py`; the step-8 writer does not).
+  **His five decisions, still open:** his machine (Windows or Mac — asked twice); wait / key / both; a chain button beside
+  «التالي» (his 3/12 rule stays the default); a scheduled check and its interval; himself only or clients too.
+  **Two things of the platform read that day and not testable from a cloud session (rule 13: say so before building on either):**
+  a page can be installed as a desktop app from the Claude desktop app with the machine's files and processes (`desktop`,
+  `"full-access"`, his own organization only) — the plan keeps it as a side pilot, not the road; and a session can attach to a
+  folder of his computer (`request_computer_folder`), Claude on his subscription with his machine's hands.
 
 ## Open items (propose when relevant; do when he asks)
+- **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
+  five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
   the API key: `ANTHROPIC_API_KEY` in the environment's settings, added by him), «شروط الشكل لكل دولة», the Assistant on his
   account and «المشغّل» (cannot be tested inside claude.ai from here).
