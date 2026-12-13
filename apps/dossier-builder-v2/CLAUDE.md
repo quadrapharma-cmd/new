@@ -1798,14 +1798,25 @@ When a part is done or an open item is closed, update «What exists» and «Open
     `chats/test-zentorix` with it.
   - A project of his cannot be made from here (`resolve_project_session` lists his four; no tool creates one): a chat under
     this one is what «مشروع» can be today.
-  **Proposed to him, not started:** the work itself inside each product's chat (`worker: chat`) — it needs «new-ebox» to
-  pass the whole suite first (the test chat was asked to run it on 13/12; its result is written here when it arrives), a
-  moment when nothing runs on the dossier, the dossier made again on that chat's machine from what was kept, and his word;
-  and a link to its chat on each product in the page's «Home» (a link from the page into the app can only be tried by him).
+  **The work itself inside each product's chat (`worker: chat`) — his word, 13/12.** He answered the proposal by quoting
+  it back («إن شغل كل منتج يتنفّذ جوه شاته هو، فتقدر تشغّل منتجين في نفس الوقت من غير ما واحد يستنى التاني»): read as
+  «start», and he was told so in the first line of the answer. The question about closing the test chat he left
+  unanswered: it stays open. How a dossier is moved: `PRODUCT-CHAT.md` §8 (five steps) and §3 («Prepare»). Order:
+  Dramrin, then Wouncure (no dossier yet), then the vaccine (its folder, 5.1 GB, is on this machine: `next` gives
+  nothing, `keep` is `unchanged`; it is removed from here only when the chat's copy stands).
+  Tested before any move: a chat **writes** the store (`set`, `get`, `update`, `delete`, `list` on a scratch collection,
+  no approval asked); the driver takes his Drive files by their id, whatever the connector's tools are called in a chat;
+  LibreOffice, ocrmypdf, poppler, Ghostscript and tesseract on «new-ebox» are this machine's versions. Not testable before
+  a real press: a reply and a resolve in a thread from a chat (all 52 threads are resolved, and a test reply would stand
+  in his page) — so a chat that is refused sends the reply's text here, and its first press is read from here once.
+  Waiting on: the whole suite on «new-ebox» (the test chat, started 13/12 about 11:26Z; this machine: 1602 passed, 48
+  skipped, about 63 minutes).
+  **Proposed, not started:** a link to its chat on each product in the page's «Home» (a link from the page into the app
+  can only be tried by him).
 
 ## Open items (propose when relevant; do when he asks)
-- **The products' chats (13/12):** moving each dossier's work into its own chat (`worker: chat`), and a link to its chat on
-  each product in «Home». Proposed, not started. The test chat `session_01LcrRaPBa6JCk5gSdzJPbFj` is closed at his word.
+- **The products' chats (13/12):** a link to its chat on each product in «Home» — proposed, not started. The test chat
+  `session_01LcrRaPBa6JCk5gSdzJPbFj` is closed at his word (asked 13/12, not answered).
 - **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
   five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
 - A link read for the sheets (13/12): `sheet_read.py answer` could name the papers that still have unread scanned pages and
