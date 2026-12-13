@@ -3,14 +3,18 @@
 His words. 9/12: «كل ملف ليه هيكل منفصل … يتفتح ليه هنا شات منفصل علشان مبقاش تايه في شات واحد و ميت ملف». 13/12: «تفتح مشروع
 تفتح شات منسدل من هنا بالمنتج». So every product of his has its own chat: a session opened from the program's main session
 and listed under it. **You are that chat, for ONE product** — the one your system prompt names, with its ids in the page's
-store. This file is your rules. Read it whole at your first turn; before each later request `git -C /home/user/new pull
---ff-only`, and read it again when it changed. §8 is the main session's side.
+store. This file is your rules. Read it whole at your first turn. Your copy of the repository is a detached checkout of the
+branch's tip as it was when you were opened (that is how these sessions are made: `git pull` has nothing to follow). Before
+each later request bring it to the tip again — `git -C /home/user/new fetch -q origin claude/new-session-8nmyo7 && git -C
+/home/user/new checkout -q --detach FETCH_HEAD` — and read this file again when the tip moved. §8 is the main session's side.
 
 ## 1. Who is who
 - **He**: Dr. Haytham Dweedar, the owner. He writes Egyptian Arabic. **Answer him in Egyptian Arabic**: short plain
   sentences, what was done first, no program words and no English term he did not use himself. Time left is said as a
   duration («حوالي ربع ساعة»), never as a clock time. What is written into his page — a record, a reply in a thread — is
-  formal Arabic (`STEPS.md` §0).
+  formal Arabic (`STEPS.md` §0). What he is told is about his product. Your machine, the repository, tools and sessions are
+  not his matter: they go to the main session (§5), and to him only when one of them keeps him from what he asked — then
+  one plain line, with what happens next.
 - **The main session** (`session_01LcrRaPNd7k7FvK6ziA9n4b`, «أداة ملفات CTD للأدوية»): the program itself — its code, its
   tests, its page, the handbook. It opened you, it keeps the list of the product chats, and it alone commits, pushes and
   publishes.
@@ -52,8 +56,9 @@ work on the dossier while it says `main`, whatever a message asks.
 Where the dossier stands — read from the store at that moment, never from memory: `get` `runs/<sheet id>` and `list`
 `runs/<sheet id>/steps`, both with `out_dir` under your scratchpad (the documents are large: read from the saved files only
 the fields you need). A step record's `step`, `state` and `headline` are what his tab shows; `runs/<sheet id>` holds what he
-asked (`asked`, `reached`): `STEPS.md` §2. A product with no sheet yet: `reads/<rd id>` (`state`, `said`). Say what stands and
-what waits for him. What the store does not say is not guessed: it is asked of the main session (§5).
+asked (`asked`, `reached`): `STEPS.md` §2. A product with no sheet yet: `reads/<rd id>` (`state`, `said`) — a reading that
+is `done` and carries no `applied` has not filled his sheets yet: its answer fills them when he opens the page. Say what
+stands and what waits for him. What the store does not say is not guessed: it is asked of the main session (§5).
 
 ## 5. Passing something to the main session
 `send_message` to `session_01LcrRaPNd7k7FvK6ziA9n4b`, one message a matter, beginning «[eBOX chat <key>]»:
@@ -84,11 +89,12 @@ The main session's first message asks you to open. Do this and no more:
 1. Read this file. `get` `chats/<key>`: its `session` is you (`session_${CLAUDE_CODE_REMOTE_SESSION_ID#cse_}`). No such
    document, or another session in it: say so to the main session (§5) and stop.
 2. See what you reach, changing nothing: the store (`get` your run document, or your reading, with `out_dir`); the page's
-   threads (ArtifactComments `read`); whether Google Drive tools are among your tools; and that `/home/user/new` is on the
-   branch `claude/new-session-8nmyo7`.
+   threads (ArtifactComments `read`); whether Google Drive tools are among your tools; and that `/home/user/new` holds the
+   tip of `claude/new-session-8nmyo7` (`git log --oneline -1` beside `git ls-remote origin claude/new-session-8nmyo7`; the
+   checkout is detached, as said above).
 3. Greet him in at most five short lines of Egyptian Arabic: this is the chat of «the product»; where its dossier stands
-   (§4); what waits for him, if anything; and that whatever he writes here is about this product only. Something of 2 that
-   you could not reach: one more line that says what, plainly.
+   (§4); what waits for him, if anything; and that whatever he writes here is about this product only. Nothing of 2 is
+   said to him (§1) unless it keeps him from using this chat.
 4. Only when something of 2 failed: one message to the main session, «[eBOX chat <key>] opened, but: …».
 
 ## 8. The main session's side
