@@ -85,6 +85,11 @@ def joined(lines):
 def headings(text, mod, top=7):
     """The CTD headings in a page's first lines: [(key, title)]. A number alone on its line counts when another number of the same
     module is on the page or a title follows (the hand rule: a title on the line, or two dots in it)."""
+    return [(key, title) for key, title, _ in headings_at(text, mod, top)]
+
+
+def headings_at(text, mod, top=7):
+    """headings(), each with the line after it: [(key, title, next line)] — what a number alone on its line («5.3.1.») says."""
     rx = head_re(mod)
     lines = joined(clean_lines(text))
     out = []
@@ -92,13 +97,15 @@ def headings(text, mod, top=7):
         m = rx.match(l)
         if not m:
             continue
+        after = i + 1
         if not m.group(2) and l.count('.') < 2 and i + 1 < len(lines) and is_title_line(lines[i + 1]):
             l = l + ' ' + lines[i + 1]                                          # «3.3» / «LITERATURE REFERENCES»
             m = rx.match(l)
+            after = i + 2
         key = re.sub(r'\.([spar])(?=\.|$)', lambda x: '.' + x.group(1).upper(), m.group(1)).strip('.')
         title = m.group(2)
         if title or l.count('.') >= 2:
-            out.append((key, (title or l)[:80]))
+            out.append((key, (title or l)[:80], lines[after] if after < len(lines) else ''))
     return out
 
 
@@ -281,11 +288,23 @@ class Planner:
         if m:
             v = m.group(1).upper()
             return ROMAN.get(v, v)
-        c = Counter()
+        c, fits = Counter(), {}
         for p in range(b['from'], b['to'] + 1):
             for mod in '12345':
-                if headings(self.own(p), mod):
+                hs = headings_at(self.own(p), mod)
+                if hs:
                     c[mod] += 1
+                    for key, said, after in hs:
+                        fit = N.title_fits(key, said)
+                        if fit is None and after and not re.search(r'[^\W\d_]', said) and not head_re(mod).match(after):
+                            fit = N.title_fits(key, after)                # «5.3.1.» alone: its words are on the next line
+                        if fit is not None:
+                            fits.setdefault(mod, []).append(fit)
+        # A heading whose words are not its number's CTD title («5.2 Pharmakokinetische Eigenschaften» in a leaflet, «5.3.1.» /
+        # «Method precision» in a validation protocol, «2.3 Harvest the culture» in a test method, «1.1 Lemon Flavor» — his dossiers
+        # of 3/12 and 13/12) shows a block that numbers its own sections: then only a module a heading confirms is the block's.
+        if any(not any(f) for f in fits.values()):
+            c = Counter({m: n for m, n in c.items() if any(fits.get(m, ()))})
         return c.most_common(1)[0][0] if c else '?'
 
     def substance_name(self, b):

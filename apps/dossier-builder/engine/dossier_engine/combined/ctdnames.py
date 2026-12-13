@@ -136,3 +136,51 @@ def first_leaf(group):
 
 def norm_words(s):
     return [w for w in re.findall(r'[a-z]+', s.lower()) if w not in ('the', 'of', 'and', 'or', 's', 'a', 'an')]
+
+
+CTD_GROUPS = {'1.3': 'Product information', '1.4': 'Information about the experts', '2.3': 'Quality overall summary',
+              '2.3.S': 'Drug substance', '2.3.P': 'Drug product', '2.3.A': 'Appendices', '2.3.R': 'Regional information',
+              '3.2': 'Body of data', '3.2.S': 'Drug substance', '3.2.P': 'Drug product', '3.2.A': 'Appendices',
+              '3.2.R': 'Regional information', '3.3': 'Literature references', '4.2': 'Study reports', '4.2.3': 'Toxicology',
+              '5.3': 'Clinical study reports', '5.3.5': 'Reports of efficacy and safety studies'}
+# What a received EU Module 1 heading may say besides its title: «1.3.1 Summary of Product Characteristics», «1.3.1 SmPC».
+M1EU_SAYS = {'1.3.1': 'SPC SmPC summary of product characteristics labelling package leaflet'}
+
+
+def ctd_title(key):
+    """The CTD title of a number the program knows (a document's or a group's), or None: ICH M4 for Modules 2-5, the EU layout for
+    Module 1 (a received Module 1 is kept in that layout, for reference)."""
+    for table in (M1EU_SAYS, CTD_GROUPS, M1EU_TITLES, M2_TITLES, M4_TITLES, M5_TITLES, S_TITLES, P_TITLES, A_TITLES):
+        if key in table:
+            return table[key]
+    for table in (S_GROUP, P_GROUP):
+        if key in table:
+            return table[key].partition(' ')[2]
+    return TOC['3'][1] if key == TOC['3'][0] else None
+
+
+def _stem(w):
+    return w[:-3] + 'y' if w.endswith('ies') and len(w) > 4 else w[:-1] if w.endswith('s') and not w.endswith('ss') and len(w) > 3 else w
+
+
+def _same_word(a, b):
+    a, b = _stem(a), _stem(b)
+    short, long_ = sorted((a, b), key=len)
+    return a == b or (len(short) >= 4 and long_.startswith(short))
+
+
+def title_fits(key, said):
+    """Whether the words after a heading's number are its CTD title: True when half of the title's words or more are there, False
+    when none is or no word is there (a leaflet's «5.2 Pharmacokinetic properties», a list's «3.1 Composition», a formula's «3.3 σ»),
+    None when the program cannot tell (a number it has no title for, a number alone, words in Arabic)."""
+    title = ctd_title(key)
+    if title is None:
+        return None
+    rest = re.sub(r'^[\s(]*(?:module\s*)?\d+(?:\.(?:\d{1,2}|[SPAR]))*\.?\s*[-–:.]?\s*', '', said or '', flags=re.I).strip()
+    if not rest:
+        return None
+    want, have = norm_words(title), norm_words(rest)
+    if not have:
+        return None if re.search(r'[\u0600-\u06ff]', rest) else False
+    hits = sum(1 for x in want if any(_same_word(x, h) for h in have))
+    return True if hits * 2 >= len(want) else False if hits == 0 else None

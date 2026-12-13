@@ -316,6 +316,66 @@ def test_a_scanned_heading_whose_s_was_read_as_an_eight_is_its_heading():
     assert split.ctd_numbers('3.2.8.4.5 Justification of Specification', '3') == {'3.2.S.4.5'}
 
 
+def test_a_heading_says_its_ctd_title_or_another():
+    """His dossiers of 3/12 and 13/12: the split took a document's own section numbers for CTD headings — a leaflet's «5.2
+    Pharmacokinetic properties» became 5.2 Tabular listing of all clinical studies, a validation protocol's «5.3.1.» / «Method
+    precision» Module 5, a test method's «2.3 Harvest the culture» the quality overall summary, a flavour's «1.1 Lemon Flavor» the
+    Module 1 table of contents. A heading's words are now read against its number's CTD title. Made-up headings."""
+    from dossier_engine.combined.ctdnames import title_fits
+    for key, said in (('5.2', '5.2 Pharmacokinetic properties'), ('5.2', 'Pharmakokinetische Eigenschaften'), ('3.1', 'Composition'),
+                      ('3.3', 'σ'), ('2.3', 'Harvest the culture and prepare a diluted suspension'),
+                      ('5.3.1', 'Method precision (Repeatability):'), ('1.1', 'Lemon Flavor'), ('4.2.3', 'Change in mobile phase')):
+        assert title_fits(key, said) is False, (key, said)
+    for key, said in (('2.5', 'Clinical Overview'), ('5.3.1', 'Reports of Biopharmaceutic Studies'), ('3.2.P.5.1', 'Specification(s)'),
+                      ('3.3', 'LITERATURE REFERENCES'), ('2.3', '2.3 QUALITY OVERALL SUMMARY (QOS)'), ('2.3.S', 'Drug substance'),
+                      ('1.2', 'Application form'), ('3.2.S.4.5', 'Justification of Specification'),
+                      ('2.6', 'Nonclinical Written and Tabulated Summaries')):
+        assert title_fits(key, said) is True, (key, said)
+    for key, said in (('5.3.1', '5.3.1.'), ('5.4.2', 'Change in flow rate'), ('1.3.1', 'Summary of Product Characteristics'),
+                      ('2.5', 'نظرة عامة سريرية')):
+        assert title_fits(key, said) is None, (key, said)       # a number alone, one with no title, words it cannot judge
+    page = '5.3.\n5.3.1.\nMethod precision (Repeatability):\nSix made-up preparations.'
+    assert split.headings_at(page, '5') == [('5.3', '5.3.', '5.3.1.'), ('5.3.1', '5.3.1.', 'Method precision (Repeatability):')]
+    assert split.headings(page, '5') == [('5.3', '5.3.'), ('5.3.1', '5.3.1.')]
+
+
+def test_a_file_that_numbers_its_own_sections_is_no_ctd_module_and_keeps_all_its_pages(tmp_path):
+    """His dossier of 13/12 (and Dramrin's of 3/12): files with no CTD title and their own numbering — a leaflet, a validation
+    protocol, a test method, a flavour's specification — were taken for Modules 5, 2 and 1: their pages went into false items and
+    the pages before their first «heading» were left out of the dossier. Such a file is now one the program cannot place: kept
+    whole, for him to place. A file whose headings are the CTD's own is placed as before. Made-up files."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    text = ['Made-up text written for this test only, about the made-up zentorine.'] * 5
+    files = {'Leaflet.pdf': [['Zentorine 10 mg tablets', 'Summary of product characteristics'] + text,
+                             ['5.1 Pharmacodynamic properties'] + text, ['5.2 Pharmacokinetic properties'] + text],
+             'Validation protocol.pdf': [['Validation protocol of a made-up assay'] + text, ['5.3.', '5.3.1.',
+                                         'Method precision (Repeatability):'] + text, ['5.4.2.', 'Change in flow rate:'] + text],
+             'Test method.pdf': [['A made-up microbial assay'] + text, ['2.3 Harvest the culture and prepare a suspension'] + text,
+                                 ['1.3.4', 'Inoculate the made-up medium.'] + text],
+             'Flavour.pdf': [['Made-up flavour data sheet'] + text, ['1.1 Lemon Flavor'] + text],
+             'Summaries.pdf': [['2.5 Clinical Overview'] + text, ['2.6 Nonclinical Written and Tabulated Summaries'] + text]}
+    (tmp_path / 'received').mkdir()
+    for name, pages in files.items():
+        c = canvas.Canvas(str(tmp_path / 'received' / name), pagesize=A4)
+        for lines in pages:
+            combined_fixture.text_page(c, lines, header=False)
+        c.save()
+    w = Work(tmp_path / 'work')
+    read.run(tmp_path / 'received', w)
+    repeats.run(w)
+    ocr.run(w)
+    pl = split.Planner(w)
+    kinds = {b['title']: pl.kind(b) for b in pl.blocks}
+    assert kinds == {'Leaflet.pdf': '?', 'Validation protocol.pdf': '?', 'Test method.pdf': '?', 'Flavour.pdf': '?',
+                     'Summaries.pdf': '2'}, kinds
+    docs, removed = split.run(w)
+    assert removed == []                                                       # no page left out
+    unplaced = sorted(len(d['pages']) for d in docs if not d['ctd'])
+    assert unplaced == [2, 3, 3, 3]                                            # each file whole, for him to place
+    by = {d['ctd']: d for d in docs if d['ctd']}
+    assert sorted(by) == ['2.5', '2.6']
+
 def test_a_scanned_pages_heading_is_read_from_its_ocr_only_when_it_is_a_documents_with_its_own_title(tmp_path):
     """His vaccine dossier (7/12): the first page of 3.2.S.4.5 was a scan. The split read a page's heading from its own text only,
     and the OCR had «3.2.8.4.5 —: Justification of Specification :», so the page went into 3.2.S.4.4 before it. A scanned page's

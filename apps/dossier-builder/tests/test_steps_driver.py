@@ -1465,9 +1465,13 @@ def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path)
     running(1, ended.pid)                                                       # as a run cut off leaves it
     cut = {'do': 'run', 'step': 1, 'title': 'القراءة', 'request': 'r-1-0', 'refused': None, 'interrupted': True, 'files': 'placed'}     # his files stand: the reading itself
     assert json.loads(drv('next', d)[1]) == cut
-    going = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'driver.py'])     # a run of this program, still going
-    other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)', 'test_steps_driver.py'])   # its number given to another program
+    # a run of this program, still going, and its number given to another program: each says when it is up — the machine lets the
+    # starter go on before the started program's words are set (an empty /proc/<pid>/cmdline, 35 times in 300 here)
+    up = 'import time; print(1, flush=True); time.sleep(120)'
+    going = subprocess.Popen([sys.executable, '-c', up, 'driver.py'], stdout=subprocess.PIPE)
+    other = subprocess.Popen([sys.executable, '-c', up, 'test_steps_driver.py'], stdout=subprocess.PIPE)
     try:
+        assert going.stdout.readline() and other.stdout.readline()
         assert driver.alive(going.pid) and not driver.alive(ended.pid) and not driver.alive(None)
         assert not driver.alive(other.pid) and not driver.alive(os.getpid())    # never another program, never the one that asks
         running(1, other.pid)
@@ -1481,6 +1485,7 @@ def test_a_step_cut_off_is_run_again_and_one_still_going_is_waited_for(tmp_path)
         for p in (going, other):
             p.kill()
             p.wait()
+            p.stdout.close()
     assert json.loads(drv('next', d)[1]) == cut
     code, out = drv('run', d, 1)                                                # run again: it ends, with its own result (nothing received)
     assert code == 2 and 'REFUSED' not in out
