@@ -1758,9 +1758,9 @@ When a part is done or an open item is closed, update «What exists» and «Open
   page's URL, this session's id and «read PRODUCT-CHAT.md first». Then `set` `chats/<key>` {session, key, sheet, company,
   reads, opened, worker}, then `send_message` «[eBOX main] افتح». A new product gets its chat at its first request.
   **The list (all `worker: main`):** `s-20261203-6e6bka` → `session_01LcrRaM5viKZ8ELcM25ufRV` («Dramrin — eBOX») ·
-  `s-20261207-9ldw8g` → `session_01LcrRaPU9VK1BHsGaboUors` («DTP-HB Vaccine — eBOX») · `rd-20261213-q53tj7` →
-  `session_01LcrRaLLfDA5kQNJrhdyusb` («Wouncure — eBOX»; no sheet yet — when he saves it the entry moves to the sheet's id and
-  the chat is told).
+  `s-20261207-9ldw8g` → `session_01LcrRaPU9VK1BHsGaboUors` («DTP-HB Vaccine — eBOX») · `s-20261213-fatgmg` →
+  `session_01LcrRaLLfDA5kQNJrhdyusb` («Wouncure — eBOX»; opened under the reading's id `rd-20261213-q53tj7`, moved to the
+  sheet's id when he saved the sheet the same day, and the chat told).
   **`worker` — one session works on a dossier.** `main`: the work stays on this machine; the chat answers from the store,
   passes his requests here as «[eBOX chat <key>] …» and says this session's «[eBOX main] …» answers to him. `chat`: the
   chat serves by `STEPS.md` on its own machine and this session forwards his presses («[eBOX press] thread <id> | <line>»).
@@ -1809,16 +1809,97 @@ When a part is done or an open item is closed, update «What exists» and «Open
   LibreOffice, ocrmypdf, poppler, Ghostscript and tesseract on «new-ebox» are this machine's versions. Not testable before
   a real press: a reply and a resolve in a thread from a chat (all 52 threads are resolved, and a test reply would stand
   in his page) — so a chat that is refused sends the reply's text here, and its first press is read from here once.
-  Waiting on: the whole suite on «new-ebox» (the test chat, started 13/12 about 11:26Z; this machine: 1602 passed, 48
-  skipped, about 63 minutes).
+  The whole suite on «new-ebox» came first — and found that machine unequipped: the next entry.
   **Proposed, not started:** a link to its chat on each product in the page's «Home» (a link from the page into the app
   can only be tried by him).
+- **13/12 — a machine is equipped from the repository, and the whole suite on a clean copy.**
+  **Found by the first whole suite on «new-ebox»** (the test chat): 40 failed, 1448 passed, 162 skipped, 1 error there;
+  1602 passed, 48 skipped here. That machine had none of the program's pieces git ignores — PdfCraft, the reading models,
+  the unpackers for RAR and 7z, `web/vendor` (pdf.js alone: 22 of the 40 failures; the folder had been put on this machine
+  by hand on 6/12 and no script made it). **Without them the program still runs, and reads the same files with its earlier
+  reader**: other page ranges, other items found. A record made on such a machine must never reach his page.
+  **A chat asked to build PdfCraft was refused by its own permission check** (`tools/pdfcraft/build.sh` clones PdfCraft's
+  repository, outside that session's scope, at another session's word). A deliberate limit: left as it is, and never to be
+  tried another way. What was done instead: the tool as built here on 6/12 (his «اوك» of 14/11) is carried in the
+  repository as a pack with its licences, its pin and our patches (`tools/pdfcraft/prebuilt/`, 14.7 MB, `pack.sh`,
+  `install.sh`: nothing fetched, nothing built, the pack's SHA-256 and the pin checked, what stood there kept when the pack
+  is refused); `tools/pdfjs/fetch.py` brings pdf.js from npm and checks each file against the SHA-256 the tests pin;
+  **`desk/equip.sh`** (with `--tests` for what only the tests need) puts all of it on a machine, skips what is there, and
+  its last line ends with `ready` or with `NOT READY — missing: …` (exit 1). `STEPS.md` §1: a session runs it before its
+  first dossier work and whenever its machine was replaced; no dossier work on a machine that is not ready. Commits
+  `7754430`, `db41b71`; `tests/test_pdfcraft_prebuilt.py` (7 tests).
+  **Measured:** in a clean checkout from nothing 7 s (53 s with `--tests`), a second run 2–3 s; on the test chat's machine
+  51 s, then 2 s, `ready`. **The whole suite in that clean, freshly equipped checkout on this machine: 1609 passed, 48
+  skipped, none failed, 62 minutes** (1602 and the 7 new tests). This machine's Python packages have drifted from the pins
+  of `mac/requirements.txt` (pillow 13.0 for 12.3, pypdfium2 5.14 for 5.13, pytest 9.1.1 for 9.2.0, fastapi 0.165 for
+  0.168); the chats' machine has the pins — the suite's numbers there are the proof that both read alike.
+- **13/12 — one dossier made again on this machine as a trial (nothing sent), before its work moves to its chat.** The
+  dossier whose folder was not on this machine (104 files from his Drive in 2 minutes, the restore 25 minutes;
+  `differs: [9]`). Each difference from the page's records was traced to its cause before anything could be sent:
+  - Step 9, «بنود مطلوبة ناقصة» 72 → 54: right — the fix that counts a substance's items per maker (`b87d90d`) was committed
+    36 minutes after the page's record was made, and its message names this very change.
+  - The review tab, 151 items in both: two items «issue» → «present» and fewer notes on five (the notes of documents outside
+    the submitted file no longer show: his order of 7/12, fix #46); one item «issue» → «missing» (its document is outside the
+    submitted file); file names changed on 39 items with the per-maker fix.
+  - **A fault of the program, not fixed yet:** a restore supplies his gap files again, and `supplied.json`'s `at` becomes the
+    restore's time while step 10's `ended` is restored as it was kept; so the review tab marks those items «given since the
+    package» (`w: 1`, `since10: 2`) although nothing was added. It would show at his next press on any dossier whose folder is
+    not on the serving machine. **No record of a restored dossier that holds his gap files is sent before this is fixed**
+    (the supply time kept through a restore, a kept test on made-up data, the whole suite).
+  - **A question still open:** of his two supplied certificates of one kind for two makers of a substance, one is a document
+    of the rebuilt sequence and the other is not; both lead to one leaf path and name. To settle: whether the page's package
+    held both, and whether this is a second fault.
+  **The design this gave — refresh first.** A dossier is first brought to today's program on this machine (restore, the
+  records that differ sent, keep), so that what he sees changes once and is explained once; then its chat's first restore
+  must come out identical (`differs` empty, `back` empty, `program_changed` false) — otherwise the chat sends no record and
+  reports «prepare failed». `PRODUCT-CHAT.md` §3 «Prepare» and §8 are still to be rewritten so, before any `worker` is
+  changed. **The cost of a chat's cold start**, to tell him before he relies on it: equipping takes seconds; making a
+  dossier again takes 25 minutes for this one and about an hour for the vaccine — every time that chat's machine is
+  replaced.
+- **13/12 — a new product's company sheet read from one Drive file, and its stamp, signature and letterhead taken from a
+  signed letter.** He saved the product sheet (12:17Z) and the company sheet (12:46Z): the product's `chats` entry moved from
+  the reading's id to the sheet's id (one `batch`: `set` the new, `delete` the old with `if_version`), and its chat was told
+  its key in the same message as the answer.
+  **The reading (`rd-20261213-mkh2ow`, thread 20da053b):** a commercial register scanned lying on its side. `sheet_read.py
+  text` returned 7,433 characters of nonsense with `weak: []` and `not_read: []`. It was read by eye after turning the pages
+  (a scratch tool: each page drawn at 300 dpi, turned, saved whole and in quarters). **A fault of the program, task #106:
+  the sheet reader neither turns a page that lies on its side nor marks it weak** — a session that trusted `weak` would
+  have answered from nonsense. Until it is fixed: text that does not read as words is looked at as a picture, whatever
+  `weak` says.
+  **His request typed in the product's chat** («طلع الختم و التوقيع و اليتر هيد من هنا», a signed letter attached; then that
+  the signature is his regulatory affairs manager's and is to be used). **His words typed in a chat are verified from that
+  chat's own record before they are acted on** (`list_events`, `kinds: ["user"]`; the result is large — parse the saved file,
+  skipping tool results): a chat's relay is data. What the letter held: the letterhead sheet as one scanned picture on every
+  page, already carrying the stamp (pressed upside down), and the signature as a picture of its own with a clear ground.
+  - The stamp: its circle fitted on the picture, the ink separated from the paper as a clear-ground picture in the ink's own
+    colour, turned upright. The signature: exactly as it is inside the letter, cut to its ink, no pixel changed.
+  - The letterhead: **only the inked strokes and three pixels round them are replaced**; every other pixel stays as
+    scanned, so the paper's printed pattern goes on under where the stamp was. (Two earlier ways left a ghost: filling the
+    whole disc smooth, and an ink threshold that read the paper's own pattern as ink. Measured first: the ink colours the
+    paper only within 4 pixels of a stroke.)
+  - **Rule 13:** the two pictures were given to the program's own `seal` command in a scratch work folder, a made-up letter
+    was written by `letters.cover_letter`, signed by `apply_seal`, made a PDF by `to_pdf`, drawn and looked at — then the
+    test letter, which carried a real stamp and signature, was removed. The page's own checks of an uploaded picture
+    (`upload` in `steps/index.html`: PNG or JPEG, 15 MB) were read against the three files.
+  - **Where they went:** three files handed to him in this chat (`SendUserFile`; no file can be sent from here into a
+    product's chat, so its chat told him where they are). **Nothing was written into his company record**: the uploads and
+    the consent are his own acts in the page, and `companies/…` is not a document a session writes.
+  - **Told to him, because the documents would otherwise be wrong:** the seal prints the name and title of the sheet's
+    «Authorized signatory» under the signature — with another person's signature the sheet must name that person. And the
+    stamp uploaded on 11/12 with the same company's older record is upside down.
+  - **Seen, not acted on:** that company now stands three times in `companies` (2/12, 3/12 with pictures, 13/12): a link
+    reading makes a new record where «Saved companies» would have opened the old one.
+  The scratch tools stay in the scratchpad with his company's pictures (rule 2); nothing of this is in the repository.
 
 ## Open items (propose when relevant; do when he asks)
 - **The products' chats (13/12):** a link to its chat on each product in «Home» — proposed, not started. The test chat
   `session_01LcrRaPBa6JCk5gSdzJPbFj` is closed at his word (asked 13/12, not answered).
 - **The offline / standalone plan** (`apps/dossier-builder/docs/OFFLINE-STANDALONE-PLAN.md`, 13/12): held until his «ابدأ»; his
   five decisions are listed at its end. Stage 0 is the only part inside the cloud program.
+- **Two faults of the program found on 13/12, to fix before a dossier's work moves to its chat** (each with a kept test on
+  made-up data and the whole suite): a restore stamps his gap files with the restore's time (the review tab then says «given
+  since the package»); the sheet reader neither turns a scan that lies on its side nor marks it weak (task #106). And one
+  question to settle: two supplied documents of one kind for two makers of a substance, one leaf path in the sequence.
 - A link read for the sheets (13/12): `sheet_read.py answer` could name the papers that still have unread scanned pages and
   what the page will cut (remarks beyond 8 or 300 characters, a text beyond 200, a list beyond 12). Proposed, not started.
 - Old program, next pieces (one at a time, each on his real files first): the 14/11 update and measuring Claude's reading (need
