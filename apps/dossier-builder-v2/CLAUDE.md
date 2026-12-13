@@ -1948,6 +1948,8 @@ When a part is done or an open item is closed, update «What exists» and «Open
   same id, and passed. A prepare always starts from what his page keeps: a folder of the dossier left on a chat's machine by
   a prepare that failed is removed by the next one (`PRODUCT-CHAT.md` §3). The work went back to the main session at once
   (`worker: main`, `moved` removed) with his page untouched: the «prepare failed» path did what it was written for.
+  The whole suite on that commit: 1613 passed, 48 skipped, none failed, 61 minutes (the same 48 skips as the run before it:
+  `web/dist` not built, and the click sweep that runs only when asked).
 
 ## Open items (propose when relevant; do when he asks)
 - **The products' chats (13/12):** a link to its chat on each product in «Home» — proposed, not started. The test chat
