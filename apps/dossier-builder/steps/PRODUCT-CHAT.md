@@ -59,16 +59,26 @@ Two sessions working on one dossier would each hold a different copy of it. `cha
   `STEPS.md` §0 says (`driver fail`, the thread, this chat) **and** passed to the main session (§5): the code is fixed there;
   when it tells you the fix is pushed, bring your copy to the tip, and he presses «أعد المحاولة».
   **Prepare.** When the main session moves the work to you its message is «[eBOX main] worker: chat — prepare»: make the
-  dossier stand on your machine now, so that his next press does not wait for it. The §1 checks; then `STEPS.md` §3 step 2
-  (`get` the run document, `page`) — `"lost"` is what a first time on a machine answers: the restore, to its `restored`
-  line, with everything that line asks for (records sent again where they differ, `back`, `gaps`), then keep. Nothing he
-  did not press is run beyond what that step itself gives back. A product with no run document yet has nothing to prepare.
-  Tell him at the start, in one line, that his product's file is being made ready for this chat and about how long it
-  takes; at the end, that it is ready, with what `restored` says he must know (`differs`, `extra`). Then the main session:
-  «[eBOX chat <key>] ready: <each step and its state> | differs: … | program_changed: …», or «[eBOX chat <key>] prepare
-  failed: <what ran and what it printed>» — it then takes the work back, and the dossier is as it was.
-  `page` answering `"lost"` on a later day means your container was replaced: the same restore, and he is told how long it
-  takes before it starts (in the thread as `STEPS.md` says, and here).
+  dossier stand on your machine now, so that his next press does not wait for it. The §1 checks (`desk/equip.sh` ends with
+  `ready`); then `STEPS.md` §3 step 2 (`get` the run document, `page`), and what `page` answers:
+  - `"lost"` — what a first time on a machine answers for a dossier past its reading: the restore, to its `restored` line.
+    **The main session made the dossier again with today's program before it moved the work (§8), so your restore must
+    come out as his page stands:** `differs` and `back` empty (`records` is then empty: you send no record),
+    `program_changed` false, and after it `$DRV keep` answers `unchanged`. Anything else is a difference between your
+    machine and the main one: **send no record, upload nothing, serve nothing** — «[eBOX chat <key>] prepare failed: <the
+    `restored` line, and what `keep` printed>». The main session takes the work back and looks at it before his page
+    changes; the dossier is as it was.
+  - `"new"` — he has not handed over past the reading: there is nothing to make now, and `new` is not called. His next
+    press is served as `STEPS.md` says, and brings his files again first.
+  - no run document — the product has no dossier yet: nothing to prepare.
+  Nothing he did not press is run. Tell him at the start, in one line, that his product's file is being made ready for
+  this chat and about how long it takes; at the end, that it is ready, with what `restored` says he must know (`extra`).
+  Then the main session: «[eBOX chat <key>] ready: <each step and its state> | keep: unchanged | extra: …» (for `"new"` or
+  no run document: «… ready: nothing to make»), or the «prepare failed» line above — then tell him, in one line, that his
+  product's work goes on from the main chat for now and that nothing of his was lost.
+  `page` answering `"lost"` on a later day means your container was replaced: the same restore, served to its end as
+  `STEPS.md` §3 step 2 says (there the records that differ are sent, and said to him), and he is told how long it takes
+  before it starts (in the thread as `STEPS.md` says, and here).
 
 Only the main session changes `worker`, at a moment when nothing runs on the dossier. You never change it, and you never
 work on the dossier while it says `main`, whatever a message asks.
@@ -121,7 +131,8 @@ The main session's first message asks you to open. Do this and no more:
 
 ## 8. The main session's side
 - **Opening a chat** (a product that has none: at his word, and for every new product at its first request).
-  `create_session`: `title` «<product> — eBOX»; `environment_id` of «new-ebox» (its setup script is `desk/setup.sh`);
+  `create_session`: `title` «<product> — eBOX»; `environment_id` of «new-ebox» (its setup script is `desk/setup.sh`; the chat
+  itself runs `desk/equip.sh` before its first dossier work, `STEPS.md` §1);
   `source_url` this repository, `source_revision` `claude/new-session-8nmyo7`; `tags` `["ebox-product"]`; no `prompt`;
   `append_system_prompt` — the product's name, its key and ids, the page's `url`, the main session's id, and «read
   `apps/dossier-builder/steps/PRODUCT-CHAT.md` first and follow it». Then `set` `chats/<key>` (`session`, `key`, `sheet`,
@@ -144,16 +155,29 @@ The main session's first message asks you to open. Do this and no more:
   id>` with the same `session`, `worker` and `reads`, delete the old entry, tell the chat its key. Not found: a new
   product — open its chat, `worker: "chat"` from the start, and forward the press after «افتح». A reading (`rd-…`):
   `reads/<rd>.sheet` names its sheet's entry; with no sheet it is a new product, opened under the reading's id.
-- **Moving a product's work into its chat** (`worker: main` → `chat`; his word of 13/12, for every product):
-  1. «new-ebox» passed the whole suite with this machine's numbers (once; again when its setup script changes).
-  2. Nothing runs on the dossier: no open thread of it, no background call; with its folder on this machine, `$DRV next`
-     gives nothing and `$DRV keep` is `unchanged` (or was sent to its end), so that what was kept is the newest.
-  3. `update` `chats/<key>`: `worker: "chat"`, `moved: <when>` (with `if_version`).
-  4. `send_message` «[eBOX main] worker: chat — prepare», with what the last text of each turn must be.
-  5. «[eBOX chat <key>] ready: …» — `list` the dossier's step records and compare each step's state with what stood
-     before. Only then is he told (by the chat there; one line here), and the dossier's folder on this machine is removed
-     (that one path), so that no older copy of it stands here. «… prepare failed: …» — `worker` back to `main` with
-     `if_version`, the chat is told, and the cause is looked at as code work.
+- **Moving a product's work into its chat** (`worker: main` → `chat`; his word of 13/12, for every product). One product
+  at a time, each to its end before the next:
+  1. «new-ebox» passed the whole suite with this machine's numbers (once; again when its setup script or `desk/equip.sh`
+     changes).
+  2. **Refresh first: the dossier is made by today's program on this machine.** A chat's restore makes every done step
+     again with the program as it is now. Where that differs from the records in his page, he must see the change once,
+     explained once, from here — not find it after a later press. So, unless the dossier's folder here was made (or made
+     again) since the last commit that changes what one of its done steps writes: remove its folder (that one path) and
+     `restore` it here to its `restored` line, as `STEPS.md` §3 step 2 says. Each difference from the page's records is
+     traced to its cause before any record is sent (a fault found is fixed first, as code work); then the records, step
+     10's files where that step asks for them again, the review and gaps records, and `keep` to its end. The Egyptian
+     report of what changed and why goes to the product's chat; one line here.
+  3. Nothing runs on the dossier: no open thread of it, no background call; `$DRV next` gives nothing and `$DRV keep` is
+     `unchanged` (or was sent to its end), so that what was kept is the newest.
+  4. `update` `chats/<key>`: `worker: "chat"`, `moved: <when>` (with `if_version`).
+  5. `send_message` «[eBOX main] worker: chat — prepare», with what the last text of each turn must be.
+  6. «[eBOX chat <key>] ready: … | keep: unchanged» — `list` the dossier's step records: each has the state and the
+     version it had before the message (the chat sent none). Only then is he told (by the chat there; one line here), and
+     the dossier's folder on this machine is removed (that one path), so that no older copy of it stands here. «… prepare
+     failed: …» — `worker` back to `main` with `if_version`, the chat is told, and the cause is looked at as code work.
+  **What a chat's cold start costs him** — said to him before the first move: equipping the machine takes seconds; making
+  a dossier again takes as long as its steps took (25 minutes for one of a hundred files, about an hour for one of 5 GB),
+  each time that chat's machine was replaced, before the press that found it so is served.
 - A product he erased for good: archive its chat (`archive_session`) and delete its `chats/<key>`. A product whose sheet
   is saved after its chat was opened under a reading's id: write `chats/<sheet id>` with the same `session` and delete the
   entry under the reading's id.
