@@ -50,7 +50,8 @@ Claude read on its pages (what it is, who issued it, its date and validity: --se
 stops is recorded as not placed, with why (the page says it on the item's line). A ready one goes to supplied.json, beside
 built.json, which the eCTD stage puts in the three outputs at the item's place and eBOX's copy at the item itself (so the next
 review counts it as there); this stage does not write a draft for an item supplied. Kept across runs; the eCTD stage and the
-reports then run again.
+reports then run again. `--at 2026-12-01T09:00:00Z`: a document given before, given again (a dossier made again on another
+machine), keeps the time it was first given — the review reads that time against the time the package was built.
 
 The seal (optional, a dossier at a time): the company uploads its stamp and its authorised signatory's signature as images, with
 the signatory's name and title, and the owner says yes to their use on this dossier. Then a company document the program writes
@@ -692,14 +693,18 @@ def cmd_signed(w, item, pdf):
     return f"the signed copy replaces the draft of {it['req']}: {dst.name}"
 
 
-def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False):
+def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False, at=None):
     """The owner's own document for a required item still open, through the steps (supplied.prepare) and recorded in supplied.json
     with the item's place (its eCTD node, its substance), its party, what Claude read on it, and whether it is placed.
     `replace` (his words of 6/12, «اي ملف يتم إضافته … ليطابق البند المطلوب»: «استبدل مستنده» in the review): an item that holds
     documents of the CTD folder takes his file in their place — they stay out of eBOX's copy and the three outputs (`replace`:
     their plan paths, as the eCTD stage recorded the item in ebox.json `held`) — and an item that holds a file of his takes the
-    new one in its place."""
+    new one in its place.
+    `at`: when it was first given. A dossier made again on another machine gives each document back with its own time: dated
+    now, a document that is in the package would read as given after it."""
     from . import supplied
+    if at is not None and not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z', str(at)):
+        raise Refused('--at takes the time it was first given, as the program writes one: 2026-12-01T09:00:00Z.')
     if not (seen or '').strip():
         raise Refused('read its pages first, and say what it is, who issued it, its date and that it is valid: --seen \'…\'.')
     found, swap = None, []
@@ -747,7 +752,7 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False):
                 'pdf': str(dst), 'name': path.name, 'pages_taken': pages, 'party': party.get('key'), 'party_kind': party.get('kind'),
                 'party_name': party.get('name'), 'seen': seen.strip()[:400], **got,
                 **({'doc_class': it['doc_class'], 'replace': swap} if swap else {}),
-                'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})
+                'at': at or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')})
     w.save('supplied.json', rec)
     if got['state'] != 'ready':
         dst.unlink(missing_ok=True)
@@ -920,8 +925,8 @@ def main(argv):
                 if k == '--replace':
                     opts['replace'] = True
                     continue
-                if k not in ('--seen', '--pages', '--title') or not rest:
-                    raise Refused(f'supply takes --seen \'…\', and may take --pages 1-3, --title \'…\' and --replace ({k}?).')
+                if k not in ('--seen', '--pages', '--title', '--at') or not rest:
+                    raise Refused(f'supply takes --seen \'…\', and may take --pages 1-3, --title \'…\', --at <when first given> and --replace ({k}?).')
                 opts[k[2:]] = rest.pop(0)
             out = cmd_supply(w, args[0], args[1], **opts)
         elif cmd == 'finish':

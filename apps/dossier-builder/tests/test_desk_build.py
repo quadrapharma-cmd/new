@@ -308,10 +308,17 @@ def test_a_document_of_his_supplied_for_an_item_on_the_build_list_takes_it_off_t
     pdf = tmp_path / 'found.pdf'
     make_pdf(pdf, 'A made-up company document found in the dossier')
     seen = 'مستند مصطنع من الشركة وُجد في الملف، مؤرخ 01/10/2026 (made-up)'
+    sup = lambda: json.loads((w.root / 'supplied.json').read_text(encoding='utf-8')) if (w.root / 'supplied.json').exists() else []   # noqa: E731
+    was = sup()
+    code, out = bt(w.root, 'supply', one, pdf, '--seen', seen, '--at', 'yesterday')         # a time the program does not write
+    assert code == 2 and '--at' in out and sup() == was, out
+    first = '2026-12-01T09:00:00Z'                                              # a document given before: dated then (a dossier made again)
     for x in (one, two, 'M1-31'):
-        code, out = bt(w.root, 'supply', x, pdf, '--seen', seen)
+        code, out = bt(w.root, 'supply', x, pdf, '--seen', seen, *(('--at', first) if x == one else ()))
         assert code == 0, out
         assert ('off the build list' in out) == (x != 'M1-31')
+    at = {x['item']: x['at'] for x in sup()}
+    assert at[one] == first and at[two] > first and at['M1-31'] > first
     rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
     left = {x['item']: x['state'] for x in rec['items']}
     assert one not in left and two not in left and left['M1-31'] == 'built'     # the program's own stays
@@ -324,6 +331,59 @@ def test_a_document_of_his_supplied_for_an_item_on_the_build_list_takes_it_off_t
     code, out = bt(w.root, 'finish')
     assert code == 0, out
     assert {one, two}.isdisjoint(x['item'] for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')))
+
+
+def test_two_makers_certificates_supplied_under_one_title_stay_two_documents(built, tmp_path):
+    """A real dossier (13/12): he supplied the supplier's certificate of analysis for two makers. Both items carry one title
+    at one Module 1 heading, so both documents took one file name: the second file took the first's place on disk, the
+    backbone named one file twice (the first leaf's checksum no longer its file's), the first maker's item read as missing —
+    and ctd.zip placed neither, since the sequence names no substance on a Module 1 document. Now each says whose it is, in
+    its title and in its file's name, and goes to its own maker's item; a document alone under its title keeps its name.
+    Made-up makers and documents, on a copy of the test dossier with a second maker of its substance."""
+    import hashlib
+    import shutil
+    from dossier_engine.combined.common import pdftext
+    from fixtures_pdf import make_pdf
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    dec = json.loads((w.root / 'dossier.json').read_text(encoding='utf-8'))
+    dec['ectd']['substances']['Zentorine (Beta)'] = {'folder': 'zentorine-beta', 'substance': 'zentorine',
+                                                     'manufacturer': 'Beta Chemicals Co., Beta Town'}
+    (w.root / 'dossier.json').write_text(json.dumps(dec, ensure_ascii=False), encoding='utf-8')
+    code, out = wk('stage', w.root, 'ectd')                                     # the list of open items now has both makers'
+    assert code == 0, out
+    rv = json.loads((w.root / 'review.json').read_text(encoding='utf-8'))
+    coa = {i['substance']: i for p in rv['parties'] for i in p['items'] if i['slot'].startswith('M1-35@')}
+    assert set(coa) == {'Zentorine (EX)', 'Zentorine (Beta)'}
+    assert len({i['node'] for i in coa.values()}) == 1 and len({i['en'] for i in coa.values()}) == 1     # one heading, one title
+    batch = {'Zentorine (EX)': 'EX-001', 'Zentorine (Beta)': 'BT-777'}
+    for sub, i in coa.items():
+        pdf = tmp_path / f'coa-{batch[sub]}.pdf'
+        make_pdf(pdf, f'Certificate of analysis, batch {batch[sub]} (made-up)')
+        code, out = bt(w.root, 'supply', i['slot'], pdf, '--seen', f'شهادة تحليل مصطنعة من مصنّع المادة، تشغيلة {batch[sub]} (made-up)')
+        assert code == 0, out
+    code, out = wk('stage', w.root, 'ectd')
+    assert code == 0, out
+    e = json.loads((w.root / 'ectd.json').read_text(encoding='utf-8'))
+    slot_of = {i['slot']: sub for sub, i in coa.items()}
+    mine = {slot_of[s]: next(x for x in e['m1'] if x[2] == h) for h, s in e['m1_slots'].items() if s in slot_of}
+    assert set(mine) == set(coa)                                                # each one a leaf of its own
+    seq = Path(e['sequence']) / 'm1' / 'eg'
+    for sub, x in mine.items():
+        f = seq / x[2]
+        assert x[3] == f"{coa[sub]['en']} - {sub}" and len(f.name) <= 64, (x[2], x[3])
+        assert hashlib.md5(f.read_bytes()).hexdigest() == x[4]                 # the leaf's checksum is its own file's
+        assert batch[sub] in pdftext(f)[0]                                      # and the file is that maker's certificate
+    assert len({x[2] for x in mine.values()}) == 2 and len({x[4] for x in mine.values()}) == 2
+    assert len({x[2] for x in e['m1']}) == len(e['m1'])                         # no two leaves of Module 1 at one file
+    alone = next(x for x in e['m1'] if e['m1_slots'].get(x[2]) == 'M1-15')      # a document alone under its title: as before
+    assert alone[2].endswith('/list-of-countries-where-registered-marketed.pdf') and ' - ' not in alone[3]
+    cz = json.loads((w.root / 'ctdzip.json').read_text(encoding='utf-8'))
+    assert not {x['id'] for x in cz['required_missing']} & set(slot_of)         # ctd.zip: each maker's item has its certificate
+    assert all(len(cz['placed'][s]) == 1 for s in slot_of) and not [u for u in cz['unplaced'] if u['node'] == coa['Zentorine (EX)']['node']]
+    four = [p for p in (w.root / 'ectd40').rglob('*.pdf') if p.name in {Path(x[2]).name for x in mine.values()}]
+    assert len(four) == 2 and len({p.read_bytes() for p in four}) == 2          # eCTD 4.0: two files, each its own
 
 
 def test_the_structure_drawing_is_cropped_from_a_page_of_the_dossier(built, tmp_path):

@@ -89,3 +89,44 @@ def test_the_ctd_copy_puts_each_makers_documents_in_its_own_item(pack):
     for node in ('3.2.S.2.1', '3.2.S.4.1'):                     # each maker's item of a heading holds its own document, one each
         held = sorted(went[d.file].slot_id for d in docs if d.node == node)
         assert len(set(held)) == 3, held
+
+
+def test_the_ctd_copy_puts_a_module_1_document_in_its_makers_item(pack):
+    """Module 1 has an item for each maker too (a certificate of analysis from each), and the sequence names no substance on a
+    Module 1 document: none was placed, and every maker's item read as missing (a real dossier, 13/12). One written or supplied
+    for an item goes to that item (`Doc.slot`, which the eCTD stage records); a received one goes to a maker's item only where
+    the heading has no other item; with several makers nothing says whose it is, and it stays unplaced — never guessed.
+    Made-up names (rule 7)."""
+    from dossier_engine.combined import ctdzip
+    from dossier_engine.resolver import resolve
+    from dossier_engine.writers.ectd32 import Doc
+
+    def slots_of(E):
+        slots = resolve(ctdzip.profile_of({}, E), pack, validate=False)
+        return slots, {s.slot_id: s for s in slots}
+
+    one = {'manufacturer': 'Example Pharma Ltd., Example City',
+           'substances': {'Zentorine (Alpha)': {'substance': 'zentorine', 'manufacturer': 'Alpha Actives Ltd., Alpha Town'}}}
+    two = {'manufacturer': one['manufacturer'],
+           'substances': {**one['substances'], 'Zentorine (Beta)': {'substance': 'zentorine', 'manufacturer': 'Beta Chemicals Co., Beta Town'}}}
+    # two makers: each supplied certificate to its own item; a received one names nobody
+    slots, by = slots_of(two)
+    coa = {s.item['name']: s.slot_id for s in slots if s.slot_id.startswith('M1-35@')}
+    assert set(coa) == {'Zentorine (Alpha)', 'Zentorine (Beta)'}
+    docs = [Doc(node='1.2.9', file='/seq/alpha.pdf', title='Certificate of analysis - Zentorine (Alpha)', slot=coa['Zentorine (Alpha)']),
+            Doc(node='1.2.9', file='/seq/beta.pdf', title='Certificate of analysis - Zentorine (Beta)', slot=coa['Zentorine (Beta)']),
+            Doc(node='1.2.9', file='/seq/received.pdf', title='Certificate of analysis')]
+    files, unplaced = ctdzip.place(slots, docs, two)
+    assert [f['file'] for f in files[coa['Zentorine (Alpha)']]] == ['/seq/alpha.pdf']
+    assert [f['file'] for f in files[coa['Zentorine (Beta)']]] == ['/seq/beta.pdf']
+    assert [u['file'] for u in unplaced] == ['received.pdf']
+    # one maker: the received certificate can only be its own; the heading of the GMP certificates has the product
+    # manufacturer's item beside the maker's, and a document that names nobody stays the product manufacturer's
+    slots, by = slots_of(one)
+    own = next(s.slot_id for s in slots if s.slot_id.startswith('M1-35@'))
+    docs = [Doc(node='1.2.9', file='/seq/received.pdf', title='Certificate of analysis'),
+            Doc(node='1.2.2.3', file='/seq/gmp.pdf', title='GMP certificate')]
+    files, unplaced = ctdzip.place(slots, docs, one)
+    assert unplaced == [] and [f['file'] for f in files[own]] == ['/seq/received.pdf']
+    took = next(sid for sid, fs in files.items() if fs[0]['file'] == '/seq/gmp.pdf')
+    assert by[took].item is None, took

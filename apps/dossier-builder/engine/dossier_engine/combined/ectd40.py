@@ -29,7 +29,7 @@ def docs_of(rec, seq_dir, profile32):
         if not node:
             raise ValueError(f'Module 1 element {el} has no EG number')
         d = ectd32.Doc(node=node, file=str(Path(seq_dir) / 'm1' / 'eg' / href), title=title, leaf_id=lid,
-                       name=Path(href).stem)
+                       name=Path(href).stem, slot=(rec.get('m1_slots') or {}).get(href))
         if pidoc:
             d.pi_type, d.lang = pidoc['type'], pidoc['xml:lang']
         docs.append(d)

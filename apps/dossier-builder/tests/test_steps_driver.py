@@ -2104,6 +2104,101 @@ def test_a_file_he_adds_for_a_missing_item_goes_into_its_item_and_comes_back(who
     assert {str(n) for n in range(1, 10)} <= {r['doc_id'] for r in recs}        # the step tabs re-asserted on the restored machine
 
 
+def test_a_document_he_supplied_keeps_its_time_on_another_machine(whole, tmp_path):
+    """A real dossier (13/12): made again on another machine, the documents he had supplied — in the package since its last
+    build — were dated when the dossier was made again, so the review said of each that it was given after the package and
+    waits for the file to be built again. A kept `supply` carries the time the document was first given (the tool's own, in
+    supplied.json) and is given back with it: the review reads on the new machine as it read before, and the dossier kept
+    there is the same record. A dossier kept before its calls were dated: a document that a later kept run of step 10 put in
+    the package is dated when its step 8 began; one given after the last package, when it is made again. A made-up file."""
+    c0, got = whole
+    c = copy_of(c0, tmp_path / 'here' / 's-test-1')
+    work = c / 'work'
+    a = list(driver.open_items(work))[0]
+    asset = f'{0xf7:032x}'
+    up, store = gap_upload(asset, 'certificate.pdf', pdf_bytes('Certificate of suitability', 'A made-up certificate, valid until 2029.'), a, GAP_AT)
+    doc = held(c)
+    doc.update(gaps={asset: up}, supply={'id': 'g-t', 'at': SENT_AT})
+    (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+    assert drv('said', c, c / 'page-run.json')[0] == 0
+    bring(c, store)
+    time.sleep(1.1)                                                             # given after the package was built (a clock of seconds)
+    code, out = gaps_of(c, 'give', asset, a, '--seen', 'A made-up certificate of suitability, valid until 2029.')
+    assert code == 0 and out['state'] == 'placed', out
+
+    def room(x):
+        code, out = drv('room', x, 'view')
+        assert code == 0, out
+        v = json.loads((x / 'views' / 'room.json').read_text(encoding='utf-8'))
+        return v, {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+
+    given = lambda x: {r['item']: r['at'] for r in json.loads((x / 'work' / 'supplied.json').read_text(encoding='utf-8'))}    # noqa: E731
+    v, items = room(c)
+    assert v['since10'] == 1 and items[a]['w'] == 1                             # given after the package: it waits for the next one
+    last = json.loads((c / 'build-calls.json').read_text(encoding='utf-8'))['events'][-1]
+    assert (last['cmd'], last['at']) == ('supply', given(c)[a])                 # one time for the document and for its call
+    for k in (9, 10):
+        ask(c, doc, k)
+        if k == 10:
+            own_check(c)
+        code, out = drv('run', c, k)
+        assert code == 0, out
+    v, items = room(c)
+    assert v.get('since10') is None and 'w' not in items[a]                     # in the package now
+    # the machine is replaced: the document comes back dated as he gave it
+    k, pdf, _, ptr = keep_of(c, 'd' * 32)
+    (tmp_path / 'kept.pdf').write_bytes(pdf)
+    b, why = driver.unpack(tmp_path / 'kept.pdf', ptr)
+    assert b and why is None, why
+    ev = b['build']['events']
+    assert all(('at' in e) == (e.get('cmd') == 'supply') for e in ev)           # the one call whose time is his dossier's, not a machine's
+    assert [e['at'] for e in ev if e.get('cmd') == 'supply'] == [given(c)[a]]
+    m = machine(tmp_path / 'there' / 's-test-1', c, ptr)
+    assert restore(m)[1]['then'] == 'read'
+    fetch(m, ptr, pdf)
+    assert restore(m)[1]['then'] == 'inputs'
+    bring(m, store, '--for', 's-test-1')
+    (m / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (m / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(m)
+    assert code == 0 and (r['then'], r['back'], r['differs']) == ('restored', [], []), r
+    assert given(m) == given(c)
+    v, items = room(m)
+    assert v.get('since10') is None and 'w' not in items[a]                     # the review as it read before the machine was replaced
+    kept = json.loads(drv('keep', m)[1])
+    assert (kept['upload'], kept['unchanged']) == (None, True)                  # the same dossier is the same record
+    # a dossier kept before its calls were dated: what a later package holds is dated when its step 8 began, before the package
+    import gzip
+    old = [{x: y for x, y in e.items() if x != 'at'} for e in ev]
+    i = next(n for n, e in enumerate(old) if e.get('cmd') == 'supply')
+    began8 = driver.second_of(b['steps']['steps']['8']['started'])
+    assert began8 and began8 < given(c)[a] and any(e.get('run') == 10 for e in old[i + 1:])
+    assert driver.supplied_at(ev, i, began8) == given(c)[a]                     # kept with its time: as kept
+    assert driver.supplied_at(old, i, began8) == began8                         # in the package since: dated before it
+    assert driver.supplied_at(old + [dict(old[i])], len(old), began8) is None   # given after the last package: dated when made again
+    b['build']['events'] = old
+    raw = gzip.compress(json.dumps(b, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8'), 9, mtime=0)
+    pdf2, off = driver.wmod().pdf_part(raw, 'kept.json.gz', 'eBOX - kept')
+    ptr2 = dict(ptr, asset='e' * 32, sha256=hashlib.sha256(raw).hexdigest(), offset=off, length=len(raw))
+    o = machine(tmp_path / 'before' / 's-test-1', c, ptr2)
+    fetch(o, ptr2, pdf2)
+    assert restore(o)[1]['then'] == 'inputs'
+    bring(o, store, '--for', 's-test-1')
+    (o / 'seal').mkdir()
+    for name, kind in ((STAMP, 'stamp'), (SIGNATURE, 'signature')):
+        (o / 'seal' / f'{name}.png').write_bytes(got['images'][kind])
+    code, r = restore(o)
+    assert code == 0 and (r['then'], r['back'], r['differs']) == ('restored', [], []), r
+    assert given(o) == {a: began8}
+    v, items = room(o)
+    assert v.get('since10') is None and 'w' not in items[a]                     # not said to wait for a package it is in
+    _, pdf3, _, ptr3 = keep_of(o, 'f' * 32)                                     # kept anew, with the time it now has
+    (tmp_path / 'kept3.pdf').write_bytes(pdf3)
+    b2, why = driver.unpack(tmp_path / 'kept3.pdf', ptr3)
+    assert b2 and why is None and [e['at'] for e in b2['build']['events'] if e.get('cmd') == 'supply'] == [began8], why
+
+
 def test_the_files_of_a_drive_folder_he_links_in_the_review_go_to_the_items_still_missing(whole, tmp_path):
     """His words of 8/12: «ضيف في اخر تبويب لينك فولدر درايف لتحديث النواقص». The files of the Google Drive links he gives in the
     review (the run document's `gap_drive`) go with his send as the files he adds there do, each to the item Claude finds for it:

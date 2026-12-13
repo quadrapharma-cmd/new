@@ -110,6 +110,7 @@ class Doc:
     country: str = None          # EU M1: the country folder and specific/@country of 1.0, 1.2, 1.3.1–1.3.5, responses, additional data
     ref: str = None              # a file of an earlier sequence of the same application ('../0000/m3/…'): referred to, never copied
     aliases: tuple = ()          # the names a link may call it by (its uploaded file name, its title): links.relink
+    slot: str = None             # the dossier's item it was written or supplied for (Module 1 names no substance on a document)
 
 
 @dataclass

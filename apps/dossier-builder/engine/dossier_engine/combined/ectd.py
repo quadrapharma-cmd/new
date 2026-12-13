@@ -908,17 +908,31 @@ class Builder:
         from ..writers.ectd32 import Profile32
         rows = Profile32(PROFILE_EG).m1
         self.eg_received(over, rows)
-        for b in (x for x in self.built + self.extra if x['node'].startswith('1.') and not x.get('refused')):
+        own = [x for x in self.built + self.extra if x['node'].startswith('1.') and not x.get('refused')]
+        # several documents written or supplied under one title for one node (an item of each substance, or of each of its
+        # makers): each says whose it is, in its title and in its file's name. One name left one file for all of them — the
+        # last one's — and the others out of the sequence, their items missing (a real dossier, 13/12: the certificates of
+        # analysis he supplied for two makers)
+        same = {}
+        for x in own:
+            if not x.get('extra'):
+                same[(x['node'], slug(x['title']))] = same.get((x['node'], slug(x['title'])), 0) + 1
+        self.m1_slots = {}                                # a written or supplied document's place → its item (ctdzip.place)
+        for b in own:
             row = rows.get(b['node'])
             if not row or not row.get('directory', '').startswith('m1/eg/'):
                 (self.extra_out if b.get('extra') else self.built_out).append({'item': b['item'], 'node': b['node'], 'why': 'no EG Module 1 element for this node'})
                 continue
-            href = f"{row['directory'][len('m1/eg/'):]}/{slug(b['title'])}.pdf"
-            if b.get('extra'):                            # beside the item's own: never at a place another document holds
-                base, n, used = href[:-4], 2, {x[2] for x in self.m1}
-                while href in used:
-                    href, n = f'{base}-{n}.pdf', n + 1
-            self.m1.append((row['element'], None, href, b['title'], Path(b['pdf']), None, None))
+            title, stem, whose = b['title'], slug(b['title']), (b.get('substance') or '').strip()
+            if not b.get('extra') and same[(b['node'], stem)] > 1 and whose:
+                title, stem = f'{title} - {whose}', slug(f'{whose} {title}')
+            folder, n, used = row['directory'][len('m1/eg/'):], 2, {x[2] for x in self.m1}
+            href = f'{folder}/{stem}.pdf'
+            while href in used:                           # never at a place another document holds (the name within 64 letters)
+                href, n = f"{folder}/{stem[:60 - len(str(n)) - 1].rstrip('-')}-{n}.pdf", n + 1
+            if not b.get('extra'):
+                self.m1_slots[href] = b['item']
+            self.m1.append((row['element'], None, href, title, Path(b['pdf']), None, None))
         content = E.get('cover', {}).get('content') or self.default_content()
         self.make_cover(env, content)
 
@@ -1257,6 +1271,7 @@ def run(work):
     rec['built'] = [x['item'] for x in b.built if x['item'] not in out_items]
     rec['built_out'] = b.built_out
     rec['eg_m1'] = getattr(b, 'eg_m1', {'placed': [], 'out': []})
+    rec['m1_slots'] = {h: i for h, i in getattr(b, 'm1_slots', {}).items() if any(x[2] == h for x in m1_leaves)}
     rec['page_edits'] = b.edits_out                      # his own edits in the review: each applied (where), or refused and why
     rec['extra_out'] = b.extra_out                       # a document he placed beside an item's own that could not be placed
     rec['docs'] = b.docs_map                             # each document by its place: its key in his edits, its file, its pages

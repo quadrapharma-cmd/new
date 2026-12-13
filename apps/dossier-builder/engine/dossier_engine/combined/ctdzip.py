@@ -92,7 +92,12 @@ def place(slots, docs, E):
     """{slot_id: [files]} and the documents no item takes. A substance made by two makers is two items of each 3.2.S heading, one
     for each maker: a document goes to its own maker's (the sequence names both the substance and the maker on each of its
     documents, ectd.py). Found by the substance's name alone, the later maker's item took both makers' documents and the first
-    maker's stayed empty (a real dossier, 6/12)."""
+    maker's stayed empty (a real dossier, 6/12).
+    Module 1 has such items too (a certificate of analysis from each maker), and the sequence names no substance on a Module 1
+    document: one written or supplied for an item goes to that item (`Doc.slot`, which the eCTD stage records), and a received
+    one goes to a maker's item only where the heading has no other item. With several makers nothing says whose a received one
+    is: it stays unplaced, never guessed (a real dossier, 13/12: none of five certificates was placed, and each maker's item
+    read as missing)."""
     subs, manuf = E.get('substances') or {}, E.get('manufacturer', '')
     key = lambda sub, mk: ((sub or '').strip().lower(), (mk or '').strip().lower())          # noqa: E731
     both = {key((s or {}).get('substance', name), (s or {}).get('manufacturer') or manuf): name for name, s in subs.items()}
@@ -110,6 +115,10 @@ def place(slots, docs, E):
             k = key(d.substance, d.manufacturer)
             name = both.get(k) or (alone[k[0]][0] if len(alone.get(k[0]) or []) == 1 else None)
             per = [s for s in cands if s.item and s.item['name'] == name]
+            if not per and d.slot:                              # a Module 1 document written or supplied for one maker's item: the
+                per = [s for s in cands if s.slot_id == d.slot]     # sequence names no substance on it, the eCTD stage names its item
+            if not per and not k[0] and len(cands) == 1:        # a received one that names no substance, where the heading's only
+                per = cands                                     # item is one maker's: no other item could be its own
             cands = per or [s for s in cands if not s.item]
         if not cands:
             unplaced.append({'node': d.node, 'title': d.title, 'file': Path(d.file).name})

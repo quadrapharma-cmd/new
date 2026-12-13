@@ -2208,9 +2208,12 @@ def answers_name(item, text):
     return f"{re.sub(r'[^A-Za-z0-9-]+', '', item.split('@')[0])[:24] or 'item'}-{h(item)[:6]}-{h(text)[:8]}.json"
 
 
-def build_call(d, cmd, args, text=None):
+def build_call(d, cmd, args, text=None, at=None):
     """One call of the build tool that changes the list of the company's items: run as it is, and — when the tool took it — kept
-    with what it was given. `text`: the answers object of `write` and `generate`, as it was sent. Returns (exit code, the
+    with what it was given. `text`: the answers object of `write` and `generate`, as it was sent. `at`: when the call was first
+    made, for a kept call made again (`restore`) — a document supplied is dated then, never the time it is made again, which
+    would show a document that is in the package as given after it. A `supply` is kept with the time the tool itself dated the
+    document (supplied.json): one time for the document and for its call, the same on every machine. Returns (exit code, the
     tool's words)."""
     d, work, _ = dirs(d)
     args, files = [str(a) for a in args], {}
@@ -2227,12 +2230,20 @@ def build_call(d, cmd, args, text=None):
         files['1'] = {'name': f.name, 'sha256': sha_of(f) if f.is_file() else None}
         sent, kept = [args[0], str(f), *args[2:]], [args[0], f.name, *args[2:]]
     before = stamp(work)
-    code, out = tool(work, cmd, *sent)
+    code, out = tool(work, cmd, *sent, *(['--at', at] if at and cmd == 'supply' else []))
     after = stamp(work)
     if code == 0 or after != before:                    # a refusal that changed the list (a document the tool records as not
-        calls_event(d, {'at': now(), 'cmd': cmd, 'args': kept, **({'text': text} if text is not None else {}),   # placed, with why) is kept too
+        when = at or (given_at(work, args[0]) if cmd == 'supply' and args else None) or now()      # placed, with why) is kept too
+        calls_event(d, {'at': when, 'cmd': cmd, 'args': kept, **({'text': text} if text is not None else {}),
                         **({'files': files} if files else {}), 'before': before, 'stamp': after, **({'refused': True} if code else {})})
     return code, out
+
+
+def given_at(work, item):
+    """When the build tool dated the document supplied for `item` (supplied.json `at`), to the second; None when it has none."""
+    rows = read(Path(work) / 'supplied.json') or []
+    row = next((x for x in rows if isinstance(x, dict) and x.get('item') == item), None) if isinstance(rows, list) else None
+    return second_of((row or {}).get('at'))
 
 
 def build(d, args):
@@ -4275,7 +4286,9 @@ def bundle_of(d, st):
         log = read(d / CALLS)
         ok, why = calls_ok(work, log, {f[2] for f in reading['files']} | set(gap_files(d)))
         build_ = {'ok': ok, 'why': why, 'asks': asks_of(log.get('asks')) if isinstance(log, dict) else None,
-                  'events': [{k: v for k, v in e.items() if k not in ('at', 'before', 'stamp')}
+                  # when a document was supplied stays with its call (the review reads it against the package's time): the
+                  # other calls' times are read by nothing, and are left out
+                  'events': [{k: v for k, v in e.items() if k not in ('before', 'stamp') and (k != 'at' or e.get('cmd') == 'supply')}
                              for e in ((log or {}).get('events') or [] if isinstance(log, dict) else [])]}
     a = ws.get('assessment') if isinstance(ws.get('assessment'), dict) else None
     kw = {'session': ws.get('session'),
@@ -4774,6 +4787,14 @@ def again(d, b, ptr, j, session, seal, prog, extra):
     return 0, {'then': 'restored', **res}
 
 
+def supplied_at(events, i, began8):
+    """When the kept `supply` call `events[i]` was first made: as kept. A dossier kept before its calls were dated has no time
+    for it: a document that a later kept run of step 10 put in the package is dated when the step 8 of that list began (before
+    the package: the review does not say it waits for one), and one given after the last package, now."""
+    at = second_of(events[i].get('at'))
+    return at or (began8 if any(x.get('run') == 10 for x in events[i + 1:] if isinstance(x, dict)) else None)
+
+
 def events_again(d, b, j, seal, give):
     """What was done to the dossier from step 8 on, done again in its order: the program's part of step 8, each kept call of the
     build tool with what it was given, the close of step 8, each run of steps 9 and 10 — up to the steps he has not asked again
@@ -4798,6 +4819,7 @@ def events_again(d, b, j, seal, give):
     where.update({sha: str(p) for sha, p in gap_files(d).items()})        # his files for items still missing (`gaps`)
     events = bd.get('events') or []
     calls_end = max((i for i, e in enumerate(events) if 'cmd' in e), default=-1)
+    began8 = second_of(((((b.get('steps') or {}).get('steps') or {}).get('8')) or {}).get('started'))
     for i, e in enumerate(events):
         if 'run' in e:
             n = int(e['run'])
@@ -4815,12 +4837,13 @@ def events_again(d, b, j, seal, give):
             calls_event(d, {'close': 8, 'note': e.get('note')})
         else:
             give()
+            first = supplied_at(events, i, began8) if e.get('cmd') == 'supply' else None
             args = [str(a) for a in e.get('args') or []]
-            for i, f in (e.get('files') or {}).items():
+            for k, f in (e.get('files') or {}).items():
                 if f.get('sha256') not in where:
                     return 'back', f"a file given to the build tool is not one of the files read ({f.get('name')})"
-                args[int(i)] = where[f['sha256']]
-            code, said_ = build_call(d, e.get('cmd'), args[:1] if e.get('text') is not None else args, e.get('text'))
+                args[int(k)] = where[f['sha256']]
+            code, said_ = build_call(d, e.get('cmd'), args[:1] if e.get('text') is not None else args, e.get('text'), first)
             if bool(code) != bool(e.get('refused')):    # a call taken then is taken now, one refused then is refused now
                 return 'back', f"the build tool did not take a kept call again ({e.get('cmd')} {args[0] if args else ''}): {said_[-300:]}"
     give()
