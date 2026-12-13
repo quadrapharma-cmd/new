@@ -4264,7 +4264,8 @@ def text_of(path):
 def bundle_of(d, st):
     """The dossier as `restore` needs it: which files were read, his two sheets and his word, each step's state, Claude's
     decisions (the base program's own `keep`), his answers and choices as the base program holds them, and what was done from
-    step 8 on. No time of its own and nothing of this machine in it: the same dossier is the same record."""
+    step 8 on. No time of its own, nothing of this machine and not the session that serves it: the same dossier is the same
+    record, also when another session made it again (a product's own chat)."""
     d, work, received = dirs(d)
     w, ws = wmod(), wstate(work)
     code, out = worker('keep', work)
@@ -4291,8 +4292,7 @@ def bundle_of(d, st):
                   'events': [{k: v for k, v in e.items() if k not in ('before', 'stamp') and (k != 'at' or e.get('cmd') == 'supply')}
                              for e in ((log or {}).get('events') or [] if isinstance(log, dict) else [])]}
     a = ws.get('assessment') if isinstance(ws.get('assessment'), dict) else None
-    kw = {'session': ws.get('session'),
-          'answers': {q: {k: x[k] for k in ('value', 'applied', 'note') if x.get(k) is not None}
+    kw = {'answers': {q: {k: x[k] for k in ('value', 'applied', 'note') if x.get(k) is not None}
                       for q, x in (ws.get('answers') or {}).items() if isinstance(x, dict)},
           'choices': {s: {k: c[k] for k in ('choice', 'reason', 'at') if c.get(k) is not None}
                       for s, c in (ws.get('choices') or {}).items() if isinstance(c, dict)},
@@ -4621,7 +4621,7 @@ def again(d, b, ptr, j, session, seal, prog, extra):
 
     inputs = b.get('inputs') if isinstance(b.get('inputs'), dict) else {}
     received.mkdir(parents=True, exist_ok=True)
-    code, said_ = worker('start', work, session or kw.get('session') or 'session')
+    code, said_ = worker('start', work, session or kw.get('session') or 'session')   # (a file kept before 13/12 names its session)
     if not code:
         code, said_ = worker('country', work, country_of(inputs.get('sheet')))
     if code:

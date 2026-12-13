@@ -59,15 +59,20 @@ Two sessions working on one dossier would each hold a different copy of it. `cha
   `STEPS.md` §0 says (`driver fail`, the thread, this chat) **and** passed to the main session (§5): the code is fixed there;
   when it tells you the fix is pushed, bring your copy to the tip, and he presses «أعد المحاولة».
   **Prepare.** When the main session moves the work to you its message is «[eBOX main] worker: chat — prepare»: make the
-  dossier stand on your machine now, so that his next press does not wait for it. The §1 checks (`desk/equip.sh` ends with
+  dossier stand on your machine now, so that his next press does not wait for it. **A prepare always starts from what his
+  page keeps.** A folder of this dossier that already stands on your machine was made while the work was not yours — an
+  earlier prepare that failed, or a time before the work went back to the main session — and is older than his page: remove
+  it first, whole (`rm -rf` on that one path, `<your scratchpad>/steps/<sheet id>`, written out in full; nothing of yours runs
+  on it), so that `page` answers for a machine that has nothing of the dossier. Then the §1 checks (`desk/equip.sh` ends with
   `ready`); then `STEPS.md` §3 step 2 (`get` the run document, `page`), and what `page` answers:
   - `"lost"` — what a first time on a machine answers for a dossier past its reading: the restore, to its `restored` line.
     **The main session made the dossier again with today's program before it moved the work (§8), so your restore must
     come out as his page stands:** `differs` and `back` empty (`records` is then empty: you send no record),
-    `program_changed` false, and after it `$DRV keep` answers `unchanged`. Anything else is a difference between your
+    `program_changed` false, and after it `$DRV keep` answers `unchanged` (the record kept is the dossier's own and names
+    no session: made again by you, the same dossier is the same record). Anything else is a difference between your
     machine and the main one: **send no record, upload nothing, serve nothing** — «[eBOX chat <key>] prepare failed: <the
-    `restored` line, and what `keep` printed>». The main session takes the work back and looks at it before his page
-    changes; the dossier is as it was.
+    `restored` line, and what `keep` printed>», with the two files' sizes and SHA-256 when it is `keep` that differs. The
+    main session takes the work back and looks at it before his page changes; the dossier is as it was.
   - `"new"` — he has not handed over past the reading: there is nothing to make now, and `new` is not called. His next
     press is served as `STEPS.md` says, and brings his files again first.
   - no run document — the product has no dossier yet: nothing to prepare.
@@ -174,7 +179,11 @@ The main session's first message asks you to open. Do this and no more:
   6. «[eBOX chat <key>] ready: … | keep: unchanged» — `list` the dossier's step records: each has the state and the
      version it had before the message (the chat sent none). Only then is he told (by the chat there; one line here), and
      the dossier's folder on this machine is removed (that one path), so that no older copy of it stands here. «… prepare
-     failed: …» — `worker` back to `main` with `if_version`, the chat is told, and the cause is looked at as code work.
+     failed: …» — `worker` back to `main` with `if_version` (and `moved` removed), the cause is looked at as code work, and
+     the move is tried again from step 3 once the fix is pushed: the chat's own copy of the dossier is removed by its next
+     prepare (§3). 13/12, the first move: the restore came out as his page stood and `keep` still asked for an upload —
+     the kept record named the session that served the dossier. It names none now; `keep` here once more (the record's
+     SHA-256 changed with it) before the move is tried again.
   **What a chat's cold start costs him** — said to him before the first move: equipping the machine takes seconds; making
   a dossier again takes as long as its steps took (25 minutes for one of a hundred files, about an hour for one of 5 GB),
   each time that chat's machine was replaced, before the press that found it so is served.

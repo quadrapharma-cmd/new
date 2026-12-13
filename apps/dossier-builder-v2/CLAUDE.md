@@ -1935,6 +1935,19 @@ When a part is done or an open item is closed, update «What exists» and «Open
     taken from them. Test: `test_a_page_scanned_on_its_side_or_upside_down_is_read_turned_and_a_doubtful_reading_is_said`.
   **The whole suite on the fixed copy, with the tool folders linked: 1613 passed, 48 skipped, none failed, 62 minutes**
   (1609 and the four new tests). `PRODUCT-CHAT.md` was rewritten while it ran: no test reads that file.
+- **13/12 — the first move of a product's work into its chat failed on its last check, and why.** The chat made the dossier
+  again from the kept file and everything came out as his page stood (`differs`, `back`, `records` empty), yet `keep` asked
+  for an upload: a file one byte longer. The kept record carried `worker.session` — the session that serves the dossier — so
+  the same dossier made again by another session was another record. Proved before any code changed: this machine's record
+  with that one id replaced gives the chat's file to the byte (the record's SHA-256 is in the file's name), so nothing else
+  of the dossier differed between the two machines. `bundle_of` leaves the session out now (a restore still reads it from a
+  file kept before); test: `test_what_is_done_from_step_eight_on_is_kept_in_its_order` restores under another session's id
+  and `keep` says `unchanged`. Every dossier's next `keep` gives one file to upload (the record's SHA-256 changed for all).
+  **Rules that came out of it.** A check written into a runbook («after it `keep` answers `unchanged`») is tried once the way
+  the runbook will meet it — here, by another session — before a product depends on it: the kept test restored under the
+  same id, and passed. A prepare always starts from what his page keeps: a folder of the dossier left on a chat's machine by
+  a prepare that failed is removed by the next one (`PRODUCT-CHAT.md` §3). The work went back to the main session at once
+  (`worker: main`, `moved` removed) with his page untouched: the «prepare failed» path did what it was written for.
 
 ## Open items (propose when relevant; do when he asks)
 - **The products' chats (13/12):** a link to its chat on each product in «Home» — proposed, not started. The test chat

@@ -1880,7 +1880,7 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     assert restore(m)[1]['then'] == 'inputs' and not (m / 'work').exists()
     (m / 'seal' / f'{STAMP}.png').write_bytes(got['images']['stamp'])
     start = time.time()
-    code, r = restore(m)
+    code, r = restore(m, 'session_other')                                       # another session makes it again: a product's own chat
     assert code == 0 and r == {'then': 'restored', 'steps': {str(n): 'done' for n in range(1, 11)}, 'made_again': list(range(1, 11)), 'back': [],
                                'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'program_changed': False, 'gaps': False}, r
     print(f'\nrestore: {time.time() - start:.0f} s for the ten steps')
@@ -1895,7 +1895,10 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     assert kept == {'upload': None, 'unchanged': True, 'step8': 'kept'}
     assert {str(n) for n in range(1, 11)} <= {r['doc_id'] for r in recs}        # keep re-asserts the ten step tabs on the restored machine
     ws, was = driver.wstate(m / 'work'), driver.wstate(c / 'work')
-    assert ws['package'] == was['package'] and ws['results'] == was['results'] and ws['session'] == was['session'] == 'session_steps'
+    assert ws['package'] == was['package'] and ws['results'] == was['results']
+    # the session that serves the dossier is this machine's own, and no part of the record: kept by one session and made
+    # again by another, the dossier is `unchanged` (13/12: a product's chat was asked to upload the same dossier again)
+    assert (ws['session'], was['session']) == ('session_other', 'session_steps')
     his = lambda s: ({q: [a.get(k) for k in ('value', 'applied', 'note')] for q, a in s['answers'].items()},          # noqa: E731
                      {i: [x.get(k) for k in ('choice', 'reason')] for i, x in s['choices'].items()})
     assert his(ws) == his(was) and got['qid'] in ws['answers'] and set(ws['choices']) == {'M1-01', 'M1-02'}
@@ -2871,7 +2874,7 @@ def test_the_kept_file_follows_the_dossier(ran, tmp_path):
     assert sorted(f[0] for f in b['reading']['files']) == RECEIVED and b['reading']['pages'] == 47 and b['reading']['kept']
     assert all(f[2] == driver.sha_of(x / 'received' / f[0]) and f[1] == (x / 'received' / f[0]).stat().st_size for f in b['reading']['files'])
     assert [b['steps']['steps'][str(n)]['state'] for n in range(1, 8)] == ['done'] * 6 + ['needs'] and b['build'] is None and b['seal'] is None
-    assert b['worker']['assessment'] == {'state': 'waiting', 'note': None} and b['worker']['session'] == 'session_steps'
+    assert b['worker']['assessment'] == {'state': 'waiting', 'note': None} and 'session' not in b['worker']
     tasks = b['decisions']['decide']['tasks']
     assert tasks['documents']['finished'] and tasks['product']['finished'] and not (tasks.get('pi') or {}).get('finished')
     assert b['intake']['remarks'] == {'الخطوة 4 (التقسيم)': 'الملحق الأول يتبع 3.2.S.2.3.'} and b['inputs']['sheet']['notes'] == NOTE_AFTER
