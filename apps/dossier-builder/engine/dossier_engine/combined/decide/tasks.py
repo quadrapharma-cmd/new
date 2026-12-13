@@ -235,14 +235,17 @@ TOOLS = {
            'header': S, 'creator': S, 'creator_ar': S, 'block_count': {'type': 'integer'},
            'blocks': {'type': 'array', 'items': {'type': 'object'}}},
           ['key', 'title', 'ectd_title', 'block_count', 'blocks']),
-        T('add_pi_change', 'A change made to the company\'s product information, with the pages that show it.',
+        T('add_pi_change', 'A change made to the company\'s product information, with the pages that show it. The same «where» and '
+          '«old» again: it takes the place of the change recorded before; with «new» the same as «old» the change is taken back '
+          '(the company\'s text stands, e.g. after the owner\'s answer).',
           {'where': S, 'old': S, 'new': S, 'source': S}, ['where', 'old', 'new', 'source']),
         T('correct_in_pdf', 'A correction inside a company PDF of the CTD folder: characters deleted only.',
           {'doc': S, 'page': {'type': 'integer'}, 'old': S, 'new': S, 'note': S}, ['doc', 'page', 'old', 'new', 'note']),
         T('add_translation_note', 'A note on the Arabic translation, for the report (Arabic).', {'text': S}, ['text']),
     ],
     'review': [
-        T('add_finding', 'A reviewer\'s finding (formal Arabic).', {'severity': {'type': 'string', 'enum': ['critical', 'major', 'minor']},
+        T('add_finding', 'A reviewer\'s finding (formal Arabic). The same text again: its severity, place and action are replaced '
+          '(e.g. the action, once the owner has decided).', {'severity': {'type': 'string', 'enum': ['critical', 'major', 'minor']},
           'text': S, 'where': S, 'action': S}, ['severity', 'text', 'where', 'action']),
     ],
     'sequence': [
@@ -256,7 +259,8 @@ TOOLS = {
 }
 GAP_TOOLS = [
     T('add_to_confirm', 'A value the owner must confirm: [item, the value recorded, why] (Arabic), and its options: each value the '
-      'dossier gives for it, with where (document and pages) — the owner chooses among them in the desk page.',
+      'dossier gives for it, with where (document and pages) — the owner chooses among them in the desk page. The same item again '
+      'with another value (the owner\'s answer applied): it takes the place of the value recorded before.',
       {'item': S, 'value': S, 'why': S, 'options': {'type': 'array', 'items': {'type': 'object', 'properties': {'value': S, 'where': S},
                                                                                'required': ['value']}}},
       ['item', 'value', 'why']),

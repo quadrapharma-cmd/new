@@ -344,6 +344,12 @@ class Store:
             got = [{'value': glossary(o['value'].strip()[:300]), 'where': glossary(str(o.get('where') or '').strip()[:200])} for o in opts]
             if got:
                 self.d['report'].setdefault('choices', {})[row[0]] = got
+        rows = self.d['report'].setdefault('to_confirm', [])
+        for i, r in enumerate(rows):                      # one row an item (the page's question is the item's): the owner's answer,
+            if isinstance(r, list) and r and r[0] == row[0] and r != row:      # applied, takes the place of the value recorded first
+                rows[i] = row
+                self.save()
+                return 'Recorded: it takes the place of the value recorded for this item before.'
         said = self.add_row(self.d['report'], 'to_confirm', row)
         if said == 'Already recorded.' and opts:
             self.save()                                   # the same value again, its choices given now
@@ -403,6 +409,19 @@ class Store:
 
     def pi_change(self, a):
         row = [text(a, 'where', 200), text(a, 'old', 600), text(a, 'new', 600), text(a, 'source', 300)]
+        rows = self.d['report'].setdefault('pi_changes', [])
+        same = [i for i, r in enumerate(rows) if isinstance(r, list) and r[:2] == row[:2]]      # this text of the company's, at this place
+        if row[1] == row[2]:                              # the company's text stands again (the owner's answer): the change is taken back
+            if not same:
+                raise ToolError('«old» and «new» are the same text, and no change of it is recorded at this place: nothing to take back.')
+            for i in reversed(same):
+                del rows[i]
+            self.save()
+            return 'Recorded: the change is taken back, the company\'s text stands.'
+        if same and rows[same[0]] != row:                 # one change a text: written otherwise now, it takes the earlier one's place
+            rows[same[0]] = row
+            self.save()
+            return 'Recorded: it takes the place of the change recorded for this text before.'
         return self.add_row(self.d['report'], 'pi_changes', row)
 
     def fix_in_pdf(self, a):
@@ -441,8 +460,14 @@ class Store:
         if sev not in SEVERITY:
             raise ToolError(f'severity is one of {SEVERITY}.')
         t = glossary(text(a, 'text', 1500))
-        if any(f.get('text') == t for f in self.d['findings']):
-            return 'Already recorded.'
+        for f in self.d['findings']:
+            if f.get('text') == t:                        # the same finding again: what changed of it (its action, once the owner
+                now = glossary({'severity': sev, 'where': text(a, 'where', 600), 'action': text(a, 'action', 800)})     # has decided)
+                if f.get('rule') != 'reviewer' or all(f.get(k) == v for k, v in now.items()):
+                    return 'Already recorded.'
+                f.update(now)
+                self.save()
+                return 'Recorded: the finding stands with this severity, place and action now.'
         n = sum(1 for f in self.d['findings'] if f.get('rule') == 'reviewer')
         self.d['findings'].append(glossary({'rule': 'reviewer', 'order': 20 + 10 * n, 'severity': sev, 'text': t,
                                             'where': text(a, 'where', 600), 'action': text(a, 'action', 800)}))

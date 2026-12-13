@@ -318,3 +318,46 @@ def test_a_persons_decisions_are_left_as_they_are(tmp_path):
     w = Work(tmp_path / 'w')
     (w.root / 'dossier.json').write_text(json.dumps({'plan': [{'pages': '1', 'drop': 'cover'}]}), encoding='utf-8')
     assert decide.run(w, client=ScriptedClient({}))['skipped'] == 'decisions made by a person'
+
+
+def test_an_answer_changes_what_was_recorded(tmp_path):
+    """The owner's answer can differ from the value recorded first (13/12: a pack the program had left out, which he registers):
+    the value, the change of the product information and the finding's action recorded again take the earlier ones' place —
+    one row an item, never the old row beside the new one — and a change whose new text is the company's own is taken back."""
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.store import Store
+    from dossier_engine.combined.decide.tasks import handlers
+    w = Work(tmp_path / 'w')
+    (w.root / 'decide.json').write_text('{}', encoding='utf-8')
+    review, pi = handlers('review', Store(w, None)), None
+    ask = {'item': 'عبوة 20 قرصًا', 'value': 'غير مطلوب تسجيلها', 'why': 'ليست في 3.2.P.7.',
+           'options': [{'value': 'غير مطلوب تسجيلها', 'where': '3.2.P.7 ص 40'}, {'value': 'مطلوب تسجيلها', 'where': 'النشرة ص 52'}]}
+    assert review['add_to_confirm'](ask) == 'Recorded.'
+    assert review['add_to_confirm']({'item': 'المتقدم', 'value': 'Example Pharma Ltd.', 'why': 'كما في SmPC.'}) == 'Recorded.'
+    assert review['add_to_confirm'](ask) == 'Already recorded.'
+    said = review['add_to_confirm']({**ask, 'value': 'مطلوب تسجيلها', 'why': 'قرّر صاحب الملف تسجيلها.'})
+    assert 'takes the place' in said
+    rep = w.decisions()['report']
+    assert rep['to_confirm'] == [['عبوة 20 قرصًا', 'مطلوب تسجيلها', 'قرّر صاحب الملف تسجيلها.'], ['المتقدم', 'Example Pharma Ltd.', 'كما في SmPC.']]
+    assert [o['value'] for o in rep['choices']['عبوة 20 قرصًا']] == ['غير مطلوب تسجيلها', 'مطلوب تسجيلها']      # his choices stay
+
+    find = {'severity': 'major', 'text': 'تذكر النشرة عبوة 20 قرصًا ولا تذكرها 3.2.P.7.', 'where': 'ص 40، ص 52',
+            'action': 'تحدد الشركة العبوات المطلوب تسجيلها.'}
+    assert review['add_finding'](find) == 'Recorded.'
+    assert review['add_finding']({**find, 'text': 'لا بيانات ثبات معجّل.', 'where': 'ص 60', 'action': 'تُقدَّم.'}) == 'Recorded.'
+    assert review['add_finding'](find) == 'Already recorded.'
+    assert 'stands with' in review['add_finding']({**find, 'action': 'تقدّم الشركة بيانات العبوة في 3.2.P.7.'})
+    fs = w.decisions()['findings']
+    assert [(f['order'], f['action']) for f in fs] == [(20, 'تقدّم الشركة بيانات العبوة في 3.2.P.7.'), (30, 'تُقدَّم.')]      # in its place
+    assert fs[0]['text'] == find['text'] and fs[0]['where'] == 'ص 40، ص 52' and fs[0]['rule'] == 'reviewer'
+
+    pi = handlers('pi', Store(w, None))
+    cut = {'where': 'Package leaflet – Presentation', 'old': '10 tablets; 20 tablets', 'new': '10 tablets', 'source': '3.2.P.7 (p 40)'}
+    unit = {'where': 'SmPC 2', 'old': '1.25 mcg', 'new': '1.25 mg', 'source': '3.2.P.1 (p 14)'}
+    assert pi['add_pi_change'](cut) == 'Recorded.' and pi['add_pi_change'](unit) == 'Recorded.'
+    assert pi['add_pi_change'](cut) == 'Already recorded.'
+    assert 'takes the place' in pi['add_pi_change']({**unit, 'new': '1.25 mg per dose'})                # the same text, written otherwise
+    assert 'taken back' in pi['add_pi_change']({**cut, 'new': cut['old'], 'source': 'قرار صاحب الملف.'})  # the company's text stands
+    assert w.decisions()['report']['pi_changes'] == [['SmPC 2', '1.25 mcg', '1.25 mg per dose', '3.2.P.1 (p 14)']]
+    with pytest.raises(ToolError, match='nothing to take back'):
+        pi['add_pi_change']({**cut, 'new': cut['old']})                                               # no change of it recorded

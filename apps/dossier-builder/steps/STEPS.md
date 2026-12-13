@@ -597,7 +597,12 @@ the task's tools, `add_to_confirm` with its `options`, `finish`).
    An approval of an assessment he did not see (an older `held`) is not taken: record again, and tell him to review this one.
 4. Apply each answer where its value is used (`$T call <task> <tool> …`), then `$W applied $D/work <question id> '<what
    changed, one line>'`; an answer that contradicts the dossier's own approved documents is not applied: `applied … 'لم
-   يُطبَّق: <why>'`, and say so. Then the tasks `pi`, `review`, `sequence`, a record after each.
+   يُطبَّق: <why>'`, and say so. An answer that differs from the value recorded changes what was decided on that value, with
+   the same tools: `add_to_confirm` the item again with his value (it takes the recorded one's place); the `set_…` tools and
+   `write_pi_document` again, whole, for what names the value (the cover, the product card, Module 1's list, a text of the
+   product information); `add_pi_change` with `new` = `old` for a change his answer takes back; `add_finding` again with the
+   same text for an action his answer settles; `add_company_gap` for what it now asks of a party. Then `finish` each task
+   changed, with its whole summary as it now reads. Then the tasks `pi`, `review`, `sequence`, a record after each.
 5. `$DRV close $D 7` — it writes the files of records 4, 5 and 6 again itself (your decisions changed the cut, the folder
    and the findings): record 7, and send 4, 5 and 6 with it in one `batch`. `close` also keeps the first assessment as it
    stands at that moment (`$D/assessed.json`): tab 7 goes on showing the assessment he approved, whatever steps 8–10 add to
