@@ -1768,12 +1768,17 @@ When a part is done or an open item is closed, update «What exists» and «Open
   **Tested before the three were opened (rule 13):** a chat for a made-up product (`chats/test-zentorix`,
   `session_01LcrRaPBa6JCk5gSdzJPbFj`, «تجربة شات منتج — eBOX (مؤقت)»). It read the rules, found its entry, read the store and
   the page's threads, has the Drive connector, its message reached this session in seconds, and it said a made-up «[eBOX
-  main]» answer to him in Egyptian Arabic with nothing added. Then each real chat's first message was read from here and its
-  numbers checked against the step records (steps done, the verdict, the missing items by party: all matched).
+  main]» answer to him in Egyptian Arabic with nothing added. A drill of the other direction: a line given to it «as if he
+  typed it» («كمّل الخطوة ٥ في ملف Zentorix») came back here as «[eBOX chat test-zentorix] His request … worker is `main`»
+  with his words as written and what the store held, it worked on nothing, and it told him in one line that the program's
+  chat is doing it. Then each real chat's first message was read from here and its numbers checked against the step records
+  (steps done, the verdict, the missing items by party: all matched).
   **What a session opened from here is:**
-  - Its repository copy is a **detached checkout** of the branch's tip: `git pull` follows nothing. It is brought to the tip
-    with `git -C /home/user/new fetch -q origin <branch> && git -C /home/user/new checkout -q --detach FETCH_HEAD` (all
-    three chats did it: `dd233f2`).
+  - Its repository copy is often a **detached checkout** of the branch's tip (the three product chats; the test chat's was
+    on the branch): `git pull` follows nothing there. Either way it is brought to the tip with `git -C /home/user/new fetch
+    -q origin <branch> && git -C /home/user/new checkout -q --detach FETCH_HEAD` (all three chats did it: `dd233f2`) —
+    never while something runs on that tree (the drill below moved the test chat's tree under its running suite: three
+    documentation files, nothing a test reads, and still a thing not to do).
   - «new-ebox» has the system tools of `desk/setup.sh`; the session's Python lacked `fastapi`, `httpx` and `fitz` — the
     installs of `STEPS.md` §1 are for that.
   - It holds Artifact, ArtifactData, ArtifactComments (through ToolSearch), the Drive connector under a long prefixed name,

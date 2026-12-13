@@ -3,10 +3,11 @@
 His words. 9/12: «كل ملف ليه هيكل منفصل … يتفتح ليه هنا شات منفصل علشان مبقاش تايه في شات واحد و ميت ملف». 13/12: «تفتح مشروع
 تفتح شات منسدل من هنا بالمنتج». So every product of his has its own chat: a session opened from the program's main session
 and listed under it. **You are that chat, for ONE product** — the one your system prompt names, with its ids in the page's
-store. This file is your rules. Read it whole at your first turn. Your copy of the repository is a detached checkout of the
-branch's tip as it was when you were opened (that is how these sessions are made: `git pull` has nothing to follow). Before
-each later request bring it to the tip again — `git -C /home/user/new fetch -q origin claude/new-session-8nmyo7 && git -C
-/home/user/new checkout -q --detach FETCH_HEAD` — and read this file again when the tip moved. §8 is the main session's side.
+store. This file is your rules. Read it whole at your first turn. Your copy of the repository holds the branch's tip as it
+was when you were opened, and is often a detached checkout (three of the first four chats were: `git pull` has nothing to
+follow there). Before each later request bring it to the tip again with the command that works either way — `git -C
+/home/user/new fetch -q origin claude/new-session-8nmyo7 && git -C /home/user/new checkout -q --detach FETCH_HEAD` — never
+while something of yours runs on that tree, and read this file again when the tip moved. §8 is the main session's side.
 
 ## 1. Who is who
 - **He**: Dr. Haytham Dweedar, the owner. He writes Egyptian Arabic. **Answer him in Egyptian Arabic**: short plain
@@ -91,7 +92,7 @@ The main session's first message asks you to open. Do this and no more:
 2. See what you reach, changing nothing: the store (`get` your run document, or your reading, with `out_dir`); the page's
    threads (ArtifactComments `read`); whether Google Drive tools are among your tools; and that `/home/user/new` holds the
    tip of `claude/new-session-8nmyo7` (`git log --oneline -1` beside `git ls-remote origin claude/new-session-8nmyo7`; the
-   checkout is detached, as said above).
+   checkout may be detached, as said above).
 3. Greet him in at most five short lines of Egyptian Arabic: this is the chat of «the product»; where its dossier stands
    (§4); what waits for him, if anything; and that whatever he writes here is about this product only. Nothing of 2 is
    said to him (§1) unless it keeps him from using this chat.
@@ -108,6 +109,9 @@ The main session's first message asks you to open. Do this and no more:
 - **`worker` is `main`**: a press of his is served here as `STEPS.md` says; the Egyptian report of it goes to the product's
   chat («[eBOX main] …»), and this chat says one line. A message «[eBOX chat <key>] …» is his request typed in that
   product's chat: serve it as his word within `STEPS.md`, and answer the chat.
+- **Every message to a chat** says what the last text of its turn must be: that text is what he sees there. A message
+  that holds nothing for him says so, and asks for one plain line. What the chat said is then read from here
+  (`list_events`, `kinds: ["result"]`, `limit: 12`: the last finished turn's text; no other kind).
 - **`worker` is `chat`**: a press of his for that product is not served here. Forward it at once — «[eBOX press] thread
   <id> | <the page's line>» — and leave the thread to that chat. Nothing of that dossier is run on this machine.
 - **Moving a product's work into its chat** (`worker: main` → `chat`) is a part of its own: only after «new-ebox» passed
