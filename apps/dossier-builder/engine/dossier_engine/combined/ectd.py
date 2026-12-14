@@ -114,6 +114,38 @@ def slug(s, n=60):
     return s[:n].strip('-') or 'document'
 
 
+def numbered(stem, n):
+    """The file name `stem` takes with «-n» when another document holds `stem`: within EG's 64 letters (EG-PF-15.4) — a
+    60-letter stem with «-2.pdf» made 66 (a real dossier, 13/12)."""
+    return f"{stem[:60 - len(str(n)) - 1].rstrip('-')}-{n}.pdf"
+
+
+def bare_title(t, code=''):
+    """A document's title without its leading number («1.1.4 Registration licence» → «Registration licence»). A title carries
+    one or not: taking off its first word cut the first word of every title without one (a real dossier, 13/12: «Specialised
+    committee approval» became «committee approval», in 243 of its 250 Module 1 leaves)."""
+    t, code = (t or '').strip(), eda_number(code)
+    if code and t.startswith(code + ' '):
+        return t[len(code):].strip(' -–') or t
+    return re.sub(r'^\d+(?:\.\d+)+\s+(?:[-–]\s+)?', '', t) or t
+
+
+def m1_place_refused(profile, node):
+    """Why the EG Module 1 node `node` cannot hold a received Module 1 document that Claude places there (set_m1_leaf node),
+    or None: a place that holds documents, not the program's own cover letter or product information."""
+    row = profile.m1.get(node)
+    if not row or not row.get('directory', '').startswith('m1/eg/'):
+        return f'{node} is not a node of the EG Module 1.'
+    if node == '1.0':
+        return '1.0 holds the cover letter and the tracking table the program writes.'
+    if node == '1.3.1' or node.startswith('1.3.1.'):
+        return '1.3.1 holds the product information the program writes (the SmPC, the leaflet and the labelling texts).'
+    if profile.eg_children.get(row['element']) != ['leaf-node']:
+        kids = [n for n, r in profile.m1.items() if r.get('parent_element') == row['element']]
+        return f"{node} ({row['title']}) holds sections, not documents: one of {', '.join(kids)}."
+    return None
+
+
 
 COMPANY_WORDS = {'of', 'the', 'and', 'ltd', 'limited', 'inc', 'co', 'company', 'corp', 'corporation', 'gmbh', 'ag', 'sa', 'llc',
                  'plc', 'pvt', 'private', 'kg', 'bv', 'nv', 'spa', 'srl', 'sas'}
@@ -418,9 +450,9 @@ class Builder:
             return file
         stem = file[:-4] if file.lower().endswith('.pdf') else file
         n = 2
-        while taken.get((folder, f'{stem}-{n}.pdf'), source) != source:
+        while taken.get((folder, numbered(stem, n)), source) != source:
             n += 1
-        return f'{stem}-{n}.pdf'
+        return numbered(stem, n)
 
     def source_of(self, d):
         f = self.fixed.get(d['path'])
@@ -789,7 +821,7 @@ class Builder:
             folder, used = folder.replace('indication-1', islug), {(l['folder'], l['file']) for l in self.leaves}
             file, n = slug(b['title']) + '.pdf', 2
             while (folder, file) in used:                 # never two leaves at one place: the one there keeps its name
-                file, n = f"{slug(b['title'])}-{n}.pdf", n + 1
+                file, n = numbered(slug(b['title']), n), n + 1
             self.add(c, folder, file, b['title'], Path(b['pdf']), attrs, [],
                      b.get('note') or 'written by the program for a missing item (build stage)', None)
 
@@ -903,11 +935,12 @@ class Builder:
             if not keep or self.statement_only({'pages': keep, 'ctd': d['ctd']}):
                 continue
             el, href = EU_TO_EG[d['ctd']]
-            self.m1.append((o.get('element', el), None, o.get('href', href), o.get('title', self.title_of(d).split(' ', 1)[1]),
+            self.m1.append((o.get('element', el), None, o.get('href', href), o.get('title', bare_title(self.title_of(d), d['ctd'])),
                             self.folder / d['path'], keep, d['path']))
         from ..writers.ectd32 import Profile32
-        rows = Profile32(PROFILE_EG).m1
-        self.eg_received(over, rows)
+        profile = Profile32(PROFILE_EG)
+        rows = profile.m1
+        self.eg_received(over, rows, profile)
         own = [x for x in self.built + self.extra if x['node'].startswith('1.') and not x.get('refused')]
         # several documents written or supplied under one title for one node (an item of each substance, or of each of its
         # makers): each says whose it is, in its title and in its file's name. One name left one file for all of them — the
@@ -929,40 +962,51 @@ class Builder:
             folder, n, used = row['directory'][len('m1/eg/'):], 2, {x[2] for x in self.m1}
             href = f'{folder}/{stem}.pdf'
             while href in used:                           # never at a place another document holds (the name within 64 letters)
-                href, n = f"{folder}/{stem[:60 - len(str(n)) - 1].rstrip('-')}-{n}.pdf", n + 1
+                href, n = f'{folder}/{numbered(stem, n)}', n + 1
             if not b.get('extra'):
                 self.m1_slots[href] = b['item']
             self.m1.append((row['element'], None, href, title, Path(b['pdf']), None, None))
         content = E.get('cover', {}).get('content') or self.default_content()
         self.make_cover(env, content)
 
-    def eg_received(self, over, rows):
+    def eg_received(self, over, rows, profile=None):
         """A Module 1 received in Egypt's own layout («Module 1 - EG layout as received»): each document at the EG element of its
         EDA item (his dossier of 29/11: 29 documents were kept for reference only, so outside the eCTD and ctd.zip). What takes a
         document's place: what the build stage wrote or the owner supplied for the same requirement (a substance's own item only
-        for itself), the cover letter and the product information the program writes, and Claude's «skip» (set_m1_leaf)."""
+        for itself), the cover letter and the product information the program writes, and Claude's «skip» (set_m1_leaf).
+        A document Claude places at an EG node of its own (set_m1_leaf node) goes there, whatever its number says: EDA's
+        leaflet item (1.1.9) holds the proposed leaflets the program writes again, and also the leaflets approved before, the
+        reference product's and their translation, and the sources of their data — none of them the program's to replace (a
+        real dossier, 13/12: nine such documents were left out of the sequence)."""
         eg = sorted((d for d in self.docs if d['path'].startswith('Module 1 - EG layout')), key=lambda d: d['pages'][0])
         self.eg_m1 = {'placed': [], 'out': []}
         if not eg:
             return
+        if profile is None:
+            from ..writers.ectd32 import Profile32
+            profile = Profile32(PROFILE_EG)
         items = eda_m1(self.E)
         newer = {x.get('req') or str(x.get('item', '')).split('@')[0] for x in self.built if '@' not in str(x.get('item', ''))}
         used = {x[2] for x in self.m1}
         for d in eg:
             o = over.get(d['path'], {})
-            why = None
+            why, place = None, (o.get('node') or '').strip()
             hit = next(((req, node) for req, nodes in items.get(eda_number(d['ctd']), [])
                         for node in [best_node(nodes, d['title'], rows)] if node), None)
             if o.get('skip'):
                 why = 'left out by decision'
             elif d['path'] in self.swapped:
                 why = SWAPPED
+            elif place:
+                why = m1_place_refused(profile, place)
             elif not hit:
                 why = f"no EDA Module 1 item numbered {d['ctd']}"
             elif hit[0] in newer:
                 why = f'{hit[0]}: the document written or supplied for it takes its place'
-            elif hit[1] == '1.0' or (hit[1].startswith('1.3.1') and self.pi):
-                why = 'the cover letter and the product information the program writes take its place'
+            elif hit[1] == '1.0':
+                why = 'the cover letter the program writes takes its place'
+            elif hit[1].startswith('1.3.1') and self.pi:
+                why = 'the product information the program writes takes its place'
             keep = (parse_ranges(o['keep']) if o.get('keep') else
                     [p for p in d['pages'] if not self.heading_only(p, d['ctd'], d['title'])]) if not why else []
             if not why and (not keep or self.statement_only({'pages': keep, 'ctd': d['ctd']})):
@@ -970,15 +1014,18 @@ class Builder:
             if why:
                 self.eg_m1['out'].append({'path': d['path'], 'ctd': d['ctd'], 'why': why})
                 continue
-            row = rows[hit[1]]
-            title = o.get('title') or re.sub(r'^\S+\s+', '', self.title_of(d)) or d['title']
-            base = f"{row['directory'][len('m1/eg/'):]}/{slug(title)}"
-            href, n = f'{base}.pdf', 2
-            while href in used:
-                href, n = f'{base}-{n}.pdf', n + 1
+            node = place or hit[1]
+            row = rows[node]
+            title = o.get('title') or bare_title(self.title_of(d), d['ctd']) or d['title']
+            folder, stem = row['directory'][len('m1/eg/'):], slug(title)
+            href, n = f'{folder}/{stem}.pdf', 2
+            while href in used:                           # never at a place another document holds (the name within 64 letters)
+                href, n = f'{folder}/{numbered(stem, n)}', n + 1
             used.add(href)
-            self.m1.append((o.get('element', row['element']), None, href, title, self.source_of(d)[0], keep, d['path']))
-            self.eg_m1['placed'].append({'path': d['path'], 'ctd': d['ctd'], 'req': hit[0], 'node': hit[1]})
+            self.m1.append((row['element'] if place else o.get('element', row['element']), None, href, title,
+                            self.source_of(d)[0], keep, d['path']))
+            self.eg_m1['placed'].append({'path': d['path'], 'ctd': d['ctd'], 'req': hit[0] if hit else None, 'node': node,
+                                         **({'by': 'decision'} if place else {})})
 
     def default_content(self):
         mods = {}

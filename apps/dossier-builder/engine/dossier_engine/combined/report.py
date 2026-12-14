@@ -457,10 +457,19 @@ def ectd_report(w):
         why = {'left out by decision': 'تُرك بقرار (غير صالح بحالته ولا بديل له)',
                'a heading or a statement only': 'صفحة عنوان أو عبارة فقط',
                'the cover letter and the product information the program writes take its place': 'يحلّ محله خطاب التغطية أو معلومات المستحضر التي كتبها البرنامج',
+               'the cover letter the program writes takes its place': 'يحلّ محله خطاب التغطية الذي كتبه البرنامج',
+               'the product information the program writes takes its place': 'تحلّ محله معلومات المستحضر التي كتبها البرنامج',
                'his own document, supplied for its item, takes its place': 'حلّ محله ملف قدّمه صاحب الملف لبنده'}
-        rows = [[Path(x['path']).stem, why.get(x['why']) or ('يحلّ محله ما كتبه البرنامج أو ما رفعه المالك لهذا البند'
-                                                         if 'takes its place' in x['why'] else 'لا بند للهيئة بهذا الرقم')]
-                for x in eg.get('out') or []]
+
+        def ar(reason):
+            if reason in why:
+                return why[reason]
+            if 'takes its place' in reason:
+                return 'يحلّ محله ما كتبه البرنامج أو ما رفعه المالك لهذا البند'
+            if reason.startswith('no EDA Module 1 item'):
+                return 'لا بند للهيئة بهذا الرقم'
+            return 'المكان الذي اختير له في Module 1 المصرية لا يحمل مستندًا'      # set_m1_leaf node, refused when built
+        rows = [[Path(x['path']).stem, ar(x['why'])] for x in eg.get('out') or []]
         if rows:
             doc.table(['المستند', 'السبب'], rows)
     doc.h1('3. التصحيحات المنفذة')

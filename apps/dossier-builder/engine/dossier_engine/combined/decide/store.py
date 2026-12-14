@@ -525,10 +525,22 @@ class Store:
             if out:
                 raise ToolError(f"Pages {ranges(out)} are not in that document (its pages: {ranges(d['pages'])}).")
             o['keep'] = ','.join(map(str, pages))
-        if a.get('skip'):
-            o['skip'] = True
+        node = str(a.get('node') or '').strip()
+        if node:                                         # its own EG node: a reference product's leaflet, one approved before…
+            from ..ectd import PROFILE_EG, m1_place_refused
+            from ...writers.ectd32 import Profile32
+            if a.get('skip'):
+                raise ToolError('Give a node or skip, not both.')
+            if not d['path'].startswith('Module 1 - EG layout'):
+                raise ToolError('A node is given to a document of a Module 1 received in Egypt\'s own layout.')
+            why = m1_place_refused(Profile32(PROFILE_EG), node)
+            if why:
+                raise ToolError(why)
+            o['node'], o['skip'] = node, False
+        if 'skip' in a and not node:
+            o['skip'] = bool(a['skip'])                  # false: back in the sequence (a skip given before is taken back)
         if len(o) == 1:
-            raise ToolError('Give a title, the pages to keep, or skip.')
+            raise ToolError('Give a title, the pages to keep, a node, or skip.')
         m1 = self.d['ectd'].setdefault('m1', [])
         for x in m1:
             if x.get('from') == d['path']:

@@ -307,6 +307,80 @@ def test_a_module_1_in_egypts_own_layout_goes_in_whole(done, tmp_path):
     assert 'وُضع 1 مستندًا منها في عناصر Module 1 المصرية' in text
 
 
+def test_a_received_module_1_keeps_its_titles_its_names_and_its_leaflet_documents(done, tmp_path):
+    """A real dossier, 13/12, its Module 1 received in Egypt's own layout: every title lost its first word (titles carry no
+    number), a second document of one long title got a file name of 66 letters (EG allows 64), and the nine documents of EDA's
+    leaflet item that are not the proposed leaflet — the leaflet approved before, the reference product's and its translation,
+    the sources of its data — were left out as replaced by the product information the program writes. Now the titles are
+    whole, the names within 64 letters, and Claude places each such document at its own EG node (set_m1_leaf node): the case
+    file lists what stayed out and the nodes that hold documents, and a node that cannot hold one is refused with why.
+    Made-up documents."""
+    import shutil
+    from dossier_engine.combined import ectd
+    from dossier_engine.combined.decide.brain import ToolError
+    from dossier_engine.combined.decide.case import Case
+    from dossier_engine.combined.decide.store import Store
+    from dossier_engine.combined.decide.tasks import first_message, handlers
+    w0, _, _ = done
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    plan = w.load('plan.json')
+    folder = w.ctd / (w.decisions().get('ctd_folder') or 'CTD')
+    src = next(d for d in plan['docs'] if d['path'].startswith('Module 1 - EU layout') and d['ctd'] == '1.3.2')   # a page with content
+    eg = 'Module 1 - EG layout as received'
+    long = 'Written confirmation of the registration licence for the product made at the second site'
+    made = (('1.1.4', 'Registration licence of the product', 'a'), ('1.1.4', long, 'b'), ('1.1.4', long, 'c'),
+            ('1.1.9', 'Last approved SmPC - English (29-05-2022)', ''), ('1.1.9', 'Reference SmPC - English translation', ''),
+            ('1.1.9', 'Proposed SmPC - English', ''))
+    paths = []
+    for code, title, mark in made:
+        path = f'{eg}/{code} {title}{" " + mark if mark else ""}.pdf'
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(folder / src['path'], folder / path)
+        plan['docs'].append({**src, 'path': path, 'ctd': code, 'title': title})          # as Claude titles them: no number
+        paths.append(path)
+    w.save('plan.json', plan)
+    assert (w.load('fixed.json', {}) or {}).get('pi')                             # the program wrote the product information
+    rec = ectd.run(w)
+    leaves = {q: x for x in rec['m1'] for q in paths if x[6] and str(x[6]).endswith(q)}      # by the source it is made from
+    out = {x['path']: x['why'] for x in rec['eg_m1']['out']}
+    assert leaves[paths[0]][3] == 'Registration licence of the product'           # the first word is kept
+    assert leaves[paths[1]][3] == leaves[paths[2]][3] == long
+    names = [Path(leaves[p][2]).name for p in paths[:3]]
+    assert len(set(names)) == 3 and all(len(n) <= 64 for n in names)              # two of one long title: two names within 64
+    assert all(out[p] == 'the product information the program writes takes its place' for p in paths[3:])
+    assert next(r for r in w.load('validation.json') if r['rule'] == 'EG-PF-15.4')['ok']
+    brief = first_message('sequence', w, Case(w))                                # Claude reads what stayed out, and where to put it
+    assert f'{paths[3]} | 1.1.9 | the product information the program writes takes its place' in brief
+    assert '\n1.2.5.1 The Reference Product Documents\n' in brief and '\n1.3.5 Product Information already approved' in brief
+    assert '\n1.3.1 ' not in brief.split('EG MODULE 1 NODES')[1] and '\n1.0 ' not in brief.split('EG MODULE 1 NODES')[1]
+    s = handlers('sequence', Store(w, None))['set_m1_leaf']
+    for node, said in (('1.3.1', 'product information the program writes'), ('1.0', 'cover letter'),
+                       ('1.2.5', 'holds sections, not documents: one of 1.2.5.1, 1.2.5.2'), ('9.9', 'not a node')):
+        with pytest.raises(ToolError, match=re.escape(said)):
+            s({'doc': paths[3], 'node': node})
+    with pytest.raises(ToolError, match="Egypt's own layout"):
+        s({'doc': MOCK, 'node': '1.3.5'})                                        # a Module 1 received in the EU layout: not here
+    with pytest.raises(ToolError, match='not both'):
+        s({'doc': paths[3], 'node': '1.3.5', 'skip': True})
+    assert s({'doc': paths[3], 'skip': True}) == 'Recorded.'                     # left out first, then placed: the place wins
+    assert s({'doc': paths[3], 'node': '1.3.5'}) == 'Recorded.'
+    assert s({'doc': paths[4], 'node': '1.2.5.1', 'title': 'Reference SmPC (English translation)'}) == 'Recorded.'
+    rec = ectd.run(w)
+    leaves = {q: x for x in rec['m1'] for q in paths if x[6] and str(x[6]).endswith(q)}      # by the source it is made from
+    out = {x['path']: x['why'] for x in rec['eg_m1']['out']}
+    assert leaves[paths[3]][0] == 'm1-3-5-approved' and leaves[paths[3]][2].startswith('13-pi/135-approved/')
+    assert leaves[paths[3]][3] == 'Last approved SmPC - English (29-05-2022)'
+    assert leaves[paths[4]][0] == 'm1-2-5-1-refproddoc' and leaves[paths[4]][3] == 'Reference SmPC (English translation)'
+    assert leaves[paths[4]][2].startswith('12-form/125-refprod/1251-refproddoc/')
+    assert out[paths[5]] == 'the product information the program writes takes its place'      # the proposed one: replaced
+    placed = {x['path']: x for x in rec['eg_m1']['placed']}
+    assert placed[paths[3]]['node'] == '1.3.5' and placed[paths[3]]['by'] == 'decision'
+    for p in paths[3:5]:
+        assert (Path(rec['sequence']) / 'm1' / 'eg' / leaves[p][2]).exists()
+    assert all(r['ok'] for r in w.load('validation.json') if r['rule'] in ('EG-PF-9.4', 'EG-PF-15.4', 'EG-PF-15.6', 'EG-PF-15.8'))
+
+
 def test_without_a_key_the_program_goes_on(tmp_path, monkeypatch):
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     w = Work(tmp_path / 'w')

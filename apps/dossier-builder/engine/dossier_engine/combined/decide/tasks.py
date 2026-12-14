@@ -167,7 +167,12 @@ section is left out with the reason;
 pages of the received document go into it (the pages with content, not the heading pages). A Module 1 received in Egypt's own \
 layout goes in whole, each document at its EDA item's EG element: skip one that is not valid as it is and that nothing replaces \
 (an expired certificate, a superseded letter) — a company document of that kind is written again in the build stage, and the new \
-one takes its place by itself.
+one takes its place by itself. Read each received document left out of Module 1 and why: the program's product information \
+takes the place only of the proposed SmPC, leaflet and labelling; every other document of EDA's leaflet item goes at its own EG \
+node (set_m1_leaf node, from the EG places listed): the leaflet approved before in Egypt at 1.3.5; the reference product's SmPC \
+and leaflet, and their translation, at 1.2.5.1; the sources of the leaflet's data (a pharmacopoeia or Martindale extract, a \
+statement on its constituents, the list of its sources) at 1.2.5.2; a declaration on the leaflet at 1.2.4.20. A document placed \
+at the wrong item goes at its right node the same way. A title is the document's own, without the number.
 Use set_leaf, leave_out_of_sequence, keep_in_sequence and set_m1_leaf. Validation failures you cannot fix (e.g. the tracking \
 number EDA gives) stay.""",
 }
@@ -253,8 +258,9 @@ TOOLS = {
           ['doc']),
         T('leave_out_of_sequence', 'A document not submitted as a leaf, with why (Arabic).', {'doc': S, 'why': S}, ['doc', 'why']),
         T('keep_in_sequence', 'A document the program left out that must be submitted.', {'doc': S}, ['doc']),
-        T('set_m1_leaf', 'An EG Module 1 leaf made from a received Module 1 document: its title, the pages kept, or skip.',
-          {'doc': S, 'title': S, 'pages': S, 'skip': {'type': 'boolean'}}, ['doc']),
+        T('set_m1_leaf', 'An EG Module 1 leaf made from a received Module 1 document: its title, the pages kept, its EG node '
+          '(a document of a Module 1 received in Egypt\'s own layout whose place is not its EDA number\'s, e.g. «1.2.5.1»), '
+          'or skip.', {'doc': S, 'title': S, 'pages': S, 'node': S, 'skip': {'type': 'boolean'}}, ['doc']),
     ],
 }
 GAP_TOOLS = [
@@ -360,7 +366,17 @@ def first_message(task, w, case):
         m1 = '\n'.join(f"{x[0]} | {x[2]} | {x[3]} | from {str(x[6])[len(folder):] if str(x[6]).startswith(folder) else 'made by the program'}"
                        f" | pages {ranges(x[7]) if x[7] else '-'}" for x in e.get('m1', []))
         failed = '\n'.join(f"{r['rule']} ({r['kind']}): {r.get('detail', '')}" for r in (w.load('validation.json', []) or []) if not r['ok'])
+        eg = e.get('eg_m1') or {}
+        received = ''
+        if eg.get('placed') or eg.get('out'):            # a Module 1 received in Egypt's own layout: what stayed out, and where a
+            from ..ectd import PROFILE_EG, m1_place_refused   # document can go instead (set_m1_leaf node)
+            from ...writers.ectd32 import Profile32
+            prof = Profile32(PROFILE_EG)
+            gone = '\n'.join(f"{x['path']} | {x['ctd']} | {x['why']}" for x in eg.get('out') or [])
+            places = '\n'.join(f"{n} {r['title']}" for n, r in prof.m1.items() if not m1_place_refused(prof, n))
+            received = (f"\n\nMODULE 1 RECEIVED IN EGYPT'S LAYOUT: DOCUMENTS LEFT OUT (document | EDA number | why)\n{gone or '(none)'}"
+                        f"\n\nEG MODULE 1 NODES THAT HOLD DOCUMENTS (set_m1_leaf node)\n{places}")
         return (head + f"\nTHE DOCUMENTS ({len(plan.get('docs', []))})\n{docs}\n\nTHE LEAVES (CTD | folder/file | title | document)\n{leaves}"
-                f"\n\nLEFT OUT OF THE SEQUENCE\n{out or '(none)'}\n\nMODULE 1 (EG)\n{m1}\n\nVALIDATION: FAILED RULES\n{failed or '(none)'}\n\n"
-                'Correct the sequence (task 5).')
+                f"\n\nLEFT OUT OF THE SEQUENCE\n{out or '(none)'}\n\nMODULE 1 (EG)\n{m1}{received}\n\nVALIDATION: FAILED RULES\n"
+                f"{failed or '(none)'}\n\nCorrect the sequence (task 5).")
     raise KeyError(task)
