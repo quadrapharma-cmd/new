@@ -1157,6 +1157,14 @@ CONTENT_KINDS = TECHNICAL + ('coa', 'stability', 'refstd', 'bmr', 'composition')
                                     # contents as all of them), so there the heading the company filed it under stands (two real dossiers,
                                     # 7/12: 34 such notes, none of them a document in the wrong place). A certificate, a licence, a price
                                     # or a leaflet in such an item is still told where it belongs.
+LEAFLET_SOURCES = TECHNICAL + ('stability', 'composition')   # the scientific sources a leaflet's sections are written from, filed with
+                                    # it in its item (a monograph's extract, a statement of where each section's data comes from): they
+                                    # speak of the product's composition, its shelf life and storage, its pharmacopoeial tests, so there
+                                    # one of them often reads as a composition certificate, a stability document, a method or a
+                                    # specification. A certificate (of analysis, GMP, a standard), a batch's own papers, a licence or a
+                                    # price in a leaflet's item is still told where it belongs, and so is an authority's own letter (a
+                                    # stability approval) and a file whose own text says nothing. A real dossier, 14/12: 2 such notes,
+                                    # none of them a document in the wrong place.
 OPEN_ITEMS = ('M1-06', 'M1-07', 'M1-17', 'M1-41', 'B1-43', 'B1-45', 'B1-68', 'B1-70')   # items that hold documents on any subject, so what a
                                     # document is about says nothing of its place: the authority's earlier letters (1.1.6) and variation
                                     # approvals (1.1.7) — a letter on a method of analysis, an approval that cites GMP or a fee —, the
@@ -1271,19 +1279,21 @@ def kind_check(req_id, filename, data_or_text, known_kind=None, pack=None):
     """Is this file the document the item expects? → {'kind', 'ok', 'homes', 'unread'}. The file is judged by what is written inside
     it, never by its name: its text layer, or — a file with no text — the kind an earlier reading gave it (`known_kind`). Unknown kinds and kinds without a fixed home pass; a recognised kind whose home items
     do not include the target fails (a stability approval in the pricing slot). Where a document's subject cannot tell its place, it
-    passes: a quality or study document in an item of Modules 2–5 (CONTENT_KINDS), any document in an item of letters, approvals or
-    the reference product's documents (OPEN_ITEMS). `unread`: nothing could be read, so nothing was judged."""
+    passes: a quality or study document in an item of Modules 2–5 (CONTENT_KINDS), a source of the leaflet in the leaflet's item
+    (LEAFLET_SOURCES), any document in an item of letters, approvals or the reference product's documents (OPEN_ITEMS). `unread`:
+    nothing could be read, so nothing was judged."""
     if isinstance(data_or_text, str):
         text = data_or_text
     else:
         text = read_text(filename, data_or_text, max_pages=2)['text']
-    kind = content_kind(text)
+    kind = said = content_kind(text)
     if kind == 'other' and known_kind in KIND_HOME:
         kind = known_kind                                   # the file says nothing itself: an earlier reading of it does
     homes = kind_homes(kind, pack, text)
     family = {h for k in TECHNICAL for h in kind_homes(k, pack)} if kind in TECHNICAL else set()
+    leaflet = set(kind_homes('smpc', pack)) if said in LEAFLET_SOURCES and not from_authority(text) else set()   # by its own words
     return {'kind': kind, 'homes': homes, 'ok': kind == 'other' or not homes or req_id in homes or req_id in family or req_id in NEAR.get(kind, ())
-                                               or kind in CONTENT_KINDS and technical_item(req_id, pack) or req_id in OPEN_ITEMS,
+                                               or kind in CONTENT_KINDS and technical_item(req_id, pack) or req_id in leaflet or req_id in OPEN_ITEMS,
             'kind_name': KIND_NAMES.get(kind),
             'unread': kind == 'other' and len(re.sub(r'\s', '', text)) < 20}
 

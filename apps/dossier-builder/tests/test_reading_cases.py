@@ -80,6 +80,34 @@ def test_a_document_whose_subject_cannot_tell_its_place_passes_and_a_misplaced_o
     assert [X.technical_item(i) for i in ('S-05', 'P-11', 'R-04', 'A-01', 'M2-TOC', 'M1-06', 'B1-43', '')] == [True] * 5 + [False] * 3
 
 
+MONO = ('Monograph extract (made up), cited as the source of leaflet section 5.1\nExampleine\nAssay. Dissolve 0.2 g in water and titrate '
+        'with 0.1 M sodium hydroxide.\nUses and administration: applied topically as a powder.')
+SOURCES = ('Sources of the scientific data for each section of the proposed leaflet (made up)\nSection 4.2 Posology: the reference '
+           "product's leaflet\nSection 6.3 Shelf life: the stability study of the product, 24 months\nSection 6.4 Storage: store below 30 C")
+SOURCE_COMP = ('Source of leaflet section 2 (made up)\nQualitative and quantitative composition\nEach gram contains exampleine 5 mg\n'
+               'Composition certificate of the product')
+
+
+def test_the_sources_of_a_leaflet_pass_in_its_item_and_a_misplaced_document_is_still_told():
+    """A real dossier, 14/12: the kind rule said «this file reads as a method of analysis» on a monograph's extract filed in the
+    leaflet's item as the source of one of its sections, and «a stability document» on the company's statement of where each section's
+    data comes from — two critical notes, neither of them a document in the wrong place. A source of the leaflet (it reads as a method,
+    a specification, a stability document or a composition certificate) passes in the leaflet's items; a certificate, a price, an
+    agreement and an authority's own letter (a stability approval) there are still told where they belong, and so is a file whose own
+    text says nothing; elsewhere in Module 1 a source is judged as before."""
+    from dossier_engine import packs
+    eg = packs.load('eda.ctd.nta065.v5')
+    ok = lambda req, text, pack=None: X.kind_check(req, 'document.pdf', text, pack=pack)['ok']
+    assert [X.content_kind(t) for t in (MONO, SOURCES, SOURCE_COMP, JUSTIF)] == ['method', 'stability', 'composition', 'spec']
+    assert X.kind_homes('smpc', eg) == ['M1-09', 'M1-42']                               # the leaflet's items: the product's and the reference's
+    for text in (MONO, SOURCES, SOURCE_COMP, JUSTIF):
+        assert ok('M1-09', text, eg) and ok('M1-09', text) and ok('M1-42', text, eg), text[:30]
+        assert not ok('M1-05', text, eg) and not ok('M1-04', text) and not ok('M1-37', text, eg), text[:30]   # elsewhere: as before
+    for text in (COA_FP, GMP, PRICE_EN, PRICE_AR, STAB_AR, STAB_APPROVAL_EN, CONTRACT):
+        assert not ok('M1-09', text, eg) and not ok('M1-09', text), text[:30]           # not a source of the leaflet: told where it belongs
+    assert not X.kind_check('M1-09', 'scan.pdf', '', known_kind='stability')['ok']       # nothing of its own to read: judged as before
+
+
 def test_kind_names():
     assert X.guess_kind('study.pdf', STAB_EN) == 'stability'
     assert X.guess_kind('document.pdf', PRICE_EN) == 'pricing'
