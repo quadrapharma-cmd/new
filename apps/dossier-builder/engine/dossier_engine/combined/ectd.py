@@ -406,6 +406,8 @@ class Builder:
         if re.fullmatch(r'[\s\-–—_]*', rest) and re.search(r'-{3,}', rest):
             return 'empty («----»)'
         if not rest.strip():
+            if any(not self.text[p - 1].strip() for p in d['pages']):
+                return None                                                 # a picture nothing was read on (a scanned receipt): content
             return 'a heading only'
         m = NA.search(rest)
         if m and len(re.findall(r'[A-Za-z]{2,}', rest[m.end():])) < 15:

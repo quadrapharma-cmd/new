@@ -381,6 +381,26 @@ def test_a_received_module_1_keeps_its_titles_its_names_and_its_leaflet_document
     assert all(r['ok'] for r in w.load('validation.json') if r['rule'] in ('EG-PF-9.4', 'EG-PF-15.4', 'EG-PF-15.6', 'EG-PF-15.8'))
 
 
+def test_a_scanned_document_nothing_was_read_on_is_content_not_a_heading():
+    """A real dossier, 14/12, its Module 1 received in Egypt's own layout: a scanned tax card and a stamp-duty receipt, pages
+    with no text the reading or the OCR could take, were left out of the sequence as «a heading or a statement only». A
+    picture is content, even when the OCR read its heading only; a typed page holding only its heading, a «not applicable»
+    and a «----» are still left out, a scanned «not applicable» too. Made-up pages."""
+    from dossier_engine.combined import ectd
+    b = ectd.Builder.__new__(ectd.Builder)
+    typed = {1: '1.1.3 Stamp duty receipt of the made-up product', 3: 'Not applicable to the made-up product.', 5: '----------'}
+    b.text = [typed.get(p, '') for p in range(1, 7)]
+    b.ocr = [typed.get(p, {4: 'Not applicable', 6: '1.1.3 Stamp duty receipt'}.get(p, '')) for p in range(1, 7)]
+    b.header = set()
+    assert b.statement_only({'pages': [2]}) is None                               # a scanned receipt, nothing read on it
+    assert b.statement_only({'pages': [1, 2]}) is None                            # its typed heading before it
+    assert b.heading_only(2) is False and b.heading_only(1) is True
+    assert b.statement_only({'pages': [1]}) == 'a heading only'
+    assert b.statement_only({'pages': [6]}) is None                               # a scan whose words read are its heading only
+    assert b.statement_only({'pages': [3]}) == b.statement_only({'pages': [4]}) == '«Not applicable» only'
+    assert b.statement_only({'pages': [5]}) == 'empty («----»)'
+
+
 def test_without_a_key_the_program_goes_on(tmp_path, monkeypatch):
     monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
     w = Work(tmp_path / 'w')
