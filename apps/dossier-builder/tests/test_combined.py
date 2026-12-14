@@ -13,8 +13,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'engine'))
 sys.path.insert(0, str(HERE))
 
-from dossier_engine.combined import assemble, assess, checks, ctdzip, ebox, ectd, ectd40, fix, ocr, read, repeats, report, split  # noqa: E402
-from dossier_engine.combined.common import Work, parse_ranges, ranges  # noqa: E402
+from dossier_engine.combined import assemble, assess, checks, ctdzip, ebox, ectd, ectd40, fix, ocr, read, repeats, report, split, validate  # noqa: E402
+from dossier_engine.combined.common import PROFILE_EG, Work, parse_ranges, ranges  # noqa: E402
 from dossier_engine.combined.pdfedit import edit_page  # noqa: E402
 
 import combined_fixture  # noqa: E402
@@ -177,6 +177,42 @@ def test_ectd_sequence_and_validation(work):
     assert 'm2/22-intro/introduction.pdf' in index
     fixed = next(l for l in e['leaves'] if l['code'] == '2.2')
     assert fixed['source'].endswith('.fixed.pdf')
+
+
+def gbk_font_pdf(path):
+    """A made-up one-page PDF whose font is named with bytes that are not UTF-8: «宋体» (SimSun) in GBK, CB CE CC E5, as the
+    certificates of analysis of Chinese suppliers carry it. The font is not embedded."""
+    text = b'BT /F1 14 Tf 72 720 Td (Certificate of analysis - made-up batch T-0001, assay 99.8 percent) Tj ET'
+    objs = [b'<< /Type /Catalog /Pages 2 0 R >>',
+            b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+            b'<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEE+#CB#CE#CC#E5 /Encoding /WinAnsiEncoding >>',
+            b'<< /Length %d >>\nstream\n' % len(text) + text + b'\nendstream']
+    out, offs = bytearray(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'), []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += b'%d 0 obj\n' % i + o + b'\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1) + b''.join(b'%010d 00000 n \n' % x for x in offs)
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objs) + 1, xref)
+    Path(path).write_bytes(bytes(out))
+
+
+def test_the_sequence_check_reads_a_font_name_that_is_not_utf8(work, tmp_path):
+    """Wouncure (13/12): two suppliers' certificates of analysis name their font in GBK. pdffonts prints a font's name as its raw
+    bytes, and the sequence check stopped on them (UnicodeDecodeError) before the sequence was made. It reads past such a name
+    now, and still sees what pdffonts says of the font (not embedded) and that the page has text."""
+    seq = tmp_path / '0000'
+    shutil.copytree(work.load('ectd.json')['sequence'], seq)
+
+    def checked():
+        return {r['rule']: r for r in validate.validate(seq, PROFILE_EG)}
+    before = int(checked()['EG-BP-E23 (fonts)']['detail'].split()[0])
+    gbk_font_pdf(seq / 'm1' / 'eg' / '0000-of-analysis-made-up.pdf')
+    after = checked()
+    fonts, text = after['EG-BP-E23 (fonts)'], after['EG-BP-E23 (text)']
+    assert int(fonts['detail'].split()[0]) == before + 1 and '0000-of-analysis-made-up.pdf' in fonts['detail'], fonts
+    assert '0000-of-analysis-made-up.pdf' not in text['detail'], text
 
 
 def test_ectd40_and_ctd_zip_carry_the_same_documents(work):

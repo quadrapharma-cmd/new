@@ -222,10 +222,12 @@ def validate(seq, profile, header=()):
         except Exception as e:                                   # noqa: BLE001 — said in the result
             broken.append(f'{p.name}: {e}')
             continue
-        fonts = subprocess.run(['pdffonts', str(p)], capture_output=True, text=True).stdout.splitlines()[2:]
+        # pdffonts prints a font's name as its raw bytes (a Chinese supplier's «宋体» in GBK is not UTF-8): read past them,
+        # the columns that matter are counted from the line's end
+        fonts = subprocess.run(['pdffonts', str(p)], capture_output=True, text=True, errors='replace').stdout.splitlines()[2:]
         if any(line.split()[-5] == 'no' for line in fonts if len(line.split()) >= 7):
             unembedded.append(p.name)
-        txt = subprocess.run(['pdftotext', '-l', '3', str(p), '-'], capture_output=True, text=True).stdout
+        txt = subprocess.run(['pdftotext', '-l', '3', str(p), '-'], capture_output=True, text=True, errors='replace').stdout
         if len(txt.strip()) < 20:
             no_text.append(p.name)
         plain = '\n'.join(l for l in txt.splitlines() if ' '.join(l.split()) not in header)
