@@ -154,6 +154,49 @@ def test_translation_check_and_rtl_page():
     assert '<span dir="ltr">10\u00a0mg</span>' in html            # the number and its unit kept together, left to right
 
 
+def test_every_kind_of_block_reaches_the_leaflet_files(tmp_path):
+    """Each kind of block the decisions store accepts, the sub-heading \u00abs\u00bb among them, is written into the Arabic leaflet's
+    Word file and page and into the English Word file: none is left out without a word. The two Arabic writers once had no
+    \u00abs\u00bb branch, and every sub-heading of the Arabic leaflet was lost from its Word file and its PDF."""
+    import html as markup
+    import re
+    from docx import Document
+    from dossier_engine.combined.decide.store import KINDS
+    ar = {'t': '\u0627\u0644\u0646\u0634\u0631\u0629 \u0627\u0644\u062f\u0627\u062e\u0644\u064a\u0629: \u0645\u0639\u0644\u0648\u0645\u0627\u062a \u0644\u0644\u0645\u0631\u064a\u0636', 'h': '1. \u0645\u0627 \u0647\u0648 \u0632\u0646\u062a\u0648\u0631\u064a\u0643\u0633 \u0648\u0645\u0627 \u062f\u0648\u0627\u0639\u064a \u0627\u0633\u062a\u0639\u0645\u0627\u0644\u0647',
+          's': '\u0645\u0627\u0630\u0627 \u062a\u062d\u062a\u0648\u064a \u0647\u0630\u0647 \u0627\u0644\u0646\u0634\u0631\u0629\u061f', 'p': '\u064a\u062d\u062a\u0648\u064a \u0643\u0644 \u0642\u0631\u0635 \u0639\u0644\u0649 10 mg \u0645\u0646 zentorine\u060c \u0648\u062a\u064f\u0633\u062a\u0639\u0645\u0644 1\u20132 \u0642\u0631\u0635 \u064a\u0648\u0645\u064a\u064b\u0627.',
+          'b': '\u0625\u0630\u0627 \u0643\u0627\u0646\u062a \u0644\u062f\u064a\u0643 \u062d\u0633\u0627\u0633\u064a\u0629 \u0644\u0644\u0645\u0627\u062f\u0629 \u0627\u0644\u0641\u0639\u0627\u0644\u0629.', 'rows': [['\u0632\u0646\u062a\u0648\u0631\u064a\u0646', '10 mg'], ['\u0644\u0627\u0643\u062a\u0648\u0632', '50 mg']]}
+    en = {'t': 'PACKAGE LEAFLET: INFORMATION FOR THE PATIENT', 'h': '1. What Zentorix is and what it is used for',
+          's': 'What is in this leaflet', 'p': 'Each tablet contains 10 mg of zentorine.', 'b': 'If you are allergic to zentorine.',
+          'rows': [['Zentorine', '10 mg'], ['Lactose', '50 mg']]}
+    assert set(ar) == set(en) == set(KINDS)          # a kind added to the store is added here, and to the three writers
+    blocks_ar, blocks_en = [{k: v} for k, v in ar.items()], [{k: v} for k, v in en.items()]
+
+    def plain(s):
+        return re.sub('[\u200e\u200b\u2060]', '', s).replace('\u00a0', ' ')
+
+    def texts(b):
+        return [c for r in b['rows'] for c in r] if 'rows' in b else [b[next(iter(b))]]
+
+    def word(p):
+        d = Document(str(p))
+        return plain('\n'.join([x.text for x in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells]))
+    fix.word_rtl(tmp_path / 'pl-ar.docx', '\u0627\u0644\u0646\u0634\u0631\u0629 \u0627\u0644\u062f\u0627\u062e\u0644\u064a\u0629', blocks_ar, 'Example Pharma Ltd.')
+    fix.word_en(tmp_path / 'pl-en.docx', 'Package leaflet', blocks_en, 'Zentorix 10 mg', 'Example Pharma Ltd.')
+    page = fix.html_rtl(blocks_ar, '\u0627\u0644\u0646\u0634\u0631\u0629 \u0627\u0644\u062f\u0627\u062e\u0644\u064a\u0629')
+    body = plain(markup.unescape(re.sub(r'<[^>]+>', '', page.split('<body>', 1)[1])))
+    got_ar, got_en = word(tmp_path / 'pl-ar.docx'), word(tmp_path / 'pl-en.docx')
+    for b in blocks_ar:
+        for t in texts(b):
+            assert t in got_ar, ('Arabic Word file', next(iter(b)), t)
+            assert t in body, ('Arabic page', next(iter(b)), t)
+    for b in blocks_en:
+        for t in texts(b):
+            assert t in got_en, ('English Word file', next(iter(b)), t)
+    assert f'<h3>{ar["s"]}</h3>' in page                     # the sub-heading is a heading of its own, not running text
+    bold = [r for x in Document(str(tmp_path / 'pl-ar.docx')).paragraphs if plain(x.text) == ar['s'] for r in x.runs if r.text.strip()]
+    assert bold and all(r.bold for r in bold)                 # and in the Word file it is bold, like the English one
+
+
 def test_ectd_sequence_and_validation(work):
     dec = json.loads((work.root / 'dossier.json').read_text(encoding='utf-8'))
     dec['fixes'] = [{'doc': 'Module 2/2.2 CTD introduction.pdf', 'page': 1, 'edits': [['1.25 mcg', '1.25 mg']], 'note': 'unit corrected'}]

@@ -144,6 +144,8 @@ def html_rtl(blocks, title):
             body += f'<h1>{h(b["t"])}</h1>'
         elif 'h' in b:
             body += f'<h2>{h(b["h"])}</h2>'
+        elif 's' in b:
+            body += f'<h3>{h(b["s"])}</h3>'
         elif 'b' in b:
             body += f'<ul><li>{h(b["b"])}</li></ul>'
         elif 'p' in b:
@@ -156,6 +158,7 @@ def html_rtl(blocks, title):
 body {{ font-family: "Liberation Sans", "Noto Naskh Arabic", sans-serif; font-size: 11pt; line-height: 1.65; color: #111; margin: 0; }}
 h1 {{ font-size: 14pt; text-align: center; margin: 0 0 6pt; }}
 h2 {{ font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }}
+h3 {{ font-size: 11pt; margin: 7pt 0 3pt; break-after: avoid; }}
 p {{ margin: 0 0 5pt; text-align: justify; }}
 p.ltr {{ direction: ltr; text-align: right; }}
 ul {{ margin: 0 0 3pt; padding: 0 18pt 0 0; }}
@@ -486,6 +489,8 @@ def word_rtl(path, title, blocks, creator, font='Arial'):
             para(b['t'], center=True, bold=True, size=26, keep=True, after=140)
         elif 'h' in b:
             para(b['h'], bold=True, keep=True, before=200, after=80)
+        elif 's' in b:
+            para(b['s'], bold=True, keep=True, before=140, after=60)
         elif 'b' in b:
             para(b['b'], bullet=True, after=40)
         elif 'p' in b:
