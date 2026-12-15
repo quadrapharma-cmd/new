@@ -1275,13 +1275,24 @@ def technical_item(req_id, pack=None):
     return bool(re.match(r'(?:S|P|R|A|M[2-5])-', req_id or ''))
 
 
+def container_item(req_id, pack=None):
+    """The finished product's container closure system (3.2.P.7), by the CTD number its pack gives the item — or, with no pack,
+    Egypt's id for it (P-15). Its printed components are specified there, the leaflet among them: the specification of a cap, a
+    label, a carton and a leaflet speaks of the leaflet's text, size and paper, so it reads as a leaflet (a real dossier, 15/12)."""
+    if pack is not None and req_id in pack.by_id:
+        from .packs import number
+        return str(number(pack.by_id[req_id]) or '').startswith('3.2.P.7')
+    return req_id == 'P-15'
+
+
 def kind_check(req_id, filename, data_or_text, known_kind=None, pack=None):
     """Is this file the document the item expects? → {'kind', 'ok', 'homes', 'unread'}. The file is judged by what is written inside
     it, never by its name: its text layer, or — a file with no text — the kind an earlier reading gave it (`known_kind`). Unknown kinds and kinds without a fixed home pass; a recognised kind whose home items
     do not include the target fails (a stability approval in the pricing slot). Where a document's subject cannot tell its place, it
     passes: a quality or study document in an item of Modules 2–5 (CONTENT_KINDS), a source of the leaflet in the leaflet's item
-    (LEAFLET_SOURCES), any document in an item of letters, approvals or the reference product's documents (OPEN_ITEMS). `unread`:
-    nothing could be read, so nothing was judged."""
+    (LEAFLET_SOURCES), any document in an item of letters, approvals or the reference product's documents (OPEN_ITEMS), what reads as
+    a leaflet in the container closure item, where the printed leaflet is specified (container_item). `unread`: nothing could be
+    read, so nothing was judged."""
     if isinstance(data_or_text, str):
         text = data_or_text
     else:
@@ -1293,7 +1304,8 @@ def kind_check(req_id, filename, data_or_text, known_kind=None, pack=None):
     family = {h for k in TECHNICAL for h in kind_homes(k, pack)} if kind in TECHNICAL else set()
     leaflet = set(kind_homes('smpc', pack)) if said in LEAFLET_SOURCES and not from_authority(text) else set()   # by its own words
     return {'kind': kind, 'homes': homes, 'ok': kind == 'other' or not homes or req_id in homes or req_id in family or req_id in NEAR.get(kind, ())
-                                               or kind in CONTENT_KINDS and technical_item(req_id, pack) or req_id in leaflet or req_id in OPEN_ITEMS,
+                                               or kind in CONTENT_KINDS and technical_item(req_id, pack) or req_id in leaflet or req_id in OPEN_ITEMS
+                                               or kind == 'smpc' and container_item(req_id, pack),
             'kind_name': KIND_NAMES.get(kind),
             'unread': kind == 'other' and len(re.sub(r'\s', '', text)) < 20}
 

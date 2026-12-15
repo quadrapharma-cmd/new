@@ -461,7 +461,10 @@
   ctd: "3.2.P.5.1"
   title: {en: "Uniformity of dosage units with target value", ar: "تجانس وحدات الجرعة مع القيمة المستهدفة"}
   question: {en: "Does the specification include uniformity of dosage units per USP <905> / Ph. Eur. 2.9.40 / JP 6.02 with target value T = 100 % (or T stated in the monograph when assay limits are asymmetric, e.g. 90–115 %), with a correction factor where the content uniformity procedure differs from the assay, excluding multivitamin and trace-element preparations?", ar: "هل تتضمن المواصفات اختبار تجانس وحدات الجرعة وفق USP <905> / Ph. Eur. 2.9.40 / JP 6.02 بقيمة مستهدفة T = 100 % (أو T المذكورة في الدراسة الدستورية عند عدم تماثل حدود المقايسة، مثل 90–115 %)، مع معامل تصحيح عندما تختلف طريقة تجانس المحتوى عن طريقة المقايسة، باستثناء مستحضرات الفيتامينات المتعددة والعناصر النزرة؟"}
-  applies: "'oral_solution' not in dosage_specifics and not aqueous_solution and 'suspension' not in dosage_specifics and 'topical' not in dosage_specifics"
+  # «topical» is a route, not one of the dosage form's specifics (Profile.dosage_specifics has no such value), so the question
+  # was asked of a cutaneous powder (a real dossier, 15/12); a product for the skin is now left out by its route. A patch is a
+  # topical route too (routes.route_of) and is left out with it: the program has no fact that tells a single-dose preparation.
+  applies: "'oral_solution' not in dosage_specifics and not aqueous_solution and 'suspension' not in dosage_specifics and admin_route != 'topical'"
   severity: major
   evidence:
     slots: [P-09]

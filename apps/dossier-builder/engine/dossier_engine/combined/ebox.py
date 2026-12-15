@@ -21,10 +21,12 @@ from ..app.store import Store, StoreError
 from ..app import exporter
 from ..writers.ectd40 import Profile40
 from .common import Work, say
-from .ctdzip import biological, profile_of
+from .ctdzip import biological, pack_of, profile_of
+from .ectd import eda_hit, eda_m1, eda_number
 from .ectd40 import IG_ZIP
 
 KEPT = 'ebox-out'                                         # another country's outputs, kept after eBOX's store is removed
+EG_LAYOUT = 'Module 1 - EG layout'                        # a Module 1 received in Egypt's own layout (ectd.Builder.eg_received)
 
 
 def documents(w, built=True):
@@ -157,10 +159,53 @@ def slot_for(slots, doc):
         if cands or node.count('.') <= 1:
             break
         node = node.rsplit('.', 1)[0]
+    return by_substance(cands, doc)
+
+
+def by_substance(cands, doc):
+    """Of the items a document may go to, its own: where they are one per substance, the substance's it is a document of (none when
+    it says no substance of theirs: a Module 1 document has no substance folder), else the first."""
     if any(s.item for s in cands):
         per = [s for s in cands if s.item and s.item['name'] == doc['substance']]
         cands = per or [s for s in cands if not s.item]
     return cands[0] if cands else None
+
+
+def eg_of(w, E, meta, built=True):
+    """What placing a Module 1 received in Egypt's own layout takes («Module 1 - EG layout as received»: each document under EDA's
+    own number), for EDA's pack only — the one the sequence reads those numbers from (ctdzip.pack_of): EDA's numbers and their items
+    (ectd.eda_m1), the EG Module 1's elements, Claude's decisions on its documents (dossier.json → ectd.m1) and the items whose
+    received documents a document written or supplied for them takes the place of, as in the sequence (`newer`: not a substance's own
+    item; built=False: what the build stage wrote is not counted) — {requirement: 'written' | 'supplied'}. None for another pack."""
+    if meta['id'] != pack_of(E):
+        return None
+    from ..writers.ectd32 import Profile32
+    from .common import PROFILE_EG
+    newer = {}
+    for x, how in ([(x, 'written') for x in w.load('built.json', []) or []] if built else []) + \
+            [(x, 'supplied') for x in w.load('supplied.json', []) or [] if x.get('node') and x.get('state', 'ready') == 'ready']:
+        if '@' not in str(x.get('item', '')):
+            newer.setdefault(x.get('req') or str(x.get('item', '')).split('@')[0], how)
+    return {'items': eda_m1(E), 'rows': Profile32(PROFILE_EG).m1, 'newer': newer,
+            'over': {x['from']: x for x in (E.get('m1') or []) if isinstance(x, dict) and x.get('from')}}
+
+
+def eg_slot(slots, doc, eg):
+    """The item a document of a Module 1 received in Egypt's own layout goes to: the EDA item its number names — the one the
+    sequence puts it in (ectd.eda_hit), else a Module 1 item numbered so with no element in the EG Module 1 (NP.CAPP.065's CEP,
+    1.2.4.3: in 3.2.R) —, a substance's own where that item is one per substance (by_substance). By the EG element of the same number
+    it went elsewhere: EDA's 1.2.2.1 is the CADC certificate of a rolling submission, not the letter of attorney at the element
+    1.2.2.1; its 1.2.1 the composition, not the application form at 1.2.1; its 1.2.4.2 the API makers' GMP, not the licence holder's
+    declaration at 1.2.4.2 (a real dossier, 15/12: 37 of its documents in items not theirs, each with the kind rule's objection).
+    → (slot or None, the requirement)."""
+    num = eda_number(doc['node'])
+    hit = eda_hit(eg['items'], num, doc['title'], eg['rows'])
+    named = list(dict.fromkeys([r for r, _ in eg['items'].get(num, [])]
+                               + [s.req_id for s in slots if str(s.module) == '1' and num in packs.numbers(s.ctd)]))
+    req = hit[0] if hit else named[0] if named else None
+    if not req:
+        return None, None
+    return by_substance([s for s in slots if s.req_id == req], doc), req
 
 
 def make(w, country=None, root=None, built=True):
@@ -203,15 +248,31 @@ def make(w, country=None, root=None, built=True):
     # a company document written again (build redo: the received one is not valid as it is) takes the received one's place
     redone = {s.slot_id for s in (slot_of_req(slots, d) for d in docs if d['meta'].get('redo')) if s}
     swapped = swapped_of(w)                               # and a file of the owner's given in a received document's place
+    # a Module 1 received in Egypt's own layout: each document in the EDA item its number names (eg_slot), where the sequence puts it
+    eg = eg_of(w, E, meta, built) if any(d['path'].startswith(EG_LAYOUT) for d in docs) else None
     for doc in docs:
-        s = (next((x for x in slots if x.slot_id == doc['slot']), None) if doc.get('slot')
-             else slot_of_req(slots, doc) if doc.get('req') else slot_for_pi(slots, doc) if doc['meta'].get('pi_type')
-             else slot_for(slots, doc))
+        req = filed = None
+        o = (eg['over'].get(doc['path']) or {}) if eg else {}
+        if doc.get('slot'):
+            s = next((x for x in slots if x.slot_id == doc['slot']), None)
+        elif doc.get('req'):
+            s = slot_of_req(slots, doc)
+        elif doc['meta'].get('pi_type'):
+            s = slot_for_pi(slots, doc)
+        elif eg and doc['path'].startswith(EG_LAYOUT) and not o.get('node') and not o.get('skip'):
+            s, req = eg_slot(slots, doc, eg)
+            filed = eda_number(doc['node']) if s else None   # the company's own filing: the kind rule does not overrule it (store.filed_here)
+        else:                                             # Claude's place for it (set_m1_leaf) or his «skip»: where its node takes it
+            s = slot_for(slots, doc)
         if doc['path'] in swapped:
             replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id if s else None, 'by': 'supplied'})
             continue
         if s and s.slot_id in redone and not doc.get('req'):
             replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id})
+            continue
+        if req and s and req in eg['newer']:              # what was written or supplied for its item takes its place, as in the sequence
+            replaced.append({'node': doc['node'], 'title': doc['title'], 'item': s.slot_id,
+                             **({'by': 'supplied'} if eg['newer'][req] == 'supplied' else {})})
             continue
         if not s:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path']})
@@ -221,7 +282,7 @@ def make(w, country=None, root=None, built=True):
             continue
         try:
             st.add_document(did, s.slot_id, Path(doc['file']).name, Path(doc['file']).read_bytes(), title=doc['title'],
-                            meta=doc['meta'])
+                            meta={**doc['meta'], 'filed': filed} if filed else doc['meta'])
             placed.append({'node': doc['node'], 'item': s.slot_id, 'path': doc['path']})
         except StoreError as ex:
             unplaced.append({'node': doc['node'], 'title': doc['title'], 'from': doc['path'], 'refused': ex.args[0] if ex.args else str(ex)})

@@ -6,6 +6,7 @@ are the ICH CTD, the same for every authority, with the authority's own levels w
 regional items (3.2.R). The Egyptian pack is whole in itself, as it always was."""
 import json
 import pathlib
+import re
 import yaml
 from dossier_engine.yamlfast import load as yload
 from . import expr
@@ -27,6 +28,17 @@ def number(r):
     """The section number a requirement is shown under."""
     c = r.get('ctd') or {}
     return c.get('number') or c.get('nta065_v5') or next(iter(c.values()), '')
+
+
+def numbers(code):
+    """Each number a section code names: a range («1.2.2.1–4») is each of its numbers, «I.5 · II.5» each of the two, a note
+    («1.0 (eCTD)») left off."""
+    out = []
+    for c in str(code or '').split(' · '):
+        c = re.sub(r'\s*\(.*?\)\s*$', '', c).strip()
+        m = re.fullmatch(r'(.*\.)(\d+)[–-](\d+)', c)
+        out += [f'{m.group(1)}{i}' for i in range(int(m.group(2)), int(m.group(3)) + 1)] if m else [c] if c else []
+    return out
 
 
 # Where each item stands in the library («المكتبة», Dossier Builder v2's Part 1: every rule with its source, checked word for word),

@@ -83,6 +83,17 @@ PRICE_CERT_RX = re.compile(r'(?:pricing certificate|price certificate|شهادة
 RETEST_RX = re.compile(r'(?:re-?test|إعادة\s*(?:ال)?(?:تحليل|اختبار))[^\n]{0,30}\d', re.I)
 
 
+def filed_here(s, meta):
+    """Whether the company filed this document under a number of this item's own (meta `filed`: a Module 1 received in Egypt's own
+    layout names each document's EDA item by its number — combined/ebox.make). The kind rule does not overrule that filing: it read
+    scanned Arabic letters of attorney, trade registers, toll licences and EDA's licences as other documents, and a file checklist
+    and a cover letter filed under 1.0 as a stability study and a leaflet (a real dossier, 15/12: most of its review notes). A number
+    several items share (1.0: the cover letter and the tracking table) is the filing of each of them. One moved to an item whose
+    numbers do not include it is judged there."""
+    f = str((meta or {}).get('filed') or '').strip()
+    return bool(f) and f in packs.numbers(s.ctd)
+
+
 STATUS_ORDER = ['not_started', 'received', 'conforming', 'needs_attention', 'non_conforming', 'not_applicable']
 SIGN_KINDS = {'annex1', 'cover', 'composition', 'salt', 'cep_commitment', 'translation', 'stability_commitment', 'justification',
               'reobtain'}
@@ -641,6 +652,8 @@ class Store:
             pass
         elif renewal:
             pass
+        elif filed_here(s, meta):
+            pass
         elif not meta.get('generated') and not meta.get('signed_for') and not meta.get('amended_from') and not meta.get('built'):   # the kind rule: is this file the document the item expects? (PDF, image or Word) — never on one the desk's build stage wrote for this very item
             try:
                 kc = _extract.kind_check(s.req_id, filename, data, known_kind=kind or meta.get('kind'), pack=self.pack(self.dossier(did)['pack']))
@@ -725,7 +738,7 @@ class Store:
             return d
         slots = {x.slot_id: x for x in self.slots(did)}
         s = slots.get(d['slot_id'])
-        if not s:
+        if not s or filed_here(s, m):
             return d
         try:
             kc = _extract.kind_check(s.req_id, d['filename'], self.blob_path(d['sha256']).read_bytes(), known_kind=m.get('kind'),

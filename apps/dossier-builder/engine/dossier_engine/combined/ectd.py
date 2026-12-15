@@ -87,11 +87,8 @@ def eda_m1(E):
             continue
         code = next(iter((r.get('ctd') or {}).values()), None)
         nodes = (r.get('ectd') or {}).get('nodes') or []
-        for c in (str(code).split(' · ') if code and nodes else []):
-            c = eda_number(c)
-            m = re.fullmatch(r'(.*\.)(\d+)[–-](\d+)', c)
-            for one in ([f'{m.group(1)}{i}' for i in range(int(m.group(2)), int(m.group(3)) + 1)] if m else [c]):
-                out.setdefault(one, []).append((r['id'], list(nodes)))
+        for one in (packs.numbers(code) if code and nodes else []):
+            out.setdefault(one, []).append((r['id'], list(nodes)))
     return out
 
 
@@ -102,6 +99,14 @@ def best_node(nodes, title, rows):
     mine = words(title)
     scored = [(len(mine & words(rows[n].get('title'))), -i, n) for i, n in enumerate(nodes) if n in rows]
     return max(scored)[2] if scored else None
+
+
+def eda_hit(items, code, title, rows):
+    """Where a document received in Egypt's own layout under EDA's number `code` goes: (the EDA item, its EG element) — of the items
+    numbered so (eda_m1), the first with an element in the EG Module 1 (`rows`), at the one whose title fits the document best
+    (best_node); None when no item has that number. The sequence places such a document here, and the review puts it in this item."""
+    return next(((req, node) for req, nodes in items.get(eda_number(code), [])
+                 for node in [best_node(nodes, title, rows)] if node), None)
 
 
 def eda_number(code):
@@ -993,8 +998,7 @@ class Builder:
         for d in eg:
             o = over.get(d['path'], {})
             why, place = None, (o.get('node') or '').strip()
-            hit = next(((req, node) for req, nodes in items.get(eda_number(d['ctd']), [])
-                        for node in [best_node(nodes, d['title'], rows)] if node), None)
+            hit = eda_hit(items, d['ctd'], d['title'], rows)
             if o.get('skip'):
                 why = 'left out by decision'
             elif d['path'] in self.swapped:
