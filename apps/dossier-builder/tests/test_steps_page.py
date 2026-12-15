@@ -2792,6 +2792,62 @@ def test_his_press_to_fix_the_review_notes_asks_claude_to_settle_each_then_build
     assert not colloquial(pg.inner_text('#room-body'))
 
 
+def test_his_press_to_fix_the_review_notes_shows_only_while_ebox_has_something_to_fix(make):
+    """His words of 15/12: «انت بتعيد و تزيد ليه في نفس الخطوة». The review's record says what eBOX itself may still fix (`todo`: its
+    open notes, the items step 8 writes). «صحّح ملاحظات المراجعة» is at the tab's foot only while there is such a thing; when all
+    that is left waits on him or on others, the foot says what and on whom — the program's drafts for his signature and stamp, the
+    items still missing by who gives them, those given later — and no press builds the file again for nothing. What he adds brings
+    «حدّث الملف بما أضفت» as before. A press answered with nothing to fix says so in the tab's notes."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    room['todo'] = {'notes': 0, 'write': 0, 'sign': 1, 'later': 1, 'by': {'company': 1, 'authority': 1}, 'an': 'هيئة الدواء المصرية'}
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    assert pg.inner_text('#room-send p') == ('ما بقي في المراجعة لا يصحّحه eBOX بنفسه: مسودة واحدة كتبها البرنامج تنتظر توقيعك وختمك؛ '
+                                             'وبندان مطلوبان ناقصان يُطلبان ممن يصدرهما: ١ من شركتك، و١ من هيئة الدواء المصرية؛ '
+                                             'وبند واحد ناقص يُكتب لاحقًا، وسبب ذلك في بنده.')
+    assert not pg.query_selector('#room-send [data-room-fix], #room-send [data-room-update], #room-send button')
+    assert pg.inner_text('#room-others') == 'لذلك لا يظهر «صحّح ملاحظات المراجعة». وحين تضيف إلى بندٍ مستندَه الناقص أو نسخةً موقَّعة منه، ' \
+                                            'يظهر «حدّث الملف بما أضفت» فيُبنى الملف بما أضفتَ.'
+    seed = lambda r: pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', r])     # noqa: E731
+    # a dossier as large as his: past a hundred, the counted noun follows its last part
+    big = dict(room, counts=dict(room['counts'], missing=104, issue=23),
+               todo={'notes': 0, 'write': 0, 'sign': 23, 'later': 1, 'by': {'company': 62, 'api': 27, 'authority': 10, 'other': 4}, 'an': 'هيئة الدواء المصرية'})
+    seed(big)
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === %s" % json.dumps(
+        'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ٢٣ مسودةً كتبها البرنامج تنتظر توقيعك وختمك؛ و١٠٣ بنود مطلوبة ناقصة تُطلب ممن يصدرها: '
+        '٦٢ من شركتك، و٢٧ من مصنّعي المواد الفعالة، و١٠ من هيئة الدواء المصرية، و٤ من جهات أخرى؛ وبند واحد ناقص يُكتب لاحقًا، وسبب ذلك في بنده.',
+        ensure_ascii=False))
+    seed(dict(big, todo={'notes': 0, 'write': 0, 'by': {'api': 3}}, counts=dict(room['counts'], missing=3, issue=0)))
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ٣ بنود مطلوبة ناقصة تُطلب من مصنّعي المواد الفعالة.'")
+    # something eBOX fixes itself: an open note, or an item step 8 writes — the press, as before
+    for todo in ({'notes': 1, 'write': 0, 'sign': 1}, {'notes': 0, 'write': 2, 'by': {'api': 1}}):
+        seed(dict(room, todo=todo))
+        pg.wait_for_selector('#room-send [data-room-fix]')
+        assert pg.inner_text('#room-send p') == 'بقي في المراجعة: بند واحد عليه ملاحظات، و٣ بنود مطلوبة ناقصة.'
+        assert pg.get_attribute('#room-send [data-room-fix]', 'class') == 'btn primary' and not pg.query_selector('#room-others')
+    # what he adds: «حدّث الملف بما أضفت», never the press for nothing
+    seed(dict(room, since10=1))
+    pg.wait_for_selector('#room-send [data-room-update]')
+    assert [b.inner_text() for b in pg.query_selector_all('#room-send .acts button')] == ['حدّث الملف بما أضفت']
+    assert not pg.query_selector('#room-others')
+    # nothing left at all: no foot
+    seed(dict(room, todo={'notes': 0, 'write': 0}, counts=dict(room['counts'], missing=0, issue=0)))
+    until(pg, "!document.querySelector('#room-send')")
+    # his press answered with nothing to fix (`room fixed` said `same`): the tab's notes say so
+    seed(dict(room, fix={'request': 'fx-1', 'at': '2026-12-06T10:00:00Z', 'write': None, 'how': None, 'same': 1}))
+    until(pg, "(document.querySelector('#room-notes') || {}).textContent.includes('فلم يُعَد بناء الملف لأجله')")
+    line = next(x for x in pg.inner_text('#room-notes').split('\n') if 'فلم يُعَد بناء الملف' in x)
+    assert line.startswith('طلبتَ «صحّح ملاحظات المراجعة» ') and line.endswith('، ولم يبقَ في المراجعة ما يصحّحه eBOX بنفسه، فلم يُعَد بناء الملف لأجله.')
+    assert 'عالج eBOX ملاحظات المراجعة' not in pg.inner_text('#room-notes')
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    seed(big)
+    until(pg, "!!document.querySelector('#room-others')")
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    from test_formal_arabic import colloquial
+    assert not colloquial(pg.inner_text('#room-body'))
+
+
 def test_his_retry_in_a_steps_own_tab_keeps_his_press(make):
     """A step that failed inside his «صحّح ملاحظات المراجعة»: «أعد المحاولة» in that step's own tab asks again what the press asked —
     that step and the ones after it, with the press's id — as «أعد تصحيح ملاحظات المراجعة» in the review does. On 8/12 it asked the step

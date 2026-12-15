@@ -1034,6 +1034,130 @@ def test_his_press_to_fix_the_review_notes_gives_claudes_round_then_step_8_then_
     assert view()['fix']['request'] == 'fx-1'
 
 
+def test_his_press_to_fix_the_review_notes_with_nothing_left_that_ebox_fixes_builds_nothing_again(ran, tmp_path):
+    """His words of 15/12: «انت بتعيد و تزيد ليه في نفس الخطوة». The review's record says what eBOX itself may still fix — its open
+    notes and the items step 8 writes (`todo`) — and what waits on others: the program's drafts for his signature and stamp, the
+    items still missing by who gives them, those given at a later stage (the page shows «صحّح ملاحظات المراجعة» only while eBOX has
+    something to fix: tests/test_steps_page.py). A press with nothing left to fix — Claude's round writes and settles nothing, no
+    note is open, nothing of his waits, steps 9 and 10 alone asked and done after every step before them — is not built again:
+    `room fixed` says `same`, steps 9 and 10 take the press as they are, each record saying so first, and the review's record is
+    made again. Anything that would change the file builds it again as before."""
+    d, w, seen = ran
+    c = copy_of(d, tmp_path / 's-test-1-same')
+    doc = json.loads((c / 'run.json').read_text(encoding='utf-8'))
+    made = c / 'work' / 'model.json'
+    m = json.loads(made.read_text(encoding='utf-8'))
+    M = driver.mmod()
+    # the file after presses that settled every note, with step 8 unable to write what is missing (only their issuers hold it)
+    for r in m['requirements']:
+        for i in r.get('issues') or []:
+            if i.get('kind') != 'to_sign' and M.open_issue(i, out=True):
+                i['resolved'] = 'طُلب استكمالها ممن يصدر بياناتها: للتجربة'
+        if r.get('state') == 'missing' and (r.get('issuer') or {}).get('kind') == 'company' and (r.get('obtain') or {}).get('state') in (None, 'to do'):
+            r['obtain'] = {'state': 'cannot', 'by': None, 'note': 'لا ترد بياناته في صفحات الملف (تجربة).'}
+    miss = [r for r in m['requirements'] if r.get('state') == 'missing']
+    later = next(r for r in miss if (r.get('issuer') or {}).get('kind') == 'company')
+    later['obtain'] = {'state': 'later', 'by': None, 'note': 'يقوم مقامه ملف في تسلسل eCTD (تجربة).'}
+    made.write_text(json.dumps(m, ensure_ascii=False), encoding='utf-8')
+
+    def page(**more):
+        doc.update(more)
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        code, out = drv('said', c, c / 'page-run.json')
+        assert code == 0, out
+
+    def room_rec():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        return json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+
+    v = room_rec()
+    todo, by, given_later = v['todo'], {}, 0
+    for r in miss:                                                      # the program gives it later, or whoever issues it gives it
+        if (r.get('obtain') or {}).get('state') in ('later', 'built'):
+            given_later += 1
+            continue
+        k = (r.get('issuer') or {}).get('kind')
+        k = k if k in ('company', 'api', 'authority') else 'other'
+        by[k] = by.get(k, 0) + 1
+    assert given_later >= 1 and by.get('company') and len(by) > 1
+    assert (todo['notes'], todo['write'], todo.get('later'), todo.get('by')) == (0, 0, given_later, by) and v['counts']['missing'] == len(miss)
+    assert todo['write'] + todo['later'] + sum(todo['by'].values()) == v['counts']['missing']
+    assert ('an' in todo) == ('authority' in by) and all(re.search(r'[؀-ۿ]', todo[k]) for k in ('an',) if k in todo)
+    signs = {i.get('doc') for r in m['requirements'] for i in r.get('issues') or [] if i.get('kind') == 'to_sign' and M.open_issue(i)}
+    assert todo.get('sign', 0) == len(signs)
+    # a model that cannot tell its notes (an earlier program's): no `todo`, the page offers the press as before
+    old = json.loads(made.read_text(encoding='utf-8'))
+    for r in old['requirements']:
+        for i in r.get('issues') or []:
+            if i.get('kind') != 'to_sign':
+                i.pop('key', None)
+                i.pop('resolved', None)
+    raw = made.read_bytes()
+    made.write_text(json.dumps(old, ensure_ascii=False), encoding='utf-8')
+    assert 'todo' not in room_rec()
+    made.write_bytes(raw)
+    # his press all the same (a page of an earlier version, or one sent before the record came)
+    time.sleep(1.1)
+    at, of10 = driver.now(), doc['asked']['10']['id']
+    was9, was10 = record(c, 9), record(c, 10)
+    up = {'id': 'fx-s', 'at': at, 'began': at, 'of10': of10, 'review': None, 'write': None, 'fix': 'fx-s'}
+    page(update=up, asked=dict(doc['asked'], **{'9': {'id': 'r-9-s', 'at': at, 'update': 'fx-s'}, '10': {'id': 'r-10-s', 'at': at, 'update': 'fx-s'}}))
+    assert json.loads(drv('next', c)[1]) == {'do': 'fix', 'round': 1, 'request': 'fx-s', 'update': 'fx-s', 'open': 0}
+    # what would build it again: each keeps the press as before
+    u, run = driver.fix_press(c), json.loads((c / 'run.json').read_text(encoding='utf-8'))
+    assert driver.fix_same(c, run, u)
+    assert not driver.fix_same(c, run, dict(u, write=True)) and not driver.fix_same(c, run, dict(u, review='rv-1'))
+    with8 = dict(run, asked=dict(run['asked'], **{'8': {'id': 'r-8-s', 'at': at, 'update': 'fx-s'}}))
+    assert not driver.fix_same(c, with8, u)                             # «أعد المحاولة» from step 8: step 8 is in the press
+    dj = c / 'work' / 'dossier.json'
+    keep = dj.read_bytes()
+    dossier = json.loads(keep)
+    dossier.setdefault('settled', {})['k-test'] = {'how': 'handed', 'why': 'للتجربة.', 'at': driver.now()}
+    dj.write_text(json.dumps(dossier, ensure_ascii=False), encoding='utf-8')
+    assert not driver.fix_same(c, run, u)                               # Claude's word on a note in this press: the report says it
+    dj.write_bytes(keep)
+    st0 = (c / 'steps.json').read_bytes()
+    st = driver.state_of(c)
+    st['steps']['7']['ended'] = driver.now()                            # a step before them changed since: they are made again
+    driver.write(c / 'steps.json', st)
+    assert not driver.fix_same(c, run, u)
+    (c / 'steps.json').write_bytes(st0)
+    # nothing to fix: steps 9 and 10 take the press as they are
+    code, out = drv('room', c, 'fixed', json.dumps({'write': []}))
+    assert code == 0, out
+    got = json.loads(out)
+    assert {k: got[k] for k in ('fix', 'write', 'open', 'same')} == {'fix': 'fx-s', 'write': [], 'open': 0, 'same': [9, 10]}
+    assert got['views'] == {k: str(c.resolve() / 'views' / f'{k}.json') for k in ('9', '10', 'room')}
+    assert json.loads(drv('next', c)[1]) == {'do': None, 'last': {'step': 10, 'state': 'done'}}
+    st = driver.state_of(c)
+    for n, was, rid in ((9, was9, 'r-9-s'), (10, was10, 'r-10-s')):
+        s = st['steps'][str(n)]
+        assert s['request'] == rid and s['same']['was'] == was['request'] and (s['started'], s['ended']) == (was['started'], was['ended'])
+        now_ = json.loads((c / 'views' / f'{n}.json').read_text(encoding='utf-8'))
+        assert now_['request'] == rid and now_['alerts'][0] == {'tone': 'ok', 'text': driver.SAME_W[n]} and now_['alerts'][1:] == was['alerts']
+        assert {k: x for k, x in now_.items() if k not in ('at', 'request', 'alerts', 'same')} == {k: x for k, x in was.items() if k not in ('at', 'request', 'alerts')}
+        assert 'لم يُعَد بناء' in now_['alerts'][0]['text'] and 'صحّح ملاحظات المراجعة' in now_['alerts'][0]['text']
+    v = room_rec()
+    assert v['of10'] == 'r-10-s' and v['fix'] == {'request': 'fx-s', 'at': v['fix']['at'], 'write': None, 'how': None, 'same': 1}
+    code, out = drv('room', c, 'fixed', json.dumps({'write': []}))
+    assert code == 2 and 'no «صحّح ملاحظات المراجعة»' in out           # served: no second answer to it
+    # the step run again: its record no longer says so
+    st['steps']['9'] = {'state': 'done', 'started': driver.now(), 'ended': driver.now(), 'request': 'r-9-s'}
+    driver.write(c / 'steps.json', st)
+    assert record(c, 9)['alerts'][:1] != [{'tone': 'ok', 'text': driver.SAME_W[9]}]
+    # a press with something of his to put in: built again as before
+    (c / 'steps.json').write_bytes(st0)
+    time.sleep(1.1)
+    at2 = driver.now()
+    up2 = {'id': 'fx-t', 'at': at2, 'began': at2, 'of10': of10, 'review': None, 'write': True, 'fix': 'fx-t'}
+    page(update=up2, asked=dict(doc['asked'], **{'9': {'id': 'r-9-t', 'at': at2, 'update': 'fx-t'}, '10': {'id': 'r-10-t', 'at': at2, 'update': 'fx-t'}}))
+    code, out = drv('room', c, 'fixed', json.dumps({'write': []}))
+    assert code == 0 and json.loads(out) == {'fix': 'fx-t', 'write': [], 'open': 0}, out
+    got = json.loads(drv('next', c)[1])
+    assert (got['do'], got['step'], got['request'], got['update']) == ('run', 9, 'r-9-t', 'fx-t')
+
+
 def test_step_eight_waits_for_a_choice_only_he_makes(ran, tmp_path):
     """The writing of a company document that turns on a choice of his (the build tool's `ask`): step 8 waits with the question
     in its record, his answer and his go-ahead reach it once, an older go-ahead is not taken, and the item is then written with

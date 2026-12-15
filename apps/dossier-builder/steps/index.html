@@ -765,8 +765,8 @@ body.pv-on { overflow: hidden; }
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(lang === 'en' ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
   const uid = (p) => p + '-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8);
   const clean = (v, n = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
-  // a counted noun in formal Arabic: واحدة، اثنتان، ٣–١٠ جمع، ١١ فأكثر مفرد
-  const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? AR(n) + ' ' + few : AR(n) + ' ' + many);
+  // a counted noun in formal Arabic: واحدة، اثنتان، ٣–١٠ جمع، ١١ فأكثر مفرد — and past a hundred its last part rules (١٠٣ بنود)
+  const counted = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : (n % 100 >= 3 && n % 100 <= 10) ? AR(n) + ' ' + few : AR(n) + ' ' + many);
   const cnt = (n, one, many) => AR(n) + ' ' + (n === 1 ? one : many);     // the English counted noun: «1 file» / «3 files»
   const size = (b) => (b >= 1048576 ? AR(+(b / 1048576).toFixed(1)) + T(' ميجابايت', ' MB') : AR(Math.max(1, Math.round(b / 1024))) + T(' كيلوبايت', ' KB'));
   const say = (sel, kind, text) => { const p = $(sel); p.className = 'msg' + (kind ? ' ' + kind : ''); p.textContent = text || ''; };
@@ -5102,6 +5102,22 @@ Write the one sheet they give together, as the documents stand at the latest dat
       !S.assets && S.ready ? el('p', { class: 'hint', text: 'رفع الملفات غير متاح في هذا العرض؛ افتح الصفحة من claude.ai.' }) : null,
       mine.length ? el('ul', { class: 'files', id: 'room-free-list' }, mine.map((u) => gapRow(u, run, G, false))) : null);
   }
+  // what the review says is left: its items with notes, its required items still missing
+  const leftSaid = (issues, miss) => [issues ? counted(issues, 'بند واحد عليه ملاحظات', 'بندان عليهما ملاحظات', 'بنود عليها ملاحظات', 'بندًا عليها ملاحظات') : '',
+    miss ? counted(miss, 'بند واحد مطلوب ناقص', 'بندان مطلوبان ناقصان', 'بنود مطلوبة ناقصة', 'بندًا مطلوبًا ناقصًا') : ''].filter(Boolean).join('، و');
+  // what is left that eBOX does not fix itself (the review's `todo`): drafts of the program's for his signature and stamp, the items
+  // still missing by who gives them, those that wait for his choice, those the program gives at a later stage
+  function othersSaid(todo, issues, miss) {
+    const by = isMap(todo.by) ? todo.by : {}, n = (k) => Math.max(0, Math.floor(+by[k] || 0));
+    const kinds = [['company', 'شركتك'], ['api', 'مصنّعي المواد الفعالة'], ['authority', clean(todo.an, 80) || 'الجهة الرقابية'], ['other', 'جهات أخرى']].filter(([k]) => n(k) > 0);
+    const owners = kinds.reduce((s, [k]) => s + n(k), 0), sign = Math.floor(+todo.sign || 0), choose = Math.floor(+todo.choose || 0), later = Math.floor(+todo.later || 0);
+    const parts = [sign > 0 ? counted(sign, 'مسودة واحدة كتبها البرنامج تنتظر توقيعك وختمك', 'مسودتان كتبهما البرنامج تنتظران توقيعك وختمك', 'مسودات كتبها البرنامج تنتظر توقيعك وختمك', 'مسودةً كتبها البرنامج تنتظر توقيعك وختمك') : '',
+      owners > 0 ? counted(owners, 'بند واحد مطلوب ناقص يُطلب', 'بندان مطلوبان ناقصان يُطلبان', 'بنود مطلوبة ناقصة تُطلب', 'بندًا مطلوبًا ناقصًا تُطلب')
+        + (kinds.length === 1 ? ' من ' + kinds[0][1] : (owners === 2 ? ' ممن يصدرهما: ' : ' ممن يصدرها: ') + kinds.map(([k, w]) => AR(n(k)) + ' من ' + w).join('، و')) : '',
+      choose > 0 ? counted(choose, 'بند واحد ناقص ينتظر اختيارك في بنده', 'بندان ناقصان ينتظران اختيارك في بندَيهما', 'بنود ناقصة تنتظر اختيارك في بنودها', 'بندًا ناقصًا تنتظر اختيارك في بنودها') : '',
+      later > 0 ? counted(later, 'بند واحد ناقص يُكتب لاحقًا، وسبب ذلك في بنده', 'بندان ناقصان يُكتبان لاحقًا، وسبب ذلك في بندَيهما', 'بنود ناقصة تُكتب لاحقًا، وسبب ذلك في بنودها', 'بندًا ناقصًا تُكتب لاحقًا، وسبب ذلك في بنودها') : ''].filter(Boolean);
+    return 'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ' + (parts.length ? parts.join('؛ و') : leftSaid(issues, miss)) + '.';
+  }
   // one press sends to eBOX all he gave in the review (and his files for items, from either tab); the bar stays in sight while something waits
   function roomSendBox(run, rec, G) {
     if (!S.db || !sidNow()) return null;
@@ -5114,8 +5130,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const up = S.R.up && S.R.up.room ? upNow(S.R.up, 'room-up-now') : null, msg = said && !waits ? null : m;
     const late = +rec.since10 > 0 || +rec.write > 0, can = unsent || waits || late, sure = S.R.confirm === ROOM && can;   // what he added, not in the package yet
     const counts = isMap(rec.counts) ? rec.counts : {}, issues = +counts.issue || 0, miss = +counts.missing || 0;
-    const fixable = issues + miss > 0, sureFix = S.R.confirm === 'fix' && fixable;   // «صحّح ملاحظات المراجعة»: what the review says is left
-    if (!can && !fixable && !msg && !up) return null;
+    // «صحّح ملاحظات المراجعة»: only while eBOX itself has something to fix — an open note, an item step 8 writes (`todo`; a record
+    // without it: whatever the review says is left). His words of 15/12: «انت بتعيد و تزيد ليه في نفس الخطوة»
+    const todo = isMap(rec.todo) ? rec.todo : null;
+    const fixable = todo ? (+todo.notes || 0) + (+todo.write || 0) > 0 : issues + miss > 0, sureFix = S.R.confirm === 'fix' && fixable;
+    const others = !!todo && !fixable && issues + miss > 0;       // all that is left waits on him or on others: said, no press
+    if (!can && !fixable && !others && !msg && !up) return null;
     if (sureFix) return el('div', { class: 'next stick', id: 'room-send' },
       el('p', {}, 'يقرأ eBOX كل ملاحظة في هذا التبويب ويعالجها: ما في مستندات البرنامج يُصحَّح فيها، وما تُصدره الشركة ويكتبه البرنامج يُكتب من جديد أو يُكتب إن كان ناقصًا، '
         + 'وما لا يُصحَّح إلا ببيانات تملكها جهة أخرى يُطلب منها في قائمتها، وما لا يقرّره غيرك يُسأل عنه في تبويب «' + STEP[7][0] + '». ثم يُعاد بناء الملف الإلكتروني (eCTD) والتقرير وحزمة التقديم'
@@ -5127,8 +5147,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
         + (writes ? '، ويُكتب أولًا ما اخترتَ أن يكتبه البرنامج' : '') + '. يستغرق ذلك دقائق، وتعود البنود هنا بعد أن تُرفع حزمة التقديم الجديدة. أتريد ذلك؟'
       : unsent ? 'لم يُرسل إلى eBOX بعد: ' + what + '.' : waits ? (said ? '' : 'أُرسل ما أضفتَه إلى eBOX ' + when(rv.at) + '، ويحدّث هذا التبويب بنفسه.')
       : late ? 'ما أضفتَه لم يدخل حزمة التقديم والتقرير بعد: ' + items_(Math.max(+rec.since10 || 0, +rec.write || 0)) + '.'
-      : fixable ? 'بقي في المراجعة: ' + [issues ? counted(issues, 'بند واحد عليه ملاحظات', 'بندان عليهما ملاحظات', 'بنود عليها ملاحظات', 'بندًا عليها ملاحظات') : '',
-        miss ? counted(miss, 'بند واحد مطلوب ناقص', 'بندان مطلوبان ناقصان', 'بنود مطلوبة ناقصة', 'بندًا مطلوبًا ناقصًا') : ''].filter(Boolean).join('، و') + '.' : '';
+      : fixable ? 'بقي في المراجعة: ' + leftSaid(issues, miss) + '.' : others ? othersSaid(todo, issues, miss) : '';
     const acts = sure ? [nextBtn({ 'data-room-update': '1', 'data-sure': '1' }, 'نعم، حدّث الملف'), el('button', { type: 'button', class: 'btn', 'data-room-cancel': '1' }, 'إلغاء')]
       : [unsent ? nextBtn({ 'data-room-send': '1' }, 'أرسل إلى eBOX') : null,
         can ? el('button', { type: 'button', class: unsent ? 'btn' : 'btn primary', 'data-room-update': '1', disabled: S.R.busy || null }, UPD) : null,
@@ -5137,6 +5156,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
       acts.length ? el('div', { class: 'acts' }, acts) : null,
       !sure && can ? el('p', { class: 'hint wide', text: '«' + UPD + '» يبني الملف الإلكتروني والتقرير وحزمة التقديم من جديد بكل ما أضفتَ، دون أن تطلب الخطوات واحدةً واحدة.' }) : null,
       !sure && fixable ? el('p', { class: 'hint wide', text: '«' + FIX + '» يعالج eBOX به كل ملاحظة في هذا التبويب وكل بند ناقص يكتبه البرنامج، ثم يُبنى الملف من جديد؛ وما لا يُصحَّح إلا ببيانات جهة أخرى يُطلب منها، وما لا يقرّره غيرك يُسأل عنه.' }) : null,
+      !sure && others && !can ? el('p', { class: 'hint wide', id: 'room-others', text: 'لذلك لا يظهر «' + FIX + '». وحين تضيف إلى بندٍ مستندَه الناقص أو نسخةً موقَّعة منه، يظهر «' + UPD + '» فيُبنى الملف بما أضفتَ.' }) : null,
       waits && !said && S.ask === 'no_session' ? el('p', { class: 'wide', text: 'لا تتصل الآن جلسة eBOX بهذه الصفحة: ' + CHAT }) : null,
       (unsent || sure) && S.ready && !canAsk() && S.ask ? el('p', { class: 'wide', text: 'لا يصل الطلب إلى eBOX من هذا العرض: بعد الضغط ' + CHAT }) : null,
       up, msg ? el('p', { class: 'msg ' + msg[0], role: 'status', 'data-msg': ROOM, text: msg[1] }) : null);
@@ -5233,6 +5253,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
   function fixSaid(rec) {
     const f = isMap(rec.fix) ? rec.fix : null, how = f && isMap(f.how) ? f.how : {};
     if (!f || !f.at) return '';
+    if (f.same) return 'طلبتَ «' + FIX + '» ' + when(f.at) + '، ولم يبقَ في المراجعة ما يصحّحه eBOX بنفسه، فلم يُعَد بناء الملف لأجله.';
     const parts = [+f.write > 0 ? 'كُتب من جديد ' + items_(+f.write) : '',
       +how.corrected > 0 ? counted(+how.corrected, 'صُحِّحت ملاحظة واحدة', 'صُحِّحت ملاحظتان', 'ملاحظات صُحِّحت', 'ملاحظةً صُحِّحت') + ' في نسخة البرنامج' : '',
       +how.not_carried > 0 ? counted(+how.not_carried, 'ملاحظة واحدة لا تنتقل', 'ملاحظتان لا تنتقلان', 'ملاحظات لا تنتقل', 'ملاحظةً لا تنتقل') + ' إلى نسخة البرنامج' : '',

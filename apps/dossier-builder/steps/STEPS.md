@@ -567,6 +567,13 @@ step 8 when it writes anything, step 9, your round 2, step 10 — do each, then 
    Arabic>"}, …]}'` (an empty list when step 8 writes nothing for it; refused for an item another party issues, or once the
    file is being built again since the round); then `$DRV room $D view` and `set` (the review tab shows your round done),
    and when you asked anything, `$DRV view $D 7` and `set` (tab 7 shows the questions).
+   **Nothing left that eBOX fixes** (his words of 15/12: «انت بتعيد و تزيد ليه في نفس الخطوة») — your round wrote and settled
+   nothing, no note is open, nothing of his waits, the press asked steps 9 and 10 alone and they are done after every step
+   before them: `fixed` prints `"same": [9, 10]` and `views`. The file is not built again — it would be the same file: steps 9
+   and 10 have taken the press as they are, each record saying so first. Send the three records `views` names (`9`, `10`,
+   `room`: `set` each), keep (§3), and go to 6 below: no step is run, nothing is uploaded. (The page shows the press only while
+   the review's record has something eBOX fixes — `todo`: its open notes and the items step 8 writes — and says what waits on
+   whom when nothing is; this answers a press sent before that.)
 2. `{"do": "run", "step": 8, "write": […], "fix": […]}` — step 8 again as §4d (2) says: the calls of the run before sent again,
    then each item of `fix`: one that holds a received company document, `$B redo <item> '<why>'` first; then `$B brief` and
    `$B write` / `$B generate` with what corrects it (only what the pages say), or `$B cannot <item> '<why>'`. `finish`, `close 8`.
@@ -579,7 +586,8 @@ step 8 when it writes anything, step 9, your round 2, step 10 — do each, then 
 5. Step 10 (§5) to the end — results, package, the review's record (it says what your round made of the notes: `fix`, and
    `asks`, his questions in tab 7).
 6. Reply in the thread of his press, formal Arabic, two lines at most: how many notes were corrected (items written anew),
-   handed to whom, asked of him (in tab 7); what is still missing and from whom (the record's counts). Resolve; one Egyptian
+   handed to whom, asked of him (in tab 7); what is still missing and from whom (the record's counts — `todo`). For `same`:
+   that nothing was left that eBOX fixes, so the file was not built again; what waits on him and on whom. Resolve; one Egyptian
    line in the chat; one PushNotification (it took minutes); keep the dossier (§3). A step that fails in it: as §4d says.
 
 ## 5. The steps

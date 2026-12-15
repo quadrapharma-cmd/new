@@ -2085,6 +2085,13 @@ def fit(v):
     return v
 
 
+# his «صحّح ملاحظات المراجعة» with nothing left in the review that eBOX fixes (`room fixed` says `same`): the step takes it as it is
+SAME_W = {9: 'لم يُعَد بناء الملف الإلكتروني لطلبك «صحّح ملاحظات المراجعة»: لم يبقَ في المراجعة ما يصحّحه eBOX بنفسه، فالنتائج هنا '
+             'هي نتائج بنائه السابق كما هي. ويذكر تبويب «مراجعة الملف واستكماله» ما بقي فيها وممن يُنتظر.',
+          10: 'لم يُعَد بناء التقرير وحزمة التقديم لطلبك «صحّح ملاحظات المراجعة»: لم يبقَ في المراجعة ما يصحّحه eBOX بنفسه، فالنتائج '
+              'هنا هي نتائج بنائهما السابق كما هي. ويذكر تبويب «مراجعة الملف واستكماله» ما بقي فيها وممن يُنتظر.'}
+
+
 def view(d, n, quiet=False):
     d, work, _ = dirs(d)
     if n not in BY_N:
@@ -2131,6 +2138,10 @@ def view(d, n, quiet=False):
                     + list(v.get('alerts') or [])
     if v['state'] == 'needs':
         v['headline'] = 'ينتظر مراجعتك.'
+    sm = step.get('same') if isinstance(step.get('same'), dict) else {}
+    if v['state'] == 'done' and n in SAME_W and sm.get('request') and sm['request'] == step.get('request') and sm.get('ended') == step.get('ended'):
+        v['alerts'] = [{'tone': 'ok', 'text': SAME_W[n]}] + list(v.get('alerts') or [])      # his press taken as it is (room fixed)
+        v['same'] = sm.get('at')
     v['headline'] = cut(no_paths(v['headline']), 400)
     v['request'] = step.get('request')
     if n in CLAUDE_PART:
@@ -3182,6 +3193,32 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
     return {k: v for k, v in it.items() if v is not None}
 
 
+def todo_add(todo, r, it):
+    """One item of the review in `todo` (room_view), what is left in it for his «صحّح ملاحظات المراجعة» (STEPS.md §4e): a draft of
+    the program's on it that waits for his signature and stamp (`sign`, each draft once); a required item still missing that step
+    8 writes (`write`: the company issues it, the program writes it, step 8 has not said it cannot, and his choice does not keep it),
+    that the program gives at a later stage (`later`), that waits for his choice (`choose`), or that whoever issues it gives (`by`,
+    by who: company, api, authority, other). The notes eBOX settles (`notes`) are those `room <dir> all` lists."""
+    M = mmod()
+    for i in r.get('issues') or []:
+        if isinstance(i, dict) and i.get('kind') == 'to_sign' and M.open_issue(i):
+            todo['sign'].add(i.get('doc') or r.get('slot'))
+    if it['st'] != 'missing':
+        return
+    k = (r.get('issuer') or {}).get('kind')
+    ob = (r.get('obtain') or {}).get('state')
+    his = (r.get('choice') if isinstance(r.get('choice'), dict) else {}).get('choice')
+    if ob in ('later', 'built'):
+        todo['later'] += 1
+    elif ob == 'ask' and not his:
+        todo['choose'] += 1
+    elif k == 'company' and ob in (None, 'to do') and his not in ('have', 'request', 'na') and M.program_writes(r.get('req'))[0]:
+        todo['write'] += 1
+    else:
+        k = k if k in ('company', 'api', 'authority') else 'other'
+        todo['by'][k] = todo['by'].get(k, 0) + 1
+
+
 def room_fit(v):
     """A record the page's store takes: what each item came from first, then its settled notes past the third (each cut shorter),
     then its problems past the sixth (and each cut shorter), then documents past the third, then the settled notes, then the problems
@@ -3261,8 +3298,12 @@ def room_view(d, quiet=False):
     ed = edits_by_item(d, work)                         # his edits of its documents: waiting for the file to be built again, or in it
     reqs_all = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}        # his edit-requests to Claude, with their before/after
     mods, counts, na, n, since, sp = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0, {}
+    left, _ = own_left(work, every=True)                # «صحّح ملاحظات المراجعة»: what eBOX itself may still fix, and what waits on others
+    todo = {'notes': len(left), 'write': 0, 'sign': set(), 'later': 0, 'choose': 0, 'by': {}} if left is not None else None
     for r in m['requirements']:
         it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
+        if it and todo is not None:
+            todo_add(todo, r, it)
         x = rs['notes'].get(r.get('slot')) if it else None
         if x:                                           # his note on it, and Claude's answer once given
             it['nt'] = [cut(x.get('text'), NOTE_MOST), cut(x.get('answer'), ANSWER_MOST) if x.get('answer') else None]
@@ -3316,10 +3357,18 @@ def room_view(d, quiet=False):
             if isinstance(x, dict) and x.get('how') in mmod().HOW and str(x.get('at') or '') >= began:
                 how[x['how']] = how.get(x['how'], 0) + 1
         fix = {'request': fx.get('request'), 'at': fx['at'], 'write': len(fx.get('write') or []) or None, 'how': how or None}
+        if fx.get('same'):                              # nothing was left that eBOX fixes: the file was not built again for it
+            fix['same'] = 1
     asks = sum(1 for q in questions_of(work) if q.get('state') == 'open')     # values only he decides, in step 7's tab
+    if todo is not None:
+        todo = {k: (len(x) if k == 'sign' else x) for k, x in todo.items()}
+        if todo['by'].get('authority'):                 # whom the authority's items are asked of, by its own name in this dossier
+            todo['an'] = next(((r.get('issuer') or {}).get('name') for r in m['requirements']
+                               if (r.get('issuer') or {}).get('kind') == 'authority' and (r.get('issuer') or {}).get('name')), None)
+        todo = {k: x for k, x in todo.items() if x or k in ('notes', 'write')}
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
          'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
-         'fix': fix, 'asks': asks or None, 'reqs': sum(1 for q in reqs_all.values() if q.get('state') == 'wait') or None,
+         'fix': fix, 'todo': todo, 'asks': asks or None, 'reqs': sum(1 for q in reqs_all.values() if q.get('state') == 'wait') or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'sp': {k: x for k, x in sp.items() if x} or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
@@ -4097,7 +4146,9 @@ def room_fixed(d, raw):
     """`room <dir> fixed '<json>'`: Claude's round of his «صحّح ملاحظات المراجعة» is done — every open note given its way (`settle`,
     or corrected for real by a correction made now or by step 8 writing its item anew), the items step 8 writes or writes anew:
     {"write": [{"item", "why"}, …]} (an empty list when none). Only items the company issues and the program writes, or that hold
-    what it made; `why` in formal Arabic."""
+    what it made; `why` in formal Arabic. Nothing left that eBOX fixes — the round writes and settles nothing, no note is open,
+    nothing of his waits (`fix_same`) — steps 9 and 10 take the press as they are, each record saying so: `"same": [9, 10]`, and
+    `views`, the records to send (9, 10 and the review's)."""
     d, work, _ = dirs(d)
     doc = read(d / 'run.json') or {}
     u = fix_press(d, doc)
@@ -4143,12 +4194,54 @@ def room_fixed(d, raw):
             return 2
         if r['slot'] not in [x['item'] for x in out]:
             out.append({'item': r['slot'], 'why': cut(no_paths(why), SETTLE_WHY)})
-    rs = room_state(d)
-    rs['fix'] = {'request': u['fix'], 'began': u.get('began') or u.get('at'), 'at': now(), 'write': out}
-    room_save(d, rs)
     left, _ = own_left(work, every=True)
-    print(json.dumps({'fix': u['fix'], 'write': [x['item'] for x in out], 'open': len(left or [])}, ensure_ascii=False))
+    same = not out and left == [] and fix_same(d, doc, u)
+    rs = room_state(d)
+    rs['fix'] = {'request': u['fix'], 'began': u.get('began') or u.get('at'), 'at': now(), 'write': out, **({'same': True} if same else {})}
+    room_save(d, rs)
+    if not same:
+        print(json.dumps({'fix': u['fix'], 'write': [x['item'] for x in out], 'open': len(left or [])}, ensure_ascii=False))
+        return 0
+    # nothing left that eBOX fixes (his word of 15/12: «انت بتعيد و تزيد ليه في نفس الخطوة»): steps 9 and 10 take the press as they
+    # are — building them again would make the same file — each record saying so, and the review's record made again
+    st, asked = state_of(d), doc.get('asked') or {}
+    for n in (9, 10):
+        s = step_of(st, n)
+        s['same'] = {'at': now(), 'fix': u['fix'], 'request': asked[str(n)]['id'], 'was': s.get('request'), 'ended': s.get('ended')}
+        s['request'] = asked[str(n)]['id']
+    write(d / 'steps.json', st)
+    for n in (9, 10):
+        view(d, n, quiet=True)
+    room_view(d, quiet=True)
+    print(json.dumps({'fix': u['fix'], 'write': [], 'open': 0, 'same': [9, 10],
+                      'views': {k: str(d / 'views' / f'{k}.json') for k in ('9', '10', 'room')}}, ensure_ascii=False))
     return 0
+
+
+def fix_same(d, doc, u):
+    """His «صحّح ملاحظات المراجعة» with nothing left that eBOX fixes (#142): Claude's round settled nothing in it (the caller: it
+    writes nothing, and no note is open), nothing of his waits to be written or to go into the package, the press asks steps 9 and
+    10 alone, and their last runs are done, each after every step before it — so building them again would make the same file."""
+    d, work, _ = dirs(d)
+    if u.get('review') or u.get('write') or to_write(d):
+        return False
+    asked, st = doc.get('asked') or {}, state_of(d)
+    if any((asked.get(str(n)) or {}).get('update') == u['id'] for n in range(1, 9)) or \
+            any((asked.get(str(n)) or {}).get('update') != u['id'] or not (asked.get(str(n)) or {}).get('id') for n in (9, 10)):
+        return False
+    s9, s10, began = step_of(st, 9), step_of(st, 10), str(u.get('began') or u.get('at') or '')
+    if s9.get('state') != 'done' or s10.get('state') != 'done' or not s9.get('started') or not s10.get('started'):
+        return False
+    if str(s9['started']) > began or str(s10['started']) > began or str(s9.get('ended') or '~') > str(s10['started']) or \
+            any(str(step_of(st, n).get('ended') or '') > str(s9['started']) or step_of(st, n).get('state') not in ('done', 'waiting')
+                for n in range(1, 9)):
+        return False
+    if any(isinstance(x, dict) and str(x.get('at') or '') >= began for x in ((read(work / 'dossier.json') or {}).get('settled') or {}).values()):
+        return False                                    # Claude's word on a note in this press: the report says it, built again
+    if room_view(d, quiet=True) != 0:
+        return False
+    v = read(d / 'views' / 'room.json') or {}            # nothing he gave since the package, no edit-request of his waiting
+    return not v.get('since10') and not v.get('reqs') and not v.get('write')
 
 
 def room(d, rest):
