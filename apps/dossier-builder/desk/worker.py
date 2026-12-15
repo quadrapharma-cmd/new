@@ -1406,15 +1406,23 @@ def is_asset(v):
     return bool(re.fullmatch(r'[0-9a-f]{32}', str(v or '')))
 
 
-def package(work, room=None):
+def package(work, room=None, leave=''):
     """The submission package for the page: each output zip cut into parts of PART_MOST bytes, each part a PDF (`pdf_part`) in
     desk/package/, with the zip's and each part's SHA-256 and where each part's bytes are in its PDF (package.json). An output
     the recorded package already holds with these very bytes keeps its parts in the store (`kept`: nothing to upload again).
     The recorded parts of every other output are an earlier run's: the record stops naming them at once (so they are never
     counted twice), and they are printed under `delete`, to delete before the upload — their room is the new package's (an
     earlier package left a large dossier no room for its new one: the vaccine's of 7/12). `room`: the asset store's free bytes —
-    an output that would leave less than ROOM_KEEP is left out, and said. Prints the parts to upload, in order."""
+    an output that would leave less than ROOM_KEEP is left out, and said. `leave`: outputs (their keys, comma-separated) whose
+    room in the store goes to another dossier's package, at his word (15/12: «شيلها و كمل الملف» — one dossier's sequence made
+    room for another's CTD copy): their parts are printed under `delete` even when they are these very bytes, the record says
+    they did not fit, and the room they free is the other dossier's, never counted here. Prints the parts to upload, in order."""
     w = Path(work)
+    out = [k.strip() for k in str(leave or '').split(',') if k.strip()]
+    if [k for k in out if k not in {k for k, _, _ in PACKAGE}]:
+        print('Not an output of the package: ' + ', '.join(k for k in out if k not in {k for k, _, _ in PACKAGE})
+              + ' (the outputs: ' + ', '.join(k for k, _, _ in PACKAGE) + ').')
+        return 1
     dl = (read(w / 'report.json') or {}).get('deliver') or {}
     d = w / 'desk' / 'package'
     for f in d.glob('*.pdf') if d.exists() else []:
@@ -1428,19 +1436,26 @@ def package(work, room=None):
     same = {}
     for o in was:
         k, parts = o.get('key'), o.get('parts')
+        if k in out:
+            continue
         if k in files and isinstance(parts, list) and parts and all(isinstance(x, dict) and is_asset(x.get('asset')) for x in parts):
             if k not in shas:
                 shas[k] = sha_file(files[k])
             if o.get('sha256') == shas[k]:
                 same[k] = o
     gone = [x for o in was if same.get(o.get('key')) is not o for x in o.get('parts') or [] if isinstance(x, dict) and is_asset(x.get('asset'))]
-    left = int(room) + sum(int(x.get('length') or 0) for x in gone) - ROOM_KEEP if room not in (None, '') else None
+    ours = [x for o in was if same.get(o.get('key')) is not o and o.get('key') not in out for x in o.get('parts') or []
+            if isinstance(x, dict) and is_asset(x.get('asset'))]                     # the room a given-away output frees is not ours
+    left = int(room) + sum(int(x.get('length') or 0) for x in ours) - ROOM_KEEP if room not in (None, '') else None
     plan, out_of_room = [], []
     for key, title, note in PACKAGE:
         f = files.get(key)
         if not f:
             continue
         size = f.stat().st_size
+        if key in out:
+            out_of_room.append(title)
+            continue
         if key in same:
             o = same[key]
             plan.append({'key': key, 'title': title, 'note': note, 'filename': f.name, 'bytes': size, 'sha256': o['sha256'],
@@ -1518,7 +1533,7 @@ def main(argv):
             'result': (result, 3, 7), 'results': (results, 2, 2), 'summary': (summary, 1, 1), 'keep': (keep, 1, 1), 'kept': (kept, 2, 2), 'restore': (restore, 2, 2),
             'country': (country, 2, 2), 'intake': (intake, 2, 2), 'answer': (answer, 3, 3), 'applied': (applied, 2, 3),
             'letter': (letter, 3, 3), 'error': (error, 2, 3), 'say': (say, 2, 2), 'pulse': (pulse, 1, 1), 'took': (took, 3, 3),
-            'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 2), 'packaged': (packaged, 2, 2),
+            'done': (done, 3, 3), 'notice': (notice, 1, 2), 'package': (package, 1, 3), 'packaged': (packaged, 2, 2),
             'updated': (updated, 1, 1), 'model': (model, 1, 2), 'choice': (choice, 3, 5), 'case': (case, 2, 3), 'sent': (sent, 2, 3),
             'submit': (submit, 2, 3), 'tracking': (tracking, 2, 2), 'points': (points, 2, 2), 'answered': (answered, 2, 2),
             'learn': (learn, 1, 1), 'learned': (learned, 2, 2), 'assess': (assess, 1, 1), 'assessed': (assessed, 1, 2)}

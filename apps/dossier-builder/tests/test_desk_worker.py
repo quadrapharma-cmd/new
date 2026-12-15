@@ -642,6 +642,34 @@ def test_the_submission_package_in_parts(run, tmp_path):
     handed = json.loads(out[out.index('{'):])
     assert not [x for x in handed['upload'] if x['group'] == 'outputs']             # in the package, not among the results
     assert handed['summary']['review_verdict'] == rv['verdict'] and handed['summary']['review_why'] == rv['why']['ar'][:300]
+    # his word of 15/12 («شيلها و كمل الملف»): an output's room goes to another dossier's package — its parts are deleted though
+    # they are these very bytes, the record says it did not fit, and the room it frees is never counted for this dossier
+    full = pack()
+    (tmp_path / 'ids3.json').write_text(json.dumps({Path(f).name: hashlib.md5(('3' + f).encode()).hexdigest() for f in full['upload']}),
+                                        encoding='utf-8')
+    assert wk('packaged', work, tmp_path / 'ids3.json')[0] == 0
+    pk4 = patch(work)['package']
+    assert [o['key'] for o in pk4['outputs']] == [o['key'] for o in plan] and pk4['out_of_room'] == []
+    held = {o['key']: [x['asset'] for x in o['parts']] for o in pk4['outputs']}
+    holds = {o['key']: sum(x['length'] for x in o['parts']) for o in pk4['outputs']}
+    made_again('ctd_zip')
+    # room for the CTD copy made anew only if the given-away sequence's room were counted: it is not, so that does not fit either
+    gave = pack(64 * 1048576 + Path(dl['ctd_zip']).stat().st_size - holds['ctd_zip'] - 10, 'zip')
+    assert gave['out_of_room'] == ['ملف CTD للتقديم (ctd.zip)', 'تسلسل eCTD 3.2.2'] and gave['kept'] == ['تسلسل eCTD 4.0']
+    assert gave['upload'] == [] and sorted(gave['delete']) == sorted(held['ctd_zip'] + held['zip'])
+    assert [o['key'] for o in patch(work)['package']['outputs']] == ['ectd40_zip']   # no longer named: never deleted twice
+    (tmp_path / 'none2.json').write_text('{}', encoding='utf-8')
+    code, msg = wk('packaged', work, tmp_path / 'none2.json')
+    assert code == 0 and json.loads(msg[msg.index('{'):])['delete'] == []
+    pk5 = patch(work)['package']
+    assert [o['key'] for o in pk5['outputs']] == ['ectd40_zip'] and [x['asset'] for x in pk5['outputs'][0]['parts']] == held['ectd40_zip']
+    assert pk5['out_of_room'] == gave['out_of_room']
+    # every output given away: none is left in the page, and each is said
+    every = pack(10 ** 12, 'ctd_zip,zip,ectd40_zip')
+    assert every['upload'] == [] and every['kept'] == [] and every['delete'] == held['ectd40_zip']
+    assert every['out_of_room'] == [o['title'] for o in plan] and patch(work)['package'] is None
+    code, msg = wk('package', work, 1, 'nope')
+    assert code == 1 and 'Not an output of the package: nope' in msg
 
 
 def test_the_dossier_says_the_program_it_ran_with(run, tmp_path):

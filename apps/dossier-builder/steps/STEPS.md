@@ -695,7 +695,12 @@ you never write a list of titles and asset ids by hand:
    `$W packaged $D/work $D/part-ids.json`; delete the assets it prints under `delete`. An output `out_of_room`: the record says
    so (when none has room, that alone); send the file here with SendUserFile — it takes up to 400 MiB a file: a larger one
    stays in the session and the chat says so, or, when he asks for it (7/12), goes in parts, each a zip of whole entries under
-   400 MiB, together every entry of the file (his Drive takes no more than 10 MB a file from here, 7/12).
+   400 MiB, together every entry of the file (his Drive takes no more than 10 MB a file from here, 7/12). Only at his word
+   that another dossier's package leaves the page for this one's (15/12: «شيلها و كمل الملف»), on that other dossier:
+   `$W package <its work> 0 <keys>` (the outputs it gives up, comma-separated, of `ctd_zip`, `zip`, `ectd40_zip`) prints
+   them under `delete` and `out_of_room`, the room they free never counted for it; delete each, `$W packaged <its work>`
+   with `{}`, then its step-10 record and its `room` again (`view`, `set`) and `keep`. Then this dossier's package, step 4,
+   with the room now free; the chat says which dossier's documents no longer open in its review tab.
 5. Record: the tab gives him the reports first, each result under its section («فتح» shows a PDF inside the page, where
    «حفظ نسخة» saves it; «تنزيل» for a Word file), and «حزمة التقديم». The page checks every downloaded file's SHA-256 before
    it saves it. A package's parts come three at once while the page shows how much has come; a part that stops coming in
