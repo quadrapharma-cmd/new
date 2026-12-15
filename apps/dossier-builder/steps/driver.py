@@ -4220,8 +4220,9 @@ def room_fixed(d, raw):
 
 def fix_same(d, doc, u):
     """His «صحّح ملاحظات المراجعة» with nothing left that eBOX fixes (#142): Claude's round settled nothing in it (the caller: it
-    writes nothing, and no note is open), nothing of his waits to be written or to go into the package, the press asks steps 9 and
-    10 alone, and their last runs are done, each after every step before it — so building them again would make the same file."""
+    writes nothing, and no note is open), nothing of his waits to be written or to go into the package — nor an answer of his
+    to a question given or applied since the file was built —, the press asks steps 9 and 10 alone, and their last runs are
+    done, each after every step before it — so building them again would make the same file."""
     d, work, _ = dirs(d)
     if u.get('review') or u.get('write') or to_write(d):
         return False
@@ -4236,6 +4237,9 @@ def fix_same(d, doc, u):
             any(str(step_of(st, n).get('ended') or '') > str(s9['started']) or step_of(st, n).get('state') not in ('done', 'waiting')
                 for n in range(1, 9)):
         return False
+    if any(isinstance(a, dict) and max(str(a.get('at') or ''), str(a.get('applied_at') or '')) > str(s9['started'])
+           for a in (wmod().load(work).get('answers') or {}).values()):
+        return False                                    # an answer of his given or applied since the file was built
     if any(isinstance(x, dict) and str(x.get('at') or '') >= began for x in ((read(work / 'dossier.json') or {}).get('settled') or {}).values()):
         return False                                    # Claude's word on a note in this press: the report says it, built again
     if room_view(d, quiet=True) != 0:

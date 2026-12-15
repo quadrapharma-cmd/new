@@ -1123,6 +1123,21 @@ def test_his_press_to_fix_the_review_notes_with_nothing_left_that_ebox_fixes_bui
     driver.write(c / 'steps.json', st)
     assert not driver.fix_same(c, run, u)
     (c / 'steps.json').write_bytes(st0)
+    # an answer of his to a question of step 7, given or applied since the file was built: it is built again (one the build saw
+    # as it is changes nothing)
+    w = driver.wmod()
+    ws = w.where(c / 'work') / 'state.json'
+    ws0 = ws.read_bytes()
+    s9 = driver.state_of(c)['steps']['9']['started']
+    for a, same in (({'value': '36 شهرًا', 'at': driver.now()}, False),
+                    ({'value': '36 شهرًا', 'at': s9, 'applied': True, 'applied_at': driver.now()}, False),
+                    ({'value': '36 شهرًا', 'at': '2000-01-01T00:00:00Z', 'applied': True, 'applied_at': '2000-01-01T00:00:00Z'}, True),
+                    ({'value': '36 شهرًا', 'at': '2000-01-01T00:00:00Z'}, True)):
+        wst = json.loads(ws0)
+        wst.setdefault('answers', {})['q-test'] = a
+        ws.write_text(json.dumps(wst, ensure_ascii=False), encoding='utf-8')
+        assert driver.fix_same(c, run, u) is same, a
+    ws.write_bytes(ws0)
     # nothing to fix: steps 9 and 10 take the press as they are
     code, out = drv('room', c, 'fixed', json.dumps({'write': []}))
     assert code == 0, out
