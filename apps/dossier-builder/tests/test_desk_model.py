@@ -383,6 +383,41 @@ def test_a_shelf_life_of_a_process_material_is_not_the_products():
     assert read('The stability data support a shelf life of 24 months for the vaccine.') == [24]
 
 
+def test_an_active_substances_own_documents_do_not_give_the_products_shelf_life():
+    """A maker's letter giving its API «Duration of shelf life 6 years», and an API supplier's CoA «Shelf life 3 years when properly
+    stored», were read as the product's shelf life (a real dossier, 16/12: a conflict that is not one). An active substance's own
+    documents — in its own item (`req@api`), given for it, or filed under a number only a substance's items carry — are not read
+    for the product's shelf life or storage; the item, when there is one, decides over the number. Made-up texts."""
+    import types
+    sys.path.insert(0, str(APP / 'desk'))
+    import model as M
+    api = 'M1-35@Example base (Eastfield)|Eastfield Biochem'
+    slots = [types.SimpleNamespace(slot_id=api, ctd='1.2.3.1', ectd=['1.2.9']),
+             types.SimpleNamespace(slot_id='M1-37', ctd='1.2.4.1', ectd=['1.2.2.3']),
+             types.SimpleNamespace(slot_id='M1-38@Example base (Eastfield)|Eastfield Biochem', ctd='1.2.4.2', ectd=['1.2.2.3']),
+             types.SimpleNamespace(slot_id='M1-36', ctd='1.2.3.2', ectd=['1.2.8.2']),
+             types.SimpleNamespace(slot_id='P-16', ctd='3.2.P.8.1', ectd=['3.2.P.8.1'])]
+    nodes = M.api_nodes_of(slots)
+    assert nodes == {'1.2.3.1', '1.2.9', '1.2.4.2'}                  # 1.2.2.3 holds the product's GMP too
+    docs = [{'id': 'D001', 'ctd': '3.2.P.8.1', 'slot': 'P-16'},
+            {'id': 'D002', 'ctd': '1.2.9', 'slot': api, 'substance': 'Example base (Eastfield)'},
+            {'id': 'D003', 'ctd': '1.2.3.1'},
+            {'id': 'D004', 'ctd': '1.1.4'},
+            {'id': 'D005', 'ctd': '1.2.3.1', 'slot': 'M1-36'}]
+    texts = {'D001': 'Shelf life: 24 months. Store below 30 °C.',
+             'D002': 'The batches indicated below: Duration of shelf life 6 years. Store below 25 °C.',
+             'D003': 'Storage: store in a cool & dry place. Shelf life 3 years when properly stored.',
+             'D004': 'Shelf life: 24 months from the date of manufacture.',
+             'D005': 'Specifications of the finished product. Shelf life: 24 months.'}
+    w = types.SimpleNamespace(pages_text=lambda: [], decisions=lambda: {})
+    facts = {f['key']: f for f in M.facts_of(w, docs, lambda n: '', texts, nodes)}
+    shelf = {v['value']: sorted({s['doc'] for s in v['sources']}) for v in facts['shelf_life']['values']}
+    assert shelf == {24: ['D001', 'D004', 'D005']} and not facts['shelf_life']['conflict']
+    assert [v['value'] for v in facts['storage']['values']] == [30]
+    unslotted = {f['key']: f for f in M.facts_of(w, docs, lambda n: '', texts)}       # without the numbers, D003 still counts
+    assert unslotted['shelf_life']['conflict'] and 36 in {v['value'] for v in unslotted['shelf_life']['values']}
+
+
 def test_the_programs_own_check_of_what_it_made_lists_each_note_once_and_takes_claudes_word():
     """His order of 7/12 («ادام انت اللي عامل المستند بناءا علي القواعد عدلها»): every open note of an item that holds what the program
     made is listed once, those on its own documents first; a note of the rules on its own document is only handed to whoever holds

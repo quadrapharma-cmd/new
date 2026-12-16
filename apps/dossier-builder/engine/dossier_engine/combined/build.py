@@ -832,7 +832,10 @@ def cmd_supply(w, item, src, seen=None, pages=None, title=None, replace=False, a
         raise Refused(f'{path}: no such file.')
     dst = w.root / 'supplied' / f"{_slug(item)}.pdf"
     try:
-        got = supplied.prepare(w, path, dst, it.get('doc_class') or 'company_technical', pages)
+        name = (title or it.get('en') or it.get('title') or item).strip()                         # its title, as a written one has
+        got = supplied.prepare(w, path, dst, it.get('doc_class') or 'company_technical', pages,
+                               title=' — '.join(x for x in (name, it.get('substance')) if x),
+                               subject=' '.join(x for x in (it.get('ctd') or it.get('node'), name) if x))
     except supplied.Unfit as e:
         raise Refused(str(e))
     rec = [x for x in (w.load('supplied.json', []) or []) if x.get('item') != item]

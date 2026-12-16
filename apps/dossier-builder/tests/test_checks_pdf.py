@@ -163,8 +163,7 @@ def test_pdf_properties_for_an_ectd_and_their_automatic_fix(tmp_path):
     assert {'PDF-FONTS', 'PDF-VIEW', 'PDF-ZOOM', 'PDF-INFO'} <= set(got) and r.status == 'conforming'          # readiness only
     assert 'Calibri' in got['PDF-FONTS'].en and got['PDF-FONTS'].action == 'user_fix' and r.info['fonts'] == 'not_embedded'
     assert all(got[k].scope == 'ectd' for k in ('PDF-FONTS', 'PDF-VIEW', 'PDF-ZOOM', 'PDF-INFO'))
-    fixes.DOC_INFO = {'/Title': '3.2.P.8.1 Stability summary', '/Subject': '3.2.P.8.1'}
-    out = fixes.apply(p, [f.to_dict() for f in r.findings], 'company_technical')
+    out = fixes.apply(p, [f.to_dict() for f in r.findings], 'company_technical', info={'/Title': '3.2.P.8.1 Stability summary', '/Subject': '3.2.P.8.1'})
     assert [d['op'] for d in out['done']] == ['pdf_version_normalise', 'show_bookmarks', 'inherit_zoom', 'doc_info']   # pypdf wrote 1.3
     fixed = tmp_path / 'fixed.pdf'
     fixed.write_bytes(out['data'])

@@ -177,6 +177,20 @@ def test_an_api_coa_shows_its_batch_and_dates(c, did, tmp_path):
     assert not any(f['rule'] == 'COA-DATA' for f in full['findings'])
 
 
+def test_an_api_coa_shows_its_dates_in_its_makers_own_words(c, did, tmp_path):
+    """A maker writes its dates its own way: «Manuf, date: 2024.06.27», «MFG: 04/12/2025», «MFG Date Oct.31,2021», «EXP : …»,
+    «Expiration Date …». Each shows the date the authority asks for; a label with no date after it shows none."""
+    sid = next(s['slot_id'] for s in c.get(f'/api/dossiers/{did}/board', headers=H).json()['slots'] if s['req_id'] == 'M1-35' and 'Glycine' in s['slot_id'])
+    head = ['CERTIFICATE OF ANALYSIS', 'Product name: Glycine BP', 'Batch No: QZ7731024', 'Assay (on dried basis) 99.6%']
+    for dates in (['Manuf, date: 2024.06.27', 'Retest date: 2027.06.26'], ['MFG: 04/12/2025', 'EXP : 04/11/2027'],
+                  ['Report No. 182  MFG Date  Oct.31,2021', 'Expiration Date Apr.30,2027'], ['Mfg. Date Aug 2022', 'Use before Jul 2025']):
+        doc = upload(c, did, tmp_path, sid, head + dates)
+        assert not any(f['rule'] == 'COA-DATA' for f in doc['findings']), dates
+    bare = upload(c, did, tmp_path, sid, head + ['Manufacturer: Northwind Amino Co., Ltd', 'Expiry: see the label'])
+    gap = next(f for f in bare['findings'] if f['rule'] == 'COA-DATA')
+    assert 'manufacturing date' in gap['en'] and 'expiry or retest date' in gap['en']
+
+
 def test_the_items_one_question_signed_stamped_legalised(c, tmp_path):
     imported = c.post('/api/dossiers', json=dict(name='Dermacure', profile={**PROFILE, 'origin': 'imported', 'licence': 'own'}, product=PRODUCT, envelope=ENV),
                       headers=H).json()['id']

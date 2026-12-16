@@ -81,6 +81,17 @@ RENEWAL_RX = re.compile(r'(?:تجديد|تحديث|renew|updat)', re.I)
 REQUEST_RX = re.compile(r'(?:request|application|receipt|طلب|إيصال|ايصال)', re.I)
 PRICE_CERT_RX = re.compile(r'(?:pricing certificate|price certificate|شهادة\s*(?:ال)?تسعير|سعر\s*البيع\s*للجمهور)', re.I)
 RETEST_RX = re.compile(r'(?:re-?test|إعادة\s*(?:ال)?(?:تحليل|اختبار))[^\n]{0,30}\d', re.I)
+# An API's CoA states its dates in its maker's own words and order: «Manuf, date: 2024.06.27», «MFG: 04/12/2025», «MFG Date
+# Oct.31,2021», «EXP : 04/11/2027», «Expiration Date Apr.30,2027». The reader of the batch (extract.fields_for) takes a date it can
+# put in order; whether the certificate shows one at all is a label with a date after it on its line (a real dossier, 16/12: four
+# makers' CoAs that show both dates were each told they do not).
+DATE_SHOWN = (r'(?:\d{1,4}\s*[./\-]\s*\d{1,2}\s*[./\-]\s*\d{1,4}|\d{1,2}\s*[./\-]\s*\d{4}(?!\d)|\d{4}\s*[./\-]\s*\d{1,2}(?!\d)'
+              r'|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(?:\d{1,2}\s*,?\s*)?\d{2,4}'
+              r'|\d{1,2}\s*[-./ ]?\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*[-./, ]?\s*\d{2,4})')
+MFG_RX = re.compile(r'(?:\bmfg\b\.?|\bmanuf\w*[.,]?\s*date|\bdate\s+of\s+manuf\w*|\bmanufactured\s+on|\bproduction\s+date|\bdate\s+of\s+production'
+                    r'|\bprod\.?\s*date|تاريخ\s*(?:ال)?(?:تصنيع|إنتاج|انتاج))[^\n]{0,30}?' + DATE_SHOWN, re.I)
+EXPIRY_RX = re.compile(r'(?:\bexp\b\.?|\bexpiry\b|\bexpiration\b|\bdate\s+of\s+expiry|\buse\s+(?:before|by)\b|تاريخ\s*(?:ال)?انتهاء'
+                       r'|انتهاء\s*(?:ال)?صلاحية)[^\n]{0,30}?' + DATE_SHOWN, re.I)
 
 
 def filed_here(s, meta):
@@ -670,8 +681,10 @@ class Store:
                 pass
         if txt and txt_kind == 'coa' and s.req_id == 'M1-35':                     # an API's CoA: batch, manufacture, expiry (or retest)
             b = (_extract.fields_for('coa', filename, txt).get('batches') or [{}])[0]
-            gaps = [(en, ar) for en, ar, ok in (('batch number', 'رقم التشغيلة', b.get('no')), ('manufacturing date', 'تاريخ التصنيع', b.get('date')),
-                                                ('expiry or retest date', 'تاريخ الانتهاء أو إعادة التحليل', b.get('expiry') or RETEST_RX.search(txt)))
+            gaps = [(en, ar) for en, ar, ok in (('batch number', 'رقم التشغيلة', b.get('no')),
+                                                ('manufacturing date', 'تاريخ التصنيع', b.get('date') or MFG_RX.search(txt)),
+                                                ('expiry or retest date', 'تاريخ الانتهاء أو إعادة التحليل',
+                                                 b.get('expiry') or EXPIRY_RX.search(txt) or RETEST_RX.search(txt)))
                     if not ok]
             if gaps:
                 rep.findings.append(Finding('COA-DATA', 'warn',
@@ -790,9 +803,9 @@ class Store:
                              'ارفع الملف أولًا: المرجع الخارجي ليس له ملف يُصلَح.')
         s = next((x for x in self.slots(did) if x.slot_id == d['slot_id']), None)
         dz = self.dossier(did)
-        fixes.DOC_INFO = {'/Title': d['title'] or (s.title['en'] if s else d['filename']), '/Subject': f"{s.ctd} {s.title['en']}" if s else '',
-                          '/Author': (dz['envelope'] or {}).get('applicant') or '', '/Keywords': (dz['product'] or {}).get('name') or ''}
-        r = fixes.apply(self.blob_path(d['sha256']), d['findings'], d['doc_class'], authority=self.authority_id(did))
+        info = {'/Title': d['title'] or (s.title['en'] if s else d['filename']), '/Subject': f"{s.ctd} {s.title['en']}" if s else '',
+                '/Author': (dz['envelope'] or {}).get('applicant') or '', '/Keywords': (dz['product'] or {}).get('name') or ''}
+        r = fixes.apply(self.blob_path(d['sha256']), d['findings'], d['doc_class'], authority=self.authority_id(did), info=info)
         new = None
         if r['data']:
             from .. import extract as _extract

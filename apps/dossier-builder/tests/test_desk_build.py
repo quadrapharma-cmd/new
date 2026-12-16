@@ -333,6 +333,38 @@ def test_a_document_of_his_supplied_for_an_item_on_the_build_list_takes_it_off_t
     assert {one, two}.isdisjoint(x['item'] for x in json.loads((w.root / 'built.json').read_text(encoding='utf-8')))
 
 
+def test_a_supplied_copy_has_its_items_title_in_its_properties(built, tmp_path):
+    """A document of his supplied for an item has the item's title in its properties, as a written one has (a real dossier, 16/12:
+    a maker's stability data supplied from his Drive had none, so the review asked for one, while the step had said «title set»).
+    With no title known, the step does not say it wrote one. Made-up documents, on a copy of the test dossier."""
+    import shutil
+    import pikepdf
+    from fixtures_pdf import make_pdf
+    from dossier_engine.checks.pdf import check
+    from dossier_engine.combined import supplied
+    w0, _ = built
+    w = Work(tmp_path / 'work')
+    shutil.copytree(w0.root, w.root, dirs_exist_ok=True)
+    code, out = wk('stage', w.root, 'build')
+    assert code == 0, out
+    rec = json.loads((w.root / 'build.json').read_text(encoding='utf-8'))
+    one = next(x['item'] for x in rec['items'] if x['state'] == 'to do' and not x.get('generator'))
+    pdf = tmp_path / 'found.pdf'
+    make_pdf(pdf, 'A made-up company document found in the dossier')
+    with pikepdf.open(pdf) as p:
+        assert not p.docinfo.get('/Title')
+    code, out = bt(w.root, 'supply', one, pdf, '--seen', 'مستند مصطنع من الشركة وُجد في الملف، مؤرخ 01/10/2026 (made-up)')
+    assert code == 0, out
+    got = next(x for x in json.loads((w.root / 'supplied.json').read_text(encoding='utf-8')) if x['item'] == one)
+    with pikepdf.open(got['pdf']) as p:
+        assert str(p.docinfo.get('/Title')) == ' — '.join(x for x in (got['title'], got.get('substance')) if x) and got['title']
+        assert str(p.docinfo.get('/Subject')).endswith(got['title'])                       # the step says «title and subject»
+    assert 'PDF-INFO' not in {f.rule for f in check(got['pdf'], doc_class='company_technical').findings}
+    bare = supplied.prepare(w, pdf, tmp_path / 'bare.pdf', 'company_technical')          # no title given
+    assert not any('العنوان' in x for x in bare['done'])
+    assert 'PDF-INFO' in {f.rule for f in check(str(tmp_path / 'bare.pdf'), doc_class='company_technical').findings}
+
+
 def test_two_makers_certificates_supplied_under_one_title_stay_two_documents(built, tmp_path):
     """A real dossier (13/12): he supplied the supplier's certificate of analysis for two makers. Both items carry one title
     at one Module 1 heading, so both documents took one file name: the second file took the first's place on disk, the

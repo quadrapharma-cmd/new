@@ -14,7 +14,7 @@ import yaml
 
 from dossier_engine.yamlfast import load as yload
 
-from .docx_kit import new_doc, para, table, _has_ar
+from .docx_kit import new_doc, para, table, heading, _has_ar
 
 PACK = Path(__file__).resolve().parents[3] / 'rulepacks' / 'eda.ctd.nta065.v5'
 LIB_FILE = PACK / 'templates' / 'library.yaml'
@@ -449,7 +449,7 @@ def render(entry, answers, ctx, out, lang=None, title=None, draft=True):
     ar = lang == 'ar'
     d = new_doc(draft=draft)
     t = title or ctx['requirement']['title']
-    para(d, t.get('ar') if ar else t.get('en'), ar=ar, bold=True, size=15)
+    heading(para(d, t.get('ar') if ar else t.get('en'), ar=ar, bold=True, size=15), 1)      # the bookmarks: the title, its sections
     head = f"{ctx['requirement']['ctd']} · {ctx['requirement']['id']} · {ctx.get('date')}"
     para(d, head, size=9)
     p = ctx.get('product') or {}
@@ -458,7 +458,7 @@ def render(entry, answers, ctx, out, lang=None, title=None, draft=True):
     secs = answers.get('sections') or {}
     for s in entry.get('sections') or []:
         title_s = s['title']['ar'] if ar else s['title']['en']
-        para(d, title_s, ar=ar, bold=True, size=12)
+        heading(para(d, title_s, ar=ar, bold=True, size=12), 2)
         val = secs.get(s['id'])
         if s['kind'] == 'table':
             rows = (val or {}).get('rows') if isinstance(val, dict) else (val if isinstance(val, list) and val and isinstance(val[0], list) else None)
@@ -497,7 +497,7 @@ def render(entry, answers, ctx, out, lang=None, title=None, draft=True):
                 'Print on company letterhead, sign by the authorised person, stamp and date, then scan and upload in place of this draft.', ar=ar, size=9)
     gaps = answers.get('gaps') or []
     if gaps:
-        para(d, 'ما ينقص هذه المسودة' if ar else 'Gaps in this draft', ar=ar, bold=True, size=12)
+        heading(para(d, 'ما ينقص هذه المسودة' if ar else 'Gaps in this draft', ar=ar, bold=True, size=12), 2)
         table(d, ['البند' if ar else 'Missing', 'السبب / المصدر' if ar else 'Why / where to get it'], [[_s(g.get('ar') if ar and g.get('ar') else g.get('what')), _s(g.get('why'))] for g in gaps], ar=ar)
     if answers.get('notes'):
         para(d, ('ملاحظات للمراجع: ' if ar else 'Notes for the reviewer: ') + _s(answers['notes']), ar=ar or _has_ar(_s(answers['notes'])), size=9)

@@ -105,6 +105,49 @@ def test_draft_from_the_browser_models_answers(app):
     assert j['document']['meta']['sources'] == {'actives': 'coa.pdf'} and j['document']['meta']['lang'] == 'ar'
 
 
+def test_a_written_documents_title_and_sections_are_its_bookmarks(app, tmp_path):
+    """The title and each section of a written document are headings, their look unchanged, so its PDF carries bookmarks: a
+    specification of ten pages or more passes the authority's bookmark check (NTA065-BM; a real dossier, 16/12: a 1.2.3.2
+    specification grew to ten pages on the company's letterhead and had none)."""
+    import pikepdf
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+    from dossier_engine.checks.pdf import check
+    from dossier_engine.generate.docx_kit import find_soffice, to_pdf
+    c, did = app
+    slot = slot_of(c, did, 'M1-36')
+    rows = [[f'Example acid {i}', 'Assay', '98.0–102.0 %', 'HPLC', 'Ph. Eur. 11.0'] for i in range(600)]
+    answers = {'sections': {'product': {'trade_name': 'Dermacure', 'dosage_form': 'Topical powder', 'strength': '3.5 mg/g'},
+                            'actives': {'rows': rows}, 'inactives': {'rows': [['Talc', 'Ph. Eur.', 'Identification', 'IR', 'Ph. Eur. 11.0']]},
+                            'signature': {'signatory': 'Dr. Example', 'signatory_title': 'QA Manager', 'company': 'Example Pharm'}},
+               'gaps': [{'what': 'Pharmacopoeia edition of the API monograph', 'why': 'not stated in the documents'}]}
+    r = c.post(f"/api/dossiers/{did}/slots/{slot['slot_id']}/draft", json={'answers': answers, 'lang': 'en'}, headers=H)
+    assert r.status_code == 201, r.text
+    blob = c.get(f"/api/dossiers/{did}/documents/{r.json()['document']['id']}/file").content
+    d = Document(io.BytesIO(blob))
+    level = {p.text: p._p.pPr.find(qn('w:outlineLvl')).get(qn('w:val')) for p in d.paragraphs
+             if p._p.pPr is not None and p._p.pPr.find(qn('w:outlineLvl')) is not None}
+    title = d.paragraphs[0].text
+    sections = {'Product identification', 'Specifications of the active substances', 'Gaps in this draft'}
+    assert level[title] == '0' and all(level.get(s) == '1' for s in sections), level
+    assert sum(v == '0' for v in level.values()) == 1                                # the body and the table rows are no headings
+    head = d.paragraphs[0]                                                           # the look as it was: no style of its own
+    assert head.style.name == 'Normal' and head.runs[0].bold and head.runs[0].font.size == Pt(15)
+    if not find_soffice():
+        pytest.skip('LibreOffice is not on this machine: the PDF part needs it')
+    src = tmp_path / 'spec.docx'
+    src.write_bytes(blob)
+    pdf = to_pdf(src)
+    with pikepdf.open(pdf) as p:
+        assert len(p.pages) >= 10
+        with p.open_outline() as o:
+            top = list(o.root)
+            assert [t.title for t in top] == [title] and sections <= {k.title for k in top[0].children}
+        assert p.Root.get('/PageMode') == '/UseOutlines'
+    rules = {f.rule for f in check(str(pdf), doc_class='company_technical').findings}
+    assert 'NTA065-BM' not in rules and 'PDF-VIEW' not in rules, rules
+
+
 def test_draft_with_the_servers_model(app, monkeypatch):
     c, did = app
     seen = {}

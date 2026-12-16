@@ -112,12 +112,14 @@ def make_searchable(path, w, log):
     return sum(after), len(after), max(0, sum(after) - sum(before)), note
 
 
-def form(path, doc_class):
-    """The PDF rules on the file, and what the program may fix, fixed in place: {done, refused, still} (Arabic, for the page)."""
+def form(path, doc_class, title=None, subject=None):
+    """The PDF rules on the file, and what the program may fix, fixed in place: {done, refused, still} (Arabic, for the page).
+    title, subject: written in its properties when it has no title (its item's, as a written document's is)."""
     from .. import fixes
     from ..checks.pdf import check
     report = check(str(path), doc_class=doc_class)
-    got = fixes.apply(str(path), [f.to_dict() for f in report.findings], doc_class)
+    got = fixes.apply(str(path), [f.to_dict() for f in report.findings], doc_class,
+                      info={'/Title': title, '/Subject': subject or ''} if title else {})
     if got.get('data'):
         Path(path).write_bytes(got['data'])
     after = check(str(path), doc_class=doc_class)
@@ -128,7 +130,7 @@ def form(path, doc_class):
             'warn': [f.ar for f in after.findings if f.severity != 'block'][:6]}
 
 
-def prepare(work, src, dst, doc_class='company_technical', pages=None):
+def prepare(work, src, dst, doc_class='company_technical', pages=None, title=None, subject=None):
     """The supplied file through the steps, to dst. → {state: 'ready'|'refused', why: [...], done: [...], warn: [...], pages,
     searchable}. Unfit: it cannot be made a document at all."""
     w = work if isinstance(work, Work) else Work(work)
@@ -138,7 +140,7 @@ def prepare(work, src, dst, doc_class='company_technical', pages=None):
         cur = Path(tmp) / 'doc.pdf'
         as_pdf(src, cur, tmp, pages)
         searchable, n, read, note = make_searchable(cur, w, dst.with_suffix('.ocr.log'))
-        f = form(cur, doc_class)
+        f = form(cur, doc_class, title, subject)
         why = [x['ar'] for x in f['still']]
         if searchable < n:
             why.append(f'صفحات بلا نص بعد التعرف الضوئي: {n - searchable} من {n}'

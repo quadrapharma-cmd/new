@@ -147,6 +147,19 @@ def para(doc_or_cell, text, ar=False, bold=False, size=None, align=None, bullet=
     return p
 
 
+def heading(p, level):
+    """Paragraph `p` made a heading at `level` (1: the document's title, 2: a section of it), its look unchanged: Word's navigation
+    pane and the PDF's bookmarks are made from it. A written document of ten pages or more without bookmarks fails the authority's
+    check (NTA065-BM; a real dossier, 16/12: a 1.2.3.2 specification grew to ten pages on the company's letterhead)."""
+    pPr = p._p.get_or_add_pPr()
+    for old in pPr.findall(qn('w:outlineLvl')):
+        pPr.remove(old)
+    e = OxmlElement('w:outlineLvl')
+    e.set(qn('w:val'), str(max(0, min(8, level - 1))))
+    pPr.insert_element_before(e, 'w:divId', 'w:cnfStyle', 'w:rPr', 'w:sectPr', 'w:pPrChange')
+    return p
+
+
 def _szcs(size):
     e = OxmlElement('w:szCs')
     e.set(qn('w:val'), str(int(size * 2)))

@@ -490,8 +490,29 @@ def month_words(m):
     return count(m, 'شهر') if m % 12 or y < 3 else f"{m} شهرًا ({y} {'سنوات' if y <= 10 else 'سنة'})"
 
 
-def facts_of(w, docs, page, texts):
-    """Each fact with every place it is stated: {key, name, kind, values: [{value, shown, sources: [{doc, page, in}]}], conflict}."""
+def api_nodes_of(slots):
+    """The numbers — the authority's and the eCTD's — that only an active substance's own items carry (an item per API,
+    `req@api`): a document filed under one is that substance's, though it sits in no item (a Module 1 received in the
+    authority's own layout: its 1.2.3.1 CoAs, its 1.1.12 import approvals)."""
+    per, rest = set(), set()
+    for s in slots:
+        (per if '@' in (s.slot_id or '') else rest).update(n for n in (s.ctd, *(s.ectd or [])) if n)
+    return frozenset(per - rest)
+
+
+def of_an_api(d, api_nodes):
+    """Whether document `d` is an active substance's own (its CoA, its maker's letter, its import approval): by its item when it
+    has one (an item per API, or the substance it was given for), else by the number it is filed under."""
+    if d.get('substance') or '@' in (d.get('slot') or ''):
+        return True
+    return not d.get('slot') and (d.get('ctd') or '') in api_nodes
+
+
+def facts_of(w, docs, page, texts, api_nodes=frozenset()):
+    """Each fact with every place it is stated: {key, name, kind, values: [{value, shown, sources: [{doc, page, in}]}], conflict}.
+    The product's shelf life and storage are not read in an active substance's own documents (`api_nodes`, api_nodes_of): a
+    maker's letter giving its API «Duration of shelf life 6 years», an API supplier's «Shelf life: 36 months», was read as the
+    product's (a real dossier, 16/12: a conflict that is not one)."""
     by_id = {d['id']: d for d in docs}
     found = defaultdict(lambda: defaultdict(list))         # key -> normalised value -> sources
 
@@ -505,9 +526,12 @@ def facts_of(w, docs, page, texts):
     shown = {}
     for d in docs:
         sec = d.get('ctd') or ''
+        an_api = of_an_api(d, api_nodes)
         for key, _name, pats, only, never in FACTS:
             if (only and not sec.startswith(only)) or (never and sec.startswith(never)):
                 continue
+            if an_api and key in ('shelf_life', 'storage'):
+                continue                                                     # the substance's, not the product's
             for pn, inn, t in doc_pages(d):
                 t = norm(t)
                 for rx in pats:
@@ -1307,7 +1331,7 @@ def build(work, country=None, at=None):
         slots = st.slots(did)
         page = Checker(w).page
         docs, texts = documents_of(w, made, page, package_of(w, at))
-        facts = facts_of(w, docs, page, texts)
+        facts = facts_of(w, docs, page, texts, api_nodes_of(slots))
         findings = findings_of(w, docs)
         rv, review = review_of(w, slots)
         lib = Library()

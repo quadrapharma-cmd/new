@@ -48,6 +48,10 @@ LABEL = {'remove_security': ('Security restrictions removed', 'تمت إزالة
          'make_searchable': ('Searchable: the pages read (OCR, Arabic and English) and their text added under the image — the page looks the same',
                              'صار قابلًا للبحث: قُرئت الصفحات (قراءة ضوئية بالعربية والإنجليزية) ووُضع نصها تحت الصورة — وشكل الصفحة كما هو')}
 DOC_INFO = {}                                         # the title and subject an apply() call gives the document (set by the caller)
+# nothing to write as the title: the fix is refused as it is, never «done» (a supplied copy was told «title set» and had none: a real
+# dossier, 16/12)
+NO_TITLE = ('The document\'s title is not known here, so it was not written: set it in the document\'s properties.',
+            'لم يُعرف هنا عنوان المستند فلم يُكتب: اكتبه في خصائص المستند.')
 
 
 def set_version_17(data):
@@ -86,7 +90,7 @@ def is_signed(path):
     return b'/ByteRange' in Path(path).read_bytes()
 
 
-def _rewrite(src, dst, op):
+def _rewrite(src, dst, op, info=None):
     rd = PdfReader(str(src), strict=False)
     if rd.is_encrypted and not rd.decrypt(''):
         raise RuntimeError('password required to open')
@@ -114,10 +118,8 @@ def _rewrite(src, dst, op):
                 d = dest.get_object() if dest is not None and hasattr(dest, 'get_object') else dest
                 if isinstance(d, ArrayObject) and len(d) >= 5 and str(d[1]) == '/XYZ':
                     d[4] = NullObject()
-    if op == 'doc_info':
-        info = {k: v for k, v in DOC_INFO.items() if v}
-        if info:
-            w.add_metadata(info)
+    if op == 'doc_info' and info:
+        w.add_metadata(info)
     w.pdf_header = '%PDF-1.7'
     with open(dst, 'wb') as f:
         w.write(f)
@@ -301,7 +303,7 @@ def _pc_remove_security(src, dst):
         _rewrite(src, dst, 'remove_security')
 
 
-def _pc_op(cur, nxt, op, findings):
+def _pc_op(cur, nxt, op, findings, info=None):
     """The operation by PdfCraft; False when PdfCraft has no tool for it (the pypdf way is used)."""
     from . import pdfcraft
     if op == 'repair':
@@ -324,8 +326,7 @@ def _pc_op(cur, nxt, op, findings):
     elif op == 'show_bookmarks':
         _pc_job(cur, nxt, [('doc_initial_view', {'doc': 1, 'navigation': 'bookmarks'})])
     elif op == 'doc_info':
-        info = {k: v for k, v in DOC_INFO.items() if v}
-        _pc_job(cur, nxt, [('doc_set_info', {'doc': 1, 'key': k.lstrip('/'), 'value': str(v)}) for k, v in info.items()])
+        _pc_job(cur, nxt, [('doc_set_info', {'doc': 1, 'key': k.lstrip('/'), 'value': str(v)}) for k, v in (info or {}).items()])
     elif op == 'make_searchable':
         got = pdfcraft.ocr(Path(cur).read_bytes())
         if not got or not got[0]:
@@ -381,10 +382,12 @@ def _browser_searchable(cur, nxt, origin):
                       'لم يُقرأ أي نص من الصفحات (المسح فارغ أو غير واضح): أعد مسحه.')
 
 
-def apply(path, findings, doc_class, authority=None):
-    """Returns {'data': bytes|None, 'done': [...], 'refused': [...], 'report': check Report of the result}."""
+def apply(path, findings, doc_class, authority=None, info=None):
+    """Returns {'data': bytes|None, 'done': [...], 'refused': [...], 'report': check Report of the result}. info: the title and
+    subject to write ({'/Title': …}), given by the caller; None: DOC_INFO, as the caller set it."""
     from . import pdfcraft
     ops = ops_for(findings)
+    info = {k: v for k, v in (DOC_INFO if info is None else info).items() if v}
     done, refused = [], []
     if not ops:
         return {'data': None, 'done': [], 'refused': [], 'report': None}
@@ -405,6 +408,9 @@ def apply(path, findings, doc_class, authority=None):
                                 'ar': 'هذا التعديل على مستند جهة خارجية أو الهيئة لا يحق إلا للجهة المُصدِرة — اطلبه منها.'})
                 continue
             nxt = Path(d) / f'v{i}.pdf'
+            if op == 'doc_info' and not info:
+                refused.append({'op': op, 'en': NO_TITLE[0], 'ar': NO_TITLE[1]})
+                continue
             if op == 'pdf_version_normalise':              # the version line only: every other byte stays, so no pixel check is needed
                 v17 = set_version_17(cur.read_bytes())
                 if v17 is None and re.match(rb'%PDF-(1\.[4-7]|2\.0)', cur.read_bytes()[:16]) and cur.name != 'v0.pdf':
@@ -422,11 +428,11 @@ def apply(path, findings, doc_class, authority=None):
                 if op == 'make_searchable' and not pdfcraft.ocr_info() and _extract.reads_in_browser():
                     _browser_searchable(cur, nxt, origin)          # the browser edition: the page's reading, written invisibly
                     layered = True
-                elif not (pdfcraft.available() and _pc_op(cur, nxt, op, findings)):
+                elif not (pdfcraft.available() and _pc_op(cur, nxt, op, findings, info)):
                     if op in PDFCRAFT_ONLY:
                         raise Refused('This needs PdfCraft, which is not on this machine (the desktop and company editions have it).',
                                       'أدوات PDF لم تجهز في هذه الصفحة بعد: انتظر لحظات ثم أعد المحاولة.')
-                    {'add_bookmarks': lambda: _bookmarks(cur, nxt)}.get(op, lambda: _rewrite(cur, nxt, op))()
+                    {'add_bookmarks': lambda: _bookmarks(cur, nxt)}.get(op, lambda: _rewrite(cur, nxt, op, info))()
             except Refused as e:
                 refused.append({'op': op, 'en': e.en, 'ar': e.ar})
                 continue
