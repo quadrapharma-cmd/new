@@ -2332,6 +2332,59 @@ def test_in_the_review_each_item_takes_his_word_its_file_and_a_note_and_one_pres
     assert pg.evaluate("getComputedStyle(document.querySelector('#room-send')).position") == 'sticky'
 
 
+def test_at_the_end_of_the_review_a_box_always_takes_his_notes_on_the_whole_file_and_one_press_sends_them(make):
+    """His words of 16/12: «وقفت في الاخر بدون اي سبب او حاجة مفهومة» — the file ended with nothing left for eBOX to fix itself and no
+    clear place for his notes. The end of the review tab always holds a box for his notes on the whole file; «أرسل ملاحظتك إلى eBOX»
+    keeps the note (a line for each point) with his send in one press; each stays under the box, said sent, then read by eBOX, then
+    with eBOX's answer, as its record says."""
+    out, files, _ = ctd_copy()
+    room = room_record(out, files)
+    room['todo'] = {'notes': 0, 'write': 0, 'sign': 22}                  # all that is left waits on him or on others
+    pg = room_page(make, room, out, hash='#room')
+    at(pg, 'room')
+    # at the end of the tab, after the items, before the bar of what waits; no «صحّح ملاحظات المراجعة» with nothing to fix
+    assert pg.evaluate("(() => { const b = document.querySelector('#room-fn'), n = b.nextElementSibling;"
+                       " return !!(document.querySelector('#room-two').compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && (!n || n.id === 'room-send'); })()")
+    assert pg.inner_text('#room-fn-h') == 'ملاحظاتك على الملف' and not pg.query_selector('#room-fn-list') and not pg.query_selector('#room-send [data-room-fix]')
+    assert pg.inner_text('#room-fn [data-room-fn]') == 'أرسل ملاحظتك إلى eBOX'
+    # nothing typed: said, nothing sent
+    pg.click('[data-room-fn]')
+    assert pg.inner_text('#room-fn [data-msg=fn]') == 'اكتب ملاحظتك أولًا.' and pg.evaluate('document.activeElement.tagName') == 'TEXTAREA'
+    assert not sent(pg) and 'notes' not in doc(pg, 'runs/' + SID)
+    # his note, a line for each point: kept with his send in one press
+    pg.fill('#room-fn textarea', '  الختم   غير واضح في المستندات المكتوبة.\n\nوأين شهادة التركيب؟ ')
+    pg.click('[data-room-fn]')
+    until(pg, "!!(window.__docs.get('runs/%s') || {}).review" % SID)
+    run = doc(pg, 'runs/' + SID)
+    (k, n), = run['notes'].items()
+    text = 'الختم غير واضح في المستندات المكتوبة.\nوأين شهادة التركيب؟'
+    assert (n['slot'], n['text'], n['at']) == ('file:' + run['review']['id'], text, run['review']['at']) and 'file' in k
+    assert [x['text'] for x in sent(pg)] == [f'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «Examplin» ({SID}).']
+    li = '#room-fn-list li[data-fn="%s"]' % n['slot']
+    pg.wait_for_selector(li + '[data-state="sent"]')
+    assert 'أُرسل إلى eBOX' in pg.inner_text(li) and pg.inner_text(li + ' p') == text and pg.input_value('#room-fn textarea') == ''
+    assert pg.inner_text('#room-send [data-msg=room]') == 'أُرسل إلى eBOX: يعمل الآن، ويحدّث هذا التبويب بنفسه.' and not pg.query_selector('#room-fn [data-msg]')
+    # eBOX's record: it reached eBOX, then its answer
+    later = json.loads(json.dumps(room))
+    later['fn'] = [[n['slot'], n['at'], None]]
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    pg.wait_for_selector(li + '[data-state="read"]')
+    assert 'وصلت ملاحظتك إلى eBOX، ولم يردّ عليها بعد.' in pg.inner_text(li) and 'أُرسل إلى eBOX' not in pg.inner_text(li)
+    answer = 'وُضع الختم بدقة أعلى على المستندات المكتوبة كلها؛ وشهادة التركيب تُطلب من الشركة في قائمتها.'
+    later.update(request=run['review']['id'], fn=[[n['slot'], n['at'], answer]])
+    pg.evaluate('([p, d]) => window.__seed(p, d)', [f'runs/{SID}/steps/room', later])
+    pg.wait_for_selector(li + '[data-state="answered"]')
+    assert 'ردّ eBOX: ' + answer in pg.inner_text(li)
+    # a second note goes under the first; on a phone the page does not widen
+    pg.fill('#room-fn textarea', 'راجِع اسم المفوَّض بالتوقيع.')
+    pg.click('[data-room-fn]')
+    until(pg, "document.querySelectorAll('#room-fn-list li').length === 2")
+    assert pg.get_attribute('#room-fn-list li:first-child', 'data-fn') == n['slot'] and len(sent(pg)) == 2
+    assert pg.get_attribute('#room-fn-list li:last-child', 'data-state') == 'sent'
+    pg.set_viewport_size({'width': 390, 'height': 800})
+    assert pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+
 def test_in_the_review_files_whose_items_he_leaves_to_claude_are_cut_into_their_items_or_write_one(make, tmp_path):
     """His words of 6/12: «اي ملف يتم إضافته ياخد منك كل الخطوات اللازمة لقرايته و فهمه و تقطيعه و تجهيزه ليطابق البند المطلوب او انت
     تستفاد منه في إنشاء مستند ناقص». Files whose items he does not know go into one box in the review, several at once; eBOX reads

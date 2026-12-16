@@ -837,6 +837,62 @@ def test_his_word_from_the_review_reaches_the_list_and_his_notes_wait_for_claude
     assert driver.bundle_of(c, driver.state_of(c))['room'] == json.loads((c / driver.ROOM_NOTES).read_text(encoding='utf-8'))
 
 
+def test_his_notes_on_the_whole_file_wait_for_claudes_answer_as_an_items_do_and_the_record_says_the_last_of_them(ran, tmp_path):
+    """The box at the end of the review (his words of 16/12: «وقفت في الاخر بدون اي سبب او حاجة مفهومة»): each of his notes on the
+    whole file comes under its own slot `file:<id>`. `said` keeps it with its lines; `next` counts it with his other notes; `room
+    <dir> notes` lists it as the whole file's; `room <dir> answer` answers it, at more length than an item's; the record says the
+    last of them (`fn`: slot, its time as the page kept it, the answer) and no item takes one; what he sent is answered whole only
+    once they are."""
+    d, w, seen = ran
+    c = copy_of(d, tmp_path / 's-test-1-file-notes')
+    key = lambda s: re.sub(r'[^A-Za-z0-9_-]', lambda m: '~%x~' % ord(m.group()), s)        # noqa: E731  as the page names it
+    doc = json.loads((c / 'run.json').read_text(encoding='utf-8'))
+
+    def page(**more):
+        doc.update(more)
+        (c / 'page-run.json').write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        code, out = drv('said', c, c / 'page-run.json')
+        assert code == 0, out
+        return json.loads(out)
+
+    def room():
+        code, out = drv('room', c, 'view')
+        assert code == 0, out
+        v = json.loads((c / 'views' / 'room.json').read_text(encoding='utf-8'))
+        return v, {i['s']: i for mod in v['modules'] for g in mod['groups'] for i in g['items']}
+
+    one, two = 'file:rfn1', 'file:rfn2'
+    got = page(notes={key(one): {'slot': one, 'text': '  الختم   غير واضح في المستندات المكتوبة.\n\n  وأين شهادة التركيب؟ ', 'at': '2026-12-16T19:00:00.000Z'}},
+               review={'id': 'rv-f1', 'at': '2026-12-16T19:00:00.000Z'})
+    assert got['notes'] == 1
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-f1', 'files': False, 'notes': 1, 'reqs': 0}
+    text = 'الختم غير واضح في المستندات المكتوبة.\nوأين شهادة التركيب؟'
+    code, out = drv('room', c, 'notes')
+    assert code == 0 and json.loads(out) == {'notes': [{'slot': one, 'ctd': '', 'title': 'الملف كله', 'state': None, 'note': text,
+                                                         'at': '2026-12-16T19:00:00.000Z'}], 'answered': 0}
+    v, items = room()
+    assert v['fn'] == [[one, '2026-12-16T19:00:00.000Z', None]] and 'request' not in v and not any('nt' in i for i in items.values())
+    answer = 'وُضع الختم بدقة أعلى على المستندات المكتوبة كلها، وطُلبت شهادة التركيب من الشركة في قائمتها. ' * 9
+    assert driver.ANSWER_MOST < len(answer.strip()) < driver.FILE_ANSWER_MOST
+    code, out = drv('room', c, 'answer', one, answer)
+    assert code == 0 and json.loads(out)['left'] == 0, out
+    v, _ = room()
+    assert v['fn'] == [[one, '2026-12-16T19:00:00.000Z', answer.strip()]] and v['request'] == 'rv-f1'
+    assert json.loads(drv('next', c)[1])['do'] is None
+    # a second waits; the first stays answered, both said in their order
+    page(notes=dict(doc['notes'], **{key(two): {'slot': two, 'text': 'راجِع اسم المفوَّض بالتوقيع.', 'at': '2026-12-16T19:30:00.000Z'}}),
+         review={'id': 'rv-f2', 'at': '2026-12-16T19:30:00.000Z'})
+    assert json.loads(drv('next', c)[1]) == {'do': 'review', 'request': 'rv-f2', 'files': False, 'notes': 1, 'reqs': 0}
+    v, _ = room()
+    assert v['fn'] == [[one, '2026-12-16T19:00:00.000Z', answer.strip()], [two, '2026-12-16T19:30:00.000Z', None]] and v['request'] == 'rv-f1'
+    # the record says the last ten of them
+    page(notes=dict(doc['notes'], **{key(f'file:rfm{i:02}'): {'slot': f'file:rfm{i:02}', 'text': f'ملاحظة {i}.', 'at': f'2026-12-16T20:{i:02}:00.000Z'}
+                                     for i in range(10)}), review={'id': 'rv-f3', 'at': '2026-12-16T20:30:00.000Z'})
+    v, _ = room()
+    assert [x[0] for x in v['fn']] == [f'file:rfm{i:02}' for i in range(10)]
+    assert len(json.loads(drv('room', c, 'notes')[1])['notes']) == 11      # all that wait are listed for Claude
+
+
 def test_his_press_to_build_the_file_again_serves_his_send_first_then_step_8_for_an_item_to_write_then_9_and_10(ran, tmp_path):
     """«حدّث الملف بما أضفت» (STEPS.md §4d): the page asks steps 9 and 10 again, each with the press's id (`update`). `next` gives
     what he sent first (his send from the review), then step 8 again while an item he chose to have written since step 8 ended

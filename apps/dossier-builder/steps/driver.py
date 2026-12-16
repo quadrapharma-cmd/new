@@ -3257,6 +3257,9 @@ def room_fit(v):
     for i in items if big() else []:
         if i.get('nt') and i['nt'][1]:
             i['nt'][1] = cut(i['nt'][1], 160)
+    for x in v.get('fn') or [] if big() else []:      # Claude's answers to his notes on the whole file: shorter, never gone
+        if x[2]:
+            x[2] = cut(x[2], 300)
     for i in items if big() else []:
         if len(i.get('f') or []) > 3:
             i['fm'] = i.get('fm', 0) + len(i['f']) - 3
@@ -3359,6 +3362,9 @@ def room_view(d, quiet=False):
     # documents of the dossier that no item of the list holds (the eCTD stage's own list says why): named, not lost
     loose = [[cut(x.get('title'), 160), ORIGIN_W.get(x.get('origin'), '') + (f" (ص {ranges(x['pages'])})" if x.get('pages') else '')]
              for x in docs.values() if not x.get('slot') and (x.get('not_placed') or {}).get('why') == 'unplaced']
+    # his notes on the whole file, the last of them: [slot, its time as the page kept it, Claude's answer once given]
+    fn = sorted(((s, x) for s, x in rs['notes'].items() if file_note(s)), key=lambda p: str(p[1].get('at') or ''))
+    fn = [[s, x.get('at'), cut(x.get('answer'), FILE_ANSWER_MOST) if x.get('answer') else None] for s, x in fn][-FILE_NOTES_SHOWN:]
     run = read(d / 'run.json') or {}
     rv = run.get('review') if isinstance(run.get('review'), dict) else {}
     sup = run.get('supply') if isinstance(run.get('supply'), dict) else {}
@@ -3389,6 +3395,7 @@ def room_view(d, quiet=False):
     v = {'key': 'room', 'at': now(), 'of10': s10.get('request'), 'ended10': s10.get('ended'), 'zip': zinfo,
          'request': rs.get('request'), 'since10': since or None, 'write': len(to_write(d)) or None, 'eds': edits_of_run(d, run) or None,
          'fix': fix, 'todo': todo, 'asks': asks or None, 'reqs': sum(1 for q in reqs_all.values() if q.get('state') == 'wait') or None,
+         'fn': fn or None,
          'zip_note': znote, 'counts': counts, 'na': na, 'more': max(0, n - ROOM_ITEMS_MOST) or None, 'loose': loose[:100] or None,
          'sp': {k: x for k, x in sp.items() if x} or None,
          'modules': [{'m': k, 'groups': [{'g': g, 'items': its} for g, its in mods[k]['groups'].items()]}
@@ -3402,6 +3409,23 @@ def room_view(d, quiet=False):
 
 NOTE_MOST = 1000                                   # his note on an item, as the page keeps it
 ANSWER_MOST = 600                                  # Claude's answer to it
+# His notes on the whole file, from the box at the end of the review (his words of 16/12: «وقفت في الاخر بدون اي سبب او حاجة
+# مفهومة» — the file ended with no clear place for his notes): each under its own slot `file:<id>`, sent and answered as an item's
+FILE_NOTE = 'file:'
+FILE_NOTE_MOST = 4000                              # one such note, as the page keeps it
+FILE_ANSWER_MOST = 1200                            # Claude's answer to it
+FILE_NOTES_SHOWN = 10                              # the last of them the record says (each with its time and Claude's answer)
+
+
+def file_note(slot):
+    """Whether a note's slot is the whole file's (the review's last box), not an item's."""
+    return isinstance(slot, str) and slot.startswith(FILE_NOTE) and len(slot) > len(FILE_NOTE)
+
+
+def cut_lines(v, most):
+    """`cut`, its line breaks kept: his notes on the whole file are written a line for each."""
+    s = '\n'.join(x for x in (re.sub(r'\s+', ' ', y).strip() for y in str(v if v is not None else '').splitlines()) if x)
+    return s if len(s) <= most else s[:most - 1] + '…'
 
 
 def room_state(d):
@@ -3423,7 +3447,8 @@ def room_take(d, doc):
     notes = doc.get('notes') if isinstance(doc.get('notes'), dict) else {}
     now_ = {}
     for x in notes.values():
-        slot, text = (gap_slot(x.get('slot')), cut(x.get('text'), NOTE_MOST)) if isinstance(x, dict) else (None, '')
+        slot = gap_slot(x.get('slot')) if isinstance(x, dict) else None
+        text = (cut_lines(x.get('text'), FILE_NOTE_MOST) if file_note(slot) else cut(x.get('text'), NOTE_MOST)) if slot else ''
         if slot and text:
             now_[slot] = (text, x.get('at') if isinstance(x.get('at'), str) else None)
     rs, new = room_state(d), 0
@@ -3451,6 +3476,9 @@ def room_notes(d):
     for slot, x in rs['notes'].items():
         if x.get('answer'):
             continue
+        if file_note(slot):                             # his note on the whole file: no item of the list
+            out.append({'slot': slot, 'ctd': '', 'title': 'الملف كله', 'state': None, 'note': x.get('text'), 'at': x.get('at')})
+            continue
         r = by.get(slot) or {}
         it = room_item(r, {}, {}, placed, {}) if r.get('slot') else None      # the item as the review names it
         out.append({'slot': slot, 'ctd': (it or {}).get('c', r.get('ctd') or ''), 'title': (it or {}).get('t') or slot,
@@ -3467,7 +3495,7 @@ def room_answer(d, slot, text):
     if not x:
         print(f'REFUSED: {slot}: no note of his on this item (`room <dir> notes` lists those that wait).')
         return 2
-    text = cut(no_paths((text or '').strip()), ANSWER_MOST)
+    text = cut(no_paths((text or '').strip()), FILE_ANSWER_MOST if file_note(slot) else ANSWER_MOST)
     if not re.search(r'[\u0600-\u06FF]', text):
         print("REFUSED: the answer in formal Arabic: room <dir> answer <item> '<answer>'.")
         return 2

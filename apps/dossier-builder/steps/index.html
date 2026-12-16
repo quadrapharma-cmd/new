@@ -420,6 +420,10 @@ details.room-grp { margin: 0 12px 12px; }
 .room-free .line { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .room-free h3 { margin: 0; font-size: 15px; }
 .room-free li.gap { margin-inline-start: 0; }
+.room-fn { border-style: solid; }
+.room-fn textarea { min-height: 110px; font-size: 15px; background: var(--card); }
+.room-fn-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; list-style: arabic-indic; }
+.room-fn-list li > p { margin: 2px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .files .gap-parts { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
 .files .gap-parts li { display: block; border: 0; border-radius: 0; padding: 0; font-size: 12.5px; }
 .room-gaps li.gap { margin-inline-start: 0; }
@@ -4252,6 +4256,15 @@ Write the one sheet they give together, as the documents stand at the latest dat
   const sameChoice = (c, ch) => Array.isArray(ch) && c.choice === ch[0] && (clean(c.reason, 300) || null) === (ch[1] || null);
   const choiceIn = (run, s) => { const c = isMap(run.choices) ? run.choices[slotKey(s)] : null; return isMap(c) && ROOM_PICK[c.choice] ? c : null; };
   const noteIn = (run, s) => { const x = isMap(run.notes) ? run.notes[slotKey(s)] : null; return isMap(x) ? x : null; };
+  // his notes on the whole file, from the box at the end of the tab (his words of 16/12: «وقفت في الاخر بدون اي سبب او حاجة مفهومة» —
+  // the file ended with no clear place for his notes): each under its own slot `file:<id>`, sent with «أرسل ملاحظتك إلى eBOX» as his
+  // other words are; eBOX's record (`fn`: [slot, its time as kept here, eBOX's answer]) says it reached eBOX, and the answer once given
+  const FILE_NOTE = 'file:', FILE_NOTE_MOST = 4000;
+  const cleanLines = (v, n) => (typeof v === 'string' ? v.split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, n) : '');
+  const fileNotesOf = (run) => Object.values(isMap(run.notes) ? run.notes : {}).filter((x) => isMap(x) && typeof x.slot === 'string' && x.slot.startsWith(FILE_NOTE)
+    && x.slot.length > FILE_NOTE.length && cleanLines(x.text, FILE_NOTE_MOST)).sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  const fileNoteRec = (rec) => new Map((isMap(rec) && Array.isArray(rec.fn) ? rec.fn : []).filter((x) => Array.isArray(x) && typeof x[0] === 'string').map((x) => [x[0], x]));
+  const fileNoteWait = (x, run, F) => { const r = F.get(x.slot); return r && String(r[1] || '') === String(x.at || '') ? null : String(x.at || '') > reviewAt(run) ? 'unsent' : 'sent'; };
   const reviewAt = (run) => (isMap(run.review) && typeof run.review.at === 'string' ? run.review.at : '');
   // his word on an item that eBOX's record does not hold yet: [['c' his choice | 'n' his note, 'unsent' (given after his last send) | 'sent']]
   function roomWait(it, run) {
@@ -4659,7 +4672,8 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const out = { c: 0, n: 0, f: 0, e: 0, r: 0, sent: 0 };
     for (const it of allItems(rec)) for (const [k, st] of roomWait(it, run)) { if (st === 'unsent') out[k]++; else out.sent++; }
     for (const u of gapFilesOf(run)) { const st = gapOf(u, run, G)[0]; if (st === 'new') out.f++; else if (st === 'sent') out.sent++; }
-    const R = edRec(rec), at = reviewAt(run);
+    const R = edRec(rec), at = reviewAt(run), F = fileNoteRec(rec);
+    for (const x of fileNotesOf(run)) { const w = fileNoteWait(x, run, F); if (w === 'unsent') out.n++; else if (w) out.sent++; }
     for (const [i, e] of editsOf(run)) if (!edState(R, i)) { if (String(e.at || '') > at) out.e++; else out.sent++; }
     const Q = reqRec(rec), pulledR = new Set(reqsOf(run).filter(([, e]) => e.u && EDIT_ID.test(String(e.u))).map(([, e]) => String(e.u)));
     for (const [i, e] of reqsOf(run)) {                        // an edit-request eBOX has not answered (done/cannot) and he has not withdrawn
@@ -4751,10 +4765,34 @@ Write the one sheet they give together, as the documents stand at the latest dat
     if (parts) pdfSoon();
     kids.push(el('div', { class: 'room-two', id: 'room-two', 'data-front': front ? '1' : '0' }, el('div', { class: 'room-list' }, listed),
       wide || front ? roomFront(rec, parts, run, G, front ? at : null) : null));
+    kids.push(roomNotesBox(run, rec));
     kids.push(roomSendBox(run, rec, G));
     put(box, kids);
     roomFilter();
     back();
+  }
+  // the box at the end of the tab, always there: his notes on the whole file or on eBOX's work in it, one press that sends them,
+  // and under each of his notes what eBOX made of it
+  function roomNotesBox(run, rec) {
+    const sid = sidNow();
+    if (!S.db || !sid) return null;
+    const F = fileNoteRec(rec), mine = fileNotesOf(run);
+    const rows = mine.map((x) => {
+      const w = fileNoteWait(x, run, F), r = F.get(x.slot), answer = !w && r && typeof r[2] === 'string' && r[2] ? r[2] : null;
+      return el('li', { 'data-fn': x.slot, 'data-state': w || (answer ? 'answered' : 'read') },
+        el('span', { class: 's' }, 'كتبتَ ' + when(x.at), w ? waitChip(w) : null),
+        el('p', { dir: 'auto', text: cleanLines(x.text, FILE_NOTE_MOST) }),
+        w ? null : el('span', { class: 's' }, answer ? ['ردّ eBOX: ', val(answer)] : 'وصلت ملاحظتك إلى eBOX، ولم يردّ عليها بعد.'));
+    });
+    return el('section', { class: 'room-free room-fn', id: 'room-fn', 'aria-labelledby': 'room-fn-h' },
+      el('h3', { id: 'room-fn-h', text: 'ملاحظاتك على الملف' }),
+      el('p', { class: 'hint', text: 'اكتب هنا ما تراه في الملف كله أو في عمل eBOX فيه، ثم اضغط «أرسل ملاحظتك إلى eBOX»: يقرؤها eBOX ويعالجها، ويكتب ردّه تحتها هنا. '
+        + 'وللملاحظة على بند بعينه زر «ملاحظة لـ eBOX» أمام البند.' }),
+      rows.length ? el('ol', { class: 'room-fn-list', id: 'room-fn-list', 'aria-label': 'ملاحظاتك السابقة على الملف' }, rows) : null,
+      typed('textarea', sid + ':fn', { maxlength: FILE_NOTE_MOST, 'aria-label': 'ملاحظتك على الملف لـ eBOX',
+        placeholder: 'ملاحظتك على الملف لـ eBOX: ما تراه ناقصًا أو خطأً، وما تريده فيه. لكل ملاحظة سطر.' }),
+      el('div', { class: 'acts' }, el('button', { type: 'button', class: 'btn primary', 'data-room-fn': '1', disabled: S.R.busy || null }, 'أرسل ملاحظتك إلى eBOX')),
+      msgOf('fn'));
   }
   // the item in front of him (his words of 6/12: «الشجرة … عايزها تعرض المستند و تديني كنترول ازيد جدا عليها»): where it stands among
   // the items the list shows, «السابق» and «التالي» through them, all its problems, what he does in it, and its document page by page
@@ -5254,6 +5292,27 @@ Write the one sheet they give together, as the documents stand at the latest dat
       S.R.msg.room = sentWord(how);
     } finally { S.R.busy = false; paintFlow(); }
   }
+  // «أرسل ملاحظتك إلى eBOX»: his note on the whole file kept with his send, and whatever else of his waits goes with it (one press)
+  async function roomFileNote(b) {
+    const sid = sidNow(), run = runNow() || {};
+    if (!sid || S.R.busy) return;
+    if (!S.db) return flow(ROOM, 'bad', NO_STORE);
+    const key = sid + ':fn', f = keptField(key), text = cleanLines(f ? f.value : S.R.drafts[key] || '', FILE_NOTE_MOST), p = roomPending(run, roomRec() || {}, gapRec());
+    if (!text && !(p.c + p.n + p.f + p.e + p.r)) {
+      S.R.msg.fn = ['bad', 'اكتب ملاحظتك أولًا.']; S.R.rev++; paintRoom();
+      const x = keptField(key); if (x) x.focus(); return;
+    }
+    S.R.busy = true; b.disabled = true;
+    try {
+      const how = await wake(b, 'أرسلتُ ما أضفتُه في «مراجعة الملف واستكماله» — الملف «' + nameNow() + '» (' + sid + ').', (k, x) => { S.R.msg.fn = [k, x]; });
+      if (how === 'stop') return;
+      const at = new Date().toISOString(), id = rid(), files = gapFilesOf(run).some((u) => gapOf(u, run, gapRec())[0] === 'new'), slot = FILE_NOTE + id;
+      if (!(await saveRun(sid, Object.assign({ review: { id, at } }, files ? { supply: { id, at } } : {},
+        text ? { notes: { [slotKey(slot)]: { slot, text, at } } } : {})))) { S.R.msg.fn = ['bad', 'تعذّر حفظ ملاحظتك الآن. اضغط مرة أخرى.']; return; }
+      if (text) delete S.R.drafts[key];
+      S.R.msg.fn = null; S.R.msg.room = sentWord(how);
+    } finally { S.R.busy = false; S.R.rev++; paintFlow(); }
+  }
   // what eBOX's last «صحّح ملاحظات المراجعة» did, once the file was built again with it: one line of the tab's notes
   function fixSaid(rec) {
     const f = isMap(rec.fix) ? rec.fix : null, how = f && isMap(f.how) ? f.how : {};
@@ -5383,6 +5442,7 @@ Write the one sheet they give together, as the documents stand at the latest dat
     }
     if (d.ungap) return ungap(d.ungap, ROOM);
     if (d.roomSend) return roomSend(b);
+    if (d.roomFn) return roomFileNote(b);
   });
   $('[data-pane="room"]').addEventListener('keydown', (e) => {        // Enter in the line of his reason: as «حفظ الاختيار»; in the Drive link's, «أضف الرابط»
     if (e.key === 'Enter' && !e.isComposing && e.target.id === 'room-link') { e.preventDefault(); S.R.room.link = e.target.value; const go = $('[data-gd-add]'); if (go && !go.disabled) go.click(); return; }
