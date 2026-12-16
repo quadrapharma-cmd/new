@@ -5111,7 +5111,12 @@ Write the one sheet they give together, as the documents stand at the latest dat
     const by = isMap(todo.by) ? todo.by : {}, n = (k) => Math.max(0, Math.floor(+by[k] || 0));
     const kinds = [['company', 'شركتك'], ['api', 'مصنّعي المواد الفعالة'], ['authority', clean(todo.an, 80) || 'الجهة الرقابية'], ['other', 'جهات أخرى']].filter(([k]) => n(k) > 0);
     const owners = kinds.reduce((s, [k]) => s + n(k), 0), sign = Math.floor(+todo.sign || 0), choose = Math.floor(+todo.choose || 0), later = Math.floor(+todo.later || 0);
+    // a draft that lacks data its pages do not give (named at its end) is signed when they come: by eBOX itself with the seal he gave
+    const data = Math.floor(+todo.data || 0), two = data === 2;
+    const then = todo.seal ? (two ? '، ويضع eBOX عليهما ختمك وتوقيعك المسجّلين حين تصل بياناتهما ويُحدَّث الملف' : '، ويضع eBOX عليها ختمك وتوقيعك المسجّلين حين تصل بياناتها ويُحدَّث الملف')
+      : (two ? '، وتُوقَّعان وتُختمان حين تكتملان' : '، وتُوقَّع وتُختم حين تكتمل');
     const parts = [sign > 0 ? counted(sign, 'مسودة واحدة كتبها البرنامج تنتظر توقيعك وختمك', 'مسودتان كتبهما البرنامج تنتظران توقيعك وختمك', 'مسودات كتبها البرنامج تنتظر توقيعك وختمك', 'مسودةً كتبها البرنامج تنتظر توقيعك وختمك') : '',
+      data > 0 ? counted(data, 'مسودة واحدة كتبها البرنامج تنقصها بيانات مذكورة في آخرها', 'مسودتان كتبهما البرنامج تنقصهما بيانات مذكورة في آخر كلٍّ منهما', 'مسودات كتبها البرنامج تنقصها بيانات مذكورة في آخر كلٍّ منها', 'مسودةً كتبها البرنامج تنقصها بيانات مذكورة في آخر كلٍّ منها') + then : '',
       owners > 0 ? counted(owners, 'بند واحد مطلوب ناقص يُطلب', 'بندان مطلوبان ناقصان يُطلبان', 'بنود مطلوبة ناقصة تُطلب', 'بندًا مطلوبًا ناقصًا تُطلب')
         + (kinds.length === 1 ? ' من ' + kinds[0][1] : (owners === 2 ? ' ممن يصدرهما: ' : ' ممن يصدرها: ') + kinds.map(([k, w]) => AR(n(k)) + ' من ' + w).join('، و')) : '',
       choose > 0 ? counted(choose, 'بند واحد ناقص ينتظر اختيارك في بنده', 'بندان ناقصان ينتظران اختيارك في بندَيهما', 'بنود ناقصة تنتظر اختيارك في بنودها', 'بندًا ناقصًا تنتظر اختيارك في بنودها') : '',

@@ -439,7 +439,9 @@ def todo_of(work, st):
                  for i in p.get('items') or [] if i.get('slot')]
         if p.get('kind') == 'company':
             items += [{'id': x['item'], 'ctd': x.get('ctd'), 'title': title(x.get('title')) or x['req'], 'state': 'draft',
-                       'note': 'كتبه البرنامج: اطبعه ووقّعه واختمه، ثم ارفع نسخته الموقّعة.'}
+                       # a draft that lacks data its pages do not give: the data first, then it is signed (16/12)
+                       'note': 'كتبه البرنامج وتنقصه بيانات مذكورة في آخره: حين تصل يُكتب كاملًا، ثم يُوقَّع ويُختم.' if x.get('gaps') else
+                               'كتبه البرنامج: اطبعه ووقّعه واختمه، ثم ارفع نسخته الموقّعة.', **({'gaps': len(x['gaps'])} if x.get('gaps') else {})}
                       for x in bd.get('items') or [] if x.get('state') == 'built' and x.get('sign')]
         parties.append({'key': key, 'kind': p.get('kind'), 'name': p.get('name') or key, 'letter': letters.get(key), 'items': items})
     by = {g['key']: g for g in parties}

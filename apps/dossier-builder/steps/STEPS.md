@@ -166,8 +166,8 @@ asked is what the run document holds**. One line is not a step and has no run do
        plan --for <sheet id>`, `python3 $APP/steps/drive_link.py $D --reads <…>/reads --for <sheet id>`, `… take …
        --for <sheet id>`, `… place --for <sheet id>`): there is no step to mark yet, so no record is sent meanwhile. `need` is the whole
        reading (each file's name and size) and `missing` what is not there yet; a file that stands under another name
-       than the reading had it is put back where it was by `restore` itself. When `seal` is not null, Artifact `read` its
-       two assets into `seal.dir`, as they come. When `gaps` is not null (files he added for items still missing that were
+       than the reading had it is put back where it was by `restore` itself. When `seal` is not null, Artifact `read` each
+       asset it names (`stamp`, `signature`, `letterhead`) into `seal.dir`, as they come. When `gaps` is not null (files he added for items still missing that were
        given to their items): `$DRV gaps $D plan --for <sheet id>`, Artifact `read` each of its `assets.ids` into
        `assets.out_dir` (and its `drive` as §4b 1 brings them, `--for <sheet id>` on each call), then `$DRV gaps $D take
        --for <sheet id>` — each comes back with the state it had (`took` shows
@@ -350,8 +350,13 @@ dossier keeps about five times its size once worked, and up to eight times for a
   as PDF.
 - **The company's seal**: `new` (and `sheets`) print `seal` — null without his consent in the company sheet or without both
   images. With one: Artifact `read` the two assets (`seal.stamp`, `seal.signature`) into `$D/seal`, then
-  `$B seal <the stamp file> <the signature file> '<seal.name>' '<seal.title>' '<seal.said>'`. Without one, what the company
-  must sign stays a draft for him to sign.
+  `$B seal <the stamp file> <the signature file> '<seal.name>' '<seal.title>' '<seal.said>'`, and when `seal.name_en` is
+  there `--en '<seal.name_en>' '<seal.title_en>'` at its end (an English document is signed in his English name). Without
+  one, what the company must sign stays a draft for him to sign.
+- **The company's letterhead**: they print `letterhead` too — the asset id of the blank sheet he uploaded in the company
+  sheet, or null. With one: Artifact `read` it into `$D/seal`, then `$B letterhead <that file>`: every company document
+  written from then on (a draft as much as a signed one) is on the company's paper. Given before step 8, nothing else is
+  needed; given after documents were written, the steps from 8 on are run again (§5, as for a late answer).
 
 ## 4b. His files for the items still missing (when `next` gives `{"do": "gaps"}`)
 His words of 3/12: after «التالي» he goes on adding files, and every item still missing has its place to upload. Once step 7
@@ -772,7 +777,6 @@ you never write a list of titles and asset ids by hand:
 ## 7. Limits (say them, never work around them)
 - Variations («تغيير على مستحضر مسجّل») are not built by the base program yet; a sheet with `submission: variation` is read and
   cut, but its requirements are those of a new registration. Say so before step 7.
-- The company's letterhead is kept in the company sheet; the base program does not put it on the documents it writes.
 - His files: the page uploads a file of any kind and size (what the store does not take as it is — it takes PDF, pictures
   and text up to 20 MiB an asset — goes in parts inside PDFs), within the room the store has (Artifact `list`, `scope:
   assets`). A Drive file comes by its shared link whatever its size, or through his connector up to 10 MB; a larger one

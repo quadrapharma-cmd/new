@@ -441,7 +441,7 @@ def documents_of(w, made, page, pkg=None):
             if meta.get('built'):
                 b = built.get(str(Path(d['path']))) or built.get(str(Path(d['file']))) or {}     # (an edited one: its copy's file)
                 rec['written'] = {'how': meta.get('built'), 'to_sign': bool(meta.get('draft_unsigned')), 'signed': bool(b.get('signed')),
-                                  'redo': bool(meta.get('redo'))}
+                                  'redo': bool(meta.get('redo')), **({'gaps': len(b['gaps'])} if b.get('gaps') else {})}
             if meta.get('supplied'):
                 rec['supplied_as'] = meta['supplied']
             if meta.get('pi_type'):
@@ -817,7 +817,10 @@ def document_issues(docs, findings, facts, settled=None):
     for d in docs:
         iss = []
         if (d.get('written') or {}).get('to_sign'):
-            iss.append({'kind': 'to_sign', 'severity': 'major', 'text': 'مسودة كتبها البرنامج، تنتظر التوقيع والختم.'})
+            gaps = (d.get('written') or {}).get('gaps')       # data its pages do not give, named at its end: they come first
+            iss.append({'kind': 'to_sign', 'severity': 'major', **({'gaps': gaps} if gaps else {}),
+                        'text': 'مسودة كتبها البرنامج تنقصها بيانات مذكورة في آخرها، وتُوقَّع وتُختم حين تكتمل.' if gaps else
+                                'مسودة كتبها البرنامج، تنتظر التوقيع والختم.'})
         for f in (d.get('check') or {}).get('findings') or []:
             if f.get('severity') in ('block', 'warn'):
                 iss.append({'kind': 'technical', 'severity': 'major' if f['severity'] == 'block' else 'minor',

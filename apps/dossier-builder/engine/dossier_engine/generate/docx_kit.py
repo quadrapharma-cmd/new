@@ -45,6 +45,73 @@ def new_doc(landscape=False, letterhead=None, draft=True):
     return d
 
 
+LETTERHEAD = 'eBOX letterhead'      # the name of the picture of the company's sheet in a document's header: it is put once
+
+
+def letterhead_bands(image):
+    """Where a blank sheet of the company's letterhead prints: (the share of its height taken from the top by its logo band, the
+    share taken from the bottom by its footer band). The bands are the rows clearly darker than the sheet's own paper in its top and
+    bottom thirds; a light pattern over the whole sheet is paper, not a band."""
+    import numpy as np
+    from PIL import Image
+    with Image.open(image) as im:
+        g = np.asarray(im.convert('L'), dtype=np.float32)
+    h = g.shape[0]
+    paper = float(np.median(g))
+    inked = np.nonzero((g < min(200.0, paper - 40.0)).mean(axis=1) > 0.01)[0]
+    top = [r for r in inked if r < h / 3]
+    bottom = [r for r in inked if r > 2 * h / 3]
+    return ((max(top) + 1) / h if top else 0.0), ((h - min(bottom)) / h if bottom else 0.0)
+
+
+def put_letterhead(doc, image, gap=Cm(0.5)):
+    """The company's letterhead under every page of `doc`, as printed paper: the picture of its blank sheet fills the page behind
+    the text (from the header, so on every page; its proportions kept, centred, what passes the page's edge cut), and the margins
+    keep the text off its logo band and its footer band. A picture no taller than it is wide (a strip) is the head of the page
+    only. A document that has it already is left as it is. True when it was put."""
+    from PIL import Image
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+    from docx.shared import Emu
+    with Image.open(image) as im:
+        iw, ih = im.size
+    top, bottom = letterhead_bands(image)
+    strip = ih / iw <= 1.2
+    put = False
+    for s in doc.sections:
+        hdr = s.header
+        if any(e.get('name') == LETTERHEAD for e in hdr._element.iter(qn('wp:docPr'))):
+            continue
+        pw, ph = int(s.page_width), int(s.page_height)
+        k = pw / iw if strip else max(pw / iw, ph / ih)
+        cx, cy = int(iw * k), int(ih * k)
+        x, y = (pw - cx) // 2, 0 if strip else (ph - cy) // 2
+        p = hdr.paragraphs[0].insert_paragraph_before() if hdr.paragraphs else hdr.add_paragraph()
+        p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
+        run = p.add_run()
+        run.add_picture(str(image), width=Emu(cx), height=Emu(cy))
+        inline = run._r.find('.//' + qn('wp:inline'))
+        pid = inline.find(qn('wp:docPr')).get('id')
+        anchor = parse_xml(
+            f'<wp:anchor {nsdecls("wp", "a", "pic", "r")} distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" '
+            f'behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+            f'<wp:positionH relativeFrom="page"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
+            f'<wp:positionV relativeFrom="page"><wp:posOffset>{y}</wp:posOffset></wp:positionV>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+            f'<wp:docPr id="{pid}" name="{LETTERHEAD}"/><wp:cNvGraphicFramePr/></wp:anchor>')
+        anchor.append(inline.find(qn('a:graphic')))
+        inline.getparent().replace(inline, anchor)
+        head = y + int(top * cy)                                      # where its logo band ends, from the page's top
+        foot = 0 if strip else ph - (y + int((1 - bottom) * cy))      # how much of the page's foot its footer band takes
+        most = int(ph * 0.3)                                          # never more than a third of the page to one band
+        if top:
+            s.top_margin = max(int(s.top_margin), min(head + int(gap), most))
+        if bottom and not strip:
+            s.bottom_margin = max(int(s.bottom_margin), min(foot + int(gap), most))
+        put = True
+    return put
+
+
 def _rtl(p):
     ppr = p._p.get_or_add_pPr()
     b = OxmlElement('w:bidi')

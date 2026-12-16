@@ -277,7 +277,21 @@ def seal_of(inputs):
     if not (consent.get('given') and stamp.get('id') and sig.get('id')):
         return None
     return {'stamp': stamp['id'], 'signature': sig['id'], 'name': s.get('name_ar') or s.get('name_en') or '',
-            'title': s.get('title_ar') or s.get('title_en') or '', 'said': 'موافقة في ورقة بيانات الشركة بتاريخ ' + str(consent.get('at') or '')[:10]}
+            'title': s.get('title_ar') or s.get('title_en') or '', 'said': 'موافقة في ورقة بيانات الشركة بتاريخ ' + str(consent.get('at') or '')[:10],
+            **({'name_en': s['name_en'], 'title_en': s.get('title_en') or ''} if s.get('name_en') else {})}
+
+
+def letterhead_of(inputs):
+    """The asset id of the company's letterhead in its sheet (the picture or PDF of its blank sheet), or None: its own paper, put
+    on its documents without a consent."""
+    lh = (inputs.get('company') or {}).get('letterhead') or {}
+    return lh.get('id') if isinstance(lh, dict) and re.fullmatch(r'[0-9a-f]{32}', str(lh.get('id') or '')) else None
+
+
+def seal_args(seal):
+    """The build tool's `seal` words for a seal as `seal_of` (or the kept record) gives it, with the signatory's English name."""
+    return [seal['stamp'], seal['signature'], seal.get('name') or '', seal.get('title') or '', seal.get('said') or '',
+            *(['--en', seal['name_en'], seal.get('title_en') or ''] if seal.get('name_en') else [])]
 
 
 def country_of(sheet):
@@ -360,7 +374,8 @@ def new(d, inputs_file, session='session'):
     st.update({'sheet': sheet.get('id'), 'name': sheet.get('name'), 'made': st.get('made') or now()})
     write(d / 'steps.json', st)
     links, his = source_of(inputs.get('run') or {})
-    print(json.dumps({'dir': str(d), 'received': str(received), 'work': str(work), 'seal': seal_of(inputs), 'links': len(links),
+    print(json.dumps({'dir': str(d), 'received': str(received), 'work': str(work), 'seal': seal_of(inputs),
+                      'letterhead': letterhead_of(inputs), 'links': len(links),
                       'drive_files': sum(1 for e in his if e['via'] == 'drive'), 'uploads': sum(1 for e in his if e['via'] == 'upload')},
                      ensure_ascii=False, indent=1))
     return 0
@@ -390,7 +405,7 @@ def sheets(d, inputs_file):
     write(work / 'intake.json', intake)
     st.update({'sheet': sheet.get('id'), 'name': sheet.get('name')})
     write(d / 'steps.json', st)
-    print(json.dumps({'sheet': sheet.get('id'), 'seal': seal_of(inputs)}, ensure_ascii=False))
+    print(json.dumps({'sheet': sheet.get('id'), 'seal': seal_of(inputs), 'letterhead': letterhead_of(inputs)}, ensure_ascii=False))
     return 0
 
 
@@ -1963,7 +1978,7 @@ def v_fix(work, step):
     chose = chosen(work, items, asks)                   # an asked item he answered: no longer waiting for him, written with his choice
     b_rows = [[i.get('ctd') or '', title(i.get('title')) or i.get('req'),
                BUILD_STATE.get('to do' if i['item'] in chose else i.get('state'), i.get('state') or '')
-               + ('، ينتظر توقيعك وختمك' if i.get('state') == 'built' and i.get('sign') else ''),
+               + (('، تنقصه بيانات قبل توقيعه وختمه' if i.get('gaps') else '، ينتظر توقيعك وختمك') if i.get('state') == 'built' and i.get('sign') else ''),
                (f"اخترت: «{chose[i['item']]}» — يكتبه Claude." if i['item'] in chose else '')      # the base program's own words (worker.todo_of)
                or i.get('note') or (gaps(i) and 'فراغات تكملها: ' + gaps(i))
                or (i.get('how_ar') if i.get('state') == 'to do' else '') or ''] for i in items]
@@ -2040,7 +2055,8 @@ def v_report(work, step):
         for i in p.get('items') or []:
             if i.get('state') in ('missing', 'asked', 'decide', 'draft', 'refused'):
                 rows.append([p.get('name') or '', i.get('ctd') or '', i.get('title') or '',
-                             {'missing': 'ناقص', 'asked': 'طُلب', 'decide': 'قرار منك', 'draft': 'مسودة تنتظر توقيعك', 'refused': 'لم يُقبل'}.get(i['state'], ''),
+                             {'missing': 'ناقص', 'asked': 'طُلب', 'decide': 'قرار منك', 'refused': 'لم يُقبل',
+                              'draft': 'مسودة تنقصها بيانات' if i.get('gaps') else 'مسودة تنتظر توقيعك'}.get(i['state'], ''),
                              i.get('note') or ''])
     verdict = {'ready': 'جاهز', 'ready_with_risks': 'جاهز مع مخاطر', 'not_ready': 'غير جاهز'}.get(s.get('review_verdict'), '—')
     alerts = [{'tone': 'warn', 'text': n} for n in (ws.get('needs') or [])[:12]]
@@ -2273,8 +2289,9 @@ def build(d, args):
         return 1
     cmd, rest, text = args[0], [str(a) for a in args[1:]], None
     if cmd not in BUILD_CHANGES:
-        if cmd == 'seal':                               # the two images, wherever the caller stands
-            rest[:2] = [str(Path(a).resolve()) for a in rest[:2]]
+        if cmd in ('seal', 'letterhead'):               # the images, wherever the caller stands
+            n = 2 if cmd == 'seal' else 1
+            rest[:n] = [str(Path(a).resolve()) for a in rest[:n]]
         code, out = tool(work, cmd, *rest)
         if cmd == 'brief' and code == 0 and rest:      # what he gave to write it from, read before it is written
             out += gap_brief(d, item_id(work, rest[0]))
@@ -3148,7 +3165,7 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
         if x.get('origin') in ('received', 'corrected') and x.get('pages'):
             w += f" (ص {ranges(x['pages'])})"
         if (x.get('written') or {}).get('to_sign') and not (x.get('written') or {}).get('signed'):
-            w += '، ينتظر توقيعك وختمك'
+            w += '، تنقصه بيانات مذكورة في آخره، ويُوقَّع ويُختم حين تكتمل' if (x.get('written') or {}).get('gaps') else '، ينتظر توقيعك وختمك'
         if w and x.get('in_package') is False:
             w += '، خارج الملف المقدَّم'
         if w and w not in origin:
@@ -3195,14 +3212,15 @@ def room_item(r, docs, parties, placed, places, after=None, given=None):
 
 def todo_add(todo, r, it):
     """One item of the review in `todo` (room_view), what is left in it for his «صحّح ملاحظات المراجعة» (STEPS.md §4e): a draft of
-    the program's on it that waits for his signature and stamp (`sign`, each draft once); a required item still missing that step
+    the program's on it that waits for his signature and stamp (`sign`, each draft once), or first for data its pages do not give,
+    named at its end (`data`: signed and stamped when they come — by the program itself when the company gave its seal); a required item still missing that step
     8 writes (`write`: the company issues it, the program writes it, step 8 has not said it cannot, and his choice does not keep it),
     that the program gives at a later stage (`later`), that waits for his choice (`choose`), or that whoever issues it gives (`by`,
     by who: company, api, authority, other). The notes eBOX settles (`notes`) are those `room <dir> all` lists."""
     M = mmod()
     for i in r.get('issues') or []:
         if isinstance(i, dict) and i.get('kind') == 'to_sign' and M.open_issue(i):
-            todo['sign'].add(i.get('doc') or r.get('slot'))
+            todo['data' if i.get('gaps') else 'sign'].add(i.get('doc') or r.get('slot'))
     if it['st'] != 'missing':
         return
     k = (r.get('issuer') or {}).get('kind')
@@ -3299,7 +3317,7 @@ def room_view(d, quiet=False):
     reqs_all = rs.get('reqs') if isinstance(rs.get('reqs'), dict) else {}        # his edit-requests to Claude, with their before/after
     mods, counts, na, n, since, sp = {}, {k: 0 for k in ROOM_ORDER}, 0, 0, 0, {}
     left, _ = own_left(work, every=True)                # «صحّح ملاحظات المراجعة»: what eBOX itself may still fix, and what waits on others
-    todo = {'notes': len(left), 'write': 0, 'sign': set(), 'later': 0, 'choose': 0, 'by': {}} if left is not None else None
+    todo = {'notes': len(left), 'write': 0, 'sign': set(), 'data': set(), 'later': 0, 'choose': 0, 'by': {}} if left is not None else None
     for r in m['requirements']:
         it = room_item(r, docs, parties, placed, places, s10.get('ended'), given)
         if it and todo is not None:
@@ -3361,7 +3379,9 @@ def room_view(d, quiet=False):
             fix['same'] = 1
     asks = sum(1 for q in questions_of(work) if q.get('state') == 'open')     # values only he decides, in step 7's tab
     if todo is not None:
-        todo = {k: (len(x) if k == 'sign' else x) for k, x in todo.items()}
+        todo = {k: (len(x) if k in ('sign', 'data') else x) for k, x in todo.items()}
+        if todo['data'] and isinstance(read(work / 'seal.json'), dict):     # the program signs them itself once whole
+            todo['seal'] = 1
         if todo['by'].get('authority'):                 # whom the authority's items are asked of, by its own name in this dossier
             todo['an'] = next(((r.get('issuer') or {}).get('name') for r in m['requirements']
                                if (r.get('issuer') or {}).get('kind') == 'authority' and (r.get('issuer') or {}).get('name')), None)
@@ -4381,9 +4401,12 @@ def bundle_of(d, st):
     reading['kept'] = (read(work / 'repeats.json') or {}).get('kept')
     seal = read(work / 'seal.json')
     if isinstance(seal, dict) and all(Path(str(seal.get(k) or '')).is_file() for k in ('stamp', 'signature')):
-        seal = {**{k: seal.get(k) for k in ('name', 'title', 'said')}, **{k: sha_of(seal[k]) for k in ('stamp', 'signature')}}
+        seal = {**{k: seal.get(k) for k in ('name', 'title', 'said')}, **{k: sha_of(seal[k]) for k in ('stamp', 'signature')},
+                **{k: seal[k] for k in ('name_en', 'title_en') if seal.get('name_en')}}
     else:
         seal = None
+    lh = read(work / 'letterhead.json')
+    lh = lh.get('sha256') if isinstance(lh, dict) and Path(str(lh.get('file') or '')).is_file() else None
     s8, build_ = step_of(st, 8), None
     if s8.get('program') and s8.get('state') in ('running', 'needs', 'done'):
         log = read(d / CALLS)
@@ -4407,6 +4430,7 @@ def bundle_of(d, st):
             'inputs': read(d / 'inputs.json'), 'steps': steps, 'intake': read(work / 'intake.json'), 'decisions': dec,
             'decide_log': text_of(work / 'decide' / 'log.jsonl'), 'asks': asks_of(read(work / 'build_asks.json')), 'worker': kw,
             'assessed': read(d / 'assessed.json'), 'said': text_of(d / 'said.txt'), 'seal': seal, 'build': build_,
+            **({'letterhead': lh} if lh else {}),
             'uploaded': read(d / 'uploaded.json'), 'results': read(d / 'results.json'), 'marks': marks(work),
             'gaps': read(d / GAPS), **({'room': read(d / ROOM_NOTES)} if (d / ROOM_NOTES).exists() else {})}
 
@@ -4669,11 +4693,14 @@ def restore(d, sid, session=None, fetched=False):
         got = {k: next(iter(sorted((d / 'seal').glob(ids[k] + '.*'))), None) for k in ('stamp', 'signature')}
         if all(got.values()) and all(sha_of(got[k]) == b['seal'].get(k) for k in got):
             seal = {**b['seal'], **{k: str(v) for k, v in got.items()}}
+    lid = letterhead_of(b.get('inputs') or {}) if b.get('letterhead') else None
+    lh = next((str(f) for f in sorted((d / 'seal').glob(lid + '.*')) if sha_of(f) == b['letterhead']), None) if lid else None
     missing, _, _ = inputs_in(received, need)
-    if not fetched and (missing or (ids and not seal) or gneed):
+    if not fetched and (missing or (ids and not seal) or (lid and not lh) or gneed):
+        bring = {**({'stamp': ids['stamp'], 'signature': ids['signature']} if ids and not seal else {}),
+                 **({'letterhead': lid} if lid and not lh else {})}
         return out(then='inputs', received=str(received), need=[{'name': x[0], 'bytes': x[1]} for x in need], missing=missing,
-                   seal={'stamp': ids['stamp'], 'signature': ids['signature'], 'dir': str(d / 'seal')} if ids and not seal else None,
-                   gaps=gneed or None)
+                   seal={**bring, 'dir': str(d / 'seal')} if bring else None, gaps=gneed or None)
     if missing:                                         # nothing is moved: the folder stays as it was brought
         return out(then='lost', why='files of the reading are not there, or are not the files that were read: ' + ', '.join(missing[:8]),
                    tell=lost_reply('، وملفاتك ليست كما قُرئت أول مرة (تغيّر أو تعذّر إحضار: ' + '، '.join(missing[:6]) + ')'))
@@ -4681,12 +4708,12 @@ def restore(d, sid, session=None, fetched=False):
     inputs_again(d, need, inputs_in(received, need, aside)[2])
     extra = sorted(p.relative_to(aside).as_posix() for p in aside.rglob('*')        # whichever call of this restore set them aside
                    if p.is_file() and not p.name.startswith('.moving-')) if aside.exists() else []
-    code, res = again(d, b, ptr, j, session, seal, prog, extra)
+    code, res = again(d, b, ptr, j, session, seal, prog, extra, lh)
     print(json.dumps(res, ensure_ascii=False))
     return code
 
 
-def again(d, b, ptr, j, session, seal, prog, extra):
+def again(d, b, ptr, j, session, seal, prog, extra, lh=None):
     """`restore`'s long part: the base program started for this dossier, his word given to it, and each step that was done made
     again in its order with what was kept — the reading checked against the kept one before Claude's decisions are put back on
     its pages. Returns (exit code, what `restore` prints)."""
@@ -4729,8 +4756,10 @@ def again(d, b, ptr, j, session, seal, prog, extra):
     if code:
         return stop('failed', 0, 'the base program did not start the dossier', said_)
     write(work / 'intake.json', b['intake'] if isinstance(b.get('intake'), dict) else intake_of(inputs))
-    if seal and tool(work, 'seal', seal['stamp'], seal['signature'], seal.get('name') or '', seal.get('title') or '', seal.get('said') or '')[0]:
+    if seal and tool(work, 'seal', *seal_args(seal))[0]:
         seal = None
+    if lh and tool(work, 'letterhead', lh)[0]:            # the company's paper, before any of its documents is written again
+        lh = None
     # his choices, each dated when it was first given: as kept, or — a dossier kept before its choices were dated — as his page
     # dates the same choice. Dated now, every choice would read as given after steps 8 to 10, and be asked of them again.
     page = read(d / 'store' / 'runs' / f"{b.get('sheet')}.json") or {}
@@ -4881,6 +4910,7 @@ def again(d, b, ptr, j, session, seal, prog, extra):
     res = {'steps': {str(n): st['steps'][str(n)].get('state', 'waiting') for n in BY_N}, 'made_again': again_, 'back': back,
            'why_back': why_back, 'differs': differs, 'records': sorted(set(back) | set(differs)), 'extra': extra,
            'later': sorted(set(kw.get('answers') or {}) - given), 'seal': bool(seal) if b.get('seal') else None,
+           'letterhead': bool(lh) if b.get('letterhead') else None,
            'program_changed': b.get('program') != w.program_now(), 'gaps': (d / GAPS).exists()}
     prog.pop('pid', None)
     prog.update({'result': res, 'ended': now()})

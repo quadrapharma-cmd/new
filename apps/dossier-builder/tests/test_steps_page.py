@@ -2818,6 +2818,17 @@ def test_his_press_to_fix_the_review_notes_shows_only_while_ebox_has_something_t
         'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ٢٣ مسودةً كتبها البرنامج تنتظر توقيعك وختمك؛ و١٠٣ بنود مطلوبة ناقصة تُطلب ممن يصدرها: '
         '٦٢ من شركتك، و٢٧ من مصنّعي المواد الفعالة، و١٠ من هيئة الدواء المصرية، و٤ من جهات أخرى؛ وبند واحد ناقص يُكتب لاحقًا، وسبب ذلك في بنده.',
         ensure_ascii=False))
+    # drafts that lack data their pages do not give (16/12, his «فين الختم و الامضاء»): said so, and that eBOX seals them with the seal
+    # he recorded once their data come — never «waiting for your signature» on a draft that cannot be signed yet
+    seed(dict(big, todo=dict(big['todo'], sign=0, data=22, seal=1)))
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === %s" % json.dumps(
+        'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ٢٢ مسودةً كتبها البرنامج تنقصها بيانات مذكورة في آخر كلٍّ منها، ويضع eBOX عليها ختمك وتوقيعك '
+        'المسجّلين حين تصل بياناتها ويُحدَّث الملف؛ و١٠٣ بنود مطلوبة ناقصة تُطلب ممن يصدرها: ٦٢ من شركتك، و٢٧ من مصنّعي المواد الفعالة، '
+        'و١٠ من هيئة الدواء المصرية، و٤ من جهات أخرى؛ وبند واحد ناقص يُكتب لاحقًا، وسبب ذلك في بنده.', ensure_ascii=False))
+    seed(dict(big, todo={'notes': 0, 'write': 0, 'sign': 1, 'data': 2}, counts=dict(room['counts'], missing=0, issue=3)))
+    until(pg, "(document.querySelector('#room-send p') || {}).textContent === %s" % json.dumps(
+        'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: مسودة واحدة كتبها البرنامج تنتظر توقيعك وختمك؛ ومسودتان كتبهما البرنامج تنقصهما بيانات '
+        'مذكورة في آخر كلٍّ منهما، وتُوقَّعان وتُختمان حين تكتملان.', ensure_ascii=False))
     seed(dict(big, todo={'notes': 0, 'write': 0, 'by': {'api': 3}}, counts=dict(room['counts'], missing=3, issue=0)))
     until(pg, "(document.querySelector('#room-send p') || {}).textContent === 'ما بقي في المراجعة لا يصحّحه eBOX بنفسه: ٣ بنود مطلوبة ناقصة تُطلب من مصنّعي المواد الفعالة.'")
     # something eBOX fixes itself: an open note, or an item step 8 writes — the press, as before

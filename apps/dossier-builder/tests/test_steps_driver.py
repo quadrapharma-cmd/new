@@ -335,7 +335,7 @@ def test_his_sheets_and_remarks_reach_claude_as_his_word(ran):
     assert seen['new']['seal'] is None and seen['new']['uploads'] == 1            # no consent in the sheet: no seal
     # a sheet he changed before Claude's decisions began is his word as he left it (his remarks kept); after, it is refused
     code, out = seen['sheets']
-    assert code == 0 and json.loads(out) == {'sheet': SHEET['id'], 'seal': None}
+    assert code == 0 and json.loads(out) == {'sheet': SHEET['id'], 'seal': None, 'letterhead': None}
     assert said['product']['notes'] == NOTE_AFTER and NOTE_AFTER in part
     code, out = seen['sheets_late']
     assert code == 2 and 'REFUSED' in out and 'بعد أن بدأ القرار' not in json.dumps(said, ensure_ascii=False)
@@ -362,7 +362,7 @@ def test_a_gap_left_in_a_written_document_is_said_in_words(ran, tmp_path):
     code, out = bt(c / 'work', 'write', 'M1-15', '@' + str(answers))
     assert code == 0 and 'gaps left in it (1)' in out, out
     row = next(r for r in record(c, 8)['tables'][2]['rows'] if r[1] == 'قائمة الدول')
-    assert row[2] == 'كُتب، ينتظر توقيعك وختمك' and row[3] == 'فراغات تكملها: ' + COUNTRIES['gaps'][0]['ar']
+    assert row[2] == 'كُتب، تنقصه بيانات قبل توقيعه وختمه' and row[3] == 'فراغات تكملها: ' + COUNTRIES['gaps'][0]['ar']
 
 
 def test_an_item_he_says_does_not_apply_is_named_in_the_tabs(ran, tmp_path):
@@ -2026,7 +2026,7 @@ def test_the_whole_dossier_comes_back_on_a_machine_that_has_nothing_of_it(whole,
     start = time.time()
     code, r = restore(m, 'session_other')                                       # another session makes it again: a product's own chat
     assert code == 0 and r == {'then': 'restored', 'steps': {str(n): 'done' for n in range(1, 11)}, 'made_again': list(range(1, 11)), 'back': [],
-                               'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'program_changed': False, 'gaps': False}, r
+                               'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [], 'seal': True, 'letterhead': None, 'program_changed': False, 'gaps': False}, r
     print(f'\nrestore: {time.time() - start:.0f} s for the ten steps')
     assert restore(m) == (0, r)                                                 # asked again: the same answer, nothing made twice
     for n in range(1, 11):                                                      # each tab's record, as the page holds it
@@ -2755,7 +2755,7 @@ def test_a_dossier_that_was_only_read_comes_back_and_goes_on(ran, tmp_path):
     code, r = restore(m)
     assert code == 0 and r == {'then': 'restored', 'steps': {'1': 'done', '2': 'done', '3': 'done', **{str(n): 'waiting' for n in range(4, 11)}},
                                'made_again': [1, 2, 3], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [], 'later': [],
-                               'seal': None, 'program_changed': False, 'gaps': False}, r
+                               'seal': None, 'letterhead': None, 'program_changed': False, 'gaps': False}, r
     assert not (m / 'work' / 'decide.json').exists() and not (m / 'work' / 'dossier.json').exists()
     for n in (1, 2, 3):
         assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n
@@ -2807,7 +2807,7 @@ def test_a_dossier_waiting_for_his_review_comes_back_and_goes_on(ran, kept7, tmp
     assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 7)}, '7': 'needs', '8': 'waiting', '9': 'waiting',
                                                              '10': 'waiting'},
                                'made_again': [1, 2, 3, 4, 5, 6], 'back': [], 'why_back': None, 'differs': [], 'records': [],
-                               'extra': ['added later.txt'], 'later': [], 'seal': None, 'program_changed': False, 'gaps': False}, r
+                               'extra': ['added later.txt'], 'later': [], 'seal': None, 'letterhead': None, 'program_changed': False, 'gaps': False}, r
     assert before and set(before) <= {1, 2, 3, 4, 5, 6}
     assert sorted(p.name for p in (m / 'received').iterdir()) == RECEIVED and (m / 'received-not-read' / 'added later.txt').exists()
     assert driver.wstate(m / 'work')['session'] == 'session_other'
@@ -2854,7 +2854,7 @@ def test_a_dossier_whose_decisions_are_made_comes_back_as_step_seven_left_it(ran
     code, r = restore(m)
     assert code == 0 and r == {'then': 'restored', 'steps': {**{str(n): 'done' for n in range(1, 8)}, '8': 'waiting', '9': 'waiting', '10': 'waiting'},
                                'made_again': [1, 2, 3, 4, 5, 6, 7], 'back': [], 'why_back': None, 'differs': [], 'records': [], 'extra': [],
-                               'later': [], 'seal': None, 'program_changed': False, 'gaps': False}, r
+                               'later': [], 'seal': None, 'letterhead': None, 'program_changed': False, 'gaps': False}, r
     assert bare_of(record(m, 7)) == bare_of(seen['views'][7])
     for n in (1, 2, 3):
         assert bare_of(record(m, n)) == bare_of(seen['views'][n]), n

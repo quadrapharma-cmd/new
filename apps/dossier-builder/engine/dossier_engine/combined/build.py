@@ -35,7 +35,12 @@ document in the three outputs (ectd.py: Module 1 at its EG element, Modules 2–
                                                                        document to bring): asked in the page with one tap; the
                                                                        item is written with his choice when he answers
   python -m dossier_engine.combined.build <work> seal <stamp image> <signature image> '<name>' '<title>' '<the owner's words>'
-                                                                       the company's stamp and its signatory's signature
+                                                    [--en '<name>' '<title>']
+                                                                       the company's stamp and its signatory's signature (his
+                                                                       English name and title sign an English document)
+  python -m dossier_engine.combined.build <work> letterhead <picture or PDF>
+                                                                       the company's blank sheet: every company document written
+                                                                       from now on is on its paper
   python -m dossier_engine.combined.build <work> sign-built            a seal given later: what was written whole, signed now
   python -m dossier_engine.combined.build <work> signed <item> <pdf>   the company's hand-signed copy in place of its draft
   python -m dossier_engine.combined.build <work> supply <item> <file> --seen '<what it is, read on its pages>' [--pages 1-3]
@@ -57,6 +62,8 @@ The seal (optional, a dossier at a time): the company uploads its stamp and its 
 the signatory's name and title, and the owner says yes to their use on this dossier. Then a company document the program writes
 whole — no gap left in it — is signed and stamped (the images in its signature block, the draft mark taken off) and needs no
 printing or scanning; one with a gap stays a draft to sign. Never on another party's document: the program writes none.
+The letterhead (optional, needs no consent: it is the company's own paper): every company document the program writes — a draft
+to sign as much as one signed — is on it, the whole sheet under each page and the text clear of its logo and its footer.
 """
 import datetime
 import hashlib
@@ -320,7 +327,7 @@ def seal_of(w):
     return s
 
 
-def cmd_seal(w, stamp, signature, name, title, said):
+def cmd_seal(w, stamp, signature, name, title, said, name_en='', title_en=''):
     from PIL import Image
     for f in (stamp, signature):
         q = Path(f)
@@ -345,17 +352,83 @@ def cmd_seal(w, stamp, signature, name, title, said):
         shutil.copyfile(f, dst)
         kept[key] = str(dst)
     w.save(SEAL, {**kept, 'name': name.strip(), 'title': (title or '').strip(), 'said': said.strip(),
+                  **({'name_en': name_en.strip(), 'title_en': (title_en or '').strip()} if (name_en or '').strip() else {}),
                   'at': datetime.datetime.now().isoformat(timespec='seconds')})
     return f"sealed: the company documents written whole are signed by {name.strip()} and stamped"
 
 
-def apply_seal(docx_path, seal, company=''):
+LETTERHEAD = 'letterhead.json'
+PRINT_LINE = {'Print on company letterhead, sign by the authorised person': 'Sign by the authorised person',
+              'يُطبع على ورق الشركة، يُوقَّع من المفوَّض': 'يُوقَّع من المفوَّض'}
+
+
+def letterhead_of(w):
+    """The company's letterhead for this dossier (the picture of its blank sheet), when it gave one; else None."""
+    s = w.load(LETTERHEAD)
+    return s['file'] if s and Path(s.get('file') or '').is_file() else None
+
+
+def cmd_letterhead(w, file):
+    """The company's letterhead: a picture (PNG, JPEG) or a PDF of its blank sheet, kept for this dossier. Every company document
+    the program writes from now on is on it (the sheet under each page, the text clear of its logo and its footer); a PDF gives its
+    first page. Its own paper, not a signature: it needs no consent."""
+    from PIL import Image
+    q = Path(file)
+    if not q.is_file():
+        raise Refused(f'no such file: {file}')
+    ext = q.suffix.lower()
+    if ext not in ('.png', '.jpg', '.jpeg', '.pdf'):
+        raise Refused('the letterhead is a picture (PNG or JPEG) or a PDF of the company\'s blank sheet.')
+    d = w.root / 'seal'
+    d.mkdir(parents=True, exist_ok=True)
+    dst = d / ('letterhead.png' if ext == '.pdf' else 'letterhead' + ext)
+    if ext == '.pdf':
+        r = subprocess.run(['pdftoppm', '-f', '1', '-l', '1', '-r', '200', '-png', '-singlefile', str(q), str(dst.with_suffix(''))],
+                           capture_output=True)
+        if r.returncode or not dst.is_file():
+            raise Refused(f'{q.name}: its first page could not be drawn.')
+    else:
+        shutil.copyfile(q, dst)
+    try:
+        with Image.open(dst) as im:
+            im.verify()
+    except Exception:
+        dst.unlink(missing_ok=True)
+        raise Refused(f'{q.name} is not a picture that can be read.')
+    w.save(LETTERHEAD, {'file': str(dst), 'name': q.name, 'sha256': hashlib.sha256(q.read_bytes()).hexdigest(),
+                        'at': datetime.datetime.now().isoformat(timespec='seconds')})
+    return 'letterhead: the company documents written from now on are on the company\'s letterhead'
+
+
+def apply_letterhead(docx_path, letterhead):
+    """The company's letterhead put under a written document; its «print on company letterhead» line then asks only for what is
+    left (a draft's signature and stamp). True when it was put."""
+    from docx import Document
+    from ..generate.docx_kit import put_letterhead
+    d = Document(str(docx_path))
+    if not put_letterhead(d, letterhead):
+        return False
+    for q in d.paragraphs:
+        for a, b in PRINT_LINE.items():
+            if q.text.startswith(a) and q.runs:
+                rest = q.text[len(a):]
+                for r in q.runs[1:]:
+                    r._element.getparent().remove(r._element)
+                q.runs[0].text = b + rest
+    d.save(str(docx_path))
+    return True
+
+
+def apply_seal(docx_path, seal, company='', lang='en'):
     """The signature and the stamp put in a written document: the draft mark and the «print, sign, scan» line taken off, the
     images in its signature line (a generated letter) or under its signature block (a template), the signatory's name and title
-    where they were left blank."""
+    where they were left blank — in the document's language (an English one with his English name and title, when the company
+    sheet gives them)."""
     from docx import Document
     from docx.shared import Cm
     from ..generate.docx_kit import DRAFT
+    if lang != 'ar' and seal.get('name_en'):
+        seal = {**seal, 'name': seal['name_en'], 'title': seal.get('title_en') or seal.get('title')}
     d = Document(str(docx_path))
     for sec in d.sections:
         for q in list(sec.header.paragraphs):
@@ -364,7 +437,7 @@ def apply_seal(docx_path, seal, company=''):
     placed = False
     for q in list(d.paragraphs):
         t = q.text
-        if t.startswith(('Print on company letterhead', 'يُطبع على ورق الشركة')):
+        if t.startswith(('Print on company letterhead', 'يُطبع على ورق الشركة', *PRINT_LINE.values())):
             q._element.getparent().remove(q._element)
         elif t.startswith('Signature:') and 'stamp' in t.lower():
             for r in list(q.runs):
@@ -532,9 +605,11 @@ def cmd_write(w, item, answers):
     # went into his vaccine's sequence with «DRAFT — unsigned» on every page (7/12)
     draft.render(entry, filled, ctx, out, draft=sign)
     gaps = [g for g in filled.get('gaps') or [] if g]
-    seal, signed = seal_of(w), False
+    seal, signed, lh = seal_of(w), False, letterhead_of(w)
+    if sign and lh:                                       # the company's own document, on its own paper
+        apply_letterhead(out, lh)
     if sign and seal and not gaps and draft.GAP not in json.dumps(filled.get('sections') or {}, ensure_ascii=False):
-        apply_seal(out, seal, company=(ctx.get('product') or {}).get('applicant') or '')
+        apply_seal(out, seal, company=(ctx.get('product') or {}).get('applicant') or '', lang=entry.get('lang') or 'en')
         sign, signed = False, True
     pdf = to_pdf(out)
     _built(rec, it, pdf, out, 'written', gaps, sign, filled.get('notes'), signed)
@@ -578,8 +653,8 @@ def cmd_generate(w, item, data):
         raise Refused('the program could not make the PDF (LibreOffice is missing on this machine).')
     from ..app.store import SIGN_KINDS
     from ..app.api import GEN
-    seal, signed, docx = seal_of(w), False, None
-    if kind in SIGN_KINDS and seal and GEN[kind][0] != 'm3':      # the same letter again, signed and stamped
+    seal, signed, docx, lh = seal_of(w), False, None, letterhead_of(w)
+    if kind in SIGN_KINDS and (seal or lh) and GEN[kind][0] != 'm3':   # the same letter again, on its paper, signed and stamped
         from ..generate import letters
         from ..generate.docx_kit import to_pdf
         docx = w.root / 'built' / f'{name}.docx'
@@ -587,10 +662,13 @@ def cmd_generate(w, item, data):
             letters.annex1(data, {**(st.dossier(rec['dossier']).get('profile') or {}), **ctx}, docx)
         else:
             getattr(letters, GEN[kind][0])(data, docx)
-        apply_seal(docx, seal, company=data.get('company') or data.get('applicant') or '')
+        if lh:
+            apply_letterhead(docx, lh)
+        if seal:
+            apply_seal(docx, seal, company=data.get('company') or data.get('applicant') or '')
+            signed = True
         dst.unlink()
         dst = to_pdf(docx)
-        signed = True
     _built(rec, it, dst, docx, 'generated', [], kind in SIGN_KINDS and not signed, signed=signed)
     it['data'] = data                                     # kept: a seal given later signs this letter again (sign-built)
     if ctx:
@@ -654,7 +732,10 @@ def cmd_sign_built(w):
         if not docx or not docx.exists():
             left.append(it['req'])
             continue
-        apply_seal(docx, seal, company=(it.get('data') or {}).get('company') or '')
+        if letterhead_of(w):                              # (put once: a document that has it keeps it)
+            apply_letterhead(docx, letterhead_of(w))
+        lang = 'en' if it.get('generator') else (draft_template(it['req']) or {}).get('lang') or 'en'
+        apply_seal(docx, seal, company=(it.get('data') or {}).get('company') or '', lang=lang)
         pdf = to_pdf(docx)
         it.update(pdf=str(pdf), docx=str(docx), sign=False, signed=True)
         done.append(it['req'])
@@ -668,6 +749,14 @@ def cmd_sign_built(w):
                      signed=x.get('signed', b.get('signed', False)))
         w.save('built.json', built)
     return f"signed and stamped: {len(done)}" + (f" · left drafts (a gap, or nothing to sign again from): {', '.join(left)}" if left else '')
+
+
+def draft_template(req):
+    from ..generate import draft
+    try:
+        return draft.template(req)
+    except Exception:                                     # noqa: BLE001 — no template: an English letter
+        return None
 
 
 def cmd_signed(w, item, pdf):
@@ -912,8 +1001,10 @@ def main(argv):
             out = cmd_redo(w, args[0], args[1])
         elif cmd == 'ask' and len(args) >= 4:
             out = cmd_ask(w, *args)
-        elif cmd == 'seal' and len(args) == 5:
-            out = cmd_seal(w, *args)
+        elif cmd == 'seal' and (len(args) == 5 or len(args) == 8 and args[5] == '--en'):
+            out = cmd_seal(w, *args[:5], *args[6:8])
+        elif cmd == 'letterhead' and len(args) == 1:
+            out = cmd_letterhead(w, args[0])
         elif cmd == 'sign-built':
             out = cmd_sign_built(w)
         elif cmd == 'signed' and len(args) == 2:
